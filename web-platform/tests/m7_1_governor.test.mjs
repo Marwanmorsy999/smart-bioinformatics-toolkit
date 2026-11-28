@@ -10,6 +10,7 @@ import { createRegistry } from "../providers/registry.js";
 import { PROVIDER_SQL } from "../functions/api/providers/_lib.js";
 import { SQL as AI_SQL } from "../functions/api/ai/_lib.js";
 import { onRequest as jobsOnRequest } from "../functions/api/providers/jobs/index.js";
+import { attachHumanSession } from "./helpers/human-session.js";
 
 const TOOL = "m7-1.mock.tool";
 // A workflow id is used for the workflow-invocation governor paths; the
@@ -108,6 +109,10 @@ function createProviderDb(seed = {}) {
       return stmt;
     }
   };
+  db.bindHumanOwner = (owner) => {
+    for (const row of state.datasets.values()) if (row.owner === OWNER) row.owner = owner;
+    for (const row of state.consents.values()) if (row.owner === OWNER) row.owner = owner;
+  };
   return { db, state };
 }
 
@@ -129,6 +134,7 @@ function galaxyEnv(db, extra = {}) {
     GALAXY_ENABLED: "true",
     GALAXY_BASE_URL: `https://m7-1-governor-${sequence}.invalid`,
     GALAXY_API_KEY: "mock-key-not-a-real-secret",
+    __testBindHumanOwner: db.bindHumanOwner,
     ...extra
   };
 }
@@ -150,13 +156,11 @@ function galaxyFetch(calls, { submitStatus = 200 } = {}) {
   };
 }
 async function submit(env, overrides = {}) {
-  return jobsOnRequest({
-    request: post({
-      provider: "galaxy", tool_id: TOOL, workflow_id: WORKFLOW_ID,
-      dataset_id: DATASET, consent_id: CONSENT, size_bytes: 0, ...overrides
-    }),
-    env
-  });
+  const request = await attachHumanSession(env, post({
+    provider: "galaxy", tool_id: TOOL, workflow_id: WORKFLOW_ID,
+    dataset_id: DATASET, consent_id: CONSENT, size_bytes: 0, ...overrides
+  }), { origin: "https://m7-1.example.test", label: "m7-1-governor" });
+  return jobsOnRequest({ request, env });
 }
 function finalState(state) {
   return JSON.parse(state.governor ?? "{}");
@@ -323,10 +327,11 @@ test("submit_job with a tool_id and no workflow_id is accepted", async () => {
     governor: JSON.stringify(governorState()), consents: [consent()]
   });
   const calls = [];
-  const response = await jobsOnRequest({
-    request: post({ provider: "galaxy", tool_id: TOOL, dataset_id: DATASET, consent_id: CONSENT, size_bytes: 0 }),
-    env: galaxyEnv(db, { FETCH_IMPL: galaxyFetch(calls) })
-  });
+  const env = galaxyEnv(db, { FETCH_IMPL: galaxyFetch(calls) });
+  const request = await attachHumanSession(env, post({
+    provider: "galaxy", tool_id: TOOL, dataset_id: DATASET, consent_id: CONSENT, size_bytes: 0
+  }), { origin: "https://m7-1.example.test", label: "m7-1-plain-submit" });
+  const response = await jobsOnRequest({ request, env });
   assert.equal(response.status, 202, `plain submit_job was refused: ${await response.clone().text()}`);
   assert.equal(state.jobs.size, 1);
 });
