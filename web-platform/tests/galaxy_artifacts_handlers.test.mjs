@@ -103,6 +103,10 @@ function fakeD1(initial = {}) {
       return statement;
     }
   };
+  db.bindHumanOwner = (owner) => {
+    for (const row of state.tables.datasets ?? []) if (row.owner === OWNER) row.owner = owner;
+    for (const row of state.tables.provider_consents ?? []) if (row.owner === OWNER) row.owner = owner;
+  };
   return { db, state };
 }
 

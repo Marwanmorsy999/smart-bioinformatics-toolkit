@@ -511,7 +511,7 @@ test("OFFLINE/MOCK unauthorized download: no owner token, wrong job dataset, unk
   });
   const env = makeEnv(db, async () => json(errors.not_found_404, 404));
 
-  const anonymous = await call(env, "GET", `/api/artifacts/${ARTIFACT}/download-url`);
+  const anonymous = await call(env, "GET", `/api/artifacts/${ARTIFACT}/download-url`, undefined, { "X-Agent-Token": "" });
   assert.equal(anonymous.status, 401);
   assert.match(await bodyText(anonymous), /Authentication required/);
   await assertNoSecretInResponse(anonymous, "anonymous download");
