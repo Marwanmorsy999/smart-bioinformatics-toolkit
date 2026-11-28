@@ -1,0 +1,81 @@
+// M7.18 shared, owner-scoped research context loader.
+//
+// This module is deliberately read-only. It reuses the one existing owner
+// derivation and workspace DTOs; it never reads FASTA bytes, resolves a
+// storage reference, reads a secret, or returns an owner digest. A caller can
+// only ever load a project that its own verified principal owns.
+
+import {
+  SQL, getDb, listRows, errorResponse, nowIso
+} from "../ai/_lib.js";
+import {
+  deriveOwner, getProject, toProjectDto, toDatasetDto, toRunSummary
+} from "../workspace/_lib.js";
+
+export const PROJECT_ID_PATTERN = /^proj_[0-9a-f]{16}$/;
+
+// No LLM provider is enabled by this milestone. This is a fact about the
+// deployment, not a simulated model status.
+export const PROVIDER_STATUS = Object.freeze({
+  available: false,
+  reason: "no_enabled_llm_provider"
+});
+
+export const RESEARCH_NOTICE = Object.freeze([
+  "Deterministic, project-aware research guidance only. No model provider is enabled, no text is AI-generated and nothing is executed by these endpoints.",
+  "Scientific values come only from the owner-scoped project DTOs and the genuine stored result endpoint; no measurement is inferred from a question.",
+  "AI chat remains unavailable; plans require the existing approval UI and external egress requires separate scoped consent."
+].join(" "));
+
+export function isValidProjectId(value) {
+  return typeof value === "string" && PROJECT_ID_PATTERN.test(value);
+}
+
+/**
+ * Load a bounded, owner-scoped research context.
+ *
+ * @returns {Promise<{ context?: object, owner?: string, error?: Response }>}
+ *   Exactly one of `context` or `error` is present.
+ */
+export async function loadResearchContext(request, env, { projectId } = {}) {
+  if (!isValidProjectId(projectId)) {
+    return { error: errorResponse("project must be a valid proj_<16 hex> id.", 400, request) };
+  }
+
+  // Human session first, operator token fallback; both are verified before a
+  // single project row is read. An unconfigured auth cookie fails closed.
+  const { owner, error: authError } = await deriveOwner(request, env);
+  if (authError) return { error: authError };
+
+  const db = getDb(env);
+  if (!db) {
+    return { error: errorResponse("Workspace database binding is unavailable.", 503, request) };
+  }
+
+  let project;
+  let datasets;
+  let runs;
+  try {
+    project = await getProject(db, projectId, owner);
+    if (!project) return { error: errorResponse("Project not found.", 404, request) };
+    [datasets, runs] = await Promise.all([
+      listRows(db, SQL.listDatasetsForProject, [projectId, owner]),
+      listRows(db, SQL.listRunsForProject, [projectId, owner])
+    ]);
+  } catch {
+    return { error: errorResponse("Could not read the research context.", 500, request) };
+  }
+
+  // DTO projection only. No raw row is returned to a caller.
+  const context = {
+    access: owner.startsWith("usr_") ? "human_session" : "operator_token",
+    project: toProjectDto(project, { dataset_count: datasets.length, run_count: runs.length }),
+    datasets: datasets.map((row) => toDatasetDto(row)),
+    runs: runs.map((row) => toRunSummary(row)),
+    // Defensive copy: callers may not mutate the shared frozen status object.
+    provider: { ...PROVIDER_STATUS },
+    generated_at: nowIso(),
+    notice: RESEARCH_NOTICE
+  };
+  return { context, owner };
+}
