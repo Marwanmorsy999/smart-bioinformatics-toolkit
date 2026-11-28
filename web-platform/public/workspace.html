@@ -40,8 +40,8 @@
       <div class="research-strip info-card" role="note">
         <span class="privacy-icon" aria-hidden="true">i</span>
         <div class="ws-mode-lines">
-          <p id="ws-mode-banner">Local browser session — not persisted to the server; no server-side ownership applies. For durable owner-scoped projects, operators can use the authenticated API.</p>
-          <p id="ws-mode-label">Current mode: local browser session (no token in use).</p>
+          <p id="ws-mode-banner">Three access modes: a server-verified researcher session (HttpOnly cookie), an operator API token (not a visitor login), or a local browser session kept only in this browser. A verified researcher session takes precedence over the operator token.</p>
+          <p id="ws-mode-label">Current mode: checking for a server session…</p>
         </div>
       </div>
       <p class="ws-status-line" id="ws-status" role="status" aria-live="polite"></p>
@@ -49,12 +49,36 @@
 
     <div class="app-shell">
       <aside class="app-rail" aria-label="Projects and session">
+        <section class="panel" aria-labelledby="ws-researcher-title">
+          <div class="panel-head"><h2 id="ws-researcher-title">Researcher access</h2></div>
+          <p class="panel-note">Server-verified email/password session in an HttpOnly cookie. No email is sent and no third-party login is used. A verified session takes precedence over the operator token.</p>
+          <p id="ws-session-identity" class="session-identity" role="status" aria-live="polite">Checking for a server session…</p>
+          <p id="ws-auth-note" hidden>Authentication is not configured for this deployment. The local browser session remains available.</p>
+          <form id="ws-auth-form" class="ws-form">
+            <div class="field-group">
+              <label for="ws-auth-email">Email</label>
+              <input id="ws-auth-email" type="email" required autocomplete="username">
+            </div>
+            <div class="field-group">
+              <label for="ws-auth-name">Display name (new accounts; optional)</label>
+              <input id="ws-auth-name" type="text" maxlength="100" autocomplete="name">
+            </div>
+            <div class="field-group">
+              <label for="ws-auth-password">Password</label>
+              <input id="ws-auth-password" type="password" required minlength="8" autocomplete="current-password" spellcheck="false">
+            </div>
+            <button id="ws-auth-signup" type="submit">Create account</button>
+            <button id="ws-auth-signin" type="button">Sign in</button>
+            <button id="ws-auth-signout" type="button" hidden>Sign out</button>
+          </form>
+        </section>
+
         <section class="panel" aria-labelledby="ws-access-title">
           <div class="panel-head"><h2 id="ws-access-title">Access mode</h2></div>
-          <p class="panel-note">Existing operator identity for platform operators — not a visitor login. Local browser sessions need no token.</p>
+          <p class="panel-note">Existing operator identity for platform operators — not a visitor login, and it cannot impersonate a researcher. Local browser sessions need no token.</p>
           <details id="ws-operator">
             <summary>Operator access (optional, collapsed)</summary>
-            <p id="ws-operator-note">Warning: the token is held only in this page's memory. It is never written to localStorage, a URL or a link, and it is never cleared by the browser storage clear control. This is the platform's existing operator identity (<code>X-Agent-Token</code>), not a visitor login.</p>
+            <p id="ws-operator-note">Warning: the token is held only in this page's memory. It is never written to localStorage, a URL or a link, and it is never cleared by the browser storage clear control. This is the platform's existing operator identity (<code>X-Agent-Token</code>), not a visitor login. A verified researcher session always takes precedence over it, and operator mode is unavailable while one is active; during a session the return control signs out through the server instead of pretending to be local.</p>
             <div class="field-group">
               <label for="ws-agent-token">Operator token (existing X-Agent-Token identity)</label>
               <input id="ws-agent-token" type="password" autocomplete="off" spellcheck="false">

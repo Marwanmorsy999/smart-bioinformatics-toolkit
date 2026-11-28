@@ -193,12 +193,25 @@ export function renderDistance(container, distance, { limit = 12 } = {}) {
 
 export function renderAlpha(container, alpha) {
   if (!container) return null;
-  return renderTable(container, [
+  const table = renderTable(container, [
     { key: "sample_id", label: "Sample" },
     { key: "observed_features", label: "Observed features", numeric: true },
     { key: "shannon", label: "Shannon", numeric: true },
     { key: "faith_pd", label: "Faith's PD", numeric: true }
   ], alpha?.samples ?? [], { empty: alpha?.reason ?? "No alpha diversity values are available." });
+  // Faith's PD is null without a valid rooted tree. Show the stored reason
+  // instead of leaving an unexplained dash; no value is ever invented.
+  const reasons = [...new Set((alpha?.samples ?? [])
+    .filter((sample) => sample?.faith_pd === null || sample?.faith_pd === undefined)
+    .map((sample) => sample?.faith_reason)
+    .filter((reason) => typeof reason === "string" && reason.length > 0))];
+  if (reasons.length) {
+    const note = document.createElement("p");
+    note.className = "panel-note faith-unavailable";
+    note.textContent = `Faith's PD unavailable: ${reasons.join(" ")}`;
+    container.append(note);
+  }
+  return table;
 }
 
 export function renderQc(container, qc) {

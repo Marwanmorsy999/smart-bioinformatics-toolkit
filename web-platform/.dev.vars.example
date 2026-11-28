@@ -1,0 +1,5 @@
+# M7.16A LOCAL-ONLY placeholder values. Copy to `.dev.vars` (gitignored) and
+# replace with freshly generated values. No hosted credential belongs here.
+# The setup script generates both values locally and never prints the secret.
+BETTER_AUTH_SECRET=REPLACE_WITH_A_FRESH_RANDOM_SECRET_AT_LEAST_32_CHARS
+AI_AGENT_TOKEN=REPLACE_WITH_A_LOCAL_ONLY_OPERATOR_TOKEN

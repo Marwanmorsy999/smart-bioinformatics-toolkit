@@ -1,12 +1,18 @@
-// M7.4 unified research workspace UI controller.
+// M7.4 unified research workspace UI controller (+ M7.16A researcher access).
 //
-// DEFAULT = local browser session. Only metadata JSON is kept in localStorage
-// under an explicitly labelled key; no file bytes, no tokens, no URLs. The
-// optional operator mode keeps the existing X-Agent-Token only in this module's
-// memory and calls the real /api/workspace/** APIs. There is no visitor login.
+// Access modes, in precedence order:
+//   1. server-verified researcher session (HttpOnly cookie, same-origin fetch);
+//   2. existing operator token (X-Agent-Token, held only in this module's memory);
+//   3. local browser session (metadata JSON in localStorage, no server writes).
+// The operator token is never a visitor login and cannot impersonate a human.
+// No token is ever stored in localStorage, a URL or a link.
 //
 // All dynamic text is inserted with textContent (never parsed as HTML). Launching a
 // workflow records a planned/draft run only — this UI never executes a tool.
+
+import {
+  AUTH_UNCONFIGURED_MESSAGE, chooseAccessMode, getSession, signIn, signOut, signUp
+} from "./auth-session.js";
 
 const $ = (id) => document.getElementById(id);
 const LOCAL_KEY = "m74_workspace_local_v1";
@@ -111,12 +117,20 @@ const LOCAL_DEMO = Object.freeze({
 // --------------------------------------------------------------- state / DOM
 
 let token = ""; // operator token: memory only, never persisted or put in a URL
+let accessMode = "local"; // "local" | "operator" | "session"
+let session = null; // non-secret identity from a SERVER-verified cookie
 let local = emptyLocalState();
 let projects = [];
 let datasets = [];
 let runs = [];
 let catalog = LOCAL_CATALOG;
 let currentProject = null;
+
+function serverMode() { return accessMode !== "local"; }
+function modeName() {
+  return accessMode === "session" ? "server-verified session"
+    : accessMode === "operator" ? "operator" : "local";
+}
 
 function emptyLocalState() {
   return { projects: [], datasets: [], runs: [] };
@@ -154,9 +168,48 @@ function setStatus(message) {
   $("ws-status").textContent = message;
 }
 function updateModeLabel() {
-  $("ws-mode-label").textContent = token
-    ? "Current mode: operator API (token held in memory only; not stored in this browser)."
-    : "Current mode: local browser session (no token in use).";
+  const label = accessMode === "session"
+    ? `Current mode: server-verified researcher session (${session?.email || session?.userId || "identity not reported"}; cookie only, no operator token).`
+    : accessMode === "operator"
+      ? "Current mode: operator API (token held in memory only; not stored in this browser, not a visitor login)."
+      : "Current mode: local browser session (no token in use; metadata only, no server ownership).";
+  $("ws-mode-label").textContent = label;
+  const identity = $("ws-session-identity");
+  if (identity) {
+    identity.textContent = accessMode === "session"
+      ? `Signed in as ${session?.email || session?.userId || "unknown researcher"}; server-verified session${session?.expiresAt ? ` (expires ${session.expiresAt})` : ""}.`
+      : "Not signed in. Local browser session or operator token only; no server-verified researcher identity.";
+  }
+  const signout = $("ws-auth-signout");
+  if (signout) signout.hidden = accessMode !== "session";
+  const operatorEnable = $("ws-operator-enable");
+  if (operatorEnable) operatorEnable.disabled = accessMode === "session";
+  const operatorDisable = $("ws-operator-disable");
+  if (operatorDisable) {
+    // In session mode this control performs a REAL sign-out; its label says so.
+    operatorDisable.textContent = accessMode === "session"
+      ? "Sign out and return to local session"
+      : "Return to local session";
+  }
+}
+
+// Only clear the verified UI state after the SERVER confirmed the cookie was
+// cleared. Never show a false "local" label while the session is still valid.
+async function finishSignOut(message) {
+  session = null;
+  accessMode = "local";
+  token = "";
+  $("ws-agent-token").value = "";
+  currentProject = null;
+  $("ws-detail").hidden = true;
+  updateModeLabel();
+  await loadProjects();
+  setStatus(message);
+}
+
+function reportFailedSignOut(observed, error) {
+  const detail = error?.message ?? observed?.message ?? "session still verified";
+  setStatus(`Sign out did not complete (${detail}); the researcher session remains active. Use "Sign out" to try again.`);
 }
 function node(tag, text, className) {
   const created = document.createElement(tag);
@@ -189,39 +242,184 @@ function workflowAvailability(workflow) {
 
 async function api(path, options = {}) {
   const headers = { ...(options.headers ?? {}) };
-  if (token) headers["X-Agent-Token"] = token;
+  // The X-Agent-Token is added ONLY in explicit operator mode. A human cookie
+  // is never mixed with it, and the operator credential can never satisfy a
+  // human-only endpoint.
+  if (accessMode === "operator" && token) headers["X-Agent-Token"] = token;
   if (options.body) headers["Content-Type"] = "application/json";
-  const response = await fetch(path, { ...options, headers });
+  const response = await fetch(path, { ...options, credentials: "same-origin", headers });
   let body = {};
   try { body = await response.json(); } catch { body = {}; }
-  if (!response.ok) throw new Error(body?.error ?? `HTTP ${response.status}`);
+  if (!response.ok) {
+    if (response.status === 401) await recheckAfterUnauthorized();
+    throw new Error(body?.error ?? body?.message ?? `HTTP ${response.status}`);
+  }
   return body;
+}
+
+// A 401/expired session is never silently treated as success. Re-check the
+// cookie with the server and report the truthful signed-out/local state.
+async function recheckAfterUnauthorized() {
+  if (accessMode === "session") {
+    const observed = await getSession();
+    if (observed.state === "signed-in") {
+      session = observed.session;
+      updateModeLabel();
+      return;
+    }
+    session = null;
+    accessMode = "local";
+    token = "";
+    $("ws-agent-token").value = "";
+    updateModeLabel();
+    setStatus(observed.state === "unconfigured"
+      ? `${AUTH_UNCONFIGURED_MESSAGE}. Returned to the local browser session.`
+      : "Server session is no longer valid (signed out or expired). Returned to the local browser session.");
+  } else if (accessMode === "operator") {
+    token = "";
+    $("ws-agent-token").value = "";
+    accessMode = "local";
+    updateModeLabel();
+    setStatus("Operator token was rejected by the server. Returned to the local browser session.");
+  }
 }
 
 // -------------------------------------------------------------- access modes
 
+function isFileMode() { return window.location.protocol === "file:"; }
+
+function showAuthUnconfigured(visible) {
+  const note = $("ws-auth-note");
+  if (note) note.hidden = !visible;
+}
+
+// Apply a SERVER-verified session. A human session always wins over any
+// operator token that happens to be in the input; the token is not sent while
+// session mode is active.
+async function applySession(observed, message) {
+  if (observed?.state !== "signed-in" || !observed.session) {
+    setStatus(message ?? "No server-verified session was returned.");
+    return false;
+  }
+  session = observed.session;
+  accessMode = chooseAccessMode({ session, operatorToken: token, localOnly: isFileMode() });
+  showAuthUnconfigured(false);
+  currentProject = null;
+  $("ws-detail").hidden = true;
+  updateModeLabel();
+  try {
+    await loadProjects();
+    setStatus(message ?? `Signed in as ${session.email || session.userId}; server-verified session.`);
+  } catch (error) {
+    // The cookie may have expired between get-session and the API call.
+    await recheckAfterUnauthorized();
+    setStatus(`Session API call failed: ${error.message}`);
+  }
+  return true;
+}
+
+$("ws-auth-form")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const email = $("ws-auth-email").value.trim();
+  const password = $("ws-auth-password").value;
+  if (!email || password.length < 8) {
+    setStatus("Enter an email and a password of at least 8 characters.");
+    return;
+  }
+  try {
+    const observed = await signUp({ email, password, name: $("ws-auth-name").value });
+    if (!observed.ok) {
+      if (observed.state === "unconfigured") {
+        showAuthUnconfigured(true);
+        setStatus(`${AUTH_UNCONFIGURED_MESSAGE}. Local browser session is still available.`);
+      } else setStatus(`Account creation failed: ${observed.message}`);
+      return;
+    }
+    await applySession(observed, `Account created for ${observed.session?.email || observed.session?.userId || "researcher"}; server-verified session. No email was sent.`);
+  } catch (error) {
+    setStatus(`Account creation failed: ${error.message}`);
+  }
+});
+
+$("ws-auth-signin")?.addEventListener("click", async () => {
+  const email = $("ws-auth-email").value.trim();
+  const password = $("ws-auth-password").value;
+  if (!email || !password) {
+    setStatus("Enter your email and password to sign in.");
+    return;
+  }
+  try {
+    const observed = await signIn({ email, password });
+    if (!observed.ok) {
+      if (observed.state === "unconfigured") {
+        showAuthUnconfigured(true);
+        setStatus(`${AUTH_UNCONFIGURED_MESSAGE}. Local browser session is still available.`);
+      } else setStatus(`Sign in failed: ${observed.message}`);
+      return;
+    }
+    await applySession(observed, `Signed in as ${observed.session?.email || observed.session?.userId || "researcher"}; server-verified session.`);
+  } catch (error) {
+    setStatus(`Sign in failed: ${error.message}`);
+  }
+});
+
+$("ws-auth-signout")?.addEventListener("click", async () => {
+  try {
+    const observed = await signOut();
+    if (!observed.ok || observed.state !== "signed-out") {
+      reportFailedSignOut(observed);
+      return;
+    }
+    await finishSignOut("Signed out. The cookie was cleared by the server; returned to the local browser session.");
+  } catch (error) {
+    reportFailedSignOut(null, error);
+  }
+});
+
 $("ws-operator-enable").addEventListener("click", async () => {
+  if (accessMode === "session") {
+    setStatus("A verified researcher session is active and takes precedence; operator access is disabled.");
+    return;
+  }
   const candidate = $("ws-agent-token").value.trim();
   if (!candidate) {
     setStatus("Enter the existing operator token before enabling operator mode.");
     return;
   }
   token = candidate;
+  accessMode = "operator";
   updateModeLabel();
   try {
     await loadProjects();
-    setStatus("Operator mode enabled. The token is in memory only; no visitor login exists.");
+    setStatus("Operator mode enabled. The token is in memory only; it is not a visitor login.");
   } catch (error) {
     token = "";
     $("ws-agent-token").value = "";
+    accessMode = "local";
     updateModeLabel();
     setStatus(`Operator mode failed: ${error.message}`);
   }
 });
 
-$("ws-operator-disable").addEventListener("click", () => {
+$("ws-operator-disable").addEventListener("click", async () => {
+  // P1: never fall back to a "local" label while the HttpOnly cookie is still
+  // valid. In session mode this control performs a REAL server sign-out.
+  if (accessMode === "session") {
+    try {
+      const observed = await signOut();
+      if (!observed.ok || observed.state !== "signed-out") {
+        reportFailedSignOut(observed);
+        return;
+      }
+      await finishSignOut("Signed out through the access panel; the server cookie is cleared. Returned to the local browser session.");
+    } catch (error) {
+      reportFailedSignOut(null, error);
+    }
+    return;
+  }
   token = "";
   $("ws-agent-token").value = "";
+  accessMode = "local";
   updateModeLabel();
   currentProject = null;
   $("ws-detail").hidden = true;
@@ -241,7 +439,7 @@ $("ws-local-clear").addEventListener("click", () => {
 // --------------------------------------------------------------- projects
 
 async function loadProjects() {
-  if (token) {
+  if (serverMode()) {
     const body = await api("/api/workspace/projects");
     projects = body.projects ?? [];
   } else {
@@ -251,7 +449,7 @@ async function loadProjects() {
   if (currentProject && projects.some((project) => (project.id ?? project.public_id) === currentProject)) {
     await openProject(currentProject);
   }
-  setStatus(`${projects.length} project(s) available in ${token ? "operator" : "local"} mode.`);
+  setStatus(`${projects.length} project(s) available in ${modeName()} mode.`);
 }
 
 function projectId(project) {
@@ -291,7 +489,7 @@ $("ws-project-form").addEventListener("submit", async (event) => {
     return;
   }
   try {
-    if (token) {
+    if (serverMode()) {
       const body = await api("/api/workspace/projects", { method: "POST", body: JSON.stringify(payload) });
       currentProject = projectId(body.project);
     } else {
@@ -327,7 +525,7 @@ $("ws-edit-form").addEventListener("submit", async (event) => {
     return;
   }
   try {
-    if (token) {
+    if (serverMode()) {
       await api(`/api/workspace/projects/${encodeURIComponent(currentProject)}`, {
         method: "PATCH", body: JSON.stringify(patch)
       });
@@ -346,7 +544,7 @@ $("ws-edit-form").addEventListener("submit", async (event) => {
 $("ws-archive").addEventListener("click", async () => {
   if (!currentProject) return;
   try {
-    if (token) {
+    if (serverMode()) {
       await api(`/api/workspace/projects/${encodeURIComponent(currentProject)}/archive`, { method: "POST" });
     } else {
       const project = local.projects.find((entry) => entry.id === currentProject);
@@ -368,7 +566,7 @@ $("ws-archive").addEventListener("click", async () => {
 async function openProject(id) {
   currentProject = id;
   let project;
-  if (token) {
+  if (serverMode()) {
     const encoded = encodeURIComponent(id);
     const [projectBody, datasetBody, runBody] = await Promise.all([
       api(`/api/workspace/projects/${encoded}`),
@@ -467,7 +665,7 @@ $("ws-dataset-form").addEventListener("submit", async (event) => {
     return;
   }
   try {
-    if (token) {
+    if (serverMode()) {
       await api(`/api/workspace/projects/${encodeURIComponent(currentProject)}/datasets`, {
         method: "POST", body: JSON.stringify(payload)
       });
@@ -531,7 +729,7 @@ function launchWorkflow(workflow) {
     return;
   }
   const objective = `Planned ${workflow.id} analysis (no execution performed by this workspace)`;
-  if (token) {
+  if (serverMode()) {
     api(`/api/workspace/projects/${encodeURIComponent(currentProject)}/runs`, {
       method: "POST",
       body: JSON.stringify({
@@ -558,7 +756,7 @@ function launchWorkflow(workflow) {
 }
 
 async function refreshRuns() {
-  if (token) {
+  if (serverMode()) {
     const body = await api(`/api/workspace/projects/${encodeURIComponent(currentProject)}/runs`);
     runs = body.runs ?? [];
   } else {
@@ -613,7 +811,7 @@ function renderRuns() {
 
 async function openRunDetail(id) {
   let run;
-  if (token) {
+  if (serverMode()) {
     const body = await api(`/api/workspace/runs/${encodeURIComponent(id)}`);
     run = body.run;
   } else {
@@ -672,7 +870,7 @@ function renderRunDetail(run) {
 
 $("ws-demo-load").addEventListener("click", async () => {
   let demo;
-  if (token) {
+  if (serverMode()) {
     try {
       demo = await api("/api/workspace/demo");
     } catch (error) {
@@ -702,6 +900,35 @@ $("ws-demo-load").addEventListener("click", async () => {
 
 // ------------------------------------------------------------------- startup
 
-local = loadLocalState();
-updateModeLabel();
-loadProjects().catch((error) => setStatus(`Startup load failed: ${error.message}`));
+async function startup() {
+  local = loadLocalState();
+  updateModeLabel();
+  if (isFileMode()) {
+    await loadProjects();
+    setStatus("Local file mode: no server session lookup is possible; using the local browser session.");
+    return;
+  }
+  let observed;
+  try {
+    observed = await getSession();
+  } catch (error) {
+    observed = { state: "error", message: error.message };
+  }
+  if (observed.state === "signed-in") {
+    await applySession(observed, `Restored server-verified session for ${observed.session.email || observed.session.userId}.`);
+    return;
+  }
+  // loadProjects() writes its own summary, so set the decisive session status
+  // afterwards: the unconfigured/error message must remain visible.
+  await loadProjects();
+  if (observed.state === "unconfigured") {
+    showAuthUnconfigured(true);
+    setStatus(`${AUTH_UNCONFIGURED_MESSAGE}. Keeping the local browser session.`);
+  } else if (observed.state === "error") {
+    setStatus(`Session check failed (${observed.message ?? "unknown error"}); keeping the local browser session.`);
+  } else {
+    setStatus("No server session: using the local browser session. Researcher access is available above.");
+  }
+}
+
+startup().catch((error) => setStatus(`Startup load failed: ${error.message}`));

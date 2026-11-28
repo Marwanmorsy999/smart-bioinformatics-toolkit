@@ -164,9 +164,16 @@ test("M7.4 browser UI keeps tokens out of storage and URLs", () => {
 
 test("M7.4 workspace HTML is local-first, labelled and accessible", () => {
   const html = readFileSync(resolve(HERE, "../public/workspace.html"), "utf8");
+  // M7.16A: the banner now states all three real modes truthfully; the local
+  // browser session is still the default when no server session is verified.
   assert.ok(html.includes(
-    "Local browser session — not persisted to the server; no server-side ownership applies. " +
-    "For durable owner-scoped projects, operators can use the authenticated API."));
+    "Three access modes: a server-verified researcher session (HttpOnly cookie), " +
+    "an operator API token (not a visitor login), or a local browser session kept only in this browser. " +
+    "A verified researcher session takes precedence over the operator token."));
+  for (const id of ["ws-researcher-title", "ws-session-identity", "ws-auth-email",
+    "ws-auth-password", "ws-auth-signup", "ws-auth-signin", "ws-auth-signout"]) {
+    assert.ok(html.includes(`id="${id}"`), `researcher access UI is missing ${id}`);
+  }
   assert.match(html, /id="ws-status" role="status" aria-live="polite"/);
   assert.match(html, /<details id="ws-operator">/);
   assert.match(html, /not a visitor login/);
