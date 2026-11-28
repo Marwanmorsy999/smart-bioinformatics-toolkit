@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createFetch, handlers } from "../worker.js";
+import { humanSession } from "./helpers/human-session.js";
 
 const ORIGIN = "https://worker.example.test";
 
@@ -75,8 +76,9 @@ test("disabled providers are reported without any network call", async () => {
 
 test("smarts.bio chat is refused even when its flag is enabled (authorization pending)", async () => {
   const env = { ASSETS: { fetch() {} }, BLAST_DB: {}, SMARTSBIO_ENABLED: "true", AI_AGENT_TOKEN: "routing-test-token" };
+  const session = await humanSession(env, { origin: ORIGIN, label: "provider-routing" });
   const response = await createFetch()(new Request(`${ORIGIN}/api/providers/chat`, {
-    method: "POST", headers: { "Content-Type": "application/json", "X-Agent-Token": "routing-test-token" },
+    method: "POST", headers: { "Content-Type": "application/json", cookie: session.cookie },
     body: JSON.stringify({ provider: "smartsbio", message: "hello" })
   }), env, {});
   assert.equal(response.status, 403);

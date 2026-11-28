@@ -14,6 +14,7 @@ import { SQL as AI_SQL } from "../functions/api/ai/_lib.js";
 import { onRequest as chatOnRequest } from "../functions/api/providers/chat.js";
 import { onRequest as jobsOnRequest } from "../functions/api/providers/jobs/index.js";
 import { onRequest as planOnRequest } from "../functions/api/providers/plan.js";
+import { humanSession } from "./helpers/human-session.js";
 
 const DATASET = "ds_0123456789abcdef";
 const OTHER_DATASET = "ds_ffffffffffffffff";
@@ -34,10 +35,10 @@ function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
-function post(path, payload) {
+function post(path, payload, headers = {}) {
   return new Request(`https://m7-validation.example.test${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Agent-Token": AGENT_TOKEN },
+    headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(payload)
   });
 }
@@ -52,7 +53,8 @@ function createProviderDb(seed = {}) {
     transfers: [],
     audit: [],
     alerts: [],
-    calls: []
+    calls: [],
+    datasetOwner: OWNER
   };
   const db = {
     prepare(sql) {
@@ -91,7 +93,7 @@ function createProviderDb(seed = {}) {
             return { success: true, results: row ? [{ ...row }] : [] };
           }
           if (sql === PROVIDER_SQL.getDatasetByPublicId) {
-            const ds = { public_id: DATASET, owner: OWNER, sha256: DS_SHA, project_id: null };
+            const ds = { public_id: DATASET, owner: state.datasetOwner, sha256: DS_SHA, project_id: null };
             return { success: true, results: stmt.values[0] === DATASET ? [ds] : [] };
           }
           if (sql === PROVIDER_SQL.getProjectByPublicId) return { success: true, results: [] };
@@ -101,6 +103,10 @@ function createProviderDb(seed = {}) {
       return stmt;
     }
   };
+  db.bindHumanOwner = (owner) => {
+    state.datasetOwner = owner;
+    for (const row of state.consents.values()) if (row.owner === OWNER) row.owner = owner;
+  };
   return { db, state };
 }
 
@@ -108,9 +114,16 @@ function baseEnv(db, extra = {}) {
   return {
     AI_DB: db,
     AI_AGENT_TOKEN: AGENT_TOKEN,
+    __testBindHumanOwner: db.bindHumanOwner,
     FETCH_IMPL: () => { throw new Error("Unexpected real network call"); },
     ...extra
   };
+}
+
+async function humanPost(env, path, payload, label = "m7-validation") {
+  const session = await humanSession(env, { origin: "https://m7-validation.example.test", label });
+  env.__testBindHumanOwner?.(session.owner);
+  return post(path, payload, { cookie: session.cookie });
 }
 
 function galaxyFetch(calls) {
@@ -179,7 +192,7 @@ test("smarts.bio chat is a typed 403 even with flag AND authorization flag enabl
     SMARTSBIO_API_KEY: "mock-key"
   });
   const response = await chatOnRequest({
-    request: post("/api/providers/chat", { provider: "smartsbio", message: "hello" }),
+    request: await humanPost(env, "/api/providers/chat", { provider: "smartsbio", message: "hello" }, "smartsbio"),
     env
   });
   assert.equal(response.status, 403);
@@ -216,10 +229,10 @@ test("consent denial, mismatch and expiry block provider job submission", async 
     let response;
     try {
       response = await jobsOnRequest({
-        request: post("/api/providers/jobs", {
+        request: await humanPost(env, "/api/providers/jobs", {
           provider: "galaxy", tool_id: TOOL_ID, dataset_id: DATASET,
           consent_id: entry.id, size_bytes: 0
-        }),
+        }, "consent-validation"),
         env
       });
     } catch (err) {
@@ -254,7 +267,7 @@ test("plan endpoint rejects unregistered tool ids and never submits a job", asyn
   });
 
   const response = await planOnRequest({
-    request: post("/api/providers/plan", { objective: "Propose a workflow using only registered tools." }),
+    request: await humanPost(env, "/api/providers/plan", { objective: "Propose a workflow using only registered tools." }, "plan-validation"),
     env
   });
   assert.equal(response.status, 200, `plan failed: ${JSON.stringify(await response.clone().json())}`);
