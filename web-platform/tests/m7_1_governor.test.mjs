@@ -18,6 +18,8 @@ const WORKFLOW_ID = "m7-1.mock.workflow";
 const DATASET = "ds_0123456789abcdef";
 const CONSENT = "pcon_1111111111111111";
 const FUTURE = new Date(Date.now() + 3600_000).toISOString();
+const OWNER = "owner_98d272c77610bc31";
+const DS_SHA = "a".repeat(64);
 const ALERT_SQL =
   "INSERT INTO governor_alerts (public_id, provider, unit, category, ratio, kind, at) VALUES (?, ?, ?, ?, ?, ?, ?)";
 
@@ -26,7 +28,7 @@ function json(body, status = 200) {
 }
 function post(payload) {
   return new Request("https://m7-1.example.test/api/providers/jobs", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+    method: "POST", headers: { "Content-Type": "application/json", "X-Agent-Token": "m7-1-test-token" }, body: JSON.stringify(payload)
   });
 }
 function governorState(overrides = {}) {
@@ -46,6 +48,7 @@ function createProviderDb(seed = {}) {
   const state = {
     governor: seed.governor === undefined ? null : seed.governor,
     consents: new Map((seed.consents ?? []).map((row) => [row.public_id, { ...row }])),
+    datasets: new Map([[DATASET, { public_id: DATASET, owner: OWNER, sha256: DS_SHA, project_id: null }], ...((seed.datasets ?? []).map((row) => [row.public_id, { ...row }]))]),
     jobs: new Map(),
     transfers: [],
     alerts: [],
@@ -90,6 +93,11 @@ function createProviderDb(seed = {}) {
             const row = state.consents.get(stmt.values[0]);
             return { success: true, results: row ? [{ ...row }] : [] };
           }
+          if (sql === PROVIDER_SQL.getDatasetByPublicId) {
+            const row = state.datasets.get(stmt.values[0]);
+            return { success: true, results: row ? [{ ...row }] : [] };
+          }
+          if (sql === PROVIDER_SQL.getProjectByPublicId) return { success: true, results: [] };
           if (sql === PROVIDER_SQL.getProviderJob) {
             const row = state.jobs.get(stmt.values[0]);
             return { success: true, results: row ? [row] : [] };
@@ -107,6 +115,7 @@ const consent = (overrides = {}) => ({
   public_id: CONSENT, dataset_id: DATASET, provider: "galaxy", destination: "galaxy",
   scope_json: JSON.stringify({ operation: "submit_job", destination: "galaxy" }),
   granted: 1, created_at: new Date(Date.now() - 1000).toISOString(), expires_at: FUTURE,
+  owner: OWNER, dataset_sha256: DS_SHA, operation: "submit_job",
   ...overrides
 });
 

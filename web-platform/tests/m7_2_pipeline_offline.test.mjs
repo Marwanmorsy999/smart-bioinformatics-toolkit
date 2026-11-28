@@ -29,6 +29,9 @@ const FASTA = ">m7_2_seq1 OFFLINE MOCK\nACGTACGTACGT\n>m7_2_seq2\nTTTTGGGGCCCC\n
 const TEXT = "profile my FASTA statistics";
 const ALERT_SQL =
   "INSERT INTO governor_alerts (public_id, provider, unit, category, ratio, kind, at) VALUES (?, ?, ?, ?, ?, ?, ?)";
+const MOCK_AGENT_TOKEN = "m7-2-offline-agent-token";
+const OWNER = "owner_d662b7baeae61697"; // sha256(MOCK_AGENT_TOKEN)[:16]
+const DS_SHA = "a".repeat(64);
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -61,7 +64,8 @@ function createM7FakeD1(seed = {}) {
     alerts: [], heartbeats: new Map()
   };
   let nextId = 1;
-  for (const [table, rows] of Object.entries(seed.tables ?? {})) {
+  const tables = { datasets: [], projects: [], artifact_upload_ledger: [], ...(seed.tables ?? {}) };
+  for (const [table, rows] of Object.entries(tables)) {
     state.tables[table] = rows.map((row) => ({ ...row, id: row.id ?? nextId++ }));
   }
   const ensure = (table) => (state.tables[table] ??= []);
@@ -81,7 +85,8 @@ function createM7FakeD1(seed = {}) {
           if (sql === PROVIDER_SQL.insertConsentRecord) {
             state.consents.set(v[0], {
               public_id: v[0], dataset_id: v[1], provider: v[2], destination: v[3],
-              scope_json: v[4], granted: v[5], created_at: v[6], expires_at: v[7]
+              scope_json: v[4], granted: v[5], created_at: v[6], expires_at: v[7],
+              owner: v[8], dataset_sha256: v[9], operation: v[10], transfer_scope: v[11]
             });
             return ok(1);
           }
@@ -97,7 +102,7 @@ function createM7FakeD1(seed = {}) {
               public_id: v[0], provider: v[1], tool_id: v[2], operation: v[3], status: v[4],
               provider_job_id: v[5], reservation_id: v[6], dataset_id: v[7], input_hash: v[8],
               byte_count: v[9], consent_id: v[10], transfer_id: v[11], params_json: v[12],
-              created_at: v[13], finished_at: v[14], detail_json: null
+              created_at: v[13], finished_at: v[14], owner: v[15], detail_json: null
             });
             return ok(1);
           }
@@ -113,8 +118,21 @@ function createM7FakeD1(seed = {}) {
           if (sql === PROVIDER_SQL.insertArtifactRecord) {
             state.artifacts.set(v[0], {
               public_id: v[0], dataset_id: v[1], object_key: v[2], filename: v[3], mime: v[4],
-              sha256: v[5], bytes: v[6], status: v[7], created_at: v[8], deleted_at: v[9]
+              sha256: v[5], bytes: v[6], status: v[7], created_at: v[8], deleted_at: v[9], owner: v[10]
             });
+            return ok(1);
+          }
+          if (sql === PROVIDER_SQL.insertUploadLedger) {
+            ensure("artifact_upload_ledger").push({
+              id: v[0], owner: v[1], dataset_id: v[2], artifact_id: v[3],
+              bytes: v[4], status: v[5], created_at: v[6]
+            });
+            return ok(1);
+          }
+          if (sql === PROVIDER_SQL.updateUploadLedgerStatus) {
+            for (const row of ensure("artifact_upload_ledger")) {
+              if (row.artifact_id === v[1]) row.status = v[0];
+            }
             return ok(1);
           }
           if (sql === PROVIDER_SQL.markArtifactDeleted) {
@@ -164,6 +182,27 @@ function createM7FakeD1(seed = {}) {
           if (sql === PROVIDER_SQL.getConsentRecord) {
             const row = state.consents.get(stmt.values[0]);
             return { success: true, results: row ? [{ ...row }] : [] };
+          }
+          if (sql === PROVIDER_SQL.getDatasetByPublicId) {
+            const row = ensure("datasets").find((entry) => entry.public_id === stmt.values[0]);
+            return { success: true, results: row ? [{ ...row }] : [] };
+          }
+          if (sql === PROVIDER_SQL.getProjectByPublicId) {
+            const row = ensure("projects").find((entry) => entry.public_id === stmt.values[0]);
+            return { success: true, results: row ? [{ ...row }] : [] };
+          }
+          for (const quotaSql of [
+            PROVIDER_SQL.countOwnerStoredArtifacts, PROVIDER_SQL.sumOwnerStoredArtifactBytes,
+            PROVIDER_SQL.countOwnerPendingUploads, PROVIDER_SQL.sumOwnerPendingUploadBytes
+          ]) {
+            if (sql === quotaSql) {
+              const owner = stmt.values[0];
+              const stored = [...state.artifacts.values()].filter((row) => row.owner === owner && row.status === "stored");
+              const pending = ensure("artifact_upload_ledger").filter((row) => row.owner === owner && row.status === "pending");
+              const rows = sql.includes("artifact_upload_ledger") ? pending : stored;
+              const value = sql.includes("COUNT(") ? rows.length : rows.reduce((sum, row) => sum + Number(row.bytes ?? 0), 0);
+              return { success: true, results: [{ n: value }] };
+            }
           }
           if (sql === PROVIDER_SQL.getProviderJob) {
             const row = state.providerJobs.get(stmt.values[0]);
@@ -239,6 +278,7 @@ function makeEnv(db, bucket, fetchImpl) {
 }
 
 const workerFetch = createFetch(handlers);
+const OPERATOR_HEADERS = { "X-Agent-Token": MOCK_AGENT_TOKEN };
 async function call(env, method, path, body, headers = {}) {
   const init = {
     method,
@@ -313,6 +353,12 @@ test("OFFLINE/MOCK full chain: request/plan -> validation -> approval+consent ->
   assert.equal(created.plan.steps[0].backend, "local-python");
   assert.equal(created.plan.steps[0].external_egress, false);
   assert.equal(created.plan.steps[0].consent_required, false);
+  // OFFLINE/MOCK: bind the registered dataset to the operator principal.
+  const createdDataset = state.tables.datasets.find((row) => row.public_id === created.dataset_id);
+  assert.ok(createdDataset, "OFFLINE/MOCK dataset must be registered");
+  createdDataset.owner = OWNER;
+  createdDataset.project_id = null;
+  createdDataset.sha256 = createdDataset.sha256 || DS_SHA;
 
   // 2. OFFLINE/MOCK structured plan validation: the generated plan satisfies the same gate the approval handler uses.
   assert.deepEqual(validatePlan(created.plan), { valid: true, error: null });
@@ -332,7 +378,7 @@ test("OFFLINE/MOCK full chain: request/plan -> validation -> approval+consent ->
   const consentRes = await call(env, "POST", "/api/providers/consent", {
     provider: "galaxy", dataset_id: created.dataset_id, granted: true,
     scope: { operation: "submit_job", destination: "galaxy" }
-  });
+  }, OPERATOR_HEADERS);
   assert.equal(consentRes.status, 201, `OFFLINE consent failed: ${await consentRes.clone().text()}`);
   const consent = (await consentRes.json()).consent;
   assert.match(consent.id, /^pcon_[0-9a-f]{16}$/);
@@ -345,7 +391,7 @@ test("OFFLINE/MOCK full chain: request/plan -> validation -> approval+consent ->
     provider: "galaxy", tool_id: TOOL_ID, dataset_id: created.dataset_id,
     consent_id: consent.id, size_bytes: byteCount,
     input_hash: await hashInput(FASTA), params: { mode: "offline-mock" }
-  });
+  }, OPERATOR_HEADERS);
   assert.equal(submitRes.status, 202, `OFFLINE governed submit failed: ${await submitRes.clone().text()}`);
   const submitBody = await submitRes.json();
   const submitted = submitBody.job;
@@ -366,17 +412,17 @@ test("OFFLINE/MOCK full chain: request/plan -> validation -> approval+consent ->
 
   // 5. OFFLINE/MOCK job status monitoring against canned Galaxy states.
   flags.jobState = "running";
-  const runningRes = await call(env, "GET", `/api/providers/jobs/${submitted.id}`);
+  const runningRes = await call(env, "GET", `/api/providers/jobs/${submitted.id}`, undefined, OPERATOR_HEADERS);
   assert.equal(runningRes.status, 200);
   assert.equal((await runningRes.json()).job.status, JOB_STATUS.RUNNING);
   flags.jobState = "ok";
-  const doneRes = await call(env, "GET", `/api/providers/jobs/${submitted.id}`);
+  const doneRes = await call(env, "GET", `/api/providers/jobs/${submitted.id}`, undefined, OPERATOR_HEADERS);
   assert.equal(doneRes.status, 200);
   assert.equal((await doneRes.json()).job.status, JOB_STATUS.SUCCEEDED);
   assert.equal(state.providerJobs.get(submitted.id).status, JOB_STATUS.SUCCEEDED);
 
   // 6. OFFLINE/MOCK artifact discovery: only completed MOCK datasets are artifacts, still unvalidated.
-  const artifactsRes = await call(env, "GET", `/api/providers/jobs/${submitted.id}/artifacts`);
+  const artifactsRes = await call(env, "GET", `/api/providers/jobs/${submitted.id}/artifacts`, undefined, OPERATOR_HEADERS);
   assert.equal(artifactsRes.status, 200);
   const discovered = await artifactsRes.json();
   assert.equal(discovered.evidence_status, "unvalidated");
@@ -496,13 +542,13 @@ test("OFFLINE/MOCK full chain: request/plan -> validation -> approval+consent ->
   const uploadTicketRes = await call(env, "POST", "/api/artifacts/upload-url", {
     dataset_id: created.dataset_id, filename: "m7-2-mock-report.txt",
     size_bytes: new TextEncoder().encode(reportBytes).length, sha256, mime: "text/plain"
-  });
+  }, OPERATOR_HEADERS);
   assert.equal(uploadTicketRes.status, 201, `OFFLINE upload ticket failed: ${await uploadTicketRes.clone().text()}`);
   const uploadTicket = await uploadTicketRes.json();
   assert.equal(uploadTicket.execution_mode, "mock");
   assert.match(uploadTicket.upload_url, /^\/api\/artifacts\/upload\?ticket=/);
 
-  const uploadRes = await callRaw(env, "PUT", uploadTicket.upload_url, reportBytes, { "Content-Type": "text/plain" });
+  const uploadRes = await callRaw(env, "PUT", uploadTicket.upload_url, reportBytes, { "Content-Type": "text/plain", ...OPERATOR_HEADERS });
   assert.equal(uploadRes.status, 201, `OFFLINE upload failed: ${await uploadRes.clone().text()}`);
   const stored = (await uploadRes.json()).artifact;
   assert.equal(stored.sha256, sha256);

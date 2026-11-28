@@ -36,6 +36,8 @@ const PLAN = "plan_1111111111111111";
 const FASTA = ">m7_2_seq1 OFFLINE MOCK\nACGTACGTACGT\n";
 const FUTURE = new Date(Date.now() + 3_600_000).toISOString();
 const PAST = new Date(Date.now() - 3_600_000).toISOString();
+const OWNER = "owner_d662b7baeae61697";
+const DS_SHA = "a".repeat(64);
 const ALERT_SQL =
   "INSERT INTO governor_alerts (public_id, provider, unit, category, ratio, kind, at) VALUES (?, ?, ?, ?, ?, ?, ?)";
 
@@ -58,7 +60,7 @@ function consent(overrides = {}) {
   return {
     public_id: CONSENT, dataset_id: DATASET, provider: "galaxy", destination: "galaxy",
     scope_json: JSON.stringify({ operation: "submit_job", destination: "galaxy" }),
-    granted: 1, created_at: FUTURE, expires_at: FUTURE, ...overrides
+    granted: 1, created_at: FUTURE, expires_at: FUTURE, owner: OWNER, dataset_sha256: DS_SHA, operation: "submit_job", ...overrides
   };
 }
 function storedArtifact(overrides = {}) {
@@ -115,7 +117,7 @@ function createM7FakeD1(seed = {}) {
               public_id: v[0], provider: v[1], tool_id: v[2], operation: v[3], status: v[4],
               provider_job_id: v[5], reservation_id: v[6], dataset_id: v[7], input_hash: v[8],
               byte_count: v[9], consent_id: v[10], transfer_id: v[11], params_json: v[12],
-              created_at: v[13], finished_at: v[14], detail_json: null
+              created_at: v[13], finished_at: v[14], detail_json: null, owner: v[15] ?? null
             });
             return ok(1);
           }
@@ -128,6 +130,8 @@ function createM7FakeD1(seed = {}) {
             return ok(1);
           }
           if (sql === PROVIDER_SQL.insertTransfer) { state.transfers.push([...v]); return ok(1); }
+          if (sql === PROVIDER_SQL.insertUploadLedger) { return ok(1); }
+          if (sql === PROVIDER_SQL.updateUploadLedgerStatus) { return ok(1); }
           if (sql === PROVIDER_SQL.insertArtifactRecord) {
             state.artifacts.set(v[0], {
               public_id: v[0], dataset_id: v[1], object_key: v[2], filename: v[3], mime: v[4],
@@ -194,6 +198,15 @@ function createM7FakeD1(seed = {}) {
           if (sql === SQL_LIST_HEARTBEATS) {
             return { success: true, results: [...state.heartbeats.values()].map((row) => ({ ...row })) };
           }
+          if (sql === PROVIDER_SQL.getDatasetByPublicId) {
+            const ds = { public_id: DATASET, owner: OWNER, sha256: DS_SHA, project_id: null };
+            return { success: true, results: stmt.values[0] === DATASET ? [ds] : [] };
+          }
+          if (sql === PROVIDER_SQL.getProjectByPublicId) return { success: true, results: [] };
+          if (sql === PROVIDER_SQL.countOwnerStoredArtifacts) return { success: true, results: [{ n: 0 }] };
+          if (sql === PROVIDER_SQL.sumOwnerStoredArtifactBytes) return { success: true, results: [{ n: 0 }] };
+          if (sql === PROVIDER_SQL.countOwnerPendingUploads) return { success: true, results: [{ n: 0 }] };
+          if (sql === PROVIDER_SQL.sumOwnerPendingUploadBytes) return { success: true, results: [{ n: 0 }] };
           const meta = SQL_META[sql];
           if (!meta || meta.op !== "select") throw new Error(`Unexpected M7.2 all SQL: ${sql}`);
           let rows = ensure(meta.table).filter((row) => matchesWhere(row, meta.where, stmt.values));
@@ -248,6 +261,7 @@ function request(method, path, body, headers = {}) {
   const init = {
     method,
     headers: {
+      "X-Agent-Token": "m7-2-offline-agent-token",
       "CF-Connecting-IP": `m7-2-fail-${++ipSequence}`,
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       ...headers
@@ -465,7 +479,7 @@ test("OFFLINE/MOCK status monitoring observes a cancelled MOCK job and records i
       public_id: "pjob_3333333333333333", provider: "galaxy", tool_id: TOOL_ID,
       operation: "submit_job", status: JOB_STATUS.QUEUED, provider_job_id: jobs.queued_job.id,
       reservation_id: "rsv_3333333333333333", dataset_id: DATASET, byte_count: 0,
-      consent_id: CONSENT, transfer_id: "xfer_3333333333333333"
+      consent_id: CONSENT, transfer_id: "xfer_3333333333333333", owner: OWNER
     }]
   });
   const env = makeEnv(db, mockFetch([], { state: "cancelled" }));
@@ -527,13 +541,14 @@ test("OFFLINE/MOCK download authorization denial without owner token or valid co
     consents: [consent({ public_id: CONSENT2, expires_at: PAST })]
   });
   const env = makeEnv(db, mockFetch([]));
-  const anonymous = await call(env, "GET", `/api/artifacts/${ARTIFACT}/download-url`);
-  assert.equal(anonymous.status, 403);
-  const badConsent = await call(env, "GET", `/api/artifacts/${ARTIFACT}/download-url?consent_id=pcon_9999999999999999`);
+  const anonymous = await call(env, "GET", `/api/artifacts/${ARTIFACT}/download-url`, undefined, { "X-Agent-Token": "" });
+  assert.equal(anonymous.status, 401, "anonymous artifact access is rejected");
+  const operatorHeaders = { "X-Agent-Token": env.AI_AGENT_TOKEN };
+  const badConsent = await call(env, "GET", `/api/artifacts/${ARTIFACT}/download-url?consent_id=pcon_9999999999999999`, undefined, operatorHeaders);
   assert.equal(badConsent.status, 403);
-  const expiredConsent = await call(env, "GET", `/api/artifacts/${ARTIFACT}/download-url?consent_id=${CONSENT2}`);
+  const expiredConsent = await call(env, "GET", `/api/artifacts/${ARTIFACT}/download-url?consent_id=${CONSENT2}`, undefined, operatorHeaders);
   assert.equal(expiredConsent.status, 403);
-  assert.match((await expiredConsent.json()).error, /invalid or expired/i);
+  assert.match((await expiredConsent.json()).error, /invalid, not owner-bound, or expired/i);
 });
 
 test("OFFLINE/MOCK expired, tampered and wrong-operation signed tickets are rejected", async () => {

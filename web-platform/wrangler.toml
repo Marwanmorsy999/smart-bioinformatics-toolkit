@@ -16,6 +16,10 @@ assets = { directory = "./public", binding = "ASSETS", run_worker_first = true }
 GALAXY_ENABLED = "false"
 SMARTSBIO_ENABLED = "false"
 NINEROUTER_ENABLED = "false"
+# M7.15 human auth is OFF until the operator installs BETTER_AUTH_SECRET and
+# applies migrations 0014/0015. The /api/auth/* route and session validation
+# fail closed while this is not "true". No secret or provider config is here.
+AUTH_ENABLED = "false"
 
 # Private artifact storage is OPTIONAL and must be provisioned explicitly:
 #   [[r2_buckets]] binding = "ARTIFACTS" bucket_name = "<private-bucket>"
@@ -37,6 +41,9 @@ name = "smart-bioinformatics-toolkit-staging"
 assets = { directory = "./public", binding = "ASSETS", run_worker_first = true }
 
 [env.staging.vars]
+# M7.15: human auth remains OFF on staging until a secret is installed and
+# migrations are applied; fail closed. No credential is stored here.
+AUTH_ENABLED = "false"
 # M7.2: Galaxy is the first enabled provider, staging only. Production stays off.
 GALAXY_ENABLED = "true"
 SMARTSBIO_ENABLED = "false"

@@ -1,14 +1,17 @@
-// POST /api/providers/jobs/:id/cancel — cancel a job and release its reservation.
-// Authorization: owner token OR the consent_id bound to the job.
+// POST /api/providers/jobs/:id/cancel - cancel a job and release its reservation.
+// M7.15: require an authenticated principal; provider_jobs.owner must match
+// principal.owner. Cancellation keeps operator/owner; a consent id is NEVER
+// accepted as proof of ownership. Cross-user cancellation is rejected.
 
 import {
   jsonResponse, errorResponse, requireMethod, readJsonBody, getRegistry,
-  providerPayload, normalizeForApi, requireOwner, safeString
+  providerPayload, normalizeForApi, safeString
 } from "../../_lib.js";
 import { getDb, getRow, runStatement, parseJson } from "../../../ai/_lib.js";
 import { PROVIDER_SQL } from "../../_lib.js";
 import { getGovernor } from "../../_lib.js";
 import { JOB_STATUS } from "../../../../../providers/common/contract.js";
+import { requirePrincipal, isAuthUnconfigured, authErrorResponse } from "../../../auth/_lib.js";
 
 export async function onRequest(context) {
   const denied = requireMethod(context.request, "POST", "POST");
@@ -18,15 +21,17 @@ export async function onRequest(context) {
   const { payload, error } = await readJsonBody(request);
   if (error) return errorResponse(error, 400, request);
 
+  const principal = await requirePrincipal(request, env);
+  if (isAuthUnconfigured(principal)) return authErrorResponse(request, principal);
+  if (!principal) return errorResponse("Authentication required.", 401, request);
+
   const db = getDb(env);
   if (!db) return errorResponse("D1 binding is unavailable.", 503, request);
   const row = await getRow(db, PROVIDER_SQL.getProviderJob, [id]);
   if (!row) return errorResponse("Provider job not found.", 404, request);
-
-  // Cancellation is a state-changing external action: owner token required.
-  // A consent id is never accepted as proof of ownership (review finding M4).
-  const ownerError = requireOwner(request, env);
-  if (ownerError) return ownerError;
+  if (String(row.owner ?? "") !== String(principal.owner)) {
+    return errorResponse("Provider job not found.", 404, request);
+  }
 
   const registry = getRegistry(env, { fetch: env?.FETCH_IMPL });
   const provider = registry.getProvider(row.provider);
@@ -44,8 +49,6 @@ export async function onRequest(context) {
     try {
       const governor = getGovernor(env);
       await governor.initialize();
-      // The submission reservation was already consumed. Cancellation is
-      // recorded as actual usage rather than releasing a consumed reservation.
       await governor.recordUsage(row.provider, { jobs_cancelled: 1 });
     } catch { /* accounting is advisory after cancellation */ }
     return jsonResponse(providerPayload(request, env, {

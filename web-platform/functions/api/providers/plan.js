@@ -9,6 +9,7 @@ import {
 } from "./_lib.js";
 import { getDb } from "../ai/_lib.js";
 import { OPERATIONS } from "../../../providers/common/contract.js";
+import { requirePrincipal, isAuthUnconfigured, authErrorResponse } from "../auth/_lib.js";
 
 const PLAN_SCHEMA = {
   type: "object",
@@ -36,6 +37,13 @@ export async function onRequest(context) {
   const denied = requireMethod(context.request, "POST", "POST");
   if (denied) return denied;
   const { env, request } = context;
+
+  // M7.15: no provider egress before auth. Reject anonymous 401; 503 if a
+  // human cookie is presented but auth is not configured.
+  const principal = await requirePrincipal(request, env);
+  if (isAuthUnconfigured(principal)) return authErrorResponse(request, principal);
+  if (!principal) return errorResponse("Authentication required.", 401, request);
+
   const limited = rateLimit(request, "plan", 30, 5 * 60 * 1000);
   if (limited) return limited;
   const { payload, error } = await readJsonBody(request);

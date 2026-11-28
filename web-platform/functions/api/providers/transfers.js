@@ -2,7 +2,7 @@
 // Fields: source, destination, dataset id, input hash, byte count, consent,
 // timestamp, expiry, deletion status.
 
-import { jsonResponse, errorResponse, requireMethod, providerPayload, requireOwner } from "./_lib.js";
+import { jsonResponse, errorResponse, requireMethod, providerPayload, requireOperator } from "./_lib.js";
 import { getDb, listRows } from "../ai/_lib.js";
 import { PROVIDER_SQL } from "./_lib.js";
 
@@ -10,7 +10,7 @@ export async function onRequest(context) {
   const denied = requireMethod(context.request, "GET", "GET");
   if (denied) return denied;
   const { env, request } = context;
-  const ownerError = requireOwner(request, env);
+  const ownerError = requireOperator(request, env);
   if (ownerError) return ownerError;
   const db = getDb(env);
   if (!db) return errorResponse("D1 binding is unavailable.", 503, request);

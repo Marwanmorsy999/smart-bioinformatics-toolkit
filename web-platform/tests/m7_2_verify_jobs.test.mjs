@@ -25,6 +25,9 @@ const TOOL_ID = discovery.tools.find((tool) => tool.disabled !== true).id;
 const DATASET = "ds_1111111111111111";
 const CONSENT = "pcon_1111111111111111";
 const FUTURE = new Date(Date.now() + 3_600_000).toISOString();
+const MOCK_AGENT_TOKEN = "m7-2-verify-agent-token";
+const OWNER = "owner_bdca205a4a63e48d"; // sha256(MOCK_AGENT_TOKEN)[:16]
+const DS_SHA = "a".repeat(64);
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -41,7 +44,8 @@ function consentRow(overrides = {}) {
   return {
     public_id: CONSENT, dataset_id: DATASET, provider: "galaxy", destination: "galaxy",
     scope_json: JSON.stringify({ operation: "submit_job", destination: "galaxy" }),
-    granted: 1, created_at: FUTURE, expires_at: FUTURE, ...overrides
+    granted: 1, created_at: FUTURE, expires_at: FUTURE,
+    owner: OWNER, dataset_sha256: DS_SHA, operation: "submit_job", ...overrides
   };
 }
 
@@ -50,6 +54,7 @@ function makeDb(seed = {}) {
   const state = {
     governor: seed.governor ?? JSON.stringify(governorState()),
     consents: new Map((seed.consents ?? []).map((row) => [row.public_id, { ...row }])),
+    datasets: new Map([[DATASET, { public_id: DATASET, owner: OWNER, sha256: DS_SHA, project_id: null }]]),
     providerJobs: new Map(),
     transfers: []
   };
@@ -89,6 +94,11 @@ function makeDb(seed = {}) {
             const row = state.consents.get(v[0]);
             return { success: true, results: row ? [{ ...row }] : [] };
           }
+          if (sql === PROVIDER_SQL.getDatasetByPublicId) {
+            const row = state.datasets.get(v[0]);
+            return { success: true, results: row ? [{ ...row }] : [] };
+          }
+          if (sql === PROVIDER_SQL.getProjectByPublicId) return { success: true, results: [] };
           throw new Error(`Unexpected M7.2 verify all SQL: ${sql}`);
         }
       };
@@ -104,6 +114,7 @@ function makeEnv(db, fetchImpl) {
   sequence += 1;
   return {
     AI_DB: db,
+    AI_AGENT_TOKEN: MOCK_AGENT_TOKEN,
     AI_EXECUTION_MODE: "mock",
     FETCH_IMPL: fetchImpl,
     GALAXY_ENABLED: "true",
@@ -117,6 +128,7 @@ function call(env, body) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      "X-Agent-Token": MOCK_AGENT_TOKEN,
       "CF-Connecting-IP": `m7-2-verify-${++ipSequence}`
     },
     body: JSON.stringify({

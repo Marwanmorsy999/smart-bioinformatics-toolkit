@@ -1,5 +1,8 @@
-// POST /api/providers/jobs — submit a REAL governed, consent-gated provider job.
+// POST /api/providers/jobs - submit a REAL governed, consent-gated provider job.
 // No silent third-party transmission: a matching consent record is mandatory.
+// M7.15: require an authenticated principal independently; re-verify session +
+// consent + ownership + scope; no submission before all checks; single-use
+// atomic consent claim retained.
 
 import {
   jsonResponse, errorResponse, requireMethod, readJsonBody, getRegistry,
@@ -7,8 +10,9 @@ import {
   safeString, nowIso, isPublicId, rateLimit
 } from "../_lib.js";
 import { getDb, insertRow, getRow, makeId, parseJson, runStatement } from "../../ai/_lib.js";
-import { PROVIDER_SQL } from "../_lib.js";
+import { PROVIDER_SQL, verifyOwnedDataset } from "../_lib.js";
 import { OPERATIONS, JOB_STATUS } from "../../../../providers/common/contract.js";
+import { requirePrincipal, isAuthUnconfigured, authErrorResponse } from "../../auth/_lib.js";
 
 const MAX_JOB_INPUT_BYTES = 64 * 1024 * 1024;
 const CONSENT_TTL_MS = 30 * 60 * 1000;
@@ -29,6 +33,14 @@ export async function onRequest(context) {
   const denied = requireMethod(context.request, "POST", "POST");
   if (denied) return denied;
   const { env, request } = context;
+
+  // M7.15: require an authenticated principal BEFORE any provider work.
+  // Reject anonymous 401; 503 if a human cookie is presented but auth is not
+  // configured. Not relying on the consent endpoint having checked anything.
+  const principal = await requirePrincipal(request, env);
+  if (isAuthUnconfigured(principal)) return authErrorResponse(request, principal);
+  if (!principal) return errorResponse("Authentication required.", 401, request);
+
   const limited = rateLimit(request, "jobs", 20, 5 * 60 * 1000);
   if (limited) return limited;
 
@@ -59,28 +71,51 @@ export async function onRequest(context) {
   const db = getDb(env);
   if (!db) return errorResponse("D1 binding is unavailable; job submission is fail-closed.", 503, request);
 
+  // ---- M7.15 re-verify ownership + scope (no submission before all checks) --
+
+  // dataset exists, owned by principal, project owned by principal.
+  const owned = await verifyOwnedDataset(db, datasetId, principal.owner);
+  if (owned.error) return errorResponse(owned.error, owned.error.includes("not owned") ? 403 : 404, request);
+  const dataset = owned.dataset;
+
   const consent = await getRow(db, PROVIDER_SQL.getConsentRecord, [consentId]);
-  if (!consent || consent.provider !== providerId || consent.dataset_id !== datasetId) {
-    return errorResponse("Consent does not cover this provider and dataset.", 403, request, {
-      "X-Governor-Reason": "consent_mismatch"
-    });
+  if (!consent) return errorResponse("Consent does not cover this provider and dataset.", 403, request, { "X-Governor-Reason": "consent_mismatch" });
+
+  // consent.owner == principal.owner (never trust payload; single-use bound).
+  if (String(consent.owner ?? "") !== String(principal.owner)) {
+    return errorResponse("Consent is not owned by the authenticated principal.", 403, request, { "X-Governor-Reason": "consent_mismatch" });
   }
-  // A spent consent is an idempotency signal, not a generic mismatch: repeat
-  // submissions must be distinguishable from "no consent for this dataset".
+  // consent.provider == providerId
+  if (consent.provider !== providerId) {
+    return errorResponse("Consent does not cover this provider.", 403, request, { "X-Governor-Reason": "consent_mismatch" });
+  }
+  // consent.dataset_id == datasetId
+  if (consent.dataset_id !== datasetId) {
+    return errorResponse("Consent does not cover this dataset.", 403, request, { "X-Governor-Reason": "consent_mismatch" });
+  }
+  // destination matches provider
+  if (String(consent.destination ?? "") !== providerId) {
+    return errorResponse("Consent does not cover this destination.", 403, request, { "X-Governor-Reason": "consent_scope_destination" });
+  }
+  // not used_at (a spent consent is an idempotency signal -> 409)
   if (consent.used_at) {
-    return errorResponse("Consent has already been used for a submission.", 409, request, {
-      "X-Governor-Reason": "duplicate_submission"
-    });
+    return errorResponse("Consent has already been used for a submission.", 409, request, { "X-Governor-Reason": "duplicate_submission" });
   }
+  // granted=1
   if (Number(consent.granted) !== 1) {
-    return errorResponse("Consent does not cover this provider and dataset.", 403, request, {
-      "X-Governor-Reason": "consent_mismatch"
-    });
+    return errorResponse("Consent does not cover this provider and dataset.", 403, request, { "X-Governor-Reason": "consent_mismatch" });
   }
+  // not expired
   if (!consent.expires_at || Date.parse(consent.expires_at) <= Date.now()) {
     return errorResponse("Consent has expired.", 403, request, { "X-Governor-Reason": "consent_expired" });
   }
+
+  // operation matches consent.operation AND scope.operation
   const scope = parseJson(consent.scope_json) ?? {};
+  const consentOperation = consent.operation ?? scope.operation ?? null;
+  if (consentOperation && consentOperation !== operation) {
+    return errorResponse("Consent does not cover this operation.", 403, request, { "X-Governor-Reason": "consent_scope_operation" });
+  }
   if (scope.operation && scope.operation !== operation) {
     return errorResponse("Consent does not cover this operation.", 403, request, { "X-Governor-Reason": "consent_scope_operation" });
   }
@@ -88,19 +123,32 @@ export async function onRequest(context) {
     return errorResponse("Consent does not cover this destination.", 403, request, { "X-Governor-Reason": "consent_scope_destination" });
   }
 
-  // Single-use consent claim: the conditional update is the atomic gate that
-  // prevents two concurrent requests from submitting the same transfer twice.
-  // A spent consent is never restored, even if the later provider call fails.
-  const claim = await runStatement(db, PROVIDER_SQL.consumeConsent, [nowIso(), consentId]);
-  if (!(Number(claim?.meta?.changes ?? claim?.changes ?? 0) > 0)) {
-    return errorResponse("Consent has already been used for a submission.", 409, request, {
-      "X-Governor-Reason": "duplicate_submission"
-    });
+  // dataset hash matches consent.dataset_sha256
+  const datasetSha256 = String(dataset.sha256 ?? "").toLowerCase();
+  if (!consent.dataset_sha256 || String(consent.dataset_sha256).toLowerCase() !== datasetSha256) {
+    return errorResponse("Consent dataset hash does not match the dataset.", 403, request, { "X-Governor-Reason": "consent_dataset_hash_mismatch" });
   }
 
+  // byte count + input hash scope as bound
   const byteCount = Number(payload.size_bytes ?? 0);
   if (!Number.isFinite(byteCount) || byteCount < 0 || byteCount > MAX_JOB_INPUT_BYTES) {
     return errorResponse(`size_bytes must be between 0 and ${MAX_JOB_INPUT_BYTES}.`, 400, request);
+  }
+  const inputHash = safeString(payload.input_hash, 64);
+  if (scope.size_bytes !== undefined && scope.size_bytes !== null) {
+    if (Number(scope.size_bytes) !== byteCount) {
+      return errorResponse("size_bytes does not match the consent-bound scope.", 403, request, { "X-Governor-Reason": "consent_scope_size" });
+    }
+  }
+  if (scope.input_hash !== undefined && scope.input_hash !== null && scope.input_hash !== "") {
+    if (String(scope.input_hash) !== inputHash) {
+      return errorResponse("input_hash does not match the consent-bound scope.", 403, request, { "X-Governor-Reason": "consent_scope_input_hash" });
+    }
+  }
+  // ---- single-use atomic claim (after all checks, before provider egress) --
+  const claim = await runStatement(db, PROVIDER_SQL.consumeConsent, [nowIso(), consentId]);
+  if (!(Number(claim?.meta?.changes ?? claim?.changes ?? 0) > 0)) {
+    return errorResponse("Consent has already been used for a submission.", 409, request, { "X-Governor-Reason": "duplicate_submission" });
   }
 
   let governor;
@@ -117,9 +165,7 @@ export async function onRequest(context) {
     consentVerified: true, operation, idFactory: () => makeId("rsv")
   });
   if (!reserve.ok) {
-    return errorResponse(`Request refused: ${reserve.reason}.`, reserve.reason === "budget_exhausted" ? 429 : 503, request, {
-      "X-Governor-Reason": reserve.reason
-    });
+    return errorResponse(`Request refused: ${reserve.reason}.`, reserve.reason === "budget_exhausted" ? 429 : 503, request, { "X-Governor-Reason": reserve.reason });
   }
   reservations.push({ reservation: reserve, amount: 1 });
   if (byteCount > 0) {
@@ -136,7 +182,6 @@ export async function onRequest(context) {
 
   const jobId = makeId("pjob");
   const transferId = makeId("xfer");
-  const inputHash = safeString(payload.input_hash, 64);
   const createdAt = nowIso();
   let result;
   try {
@@ -159,16 +204,12 @@ export async function onRequest(context) {
     }, { fetch: env?.FETCH_IMPL });
 
     // Adapters normalize provider failures into a failed result instead of
-    // throwing. Treat that as a failure here — never persist it as submitted.
+    // throwing. Treat that as a failure here - never persist it as submitted.
     if (result?.status === "failed" || result?.error) {
       const detail = result.error?.message ?? result.error ?? "Provider submission failed.";
       const failure = new Error(String(detail).slice(0, 500));
-      // Preserve the provider's HTTP status and code so an expired key (401)
-      // or an unactivated account (403) is not misreported as a Worker 502.
       failure.status = Number(result.error?.status ?? result.error?.response?.status ?? 0) || 0;
       failure.code = result.error?.code;
-      // Preserve normalizeProviderError's default (e.g. retryable 5xx) when the
-      // adapter did not explicitly report the flag.
       if (typeof result.error?.retryable === "boolean") failure.retryable = result.error.retryable;
       throw failure;
     }
@@ -178,16 +219,14 @@ export async function onRequest(context) {
       safeString(result?.provider_job_id, 300) || jobId,
       reserve.reservation_id, datasetId, inputHash, byteCount, consentId, transferId,
       JSON.stringify({ params: payload.params ?? {}, workflow_id: workflowId || null }),
-      createdAt, null
+      createdAt, null, principal.owner
     ]);
     await insertRow(db, PROVIDER_SQL.insertTransfer, [
       transferId, datasetId, "platform-artifact-store", providerId,
       inputHash, byteCount, consentId, operation, "submitted", createdAt,
-      new Date(Date.now() + CONSENT_TTL_MS).toISOString(), null
+      new Date(Date.now() + CONSENT_TTL_MS).toISOString(), null, principal.owner
     ]);
 
-    // Post-job accounting: one submitted job/API call and the transferred bytes
-    // are actual consumption. Consume now so no reservation can leak.
     for (const entry of reservations) await governor.consume(entry.reservation.reservation_id, entry.amount);
     await governor.recordUsage(providerId, {
       jobs_submitted: 1, tool_id: toolId || workflowId,

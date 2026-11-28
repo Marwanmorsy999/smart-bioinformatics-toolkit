@@ -23,6 +23,9 @@ const GALAXY_BASE = "https://galaxy.m7-validation.invalid";
 const ROUTER_BASE = "https://router.m7-validation.invalid/v1";
 const FUTURE = new Date(Date.now() + 3600_000).toISOString();
 const PAST = new Date(Date.now() - 60_000).toISOString();
+const OWNER = "owner_7a45254e95591144";
+const DS_SHA = "a".repeat(64);
+const AGENT_TOKEN = "m7-validation-token";
 
 const GOVERNOR_ALERT_SQL =
   "INSERT INTO governor_alerts (public_id, provider, unit, category, ratio, kind, at) VALUES (?, ?, ?, ?, ?, ?, ?)";
@@ -34,7 +37,7 @@ function json(body, status = 200) {
 function post(path, payload) {
   return new Request(`https://m7-validation.example.test${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-Agent-Token": AGENT_TOKEN },
     body: JSON.stringify(payload)
   });
 }
@@ -87,6 +90,11 @@ function createProviderDb(seed = {}) {
             const row = state.consents.get(stmt.values[0]);
             return { success: true, results: row ? [{ ...row }] : [] };
           }
+          if (sql === PROVIDER_SQL.getDatasetByPublicId) {
+            const ds = { public_id: DATASET, owner: OWNER, sha256: DS_SHA, project_id: null };
+            return { success: true, results: stmt.values[0] === DATASET ? [ds] : [] };
+          }
+          if (sql === PROVIDER_SQL.getProjectByPublicId) return { success: true, results: [] };
           throw new Error(`Unexpected all SQL: ${sql}`);
         }
       };
@@ -99,6 +107,7 @@ function createProviderDb(seed = {}) {
 function baseEnv(db, extra = {}) {
   return {
     AI_DB: db,
+    AI_AGENT_TOKEN: AGENT_TOKEN,
     FETCH_IMPL: () => { throw new Error("Unexpected real network call"); },
     ...extra
   };
@@ -187,11 +196,12 @@ test("consent denial, mismatch and expiry block provider job submission", async 
     { id: "req_3333333333333333", reason: "consent_mismatch", note: "wrong dataset" },
     { id: "req_4444444444444444", reason: "consent_expired", note: "expired" }
   ];
+  const base = { dataset_id: DATASET, provider: "galaxy", destination: "galaxy", owner: OWNER, dataset_sha256: DS_SHA, operation: "submit_job", scope_json: JSON.stringify({ operation: "submit_job", destination: "galaxy" }) };
   const consents = [
-    { public_id: cases[0].id, dataset_id: DATASET, provider: "galaxy", granted: 0, expires_at: FUTURE },
-    { public_id: cases[1].id, dataset_id: DATASET, provider: "ninerouter", granted: 1, expires_at: FUTURE },
-    { public_id: cases[2].id, dataset_id: OTHER_DATASET, provider: "galaxy", granted: 1, expires_at: FUTURE },
-    { public_id: cases[3].id, dataset_id: DATASET, provider: "galaxy", granted: 1, expires_at: PAST }
+    { ...base, public_id: cases[0].id, granted: 0, expires_at: FUTURE },
+    { ...base, public_id: cases[1].id, provider: "ninerouter", destination: "ninerouter", granted: 1, expires_at: FUTURE },
+    { ...base, public_id: cases[2].id, dataset_id: OTHER_DATASET, granted: 1, expires_at: FUTURE },
+    { ...base, public_id: cases[3].id, granted: 1, expires_at: PAST }
   ];
 
   for (const entry of cases) {

@@ -24,6 +24,7 @@ const DATASET_ID = "ds_0123456789abcdef";
 const CONSENT_ID = "pcon_0123456789abcdef";
 const ARTIFACT_ID = "art_0123456789abcdef";
 const TOKEN = "verify-agent-token";
+const OWNER = "owner_a50703aa132f29fb"; // sha256(TOKEN)[:16]
 const FAKE_KEY = "FAKE-KEY-DO-NOT-LEAK";
 const encoder = new TextEncoder();
 const CONTENT = datasets.content;                       // ">seq1\nACGTACGT\n"
@@ -46,11 +47,18 @@ function codeOf(response) {
 const META = {
   ...GALAXY_ARTIFACT_SQL_META,
   [PROVIDER_SQL.getConsentRecord]: { op: "select", table: "provider_consents", where: ["public_id"] },
-  [PROVIDER_SQL.consumeConsent]: { op: "update", table: "provider_consents", where: ["public_id"], assignments: { granted: 0, used_at: 0 } }
+  [PROVIDER_SQL.consumeConsent]: { op: "update", table: "provider_consents", where: ["public_id"], assignments: { granted: 0, used_at: 0 } },
+  [PROVIDER_SQL.getDatasetByPublicId]: { op: "select", table: "datasets", where: ["public_id"] },
+  [PROVIDER_SQL.getProjectByPublicId]: { op: "select", table: "projects", where: ["public_id"] }
 };
 function fakeD1(initial = {}) {
   const state = { tables: {}, calls: [] };
-  for (const [table, rows] of Object.entries(initial)) state.tables[table] = rows.map((row) => ({ ...row }));
+  const tables = {
+    datasets: [{ public_id: DATASET_ID, owner: OWNER, sha256: CONTENT_SHA, project_id: null }],
+    projects: [],
+    ...initial
+  };
+  for (const [table, rows] of Object.entries(tables)) state.tables[table] = rows.map((row) => ({ ...row }));
   const ensure = (table) => (state.tables[table] ??= []);
   const matches = (row, where, values) => where.every((column, index) => row[column] === values[index]);
   const db = {
@@ -108,7 +116,7 @@ function consentRow(overrides = {}) {
     destination: "https://galaxy.example.invalid", scope_json: "{}", granted: 1,
     created_at: new Date().toISOString(),
     expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-    used_at: null, ...overrides
+    used_at: null, owner: OWNER, dataset_sha256: CONTENT_SHA, ...overrides
   };
 }
 function artifactRow(overrides = {}) {
@@ -166,7 +174,7 @@ function uploadRequest(headerOverrides = {}, body = CONTENT) {
     headers: {
       "X-Dataset-Id": DATASET_ID, "X-Consent-Id": CONSENT_ID,
       "X-Filename": "artifact-input.fasta", "X-Input-Hash": CONTENT_SHA,
-      "X-Size-Bytes": String(CONTENT_BYTES), ...headerOverrides
+      "X-Size-Bytes": String(CONTENT_BYTES), "X-Agent-Token": TOKEN, ...headerOverrides
     },
     body
   });

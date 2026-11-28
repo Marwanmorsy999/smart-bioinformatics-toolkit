@@ -6,11 +6,15 @@
 // before any provider transmission.
 
 import {
-  jsonResponse, requireMethod, getDb, typedError, artifactFailure,
+  jsonResponse, errorResponse, requireMethod, getDb, typedError, artifactFailure,
   requireGalaxy, headerString, verifyConsent, consumeConsent,
   MAX_UPLOAD_BYTES, isAllowedFilename, isSha256, publicArtifact,
   sanitizeFilename, artifactError, DS_ID_PATTERN
 } from "./_lib.js";
+import {
+  requirePrincipal, isAuthUnconfigured, authErrorResponse
+} from "../../auth/_lib.js";
+import { verifyOwnedDataset } from "../_lib.js";
 import { createGalaxyArtifactStore, extensionOf } from "../../../../storage/galaxy-artifacts.js";
 import { hashStream } from "../../../../storage/sha256.js";
 
@@ -29,6 +33,12 @@ export async function onRequest(context) {
   const denied = requireMethod(context.request, "POST", "POST");
   if (denied) return denied;
   const { request, env } = context;
+
+  // M7.15: no anonymous or cross-user external egress. The operator token is
+  // never promoted to a human identity; a human session is cookie-verified.
+  const principal = await requirePrincipal(request, env);
+  if (isAuthUnconfigured(principal)) return authErrorResponse(request, principal);
+  if (!principal) return errorResponse("Authentication required.", 401, request);
 
   const disabled = requireGalaxy(env, request);
   if (disabled) return disabled;
@@ -62,9 +72,21 @@ export async function onRequest(context) {
     });
   }
 
-  // Consent gate: checked BEFORE any bytes are transmitted to the provider.
+  // Ownership gate: the dataset must exist and belong to this principal
+  // (and its project, when present). Arbitrary/cross-user ids are rejected.
+  const owned = await verifyOwnedDataset(db, datasetId, principal.owner);
+  if (owned.error) {
+    return typedError(owned.error, owned.error.includes("not owned") ? 403 : 404, request, "dataset_unavailable");
+  }
+
+  // Consent gate: owner + dataset hash bound, checked BEFORE any bytes are
+  // transmitted to the provider.
   try {
-    await verifyConsent(db, { consentId, datasetId });
+    await verifyConsent(db, {
+      consentId, datasetId,
+      owner: principal.owner,
+      datasetSha256: owned.dataset.sha256
+    });
   } catch (error) {
     return artifactFailure(error, request);
   }

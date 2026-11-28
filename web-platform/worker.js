@@ -1,4 +1,4 @@
-﻿// Standalone Cloudflare Worker entrypoint.
+// Standalone Cloudflare Worker entrypoint.
 //
 // The control plane is a Worker, not a Pages project. The existing
 // functions/api/** modules keep their Pages-Functions-shaped `onRequest`
@@ -81,7 +81,8 @@ import { onRequest as onWorkspaceRunProvenance } from "./functions/api/workspace
 import { onRequest as onWorkspaceRunReport } from "./functions/api/workspace/runs/[id]/report.js";
 import { onRequest as onWorkspaceDemo } from "./functions/api/workspace/demo.js";
 import { onStatus as onAssistantStatus, onChat as onAssistantChat } from "./functions/api/assistant/index.js";
-import { errorResponse } from "./functions/api/ai/_lib.js";
+import { errorResponse, getDb } from "./functions/api/ai/_lib.js";
+import { createAuth } from "./functions/api/auth/config.js";
 
 // Stable keys let unit tests inject stubbed handlers without changing the
 // production routing table. The default map is the real onRequest handlers.
@@ -166,13 +167,19 @@ export const handlers = {
   workspaceRunReport: onWorkspaceRunReport,
   workspaceDemo: onWorkspaceDemo,
   assistantStatus: onAssistantStatus,
-  assistantChat: onAssistantChat
+  assistantChat: onAssistantChat,
+  auth: onAuth
 };
 
 // Order is explicit. Static and dynamic patterns do not overlap, but the more
 // specific dynamic routes are listed first so future additions stay unambiguous.
 // `names` maps capture groups to the `params` object the handlers expect.
 const ROUTES = [
+  // M7.15 Better Auth. Handled before API 404; fails closed (503) unless
+  // AUTH_ENABLED==='true', BETTER_AUTH_SECRET is set and D1 is bound. No
+  // plugins, no OAuth, no invented external config. Built-in email/password
+  // only; no email is sent.
+  { key: "auth", re: /^\/api\/auth(?:\/.*)?$/, names: [] },
   // S Bio Assistant gateway. Explicit static routes before every catch-all so
   // an /api/assistant/** path can never fall through to a static HTML page.
   { key: "assistantStatus", re: /^\/api\/assistant\/status\/?$/, names: [] },
@@ -372,11 +379,28 @@ export function createFetch(handlerMap = handlers) {
   };
 }
 
+// M7.15 /api/auth/* : Better Auth handler. Fresh instance per request with
+// baseURL = request origin. Fail closed 503 if not configured.
+async function onAuth(context) {
+  const { request, env } = context;
+  if (env?.AUTH_ENABLED !== "true" || !env?.BETTER_AUTH_SECRET || !getDb(env)) {
+    return errorResponse("Authentication is not configured for this deployment.", 503, request);
+  }
+  let origin;
+  try {
+    origin = new URL(request.url).origin;
+  } catch {
+    return errorResponse("Invalid request URL.", 400, request);
+  }
+  const auth = createAuth(env, { baseURL: origin });
+  try {
+    return await auth.handler(request);
+  } catch {
+    // Fail closed; never leak auth internals or tokens.
+    return errorResponse("Authentication is not configured for this deployment.", 503, request);
+  }
+}
+
 export const fetch = createFetch();
 
 export default { fetch };
-
-
-
-
-

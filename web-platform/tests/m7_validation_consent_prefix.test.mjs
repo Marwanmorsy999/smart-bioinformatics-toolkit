@@ -11,6 +11,9 @@ import { PROVIDER_SQL } from "../functions/api/providers/_lib.js";
 import { onRequest as consentOnRequest } from "../functions/api/providers/consent.js";
 
 const DATASET = "ds_0123456789abcdef";
+const OWNER = "owner_1e907dece97b9ae2";
+const AGENT_TOKEN = "consent-prefix-token";
+const DS_SHA = "a".repeat(64);
 
 function createDb() {
   const rows = [];
@@ -24,7 +27,11 @@ function createDb() {
           if (sql === PROVIDER_SQL.insertConsentRecord) { rows.push([...stmt.values]); return { success: true, meta: { changes: 1 } }; }
           throw new Error(`Unexpected SQL: ${sql}`);
         },
-        async all() { throw new Error(`Unexpected SQL: ${sql}`); }
+        async all() {
+            if (sql === PROVIDER_SQL.getDatasetByPublicId) return { success: true, results: [{ public_id: DATASET, owner: OWNER, sha256: DS_SHA, project_id: null }] };
+            if (sql === PROVIDER_SQL.getProjectByPublicId) return { success: true, results: [] };
+            throw new Error(`Unexpected SQL: ${sql}`);
+          }
       };
       return stmt;
     }
@@ -34,14 +41,14 @@ function createDb() {
 function post(path, payload) {
   return new Request(`https://m7-validation.example.test${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-Agent-Token": AGENT_TOKEN },
     body: JSON.stringify(payload)
   });
 }
 
 test("consent ids issued by /api/providers/consent are accepted by /api/providers/jobs validation", async () => {
   const db = createDb();
-  const env = { AI_DB: db };
+  const env = { AI_DB: db, AI_AGENT_TOKEN: AGENT_TOKEN };
   const response = await consentOnRequest({
     request: post("/api/providers/consent", {
       provider: "galaxy", dataset_id: DATASET, granted: true, ttl_seconds: 60

@@ -23,21 +23,31 @@ export {
 export const PROVIDER_SQL = {
   getGovernorState: "SELECT state_json FROM provider_governor_state WHERE singleton = ?",
   putGovernorState: "INSERT INTO provider_governor_state (singleton, state_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(singleton) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at",
-  insertProviderJob: "INSERT INTO provider_jobs (public_id, provider, tool_id, operation, status, provider_job_id, reservation_id, dataset_id, input_hash, byte_count, consent_id, transfer_id, params_json, created_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  insertProviderJob: "INSERT INTO provider_jobs (public_id, provider, tool_id, operation, status, provider_job_id, reservation_id, dataset_id, input_hash, byte_count, consent_id, transfer_id, params_json, created_at, finished_at, owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   getProviderJob: "SELECT * FROM provider_jobs WHERE public_id = ?",
   updateProviderJob: "UPDATE provider_jobs SET status = ?, finished_at = ?, detail_json = ? WHERE public_id = ?",
-  insertTransfer: "INSERT INTO provider_transfers (public_id, dataset_id, source, destination, input_hash, byte_count, consent_id, operation, status, created_at, expires_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  insertTransfer: "INSERT INTO provider_transfers (public_id, dataset_id, source, destination, input_hash, byte_count, consent_id, operation, status, created_at, expires_at, deleted_at, owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   getTransfer: "SELECT * FROM provider_transfers WHERE public_id = ?",
   listTransfers: "SELECT * FROM provider_transfers ORDER BY created_at DESC LIMIT ?",
-  insertConsentRecord: "INSERT INTO provider_consents (public_id, dataset_id, provider, destination, scope_json, granted, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  insertConsentRecord: "INSERT INTO provider_consents (public_id, dataset_id, provider, destination, scope_json, granted, created_at, expires_at, owner, dataset_sha256, operation, transfer_scope) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   getConsentRecord: "SELECT * FROM provider_consents WHERE public_id = ?",
   // Single-use consent: after a successful submission the record is spent, so
   // the same consent cannot authorize a second external transfer.
   consumeConsent: "UPDATE provider_consents SET granted = 0, used_at = ? WHERE public_id = ? AND granted = 1",
-  insertArtifactRecord: "INSERT INTO provider_artifacts (public_id, dataset_id, object_key, filename, mime, sha256, bytes, status, created_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  insertArtifactRecord: "INSERT INTO provider_artifacts (public_id, dataset_id, object_key, filename, mime, sha256, bytes, status, created_at, deleted_at, owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   getArtifactRecord: "SELECT * FROM provider_artifacts WHERE public_id = ?",
   markArtifactDeleted: "UPDATE provider_artifacts SET status = ?, deleted_at = ? WHERE public_id = ?",
-  listGovernorAlerts: "SELECT * FROM governor_alerts ORDER BY at DESC LIMIT ?"
+  listGovernorAlerts: "SELECT * FROM governor_alerts ORDER BY at DESC LIMIT ?",
+  // M7.15 ownership + consent binding + artifact quota. Additive columns come
+  // from migration 0015; existing rows keep NULL and simply match nothing.
+  getDatasetByPublicId: "SELECT * FROM datasets WHERE public_id = ?",
+  getProjectByPublicId: "SELECT * FROM projects WHERE public_id = ?",
+  countOwnerStoredArtifacts: "SELECT COUNT(*) AS n FROM provider_artifacts WHERE owner = ? AND status = 'stored'",
+  sumOwnerStoredArtifactBytes: "SELECT COALESCE(SUM(bytes), 0) AS n FROM provider_artifacts WHERE owner = ? AND status = 'stored'",
+  countOwnerPendingUploads: "SELECT COUNT(*) AS n FROM artifact_upload_ledger WHERE owner = ? AND status = 'pending'",
+  sumOwnerPendingUploadBytes: "SELECT COALESCE(SUM(bytes), 0) AS n FROM artifact_upload_ledger WHERE owner = ? AND status = 'pending'",
+  insertUploadLedger: "INSERT INTO artifact_upload_ledger (id, owner, dataset_id, artifact_id, bytes, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  updateUploadLedgerStatus: "UPDATE artifact_upload_ledger SET status = ? WHERE artifact_id = ?"
 };
 
 const registryCache = new Map();
@@ -148,6 +158,14 @@ export function requireOwner(request, env) {
   return agentTokenError(request, env);
 }
 
+// M7.15: operator-only routes (transfers, budget, emergency-stop, agent
+// polling). Unchanged operator credential; constant-time; never a human
+// session. `requireOperator` is the explicit name; `requireOwner` is kept as
+// an alias for existing callers.
+export function requireOperator(request, env) {
+  return agentTokenError(request, env);
+}
+
 // Best-effort in-memory abuse control for public, budget-consuming endpoints.
 // Worker isolates are ephemeral, so this is NOT a durable quota: real public
 // release requires per-user authentication (see DATA_TRANSFER_AND_PRIVACY.md).
@@ -180,4 +198,36 @@ export function executionMode(env) {
 
 export function providerPayload(request, env, extra = {}) {
   return { execution_mode: executionMode(env), generated_at: nowIso(), ...extra };
+}
+
+// M7.15 ownership check. A dataset is usable only if it exists
+// (datasets.public_id == datasetId), is owned by the principal
+// (datasets.owner == owner), and -- when it names a project -- that project
+// exists and is owned by the principal (projects.owner == owner). Arbitrary or
+// cross-user dataset ids are rejected. Fails closed on any store error.
+export async function verifyOwnedDataset(db, datasetId, owner) {
+  if (!db) return { dataset: null, error: "D1 binding is unavailable." };
+  let dataset;
+  try {
+    dataset = await getRow(db, PROVIDER_SQL.getDatasetByPublicId, [datasetId]);
+  } catch {
+    return { dataset: null, error: "Dataset store is unavailable." };
+  }
+  if (!dataset) return { dataset: null, error: "Dataset not found." };
+  if (String(dataset.owner ?? "") !== String(owner)) {
+    return { dataset: null, error: "Dataset is not owned by the authenticated principal." };
+  }
+  if (dataset.project_id) {
+    let project;
+    try {
+      project = await getRow(db, PROVIDER_SQL.getProjectByPublicId, [dataset.project_id]);
+    } catch {
+      return { dataset: null, error: "Project store is unavailable." };
+    }
+    if (!project) return { dataset: null, error: "Dataset project not found." };
+    if (String(project.owner ?? "") !== String(owner)) {
+      return { dataset: null, error: "Dataset project is not owned by the authenticated principal." };
+    }
+  }
+  return { dataset, error: null };
 }

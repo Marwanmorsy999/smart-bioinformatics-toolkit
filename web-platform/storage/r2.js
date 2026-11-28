@@ -102,7 +102,7 @@ export function createArtifactStore(env) {
     return `datasets/${payload.dataset_id}/${payload.sha256}/${sanitizeFilename(payload.filename)}`;
   }
 
-  async function createUploadTicket({ dataset_id, filename, size_bytes, sha256, mime = "application/octet-stream", ttl_seconds, artifact_id }) {
+  async function createUploadTicket({ dataset_id, filename, size_bytes, sha256, mime = "application/octet-stream", ttl_seconds, artifact_id, owner }) {
     const cleanName = sanitizeFilename(filename);
     if (!isAllowedFilename(cleanName)) throw new Error("File type is not allowed.");
     const bytes = Number(size_bytes);
@@ -115,7 +115,11 @@ export function createArtifactStore(env) {
     const payload = {
       op: "upload", dataset_id: String(dataset_id), filename: cleanName,
       size_bytes: bytes, sha256: String(sha256).toLowerCase(), mime: String(mime).slice(0, 120),
-      artifact_id: String(artifact_id ?? "")
+      artifact_id: String(artifact_id ?? ""),
+      // M7.15: owner is bound into the signed ticket; provider_artifacts.owner
+      // and artifact_upload_ledger.owner are recorded from it. Never from
+      // unsigned caller data.
+      owner: String(owner ?? "")
     };
     payload.object_key = objectKey(payload);
     const token = await sign(payload, ttl_seconds);
@@ -132,7 +136,8 @@ export function createArtifactStore(env) {
       size_bytes: payload.size_bytes,
       sha256: payload.sha256,
       mime: payload.mime,
-      object_key: payload.object_key
+      object_key: payload.object_key,
+      owner: payload.owner
     };
   }
 

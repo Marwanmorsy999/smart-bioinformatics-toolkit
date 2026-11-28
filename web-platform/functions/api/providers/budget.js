@@ -4,7 +4,7 @@
 
 import {
   jsonResponse, errorResponse, requireMethod, readJsonBody,
-  requireOwner, providerPayload, safeString
+  requireOperator, providerPayload, safeString
 } from "./_lib.js";
 import { getGovernor } from "./_lib.js";
 import { PROVIDER_IDS } from "../../../providers/common/contract.js";
@@ -13,7 +13,7 @@ export async function onRequest(context) {
   const denied = requireMethod(context.request, "POST", "POST");
   if (denied) return denied;
   const { env, request } = context;
-  const ownerError = requireOwner(request, env);
+  const ownerError = requireOperator(request, env);
   if (ownerError) return ownerError;
   const { payload, error } = await readJsonBody(request);
   if (error) return errorResponse(error, 400, request);

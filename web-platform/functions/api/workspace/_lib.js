@@ -22,6 +22,7 @@ import {
 } from "../ai/_lib.js";
 import { requireOwner } from "../providers/_lib.js";
 import { getWorkflow } from "./catalog.js";
+import { getSession, isAuthUnconfigured, authErrorResponse } from "../auth/_lib.js";
 
 export const WORKSPACE_STATES = Object.freeze([
   "draft",
@@ -64,11 +65,24 @@ const MAX_PARAMS_CHARS = 16 * 1024;
 // --------------------------------------------------------------- auth / db
 
 /**
- * Check the existing operator token and derive a NON-SECRET owner principal.
- * Different token values produce different owners; the token itself is never
- * persisted, logged or returned.
+ * Derive a NON-SECRET owner principal. M7.15 order:
+ *   1. server-verified human session -> owner "usr_<userId>"
+ *   2. else existing operator token (X-Agent-Token) -> owner_<sha256(token)[:16]>
+ *   3. else reject anonymous
+ * A human cookie presented but unconfigured is 503. Browser-supplied user ids
+ * are never trusted. The raw token is never stored, audited or returned.
  */
 export async function deriveOwner(request, env) {
+  // Human session first. X-Agent-Token is never promoted to a human identity.
+  const session = await getSession(request, env);
+  if (isAuthUnconfigured(session)) {
+    return { owner: null, error: authErrorResponse(request, session) };
+  }
+  if (session && session.user && session.user.id) {
+    return { owner: `usr_${String(session.user.id)}`, error: null };
+  }
+
+  // Operator token (existing). requireOwner == agentTokenError.
   const denied = requireOwner(request, env);
   if (denied) return { owner: null, error: denied };
   const token = request.headers.get("X-Agent-Token") ?? "";

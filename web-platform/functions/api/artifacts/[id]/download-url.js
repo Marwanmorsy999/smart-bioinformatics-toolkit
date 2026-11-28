@@ -1,16 +1,24 @@
-// GET /api/artifacts/:id/download-url — short-lived signed download ticket.
-// Authorization: owner token, OR a valid consent for the artifact's dataset.
+// GET /api/artifacts/:id/download-url - short-lived signed download ticket.
+// M7.15: require an authenticated principal; artifact owner matches principal,
+// OR a valid consent bound to the principal + artifact dataset. No anonymous.
+// Cross-user artifact access is rejected.
 
 import {
   jsonResponse, errorResponse, requireMethod, providerPayload,
-  getStore, PROVIDER_SQL, getDb, getRow, requireOwner, safeString
+  getStore, PROVIDER_SQL, getDb, getRow, safeString
 } from "../_lib.js";
+import { requirePrincipal, isAuthUnconfigured, authErrorResponse } from "../../auth/_lib.js";
 
 export async function onRequest(context) {
   const denied = requireMethod(context.request, "GET", "GET");
   if (denied) return denied;
   const { env, request, params } = context;
   const id = String(params?.id ?? "");
+
+  const principal = await requirePrincipal(request, env);
+  if (isAuthUnconfigured(principal)) return authErrorResponse(request, principal);
+  if (!principal) return errorResponse("Authentication required.", 401, request);
+
   const db = getDb(env);
   if (!db) return errorResponse("D1 binding is unavailable.", 503, request);
   const row = await getRow(db, PROVIDER_SQL.getArtifactRecord, [id]);
@@ -18,15 +26,22 @@ export async function onRequest(context) {
     return errorResponse("Artifact is unavailable.", 404, request);
   }
 
-  if (requireOwner(request, env) !== null) {
+  const isOwner = String(row.owner ?? "") === String(principal.owner);
+  if (!isOwner) {
+    // OR a valid consent bound to the principal + artifact dataset.
     const consentId = safeString(new URL(request.url).searchParams.get("consent_id"), 100);
     if (!/^pcon_[0-9a-f]{16}$/.test(consentId)) {
-      return errorResponse("An owner token or a valid consent_id is required.", 403, request);
+      return errorResponse("Artifact owner or a valid consent_id is required.", 403, request);
     }
     const consent = await getRow(db, PROVIDER_SQL.getConsentRecord, [consentId]);
-    if (!consent || consent.granted !== 1 || consent.dataset_id !== row.dataset_id
-        || !consent.expires_at || Date.parse(consent.expires_at) <= Date.now()) {
-      return errorResponse("Consent is invalid or expired for this dataset.", 403, request);
+    const validConsent = consent
+      && Number(consent.granted) === 1
+      && !consent.used_at
+      && String(consent.owner ?? "") === String(principal.owner)
+      && consent.dataset_id === row.dataset_id
+      && consent.expires_at && Date.parse(consent.expires_at) > Date.now();
+    if (!validConsent) {
+      return errorResponse("Consent is invalid, not owner-bound, or expired for this dataset.", 403, request);
     }
   }
 

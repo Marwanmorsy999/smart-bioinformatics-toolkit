@@ -20,6 +20,8 @@ const CONSENT2 = "pcon_2222222222222222";
 const ART = "art_aaaaaaaaaaaaaaaa";
 const FUTURE = new Date(Date.now() + 3600_000).toISOString();
 const PAST = new Date(Date.now() - 60_000).toISOString();
+const OWNER = "owner_67876898743856a6";
+const DS_SHA = "a".repeat(64);
 const ALERT_SQL =
   "INSERT INTO governor_alerts (public_id, provider, unit, category, ratio, kind, at) VALUES (?, ?, ?, ?, ?, ?, ?)";
 
@@ -33,7 +35,7 @@ function post(payload) {
   sequence += 1;
   return new Request("https://m7-1-verify.example.test/api/providers/jobs", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "CF-Connecting-IP": `203.0.113.${sequence % 200 + 1}` },
+    headers: { "Content-Type": "application/json", "X-Agent-Token": "m7-1-verify-token", "CF-Connecting-IP": `203.0.113.${sequence % 200 + 1}` },
     body: JSON.stringify(payload)
   });
 }
@@ -108,6 +110,11 @@ function createProviderDb(seed = {}) {
             const row = state.artifacts?.get(stmt.values[0]);
             return { success: true, results: row ? [{ ...row }] : [] };
           }
+          if (sql === PROVIDER_SQL.getDatasetByPublicId) {
+            const ds = { public_id: DATASET, owner: OWNER, sha256: DS_SHA, project_id: null };
+            return { success: true, results: stmt.values[0] === DATASET ? [ds] : [] };
+          }
+          if (sql === PROVIDER_SQL.getProjectByPublicId) return { success: true, results: [] };
           throw new Error(`Unexpected all SQL: ${sql}`);
         }
       };
@@ -120,7 +127,7 @@ function createProviderDb(seed = {}) {
 const consent = (overrides = {}) => ({
   public_id: CONSENT, dataset_id: DATASET, provider: "galaxy", destination: "galaxy",
   scope_json: JSON.stringify({ operation: "submit_job", destination: "galaxy" }),
-  granted: 1, created_at: new Date(Date.now() - 1000).toISOString(), expires_at: FUTURE,
+  granted: 1, created_at: new Date(Date.now() - 1000).toISOString(), expires_at: FUTURE, owner: OWNER, dataset_sha256: DS_SHA, operation: "submit_job",
   ...overrides
 });
 
@@ -247,17 +254,19 @@ test("registry: enabled-but-unconfigured providers advertise zero tools", async 
   assert.deepEqual(await registry.advertisedTools({ fetch: env.FETCH_IMPL }), []);
 });
 
+
+
 test("artifact download: anonymous and other-dataset consents are denied", async () => {
   const state = {
     artifacts: new Map([[ART, {
       public_id: ART, dataset_id: DATASET, object_key: `datasets/${DATASET}/hash/sample.fasta`,
       filename: "sample.fasta", mime: "text/plain", sha256: "hash", bytes: 8,
-      status: "stored", created_at: new Date().toISOString(), deleted_at: null
+      status: "stored", created_at: new Date().toISOString(), deleted_at: null, owner: "usr_other"
     }]]),
     consents: new Map([
-      [CONSENT, { public_id: CONSENT, dataset_id: DATASET, granted: 1, expires_at: FUTURE }],
-      [CONSENT2, { public_id: CONSENT2, dataset_id: OTHER_DATASET, granted: 1, expires_at: FUTURE }],
-      ["pcon_4444444444444444", { public_id: "pcon_4444444444444444", dataset_id: DATASET, granted: 1, expires_at: PAST }]
+      [CONSENT, { public_id: CONSENT, dataset_id: DATASET, granted: 1, expires_at: FUTURE, owner: OWNER }],
+      [CONSENT2, { public_id: CONSENT2, dataset_id: OTHER_DATASET, granted: 1, expires_at: FUTURE, owner: OWNER }],
+      ["pcon_4444444444444444", { public_id: "pcon_4444444444444444", dataset_id: DATASET, granted: 1, expires_at: PAST, owner: OWNER }]
     ])
   };
   const db = {
@@ -287,9 +296,11 @@ test("artifact download: anonymous and other-dataset consents are denied", async
     ARTIFACTS: { async get() { return null; }, async put() {}, async delete() {} },
     ARTIFACT_SIGNING_KEY: "m7-1-verify-signing-key-not-a-real-secret"
   };
-  const call = (query) => downloadUrl({ request: get(`/api/artifacts/${ART}/download-url${query}`), env, params: { id: ART } });
+  const auth = { "X-Agent-Token": "m7-1-verify-token" };
+  // authenticated principal; artifact NOT owner-owned; ownership via consent.
+  const call = (query, headers = auth) => downloadUrl({ request: get(`/api/artifacts/${ART}/download-url${query}`, headers), env, params: { id: ART } });
 
-  assert.equal((await call("")).status, 403, "anonymous caller must be denied");
+  assert.equal((await call("", {})).status, 401, "anonymous caller must be denied");
   assert.equal((await call(`?consent_id=${CONSENT2}`)).status, 403, "consent for another dataset must be denied");
   assert.equal((await call("?consent_id=pcon_4444444444444444")).status, 403, "expired consent must be denied");
   const allowed = await call(`?consent_id=${CONSENT}`);

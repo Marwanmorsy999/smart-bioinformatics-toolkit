@@ -42,6 +42,9 @@ const SECRET = "MOCK-API-KEY-DO-NOT-LEAK-4c1f9a2e";
 const BYTE_MARKER = "MOCK-OUTPUT-BYTES-DO-NOT-STORE-IN-D1";
 const FUTURE = new Date(Date.now() + 3_600_000).toISOString();
 const PAST = new Date(Date.now() - 3_600_000).toISOString();
+const MOCK_AGENT_TOKEN = "m7-2-offline-agent-token";
+const OWNER = "owner_d662b7baeae61697"; // sha256(MOCK_AGENT_TOKEN)[:16]
+const DS_SHA = "a".repeat(64);
 const ALERT_SQL =
   "INSERT INTO governor_alerts (public_id, provider, unit, category, ratio, kind, at) VALUES (?, ?, ?, ?, ?, ?, ?)";
 
@@ -63,15 +66,21 @@ function consent(overrides = {}) {
   return {
     public_id: CONSENT, dataset_id: DATASET, provider: "galaxy", destination: "galaxy",
     scope_json: JSON.stringify({ operation: "submit_job", destination: "galaxy" }),
-    granted: 1, created_at: FUTURE, expires_at: FUTURE, ...overrides
+    granted: 1, created_at: FUTURE, expires_at: FUTURE,
+    owner: OWNER, dataset_sha256: DS_SHA, operation: "submit_job",
+    transfer_scope: JSON.stringify({ provider: "galaxy", destination: "galaxy", operation: "submit_job" }),
+    ...overrides
   };
 }
 function storedArtifact(overrides = {}) {
   return {
     public_id: ARTIFACT, dataset_id: DATASET, object_key: "galaxy/mock/report.txt",
     filename: "report.txt", mime: "text/plain", sha256: "0".repeat(64), bytes: 4,
-    status: "stored", created_at: FUTURE, deleted_at: null, ...overrides
+    status: "stored", created_at: FUTURE, deleted_at: null, owner: OWNER, ...overrides
   };
+}
+function ownedDataset(id = DATASET, overrides = {}) {
+  return { public_id: id, owner: OWNER, sha256: DS_SHA, project_id: null, ...overrides };
 }
 
 // Purpose-built MOCK D1: covers only the statements used by these paths.
@@ -87,7 +96,12 @@ function createFakeD1(seed = {}) {
     audit: [], alerts: [], heartbeats: new Map()
   };
   let nextId = 1;
-  for (const [table, rows] of Object.entries(seed.tables ?? {})) {
+  const tables = {
+    datasets: [ownedDataset(), ownedDataset(OTHER_DATASET)],
+    projects: [],
+    ...(seed.tables ?? {})
+  };
+  for (const [table, rows] of Object.entries(tables)) {
     state.tables[table] = rows.map((row) => ({ ...row, id: row.id ?? nextId++ }));
   }
   const ensure = (table) => (state.tables[table] ??= []);
@@ -104,7 +118,8 @@ function createFakeD1(seed = {}) {
           if (sql === PROVIDER_SQL.insertConsentRecord) {
             state.consents.set(v[0], {
               public_id: v[0], dataset_id: v[1], provider: v[2], destination: v[3],
-              scope_json: v[4], granted: v[5], created_at: v[6], expires_at: v[7]
+              scope_json: v[4], granted: v[5], created_at: v[6], expires_at: v[7],
+              owner: v[8], dataset_sha256: v[9], operation: v[10], transfer_scope: v[11]
             });
             return ok(1);
           }
@@ -120,7 +135,7 @@ function createFakeD1(seed = {}) {
               public_id: v[0], provider: v[1], tool_id: v[2], operation: v[3], status: v[4],
               provider_job_id: v[5], reservation_id: v[6], dataset_id: v[7], input_hash: v[8],
               byte_count: v[9], consent_id: v[10], transfer_id: v[11], params_json: v[12],
-              created_at: v[13], finished_at: v[14], detail_json: null
+              created_at: v[13], finished_at: v[14], owner: v[15], detail_json: null
             });
             return ok(1);
           }
@@ -134,8 +149,21 @@ function createFakeD1(seed = {}) {
           if (sql === PROVIDER_SQL.insertArtifactRecord) {
             state.artifacts.set(v[0], {
               public_id: v[0], dataset_id: v[1], object_key: v[2], filename: v[3], mime: v[4],
-              sha256: v[5], bytes: v[6], status: v[7], created_at: v[8], deleted_at: v[9]
+              sha256: v[5], bytes: v[6], status: v[7], created_at: v[8], deleted_at: v[9], owner: v[10]
             });
+            return ok(1);
+          }
+          if (sql === PROVIDER_SQL.insertUploadLedger) {
+            ensure("artifact_upload_ledger").push({
+              id: v[0], owner: v[1], dataset_id: v[2], artifact_id: v[3],
+              bytes: v[4], status: v[5], created_at: v[6]
+            });
+            return ok(1);
+          }
+          if (sql === PROVIDER_SQL.updateUploadLedgerStatus) {
+            for (const row of ensure("artifact_upload_ledger")) {
+              if (row.artifact_id === v[1]) row.status = v[0];
+            }
             return ok(1);
           }
           if (sql === PROVIDER_SQL.markArtifactDeleted) {
@@ -195,6 +223,27 @@ function createFakeD1(seed = {}) {
           if (sql === PROVIDER_SQL.getConsentRecord) {
             const row = state.consents.get(stmt.values[0]);
             return { success: true, results: row ? [{ ...row }] : [] };
+          }
+          if (sql === PROVIDER_SQL.getDatasetByPublicId) {
+            const row = ensure("datasets").find((entry) => entry.public_id === stmt.values[0]);
+            return { success: true, results: row ? [{ ...row }] : [] };
+          }
+          if (sql === PROVIDER_SQL.getProjectByPublicId) {
+            const row = ensure("projects").find((entry) => entry.public_id === stmt.values[0]);
+            return { success: true, results: row ? [{ ...row }] : [] };
+          }
+          for (const quotaSql of [
+            PROVIDER_SQL.countOwnerStoredArtifacts, PROVIDER_SQL.sumOwnerStoredArtifactBytes,
+            PROVIDER_SQL.countOwnerPendingUploads, PROVIDER_SQL.sumOwnerPendingUploadBytes
+          ]) {
+            if (sql === quotaSql) {
+              const owner = stmt.values[0];
+              const stored = [...state.artifacts.values()].filter((row) => row.owner === owner && row.status === "stored");
+              const pending = ensure("artifact_upload_ledger").filter((row) => row.owner === owner && row.status === "pending");
+              const rows = sql.includes("artifact_upload_ledger") ? pending : stored;
+              const value = sql.includes("COUNT(") ? rows.length : rows.reduce((sum, row) => sum + Number(row.bytes ?? 0), 0);
+              return { success: true, results: [{ n: value }] };
+            }
           }
           if (sql === PROVIDER_SQL.getProviderJob) {
             const row = state.providerJobs.get(stmt.values[0]);
@@ -264,11 +313,12 @@ function request(method, path, body, headers = {}) {
 async function call(env, method, path, body, headers = {}) {
   return workerFetch(request(method, path, body, headers), env, {});
 }
+const OPERATOR_HEADERS = { "X-Agent-Token": MOCK_AGENT_TOKEN };
 function submit(env, overrides = {}) {
   return call(env, "POST", "/api/providers/jobs", {
     provider: "galaxy", tool_id: TOOL_ID, dataset_id: DATASET, consent_id: CONSENT,
     size_bytes: 0, ...overrides
-  });
+  }, OPERATOR_HEADERS);
 }
 
 // Canned MOCK Galaxy server. No value here is a real provider response.
@@ -442,19 +492,19 @@ test("OFFLINE/MOCK deleted/expired Galaxy datasets (404/410) are not surfaced or
 
 test("OFFLINE/MOCK unauthorized download: no owner token, wrong job dataset, unknown artifact", async () => {
   const { db, state } = createFakeD1({
-    artifacts: [storedArtifact()],
-    consents: [consent({ public_id: CONSENT2, dataset_id: OTHER_DATASET })]
+    artifacts: [storedArtifact({ owner: "usr_other-user" })],
+    consents: [consent({ public_id: CONSENT2, dataset_id: OTHER_DATASET, owner: "usr_other-user" })]
   });
   const env = makeEnv(db, async () => json(errors.not_found_404, 404));
 
   const anonymous = await call(env, "GET", `/api/artifacts/${ARTIFACT}/download-url`);
-  assert.equal(anonymous.status, 403);
-  assert.match(await bodyText(anonymous), /owner token or a valid consent_id/);
+  assert.equal(anonymous.status, 401);
+  assert.match(await bodyText(anonymous), /Authentication required/);
   await assertNoSecretInResponse(anonymous, "anonymous download");
 
-  const wrongJob = await call(env, "GET", `/api/artifacts/${ARTIFACT}/download-url?consent_id=${CONSENT2}`);
+  const wrongJob = await call(env, "GET", `/api/artifacts/${ARTIFACT}/download-url?consent_id=${CONSENT2}`, undefined, OPERATOR_HEADERS);
   assert.equal(wrongJob.status, 403, "consent bound to another job's dataset must not authorize retrieval");
-  assert.match(await bodyText(wrongJob), /invalid or expired/i);
+  assert.match(await bodyText(wrongJob), /invalid, not owner-bound, or expired/i);
 
   const unregistered = await call(env, "GET", `/api/artifacts/${MISSING_ARTIFACT}/download-url`, undefined, {
     "X-Agent-Token": env.AI_AGENT_TOKEN
@@ -472,7 +522,7 @@ test("OFFLINE/MOCK oversized upload and oversized job input are rejected before 
   const huge = await call(env, "POST", "/api/artifacts/upload-url", {
     dataset_id: DATASET, filename: "huge.fasta", size_bytes: 64 * 1024 * 1024 + 1,
     sha256: "0".repeat(64)
-  });
+  }, OPERATOR_HEADERS);
   assert.equal(huge.status, 400);
   assert.match(await bodyText(huge), /File size/);
 
@@ -543,7 +593,8 @@ test("OFFLINE/MOCK cancelled job is recorded once and the cancel call is not ret
       public_id: "pjob_a111111111111111", provider: "galaxy", tool_id: TOOL_ID,
       operation: "submit_job", status: "queued", provider_job_id: jobs.queued_job.id,
       reservation_id: "rsv_a111111111111111", dataset_id: DATASET, byte_count: 0,
-      consent_id: CONSENT, transfer_id: "xfer_a111111111111111", input_hash: "0".repeat(64)
+      consent_id: CONSENT, transfer_id: "xfer_a111111111111111", input_hash: "0".repeat(64),
+      owner: OWNER
     }]
   });
   const calls = [];
@@ -593,7 +644,7 @@ test("OFFLINE/MOCK consent denial mints no record and no job", async () => {
   const env = makeEnv(db, mockFetch([]));
   const denied = await call(env, "POST", "/api/providers/consent", {
     provider: "galaxy", dataset_id: DATASET, granted: false
-  });
+  }, OPERATOR_HEADERS);
   assert.equal(denied.status, 403);
   assert.equal(denied.headers.get("X-Governor-Reason"), "consent_denied");
   assert.equal(state.consents.get(CONSENT).granted, 0);
@@ -616,7 +667,7 @@ test("OFFLINE/MOCK invalid input hash is rejected by the upload ticket and the M
   const env = makeEnv(db, mockFetch([]));
   const badTicket = await call(env, "POST", "/api/artifacts/upload-url", {
     dataset_id: DATASET, filename: "sample.fasta", size_bytes: 4, sha256: "not-a-sha256"
-  });
+  }, OPERATOR_HEADERS);
   assert.equal(badTicket.status, 400);
   assert.match(await bodyText(badTicket), /sha256/);
 
