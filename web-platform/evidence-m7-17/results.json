@@ -1,0 +1,167 @@
+[
+  {
+    "name": "page_http_200",
+    "pass": true,
+    "detail": "status 200"
+  },
+  {
+    "name": "genuine_run_identity",
+    "pass": true,
+    "detail": "job_a8817e35d7534d98 · status succeeded · public dataset · 34 samples · execution real"
+  },
+  {
+    "name": "34_samples_rendered",
+    "pass": true,
+    "detail": "Showing 34 of 34 samples."
+  },
+  {
+    "name": "702_taxonomy_assignments",
+    "pass": true,
+    "detail": "702 assignment(s) found; showing first 500."
+  },
+  {
+    "name": "34_alpha_rows",
+    "pass": true,
+    "detail": "rows 34"
+  },
+  {
+    "name": "charts_present",
+    "pass": true,
+    "detail": "alpha 1, pcoa 1"
+  },
+  {
+    "name": "pcoa_variance_labels",
+    "pass": true,
+    "detail": "-0.51-0.34-0.29-0.16-0.080.010.130.190.350.36PC1 (50.61% of variance)PC2 (34.49% of variance)L1S105 · PC1 -0.507929 · PC2 -0.136663L1S105L1S140 · PC1 -0.506553 "
+  },
+  {
+    "name": "faiths_pd_honest_null",
+    "pass": true,
+    "detail": "L1S105\t60\t2.630248\t—"
+  },
+  {
+    "name": "sample_search_filters",
+    "pass": true,
+    "detail": "Showing 1 of 34 samples."
+  },
+  {
+    "name": "sample_selection_inspects",
+    "pass": true,
+    "detail": "L1S8\n\nBody site\ngut\nSubject\nsubject-1\nInput reads\n12388\nReads passing filter\n6794\nNon-chimeric reads"
+  },
+  {
+    "name": "sample_comparison",
+    "pass": true,
+    "detail": "cards 2"
+  },
+  {
+    "name": "taxonomy_search_filters",
+    "pass": true,
+    "detail": "14 assignment(s) found."
+  },
+  {
+    "name": "taxonomy_inspection",
+    "pass": true,
+    "detail": "24e2592358b93fc90c0509a4a7e9be95\n\nLineage: d__Bacteria;p__Bacteroidota;c__Bacteroidia;o__Bacteroidales;f__Bacteroidaceae"
+  },
+  {
+    "name": "alpha_metric_switch",
+    "pass": true,
+    "detail": "Observed features / ASVs (from retrieved feature table)049.2598.5147.75197L4S63L4S63 · observed_feat"
+  },
+  {
+    "name": "pcoa_axes_switch",
+    "pass": true,
+    "detail": "-0.51-0.35-0.29-0.16-0.080.020.130.200.350.39PC1 (50.61% of variance)PC3 (14.90% of variance)L1S105 "
+  },
+  {
+    "name": "bray_curtis_pair_value",
+    "pass": true,
+    "detail": "Bray–Curtis distance, L1S105 ↔ L1S140: 0.684022"
+  },
+  {
+    "name": "distance_matrix_interaction",
+    "pass": true,
+    "detail": "Bray–Curtis distance, L1S105 ↔ L1S140: 0.684022"
+  },
+  {
+    "name": "section_navigation",
+    "pass": true,
+    "detail": "#methods"
+  },
+  {
+    "name": "feature_table_download_checksum",
+    "pass": true,
+    "detail": "feature-table.tsv sha=ba92b7020d63f5679c43c79832f9c6a2c244faed2b4ef824fdec746b06c0f697"
+  },
+  {
+    "name": "download_ui_verdict",
+    "pass": true,
+    "detail": "feature-table.tsv: SHA-256 ba92b7020d63f5679c43c79832f9c6a2c244faed2b4ef824fdec746b06c0f697 MATCHES the stored artifact checksum."
+  },
+  {
+    "name": "no_console_errors",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "no_page_errors",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "no_failed_requests",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "no_desktop_overflow",
+    "pass": true,
+    "detail": "scrollWidth>false"
+  },
+  {
+    "name": "mobile_http_200",
+    "pass": true,
+    "detail": "status 200"
+  },
+  {
+    "name": "mobile_genuine_data",
+    "pass": true,
+    "detail": "Showing 34 of 34 samples."
+  },
+  {
+    "name": "no_mobile_overflow",
+    "pass": true,
+    "detail": "overflow=false"
+  },
+  {
+    "name": "mobile_no_console_errors",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "mobile_no_page_errors",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "mobile_no_failed_requests",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "honest_unavailable_state",
+    "pass": true,
+    "detail": "The stored result could not be retrieved: No stored microbiome run matches this reference.. No scientific values are shown because none were verified."
+  },
+  {
+    "name": "unavailable_hides_placeholders",
+    "pass": true,
+    "detail": "hidden=true"
+  },
+  {
+    "name": "unavailable_no_fabricated_runline",
+    "pass": true,
+    "detail": "Result unavailable — nothing to display."
+  }
+]
