@@ -12,7 +12,7 @@ import {
   sanitizeFilename, artifactError, DS_ID_PATTERN
 } from "./_lib.js";
 import {
-  requirePrincipal, isAuthUnconfigured, authErrorResponse
+  requireHumanPrincipal, isAuthUnconfigured, authErrorResponse
 } from "../../auth/_lib.js";
 import { verifyOwnedDataset } from "../_lib.js";
 import { createGalaxyArtifactStore, extensionOf } from "../../../../storage/galaxy-artifacts.js";
@@ -36,7 +36,7 @@ export async function onRequest(context) {
 
   // M7.15: no anonymous or cross-user external egress. The operator token is
   // never promoted to a human identity; a human session is cookie-verified.
-  const principal = await requirePrincipal(request, env);
+  const principal = await requireHumanPrincipal(request, env);
   if (isAuthUnconfigured(principal)) return authErrorResponse(request, principal);
   if (!principal) return errorResponse("Authentication required.", 401, request);
 

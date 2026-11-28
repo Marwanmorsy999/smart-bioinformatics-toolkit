@@ -317,3 +317,33 @@ test("legacy Galaxy upload rejects a caller-supplied project id not bound to the
   const consent = db.raw.prepare("SELECT used_at FROM provider_consents WHERE public_id = ?").get(consentId);
   assert.equal(consent.used_at, null, "mismatched project must be rejected before consuming consent");
 });
+
+test("operator token cannot substitute for a human session on consent or external provider egress", async () => {
+  const db = makeDb();
+  const env = makeEnv(db, randomBytes(32).toString("hex"));
+  const operatorHeaders = { "X-Agent-Token": "m7-15-operator-token" };
+  const requests = [
+    ["POST", "/api/providers/chat", { provider: "ninerouter", message: "hello" }],
+    ["POST", "/api/providers/plan", { objective: "plan" }],
+    ["POST", "/api/providers/consent", { provider: "galaxy", dataset_id: "ds_1111111111111111", granted: true }],
+    ["POST", "/api/providers/jobs", { provider: "galaxy", tool_id: "mock.tool", dataset_id: "ds_1111111111111111", consent_id: "pcon_1111111111111111" }]
+  ];
+  for (const [method, path, body] of requests) {
+    const response = await call(env, method, path, body, operatorHeaders);
+    assert.equal(response.status, 401, `${path} must require a human session, not the operator token`);
+  }
+
+  const galaxyUpload = await workerFetch(new Request(`${BASE}/api/providers/galaxy/upload`, {
+    method: "POST",
+    headers: {
+      ...operatorHeaders,
+      "X-Dataset-Id": "ds_1111111111111111",
+      "X-Consent-Id": "pcon_1111111111111111",
+      "X-Filename": "sample.fasta",
+      "X-Input-Hash": "a".repeat(64),
+      "X-Size-Bytes": "8"
+    },
+    body: "ACGTACGT"
+  }), env, {});
+  assert.equal(galaxyUpload.status, 401, "Galaxy upload must require a human session");
+});

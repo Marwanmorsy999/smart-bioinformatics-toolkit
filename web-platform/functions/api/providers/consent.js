@@ -10,7 +10,7 @@ import {
 import { getDb, insertRow, makeId } from "../ai/_lib.js";
 import { PROVIDER_SQL, verifyOwnedDataset } from "./_lib.js";
 import { PROVIDER_IDS, OPERATIONS } from "../../../providers/common/contract.js";
-import { requirePrincipal, isAuthUnconfigured, authErrorResponse } from "../auth/_lib.js";
+import { requireHumanPrincipal, isAuthUnconfigured, authErrorResponse } from "../auth/_lib.js";
 
 const MAX_CONSENT_TTL_MS = 30 * 60 * 1000;
 
@@ -21,7 +21,7 @@ export async function onRequest(context) {
 
   // M7.15: require an authenticated principal. Consent owner is NEVER taken
   // from the payload; it is bound to principal.owner.
-  const principal = await requirePrincipal(request, env);
+  const principal = await requireHumanPrincipal(request, env);
   if (isAuthUnconfigured(principal)) return authErrorResponse(request, principal);
   if (!principal) return errorResponse("Authentication required.", 401, request);
 

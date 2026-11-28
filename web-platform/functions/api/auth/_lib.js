@@ -186,6 +186,22 @@ export async function requirePrincipal(request, env) {
   return null;
 }
 
+
+/**
+ * Resolve a HUMAN session only. The operator token is deliberately rejected:
+ * it authorizes agent/operator operations, but cannot grant consent or trigger
+ * user-facing external provider egress on behalf of a human.
+ */
+export async function requireHumanPrincipal(request, env) {
+  const session = await getSession(request, env);
+  if (isAuthUnconfigured(session)) return { error: AUTH_UNCONFIGURED };
+  if (session && session.user && session.user.id) {
+    const userId = String(session.user.id);
+    return { kind: "human", owner: humanOwner(userId), userId };
+  }
+  return null;
+}
+
 // Convenience: map a requirePrincipal result to an HTTP response, or null.
 export function principalErrorResponse(request, result) {
   if (isAuthUnconfigured(result)) return authErrorResponse(request, result);

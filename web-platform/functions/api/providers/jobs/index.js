@@ -12,7 +12,7 @@ import {
 import { getDb, insertRow, getRow, makeId, parseJson, runStatement } from "../../ai/_lib.js";
 import { PROVIDER_SQL, verifyOwnedDataset } from "../_lib.js";
 import { OPERATIONS, JOB_STATUS } from "../../../../providers/common/contract.js";
-import { requirePrincipal, isAuthUnconfigured, authErrorResponse } from "../../auth/_lib.js";
+import { requireHumanPrincipal, isAuthUnconfigured, authErrorResponse } from "../../auth/_lib.js";
 
 const MAX_JOB_INPUT_BYTES = 64 * 1024 * 1024;
 const CONSENT_TTL_MS = 30 * 60 * 1000;
@@ -37,7 +37,7 @@ export async function onRequest(context) {
   // M7.15: require an authenticated principal BEFORE any provider work.
   // Reject anonymous 401; 503 if a human cookie is presented but auth is not
   // configured. Not relying on the consent endpoint having checked anything.
-  const principal = await requirePrincipal(request, env);
+  const principal = await requireHumanPrincipal(request, env);
   if (isAuthUnconfigured(principal)) return authErrorResponse(request, principal);
   if (!principal) return errorResponse("Authentication required.", 401, request);
 

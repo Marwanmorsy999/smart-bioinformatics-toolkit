@@ -9,7 +9,7 @@ import {
 } from "./_lib.js";
 import { getDb } from "../ai/_lib.js";
 import { OPERATIONS } from "../../../providers/common/contract.js";
-import { requirePrincipal, isAuthUnconfigured, authErrorResponse } from "../auth/_lib.js";
+import { requireHumanPrincipal, isAuthUnconfigured, authErrorResponse } from "../auth/_lib.js";
 
 const PLAN_SCHEMA = {
   type: "object",
@@ -40,7 +40,7 @@ export async function onRequest(context) {
 
   // M7.15: no provider egress before auth. Reject anonymous 401; 503 if a
   // human cookie is presented but auth is not configured.
-  const principal = await requirePrincipal(request, env);
+  const principal = await requireHumanPrincipal(request, env);
   if (isAuthUnconfigured(principal)) return authErrorResponse(request, principal);
   if (!principal) return errorResponse("Authentication required.", 401, request);
 
