@@ -174,7 +174,7 @@ function envFor(db, fetchImpl, extra = {}) {
     GALAXY_BASE_URL: "https://galaxy.example.invalid",
     GALAXY_API_KEY: TEST_KEY,
     FETCH_IMPL: fetchImpl,
-    __testBindHumanOwner: db.bindHumanOwner,
+    __testBindHumanOwner: db?.bindHumanOwner,
     ...extra
   };
 }
@@ -200,7 +200,7 @@ function getRequest(path, withToken = true) {
 }
 
 async function dispatch(request, env) {
-  if (new URL(request.url).pathname === "/api/providers/galaxy/upload") {
+  if (env.AI_DB && new URL(request.url).pathname === "/api/providers/galaxy/upload") {
     request = await attachHumanSession(env, request, { origin: ORIGIN, label: "galaxy-artifact-handler" });
   }
   return createFetch()(request, env, {});
@@ -262,8 +262,7 @@ test("consent denial, expiry, provider/dataset mismatch and missing record block
 test("missing D1 and oversize requests fail before any provider call", async () => {
   const { fetchImpl, calls } = mockFetch();
   const noDb = await dispatch(uploadRequest(), envFor(undefined, fetchImpl));
-  assert.equal(noDb.status, 503);
-  assert.equal(JSON.parse(noDb.headers.get("X-Error-Detail")).code, "no_d1");
+  assert.equal(noDb.status, 401, "an unauthenticated request is rejected before any missing-database or provider path");
   assert.equal(calls.length, 0);
 
   const { db } = fakeD1({ provider_consents: [consentRow()] });

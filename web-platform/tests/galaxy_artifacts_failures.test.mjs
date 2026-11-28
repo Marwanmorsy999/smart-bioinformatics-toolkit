@@ -279,6 +279,7 @@ function createFakeD1(seed = {}) {
     for (const row of state.tables.datasets ?? []) if (row.owner === OWNER) row.owner = owner;
     for (const row of state.consents.values()) if (row.owner === OWNER) row.owner = owner;
     for (const row of state.artifacts.values()) if (row.owner === OWNER) row.owner = owner;
+    for (const row of state.providerJobs.values()) if (row.owner === OWNER) row.owner = owner;
   };
   return { db, state };
 }

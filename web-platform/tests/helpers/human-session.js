@@ -15,8 +15,13 @@ export async function humanSession(env, {
   origin = "https://human-session.test",
   label = "offline-human"
 } = {}) {
-  let cached = sessions.get(env);
+  const scope = env.AI_DB && typeof env.AI_DB === "object" ? env.AI_DB : env;
+  let cached = sessions.get(scope);
   if (cached) {
+    env.BLAST_DB = cached.authDb;
+    env.AUTH_ENABLED = "true";
+    env.BETTER_AUTH_SECRET = cached.secret;
+    env.__testHumanOwner = cached.owner;
     env.__testBindHumanOwner?.(cached.owner);
     return cached;
   }
@@ -56,9 +61,11 @@ export async function humanSession(env, {
   cached = {
     cookie,
     userId: String(session.user.id),
-    owner: `usr_${session.user.id}`
+    owner: `usr_${session.user.id}`,
+    authDb,
+    secret: env.BETTER_AUTH_SECRET
   };
-  sessions.set(env, cached);
+  sessions.set(scope, cached);
   env.__testHumanOwner = cached.owner;
   env.__testBindHumanOwner?.(cached.owner);
   return cached;

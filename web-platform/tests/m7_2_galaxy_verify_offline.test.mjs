@@ -161,7 +161,7 @@ function envFor(db, fetchImpl, extra = {}) {
     AI_DB: db, AI_AGENT_TOKEN: TOKEN,
     GALAXY_ENABLED: "true", // test-only mock flag; wrangler.toml stays false
     GALAXY_BASE_URL: "https://galaxy.example.invalid",
-    GALAXY_API_KEY: FAKE_KEY, FETCH_IMPL: fetchImpl, ...extra
+    GALAXY_API_KEY: FAKE_KEY, FETCH_IMPL: fetchImpl, __testBindHumanOwner: db?.bindHumanOwner, ...extra
   };
 }
 function getRequest(path, withToken = true) {

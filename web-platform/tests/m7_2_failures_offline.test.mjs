@@ -223,6 +223,8 @@ function createM7FakeD1(seed = {}) {
   db.bindHumanOwner = (owner) => {
     state.humanOwner = owner;
     for (const row of state.consents.values()) if (row.owner === OWNER) row.owner = owner;
+    for (const row of state.providerJobs.values()) if (row.owner === OWNER) row.owner = owner;
+    for (const row of state.artifacts.values()) if (row.owner === OWNER) row.owner = owner;
   };
   return { db, state };
 }
