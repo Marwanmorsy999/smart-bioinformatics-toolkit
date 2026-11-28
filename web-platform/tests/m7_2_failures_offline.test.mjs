@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import { createFetch, handlers } from "../worker.js";
+import { attachHumanSession } from "./helpers/human-session.js";
 import { SQL_META, hashInput } from "../functions/api/ai/_lib.js";
 import { getTool } from "../functions/api/ai/registry.js";
 import { PROVIDER_SQL } from "../functions/api/providers/_lib.js";
@@ -101,7 +102,8 @@ function createM7FakeD1(seed = {}) {
           if (sql === PROVIDER_SQL.insertConsentRecord) {
             state.consents.set(v[0], {
               public_id: v[0], dataset_id: v[1], provider: v[2], destination: v[3],
-              scope_json: v[4], granted: v[5], created_at: v[6], expires_at: v[7]
+              scope_json: v[4], granted: v[5], created_at: v[6], expires_at: v[7],
+              owner: v[8] ?? null, dataset_sha256: v[9] ?? null, operation: v[10] ?? null, transfer_scope: v[11] ?? null
             });
             return ok(1);
           }
@@ -199,7 +201,7 @@ function createM7FakeD1(seed = {}) {
             return { success: true, results: [...state.heartbeats.values()].map((row) => ({ ...row })) };
           }
           if (sql === PROVIDER_SQL.getDatasetByPublicId) {
-            const ds = { public_id: DATASET, owner: OWNER, sha256: DS_SHA, project_id: null };
+            const ds = { public_id: DATASET, owner: state.humanOwner ?? OWNER, sha256: DS_SHA, project_id: null };
             return { success: true, results: stmt.values[0] === DATASET ? [ds] : [] };
           }
           if (sql === PROVIDER_SQL.getProjectByPublicId) return { success: true, results: [] };
@@ -217,6 +219,10 @@ function createM7FakeD1(seed = {}) {
       };
       return stmt;
     }
+  };
+  db.bindHumanOwner = (owner) => {
+    state.humanOwner = owner;
+    for (const row of state.consents.values()) if (row.owner === OWNER) row.owner = owner;
   };
   return { db, state };
 }
@@ -252,6 +258,7 @@ function makeEnv(db, fetchImpl, extra = {}) {
     GALAXY_API_KEY: "MOCK-KEY-NOT-A-REAL-SECRET",
     ARTIFACTS: fakeBucket(),
     ARTIFACT_SIGNING_KEY: "m7-2-offline-hmac-key-not-a-real-secret",
+    __testBindHumanOwner: db.bindHumanOwner,
     ...extra
   };
 }
@@ -271,7 +278,11 @@ function request(method, path, body, headers = {}) {
   return new Request(`https://m7-2.example.test${path}`, init);
 }
 async function call(env, method, path, body, headers = {}) {
-  return workerFetch(request(method, path, body, headers), env, {});
+  let req = request(method, path, body, headers);
+  if (headers["X-Agent-Token"] !== "") {
+    req = await attachHumanSession(env, req, { origin: "https://m7-2.example.test", label: "m7-2-failures" });
+  }
+  return workerFetch(req, env, {});
 }
 function submit(env, overrides = {}) {
   return call(env, "POST", "/api/providers/jobs", {

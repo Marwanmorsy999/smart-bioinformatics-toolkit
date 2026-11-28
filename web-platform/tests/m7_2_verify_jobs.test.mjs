@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import { createFetch, handlers } from "../worker.js";
+import { attachHumanSession } from "./helpers/human-session.js";
 import { PROVIDER_SQL } from "../functions/api/providers/_lib.js";
 
 const FIXTURES = new URL("./fixtures/providers/galaxy/", import.meta.url);
@@ -105,6 +106,10 @@ function makeDb(seed = {}) {
       return stmt;
     }
   };
+  db.bindHumanOwner = (owner) => {
+    for (const row of state.datasets.values()) if (row.owner === OWNER) row.owner = owner;
+    for (const row of state.consents.values()) if (row.owner === OWNER) row.owner = owner;
+  };
   return { db, state };
 }
 
@@ -119,12 +124,13 @@ function makeEnv(db, fetchImpl) {
     FETCH_IMPL: fetchImpl,
     GALAXY_ENABLED: "true",
     GALAXY_BASE_URL: `https://m7-2-verify-${sequence}.invalid`,
-    GALAXY_API_KEY: "MOCK-KEY-NOT-A-REAL-SECRET"
+    GALAXY_API_KEY: "MOCK-KEY-NOT-A-REAL-SECRET",
+    __testBindHumanOwner: db.bindHumanOwner
   };
 }
 const workerFetch = createFetch(handlers);
-function call(env, body) {
-  return workerFetch(new Request("https://m7-2-verify.example.test/api/providers/jobs", {
+async function call(env, body) {
+  const request = new Request("https://m7-2-verify.example.test/api/providers/jobs", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -135,7 +141,11 @@ function call(env, body) {
       provider: "galaxy", tool_id: TOOL_ID, dataset_id: DATASET, consent_id: CONSENT,
       size_bytes: 0, ...body
     })
-  }), env, {});
+  });
+  const authenticated = await attachHumanSession(env, request, {
+    origin: "https://m7-2-verify.example.test", label: "m7-2-verify-jobs"
+  });
+  return workerFetch(authenticated, env, {});
 }
 
 function mockFetch(calls, error = null) {

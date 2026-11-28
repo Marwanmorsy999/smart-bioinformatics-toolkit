@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import { createFetch } from "../worker.js";
+import { attachHumanSession } from "./helpers/human-session.js";
 import { PROVIDER_SQL } from "../functions/api/providers/_lib.js";
 import {
   GALAXY_ARTIFACT_SQL, GALAXY_ARTIFACT_SQL_META, GALAXY_ARTIFACT_COLUMNS,
@@ -179,7 +180,12 @@ function uploadRequest(headerOverrides = {}, body = CONTENT) {
     body
   });
 }
-const dispatch = (request, env) => createFetch()(request, env, {});
+async function dispatch(request, env) {
+  if (new URL(request.url).pathname === "/api/providers/galaxy/upload") {
+    request = await attachHumanSession(env, request, { origin: ORIGIN, label: "m7-2-galaxy-verify" });
+  }
+  return createFetch()(request, env, {});
+}
 
 // 1. Owner-token denial on metadata, download and list.
 test("verify: metadata, download and list deny requests without the owner token", async () => {

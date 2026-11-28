@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import { createFetch, handlers } from "../worker.js";
+import { attachHumanSession } from "./helpers/human-session.js";
 import { SQL_META, hashInput, validatePlan } from "../functions/api/ai/_lib.js";
 import { getTool } from "../functions/api/ai/registry.js";
 import { validateExplanationReferences } from "../functions/api/ai/reference_ledger.js";
@@ -273,7 +274,8 @@ function makeEnv(db, bucket, fetchImpl) {
     GALAXY_BASE_URL: `https://m7-2-pipeline-${sequence}.invalid`,
     GALAXY_API_KEY: "MOCK-KEY-NOT-A-REAL-SECRET",
     ARTIFACTS: bucket,
-    ARTIFACT_SIGNING_KEY: "m7-2-offline-hmac-key-not-a-real-secret"
+    ARTIFACT_SIGNING_KEY: "m7-2-offline-hmac-key-not-a-real-secret",
+    __testBindHumanOwner: db.bindHumanOwner
   };
 }
 
@@ -289,14 +291,22 @@ async function call(env, method, path, body, headers = {}) {
     }
   };
   if (body !== undefined) init.body = JSON.stringify(body);
-  return workerFetch(new Request(`https://m7-2.example.test${path}`, init), env, {});
+  let req = new Request(`https://m7-2.example.test${path}`, init);
+  if (headers["X-Agent-Token"] !== "") {
+    req = await attachHumanSession(env, req, { origin: "https://m7-2.example.test", label: "m7-2-pipeline" });
+  }
+  return workerFetch(req, env, {});
 }
 async function callRaw(env, method, pathWithQuery, body, headers = {}) {
-  return workerFetch(new Request(`https://m7-2.example.test${pathWithQuery}`, {
+  let req = new Request(`https://m7-2.example.test${pathWithQuery}`, {
     method,
     headers: { "CF-Connecting-IP": "m7-2-offline-pipeline", ...headers },
     ...(body !== undefined ? { body } : {})
-  }), env, {});
+  });
+  if (headers["X-Agent-Token"] !== "") {
+    req = await attachHumanSession(env, req, { origin: "https://m7-2.example.test", label: "m7-2-pipeline" });
+  }
+  return workerFetch(req, env, {});
 }
 
 // The ONLY Galaxy "server" in this file: canned MOCK fixtures selected by URL.
@@ -356,7 +366,7 @@ test("OFFLINE/MOCK full chain: request/plan -> validation -> approval+consent ->
   // OFFLINE/MOCK: bind the registered dataset to the operator principal.
   const createdDataset = state.tables.datasets.find((row) => row.public_id === created.dataset_id);
   assert.ok(createdDataset, "OFFLINE/MOCK dataset must be registered");
-  createdDataset.owner = OWNER;
+  createdDataset.owner = env.__testHumanOwner ?? OWNER;
   createdDataset.project_id = null;
   createdDataset.sha256 = createdDataset.sha256 || DS_SHA;
 
