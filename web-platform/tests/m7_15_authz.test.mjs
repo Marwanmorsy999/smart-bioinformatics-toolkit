@@ -275,3 +275,45 @@ test("per-owner upload quota is bounded", async () => {
   assert.equal(response.status, 429);
   assert.equal(response.headers.get("X-Quota"), "MAX_OWNER_UPLOADS");
 });
+
+test("legacy Galaxy upload rejects a caller-supplied project id not bound to the owned dataset", async () => {
+  const db = makeDb();
+  const env = makeEnv(db, randomBytes(32).toString("hex"));
+  const alice = await signUp(env, "alice");
+  const bob = await signUp(env, "bob");
+  const datasetId = "ds_4444444444444444";
+  const aliceProjectId = "proj_4444444444444444";
+  const bobProjectId = "proj_5555555555555555";
+
+  db.raw.prepare(`INSERT INTO projects (public_id, name, owner, created_at) VALUES (?, ?, ?, ?)`)
+    .run(aliceProjectId, "Alice project", alice.owner, new Date().toISOString());
+  db.raw.prepare(`INSERT INTO projects (public_id, name, owner, created_at) VALUES (?, ?, ?, ?)`)
+    .run(bobProjectId, "Bob project", bob.owner, new Date().toISOString());
+  seedDataset(db, datasetId, alice.owner);
+  db.raw.prepare("UPDATE datasets SET project_id = ? WHERE public_id = ?")
+    .run(aliceProjectId, datasetId);
+  const consentId = seedConsent(db, {
+    id: "pcon_4444444444444444",
+    owner: alice.owner,
+    dataset_id: datasetId
+  });
+
+  const response = await workerFetch(new Request(`${BASE}/api/providers/galaxy/upload`, {
+    method: "POST",
+    headers: {
+      "X-Dataset-Id": datasetId,
+      "X-Consent-Id": consentId,
+      "X-Filename": "sample.fasta",
+      "X-Input-Hash": "a".repeat(64),
+      "X-Size-Bytes": "8",
+      "X-Project-Id": bobProjectId,
+      cookie: alice.cookie
+    },
+    body: "ACGTACGT"
+  }), env, {});
+
+  assert.equal(response.status, 403, "caller-selected project must not override the dataset's registered project");
+  assert.equal(response.headers.get("X-Error-Detail")?.includes("project_mismatch"), true);
+  const consent = db.raw.prepare("SELECT used_at FROM provider_consents WHERE public_id = ?").get(consentId);
+  assert.equal(consent.used_at, null, "mismatched project must be rejected before consuming consent");
+});

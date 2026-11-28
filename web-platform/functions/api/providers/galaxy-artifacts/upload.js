@@ -50,7 +50,7 @@ export async function onRequest(context) {
   const filename = sanitizeFilename(headerString(request, "X-Filename", 200));
   const declaredHash = headerString(request, "X-Input-Hash", 64).toLowerCase();
   const declaredBytes = Number(headerString(request, "X-Size-Bytes", 20));
-  const projectId = headerString(request, "X-Project-Id", 100) || null;
+  const requestedProjectId = headerString(request, "X-Project-Id", 100) || null;
 
   // Validate everything that can be validated locally before consent or any
   // network call. Denials and oversize requests never reach Galaxy.
@@ -77,6 +77,15 @@ export async function onRequest(context) {
   const owned = await verifyOwnedDataset(db, datasetId, principal.owner);
   if (owned.error) {
     return typedError(owned.error, owned.error.includes("not owned") ? 403 : 404, request, "dataset_unavailable");
+  }
+
+  // The dataset row is authoritative for project association. Never attach a
+  // Galaxy artifact to a caller-selected project, even when the caller owns
+  // both projects. A supplied header is accepted only when it exactly matches
+  // the dataset's registered project; omitted headers use the DB association.
+  const projectId = String(owned.dataset.project_id ?? "") || null;
+  if (requestedProjectId && requestedProjectId !== projectId) {
+    return typedError("X-Project-Id does not match the dataset's registered project.", 403, request, "project_mismatch");
   }
 
   // Consent gate: owner + dataset hash bound, checked BEFORE any bytes are
