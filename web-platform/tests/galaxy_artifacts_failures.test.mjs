@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import { createFetch, handlers } from "../worker.js";
+import { attachHumanSession } from "./helpers/human-session.js";
 import { SQL_META, hashInput } from "../functions/api/ai/_lib.js";
 import { PROVIDER_SQL } from "../functions/api/providers/_lib.js";
 import { SQL_UPSERT_HEARTBEAT } from "../functions/api/ai/jobs/index.js";
@@ -274,6 +275,11 @@ function createFakeD1(seed = {}) {
       return stmt;
     }
   };
+  db.bindHumanOwner = (owner) => {
+    for (const row of state.tables.datasets ?? []) if (row.owner === OWNER) row.owner = owner;
+    for (const row of state.consents.values()) if (row.owner === OWNER) row.owner = owner;
+    for (const row of state.artifacts.values()) if (row.owner === OWNER) row.owner = owner;
+  };
   return { db, state };
 }
 
@@ -293,6 +299,7 @@ function makeEnv(db, fetchImpl, extra = {}) {
       async put() {}, async get() { return null; }, async delete() {}
     },
     ARTIFACT_SIGNING_KEY: "m7-2-offline-hmac-key-not-a-real-secret",
+    __testBindHumanOwner: db.bindHumanOwner,
     ...extra
   };
 }
@@ -311,7 +318,13 @@ function request(method, path, body, headers = {}) {
   return new Request(`https://m7-2-r2free.example.test${path}`, init);
 }
 async function call(env, method, path, body, headers = {}) {
-  return workerFetch(request(method, path, body, headers), env, {});
+  let req = request(method, path, body, headers);
+  if (headers["X-Agent-Token"] !== "") {
+    req = await attachHumanSession(env, req, {
+      origin: "https://m7-2-r2free.example.test", label: "m7-2-r2free"
+    });
+  }
+  return workerFetch(req, env, {});
 }
 const OPERATOR_HEADERS = { "X-Agent-Token": MOCK_AGENT_TOKEN };
 function submit(env, overrides = {}) {

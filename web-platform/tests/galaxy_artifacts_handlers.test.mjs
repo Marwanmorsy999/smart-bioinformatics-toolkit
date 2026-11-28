@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import { createFetch, handlers } from "../worker.js";
+import { attachHumanSession } from "./helpers/human-session.js";
 import { PROVIDER_SQL } from "../functions/api/providers/_lib.js";
 import {
   GALAXY_ARTIFACT_SQL, GALAXY_ARTIFACT_SQL_META, GALAXY_ARTIFACT_COLUMNS,
@@ -173,6 +174,7 @@ function envFor(db, fetchImpl, extra = {}) {
     GALAXY_BASE_URL: "https://galaxy.example.invalid",
     GALAXY_API_KEY: TEST_KEY,
     FETCH_IMPL: fetchImpl,
+    __testBindHumanOwner: db.bindHumanOwner,
     ...extra
   };
 }
@@ -198,6 +200,9 @@ function getRequest(path, withToken = true) {
 }
 
 async function dispatch(request, env) {
+  if (new URL(request.url).pathname === "/api/providers/galaxy/upload") {
+    request = await attachHumanSession(env, request, { origin: ORIGIN, label: "galaxy-artifact-handler" });
+  }
   return createFetch()(request, env, {});
 }
 
