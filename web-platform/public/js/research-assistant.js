@@ -61,7 +61,18 @@ const dom = {
   composer: byId("ra-composer"),
   modelInput: byId("ra-model-input"),
   modelState: byId("ra-chat-state"),
-  sendModel: byId("ra-send-model")
+  sendModel: byId("ra-send-model"),
+  // M7.21 orchestration panel. It never appends to localStorage conversations.
+  orchForm: byId("ra-orch-form"),
+  orchQuestion: byId("ra-orch-question"),
+  orchRun: byId("ra-orch-run"),
+  orchBanner: byId("ra-orch-banner"),
+  orchBannerTitle: byId("ra-orch-banner-title"),
+  orchBannerDetail: byId("ra-orch-banner-detail"),
+  orchChip: byId("ra-orch-provider-chip"),
+  orchOutput: byId("ra-orch-output"),
+  orchGenerated: byId("ra-orch-generated"),
+  orchApp: byId("ra-orch-app")
 };
 
 const state = {
@@ -84,7 +95,8 @@ const state = {
   // Bumped whenever the account scope changes; in-flight results from the
   // previous scope are discarded instead of being rendered.
   scopeGeneration: 0,
-  referencedRunId: null
+  referencedRunId: null,
+  orchestrationAvailable: false
 };
 
 // Fixed, code-owned labels. A payload stored in localStorage never gets to
@@ -700,7 +712,7 @@ function setBusy(busy) {
   state.busy = busy;
   for (const control of [dom.draftPlan, dom.explainResult, dom.reloadContext,
     dom.reloadProjects, dom.newConversation, dom.clear, dom.picker, dom.search,
-    dom.referencedExplain, dom.referencedAsk]) {
+    dom.referencedExplain, dom.referencedAsk, dom.orchRun]) {
     control.disabled = busy;
   }
   // Conversation controls are re-rendered during a request, so they are also
@@ -806,6 +818,165 @@ async function loadProviderStatus() {
   }
   dom.sendModel.disabled = !state.providerAvailable;
   dom.badge.textContent = state.providerAvailable ? "Real provider · unverified text" : "Deterministic only";
+}
+
+// --------------------------------------------------------- M7.21 orchestration
+
+const ORCH_DISABLED_TITLE = "AI model unavailable — no authorized provider configured. Structured deterministic guidance only.";
+const ORCH_DISABLED_DETAIL = "No model is contacted and no generated text is displayed. The plan below is app-owned deterministic metadata from the existing planner and tool catalog.";
+
+async function loadOrchestrationStatus() {
+  try {
+    const data = await api("/api/assistant/orchestration/status");
+    state.orchestrationAvailable = data.available === true;
+    dom.orchChip.textContent = state.orchestrationAvailable
+      ? "Provider available · unverified text" : "No authorized provider";
+    dom.orchBanner.classList.toggle("available", state.orchestrationAvailable);
+    if (state.orchestrationAvailable) {
+      dom.orchBannerTitle.textContent = "A real model provider is reported as available. Generated phrasing is unverified.";
+      dom.orchBannerDetail.textContent = "No scientific value is asserted from model text. Plans still require the existing approval UI.";
+    } else {
+      dom.orchBannerTitle.textContent = ORCH_DISABLED_TITLE;
+      dom.orchBannerDetail.textContent = data.notice || ORCH_DISABLED_DETAIL;
+    }
+  } catch (error) {
+    state.orchestrationAvailable = false;
+    dom.orchChip.textContent = "No authorized provider";
+    dom.orchBannerTitle.textContent = ORCH_DISABLED_TITLE;
+    dom.orchBannerDetail.textContent = `Provider status could not be checked (${error.message}). No generated text is displayed.`;
+  }
+}
+
+function renderOrchestration(payload) {
+  dom.orchOutput.hidden = false;
+  const generated = payload?.generated && typeof payload.generated === "object" ? payload.generated : null;
+  const generatedCard = dom.orchGenerated.closest("article");
+  dom.orchGenerated.replaceChildren();
+  dom.orchApp.replaceChildren();
+  // When no provider generated anything, display no generated explanation at all.
+  if (generatedCard) generatedCard.hidden = !generated;
+  if (generated) {
+    dom.orchGenerated.append(el("p", "ra-message-body", generated.explanation ?? ""));
+    if (generated.test_double === true) {
+      dom.orchGenerated.append(chip(String(generated.label ?? "TEST DOUBLE — not a real AI model; offline fixture only"), "no"));
+    }
+    itemsBlock(dom.orchGenerated, "Dataset observations (unverified phrasing)", generated.dataset_observations);
+    itemsBlock(dom.orchGenerated, "Clarifying questions from the model (unverified)", generated.clarifying_questions);
+    itemsBlock(dom.orchGenerated, "Required inputs suggested by the model (unverified)", generated.required_inputs);
+    itemsBlock(dom.orchGenerated, "Proposed steps (unverified rationale)", generated.proposed_steps,
+      (step) => `${step.tool_id} — rationale: ${step.rationale ?? ""} · data required: ${step.data_required ?? "none stated"}`
+        + ` · assumptions: ${(step.scientific_assumptions ?? []).join("; ") || "none stated"}`
+        + ` · missing prerequisites: ${(step.missing_prerequisites ?? []).join("; ") || "none stated"}`
+        + ` · expected outputs: ${(step.expected_outputs ?? []).join("; ") || "none stated"}`
+        + ` · limitations: ${(step.limitations ?? []).join("; ") || "none stated"}`
+        + ` (status: ${step.status ?? "proposed"}; executable: ${step.executable === true})`);
+    itemsBlock(dom.orchGenerated, "Tool recommendations (unverified)", generated.tool_recommendations,
+      (item) => `${item.tool_id}: ${item.why ?? ""}${item.external_egress ? " — external egress, separate consent required" : ""}`);
+    itemsBlock(dom.orchGenerated, "Evidence notes supplied by the model (unverified)", generated.sources_evidence,
+      (item) => `${item.ref}: ${item.note ?? ""}`);
+    itemsBlock(dom.orchGenerated, "Limitations (unverified phrasing)", generated.limitations);
+    itemsBlock(dom.orchGenerated, "Expected outputs (unverified phrasing)", generated.expected_outputs);
+    dom.orchGenerated.append(el("p", "ra-card-note", generated.notice ?? ""));
+  }
+
+  const app = payload?.app_state ?? {};
+  const plan = app.plan ?? {};
+  const context = app.context ?? {};
+  const execution = app.execution ?? {};
+  dom.orchApp.append(el("p", "ra-message-body",
+    `Plan status: ${plan.status ?? "unavailable"} · question kind: ${plan.question_kind ?? "unknown"} · catalog: ${app.catalog_version ?? "unknown"}`));
+  dom.orchApp.append(el("p", "ra-card-note", execution.notice ?? "Nothing was submitted, approved or executed."));
+  itemsBlock(dom.orchApp, "Context sources (owner-scoped server APIs)", app.context_sources);
+  fieldBlock(dom.orchApp, "Project metadata considered", [
+    ["project.id", context.project?.id], ["project.name", context.project?.name],
+    ["project.status", context.project?.status], ["dataset_count", context.project?.dataset_count],
+    ["run_count", context.project?.run_count], ["scientific_objective", context.project?.scientific_objective]
+  ].filter((entry) => entry[1] !== undefined && entry[1] !== null && entry[1] !== "")
+    .map(([field, value]) => ({ field, value })));
+  itemsBlock(dom.orchApp, "Datasets considered", context.datasets,
+    (item) => `${item.id} · ${item.filename ?? ""} · ${item.file_format ?? ""} · ${item.validation_state ?? ""}`);
+  itemsBlock(dom.orchApp, "Runs considered", context.runs,
+    (item) => `${item.id} · ${item.state ?? ""} · ${item.workflow_id ?? ""}`);
+  itemsBlock(dom.orchApp, "Bounded stored-result observations", context.result_observations);
+  if (context.result_context_note) dom.orchApp.append(el("p", "ra-card-note", context.result_context_note));
+
+  dom.orchApp.append(el("p", "ra-card-note",
+    "Server and catalog facts only. Model-authored rationale, assumptions and evidence notes appear in the unverified card."));
+  const steps = Array.isArray(plan.steps) ? plan.steps : [];
+  if (steps.length) {
+    dom.orchApp.append(el("h4", "ra-section-title", "Catalog-checked steps (never auto-executed)"));
+    for (const step of steps) {
+      const box = el("div", "ra-step");
+      const head = el("div", "ra-step-head");
+      head.append(el("code", "", step.tool_id));
+      head.append(chip(`status: ${step.status}`, step.status === "proposed" ? "yes" : "no"));
+      head.append(chip(`catalog availability: ${step.catalog_availability ?? "unavailable"}`, "no"));
+      head.append(chip("executable: false", "no"));
+      if (step.consent_required) head.append(chip("separate consent required", "no"));
+      box.append(head);
+      box.append(el("p", "ra-mono", `catalog-checked params: ${JSON.stringify(step.params ?? {})}`));
+      itemsBlock(box, "Missing prerequisites (computed from schemas)", step.missing_prerequisites);
+      itemsBlock(box, "Catalog-declared expected outputs", step.expected_outputs);
+      itemsBlock(box, "Catalog-declared dependencies", step.dependencies);
+      itemsBlock(box, "Catalog limitations", step.limitations);
+      dom.orchApp.append(box);
+    }
+  } else {
+    dom.orchApp.append(el("p", "ra-card-note",
+      "No executable step was proposed. Clarify the question or supply the missing inputs."));
+  }
+  itemsBlock(dom.orchApp, "Required inputs", plan.required_inputs);
+  itemsBlock(dom.orchApp, "Limitations", plan.limitations);
+  const validation = app.validation ?? {};
+  dom.orchApp.append(el("p", "ra-mono", `validation: ${JSON.stringify({
+    valid: validation.valid, rejected_tools: (validation.rejected_tools ?? []).length,
+    rejected_params: (validation.rejected_params ?? []).length,
+    rejected_sources: (validation.rejected_sources ?? []).length
+  })}`));
+  itemsBlock(dom.orchApp, "Rejected tool proposals", validation.rejected_tools,
+    (item) => `${item.tool_id}: ${item.reason}`);
+
+  const row = el("p", "ra-studio-link");
+  const approval = el("a", "", "Review and decide in the existing approval UI");
+  approval.href = "ai.html#plan-panel";
+  row.append(approval);
+  row.append(document.createTextNode(" — this page never submits, approves or grants consent."));
+  dom.orchApp.append(row);
+}
+
+async function runOrchestration() {
+  const question = dom.orchQuestion.value.trim();
+  if (!question) { showError("Enter a question for structured orchestration."); return; }
+  if (!state.projectId) { showError("Select an owned project before requesting a structured plan."); return; }
+  await refreshIdentity();
+  const generation = state.scopeGeneration;
+  setBusy(true);
+  clearError();
+  try {
+    const body = { question, project: state.projectId };
+    const dataset = dom.planDataset.value.trim();
+    if (dataset) body.dataset = dataset;
+    const run = dom.runId.value.trim();
+    if (RUN_ID.test(run)) body.result_run = run;
+    const response = await fetch("/api/assistant/orchestration/reason", {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(body)
+    });
+    let payload = null;
+    try { payload = await response.json(); } catch { /* no JSON body */ }
+    if (generation !== state.scopeGeneration) return;
+    if (!response.ok && !payload?.app_state) {
+      throw new Error(payload?.error || `Request failed (${response.status}).`);
+    }
+    renderOrchestration(payload);
+    if (!response.ok) showError(payload?.error || `Request failed (${response.status}).`);
+  } catch (error) {
+    if (error.status === 401) await handleUnauthorized();
+    showError(`Structured orchestration failed: ${error.message}`);
+  } finally {
+    setBusy(false);
+  }
 }
 
 // -------------------------------------------------------- deterministic actions
@@ -1035,6 +1206,10 @@ function wireControls() {
   dom.modelInput.addEventListener("input", () => {
     if (state.providerAvailable && !state.busy) dom.sendModel.disabled = !dom.modelInput.value.trim();
   });
+  dom.orchForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    runOrchestration();
+  });
 }
 
 async function init() {
@@ -1054,6 +1229,7 @@ async function init() {
   renderConversations();
   renderTimeline();
   loadProviderStatus();
+  loadOrchestrationStatus();
   await loadProjects();
   const projectParam = params.get("project");
   if (projectParam && state.projects.some((project) => project.id === projectParam)) {

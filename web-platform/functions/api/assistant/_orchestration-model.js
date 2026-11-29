@@ -1,0 +1,377 @@
+// M7.21 model interaction seam. Every call goes through the EXISTING provider
+// architecture: the ninerouter adapter, registry, governor and rate limiter.
+// There is no second provider registry, no new HTTP implementation and no
+// canned/fake response in production code.
+//
+// The provider is selected from server config only. A browser cannot choose a
+// provider, model, system instruction, schema or tool list. A labelled offline
+// test double can be injected by tests through `deps.adapterFactory`; it is
+// reported as such in every payload and is never used by the default factory.
+
+import {
+  getDb, nowIso, safeString
+} from "../ai/_lib.js";
+import {
+  getRegistry, requireEnabled, getGovernor, rateLimit, writeAudit
+} from "../providers/_lib.js";
+import { OPERATIONS, redactDiagnosticText } from "../../../providers/common/contract.js";
+import {
+  PROVIDER_ID, UNAVAILABLE_REASON, UNAVAILABLE_TYPE, UNAVAILABLE_NOTICE,
+  ASSISTANT_SYSTEM_INSTRUCTION
+} from "./index.js";
+import {
+  ORCHESTRATION_JSON_SCHEMA, TEST_DOUBLE_LABEL
+} from "./_orchestration-contract.js";
+
+export { PROVIDER_ID, UNAVAILABLE_REASON, UNAVAILABLE_TYPE, UNAVAILABLE_NOTICE, TEST_DOUBLE_LABEL };
+
+export const ORCHESTRATION_RATE_LIMIT = 30;
+export const ORCHESTRATION_RATE_WINDOW_MS = 60 * 1000;
+
+// A short orchestration-specific addition to the existing system instruction.
+// The long epistemic/consent policy stays in ASSISTANT_SYSTEM_INSTRUCTION and
+// is reused verbatim instead of being duplicated here.
+const ORCHESTRATION_SYSTEM_INSTRUCTION = `${ASSISTANT_SYSTEM_INSTRUCTION}
+
+ORCHESTRATION OUTPUT (M7.21)
+- Return only the allowlisted structured fields requested by the JSON schema. No prose outside the JSON object.
+- The supplied context comes from owner-scoped platform APIs and is metadata only, not a measurement. Do not infer values, statistics, accessions or results from it.
+- Every proposed step must use an advertised tool id and only declared parameters. If data is missing, say so; never invent a value.
+- A taxa-association question cannot be answered by sequence identification. Do not propose BLAST/taxonomy tools for it.
+- You may only propose. You cannot approve, consent, submit or execute anything. Never claim that a step ran or that a result exists.`;
+
+export function isPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+// Mirrors classifyError() in functions/api/assistant/index.js. Only the
+// classification and a fixed, safe message leave this module; provider text is
+// never echoed to a caller (or logged).
+export function classifyOrchestrationError(error) {
+  const status = Number(error?.status) || 0;
+  const code = safeString(error?.code ?? error?.reason, 120).toLowerCase();
+  const message = safeString(error?.message, 200).toLowerCase();
+  const name = safeString(error?.name, 80);
+  if (/auth|unauthor|api_key|invalid_token|credential|forbidden/.test(code)
+      || status === 401 || status === 403) {
+    return {
+      reason: "auth_failed", code: "auth_failed", type: "assistant_provider_auth_failed",
+      status: 502, auth_ok: false,
+      message: "The provider rejected the configured credentials. No response was generated."
+    };
+  }
+  if (name === "AbortError" && error?.reason?.name !== "TimeoutError") {
+    return {
+      reason: "request_aborted", code: "request_aborted", type: "assistant_provider_aborted",
+      status: 504, auth_ok: null,
+      message: "The request was stopped. No response was generated."
+    };
+  }
+  if (name === "TimeoutError" || error?.reason?.name === "TimeoutError"
+      || /timeout|timed_out/.test(code) || /timeout|timed out/.test(message)) {
+    return {
+      reason: "provider_timeout", code: "provider_timeout", type: "assistant_provider_timeout",
+      status: 504, auth_ok: null,
+      message: "The provider did not respond in time. No response was generated."
+    };
+  }
+  if (code === "provider_unavailable" || code === "model_required" || code === UNAVAILABLE_REASON) {
+    return {
+      reason: code, code, status: 503, auth_ok: null, type: UNAVAILABLE_TYPE,
+      message: "The provider is unavailable. No response was generated."
+    };
+  }
+  if (code === "validation_error") {
+    return {
+      reason: "provider_validation_error", code: "provider_validation_error",
+      type: "assistant_provider_error", status: 502, auth_ok: null,
+      message: "The provider rejected the structured request. No response was generated."
+    };
+  }
+  return {
+    reason: "connection_failed", code: "connection_failed", status: 502, auth_ok: null,
+    type: UNAVAILABLE_TYPE,
+    message: "The provider could not be reached. No response was generated."
+  };
+}
+
+function unavailableError(override = {}) {
+  return {
+    reason: UNAVAILABLE_REASON, code: UNAVAILABLE_REASON, type: UNAVAILABLE_TYPE,
+    status: 503, auth_ok: null,
+    message: UNAVAILABLE_NOTICE,
+    ...override
+  };
+}
+
+// Accept the adapter's structured output first; fall back to parsing genuine
+// JSON-mode text. A malformed/incomplete body is a typed validation error and
+// never becomes a fabricated reply.
+export function parseStructuredOutput(result) {
+  const structured = result?.output?.structured;
+  if (isPlainObject(structured)) {
+    return { ok: true, raw: structured, source: "output.structured" };
+  }
+  const text = result?.output?.text;
+  if (typeof text === "string" && text.trim()) {
+    try {
+      const parsed = JSON.parse(text);
+      if (isPlainObject(parsed)) return { ok: true, raw: parsed, source: "output.text" };
+    } catch { /* fall through to the typed failure below */ }
+  }
+  return {
+    ok: false,
+    error: {
+      reason: "validation_error", code: "validation_error", type: "assistant_validation_error",
+      status: 502, auth_ok: null,
+      message: "The provider did not return a parseable structured object. No response was generated."
+    }
+  };
+}
+
+function reportedUsage(usage) {
+  if (!isPlainObject(usage)) return null;
+  const counters = {};
+  for (const key of ["input_tokens", "output_tokens", "total_tokens"]) {
+    if (Number.isFinite(usage[key])) counters[key] = usage[key];
+  }
+  return Object.keys(counters).length ? counters : null;
+}
+
+function timeoutMsFromEnv(env) {
+  let seconds = Number(env?.NINEROUTER_TIMEOUT);
+  if (!Number.isFinite(seconds) || seconds <= 0) seconds = 20;
+  if (seconds > 300) seconds = Math.round(seconds / 1000);
+  return Math.min(Math.max(seconds, 1), 300) * 1000;
+}
+
+/**
+ * @param {object} env Worker env. Secrets and flags are read here only.
+ * @param {object} [deps] Test seams: adapterFactory, registry, governorFactory,
+ *   rateLimiter, auditWriter, now. Production uses none of them.
+ */
+export function createOrchestrationModelClient(env = {}, deps = {}) {
+  const providerId = PROVIDER_ID; // explicit, server-owned constant
+  const registry = deps.registry ?? getRegistry(env, { fetch: env?.FETCH_IMPL });
+  const adapterFactory = deps.adapterFactory ?? (() => registry.getProvider(providerId));
+  const governorFactory = deps.governorFactory ?? (() => getGovernor(env));
+  const rateLimiter = deps.rateLimiter ?? rateLimit;
+  const auditWriter = deps.auditWriter ?? writeAudit;
+  const now = typeof deps.now === "function" ? deps.now : () => nowIso();
+  const adapter = deps.adapter ?? adapterFactory(env);
+  const isTestDouble = adapter?.test_double === true;
+  const doubleLabel = isTestDouble
+    ? (safeString(adapter.label, 200) || TEST_DOUBLE_LABEL)
+    : null;
+
+  function mark(payload) {
+    return isTestDouble
+      ? { ...payload, test_double: true, label: doubleLabel }
+      : { ...payload, test_double: false };
+  }
+
+  function config() {
+    const raw = typeof adapter?.config === "function" ? adapter.config() : {};
+    const flag = env?.NINEROUTER_ENABLED === "true";
+    return {
+      enabled: flag && raw?.enabled === true,
+      configured: raw?.configured === true,
+      selected_model: safeString(raw?.selected_model, 200) || null
+    };
+  }
+
+  // Best-effort telemetry. Deliberately excludes owner, project, dataset
+  // filenames/bytes, session tokens, base URLs and raw provider bodies.
+  async function recordTelemetry({ ok, reason, model, accepted, rejected, usage }) {
+    try {
+      const db = getDb(env);
+      if (!db) return;
+      const detail = {
+        provider: providerId,
+        model: safeString(model, 120) || null,
+        outcome: ok ? "accepted" : "rejected",
+        accepted: Number(accepted) || 0,
+        rejected: Number(rejected) || 0,
+        reason: ok ? null : safeString(reason, 80),
+        usage: usage ?? null,
+        source: isTestDouble ? doubleLabel : "provider.submitJob"
+      };
+      for (const [key, value] of Object.entries(detail)) {
+        if (typeof value === "string") detail[key] = redactDiagnosticText(value, env).slice(0, 200);
+      }
+      await auditWriter(db, "orchestration_reason", "assistant_orchestration", detail);
+    } catch { /* telemetry must never change a response */ }
+  }
+
+  async function status() {
+    const cfg = config();
+    const base = {
+      available: false,
+      reason: UNAVAILABLE_REASON,
+      enabled: cfg.enabled,
+      configured: cfg.configured,
+      provider: providerId,
+      generated: false,
+      type: UNAVAILABLE_TYPE,
+      notice: UNAVAILABLE_NOTICE,
+      selected_model: null,
+      generated_at: now()
+    };
+    // No discovery call while disabled or unconfigured: zero outbound traffic.
+    if (!cfg.enabled || !cfg.configured) {
+      return mark({ ...base, detail: cfg.enabled ? "missing_configuration" : "feature_flag_disabled" });
+    }
+    try {
+      const list = await adapter.models({ fetch: env?.FETCH_IMPL, timeoutMs: timeoutMsFromEnv(env) });
+      if (!Array.isArray(list) || !list.length) {
+        return mark({ ...base, reason: "provider_unavailable", detail: "no_models_discovered" });
+      }
+      const model = cfg.selected_model ?? safeString(list[0]?.id, 200) ?? null;
+      return mark({
+        ...base, available: true, reason: null, type: null, selected_model: model,
+        detail: "live_model_discovered", notice: "Generated phrasing is unverified; no scientific value is asserted."
+      });
+    } catch (caught) {
+      const classified = classifyOrchestrationError(caught);
+      return mark({
+        ...base, reason: classified.reason, type: classified.type, auth_ok: classified.auth_ok,
+        detail: "model_discovery_failed"
+      });
+    }
+  }
+
+  async function reason({ request, question, modelContextText, availableToolIds, contextSources }) {
+    const cfg = config();
+    const meta = mark({ provider: providerId, model: cfg.selected_model, generated_at: now() });
+    if (!cfg.enabled || !cfg.configured) {
+      const error = unavailableError({
+        detail: cfg.enabled ? "Provider credentials or base URL are not configured." : "The provider feature flag is disabled."
+      });
+      await recordTelemetry({ ok: false, reason: error.reason, model: null, accepted: 0, rejected: 0, usage: null });
+      return { ok: false, disabled: true, error, meta };
+    }
+
+    // Re-use the existing provider gate. A Response means "not enabled".
+    const gate = requireEnabled(registry, providerId, request, env);
+    if (gate) {
+      const error = unavailableError({ reason: "provider_disabled", code: "feature_flag_disabled", status: 403 });
+      return { ok: false, disabled: true, error, meta };
+    }
+
+    const limited = rateLimiter(request, "orchestration", ORCHESTRATION_RATE_LIMIT, ORCHESTRATION_RATE_WINDOW_MS);
+    if (limited) {
+      return {
+        ok: false,
+        error: {
+          reason: "rate_limited", code: "rate_limited", type: "assistant_rate_limited",
+          status: 429, auth_ok: null,
+          message: "Too many orchestration requests. No response was generated."
+        },
+        meta
+      };
+    }
+
+    // Budget gate: init/reserve failures fail closed BEFORE any model call.
+    let governor;
+    let reservation;
+    try {
+      governor = await governorFactory();
+      await governor.initialize();
+      reservation = await governor.reserve({
+        provider: providerId,
+        unit: "requests",
+        amount: 1,
+        category: "workflow_planning",
+        operation: OPERATIONS.PLAN
+      });
+    } catch {
+      return { ok: false, error: unavailableError({
+        reason: "governor_unavailable", code: "governor_unavailable",
+        message: "The provider budget could not be verified. No response was generated."
+      }), meta };
+    }
+    if (!reservation?.ok) {
+      const exhausted = reservation?.reason === "budget_exhausted";
+      return {
+        ok: false,
+        error: unavailableError({
+          reason: reservation?.reason ?? "reservation_failed",
+          code: reservation?.reason ?? "reservation_failed",
+          status: exhausted ? 429 : 503,
+          message: exhausted
+            ? "The orchestration request budget is exhausted. No response was generated."
+            : "No provider budget is available. No response was generated."
+        }),
+        meta
+      };
+    }
+
+    let result;
+    try {
+      result = await adapter.submitJob({
+        operation: OPERATIONS.PLAN,
+        message: [
+          `Research question: ${question}`,
+          "",
+          "Owner-scoped server context (metadata only, not a measurement):",
+          modelContextText,
+          "",
+          `Advertised tool ids (server allowlist): ${JSON.stringify(availableToolIds)}`,
+          `Context sources (server APIs): ${JSON.stringify(contextSources)}`
+        ].join("\n"),
+        system: ORCHESTRATION_SYSTEM_INSTRUCTION,
+        json_schema: ORCHESTRATION_JSON_SCHEMA,
+        available_tools: availableToolIds
+      }, {
+        fetch: env?.FETCH_IMPL,
+        timeoutMs: timeoutMsFromEnv(env),
+        signal: request?.signal ?? null
+      });
+    } catch (caught) {
+      try { await governor.release(reservation.reservation_id); } catch { /* best effort */ }
+      const classified = classifyOrchestrationError(caught);
+      await recordTelemetry({ ok: false, reason: classified.reason, model: cfg.selected_model, accepted: 0, rejected: 1, usage: null });
+      return { ok: false, error: classified, meta };
+    }
+
+    if (!result || result.status !== "succeeded" || result.error) {
+      try { await governor.release(reservation.reservation_id); } catch { /* best effort */ }
+      const classified = classifyOrchestrationError(result?.error ?? { code: "connection_failed" });
+      await recordTelemetry({ ok: false, reason: classified.reason, model: cfg.selected_model, accepted: 0, rejected: 1, usage: null });
+      return { ok: false, error: classified, meta };
+    }
+
+    const parsed = parseStructuredOutput(result);
+    if (!parsed.ok) {
+      try { await governor.release(reservation.reservation_id); } catch { /* best effort */ }
+      await recordTelemetry({ ok: false, reason: parsed.error.reason, model: cfg.selected_model, accepted: 0, rejected: 1, usage: null });
+      return { ok: false, error: parsed.error, meta };
+    }
+
+    const usage = reportedUsage(result.output?.usage);
+    try {
+      await governor.consume(reservation.reservation_id, 1); // one genuinely issued request
+      if (usage) await governor.recordUsage(providerId, usage); // provider-reported only
+    } catch { /* accounting is advisory; the response already happened */ }
+
+    const model = safeString(result.output?.model, 200) || cfg.selected_model;
+    await recordTelemetry({
+      ok: true, reason: null, model, accepted: 1, rejected: 0, usage
+    });
+
+    return {
+      ok: true,
+      raw: parsed.raw,
+      meta: {
+        ...meta,
+        model,
+        source: parsed.source,
+        usage,
+        usage_source: usage ? "response.usage" : "not_reported",
+        evidence_status: "unverified"
+      }
+    };
+  }
+
+  return { id: () => providerId, status, reason, config };
+}

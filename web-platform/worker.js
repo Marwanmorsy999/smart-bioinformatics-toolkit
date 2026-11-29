@@ -90,6 +90,11 @@ import {
   onInterpret as onResearchInterpret,
   onIdentity as onResearchIdentity
 } from "./functions/api/assistant/research.js";
+// M7.21 project-aware orchestration (additive static routes only).
+import {
+  onOrchestrationStatus as onOrchestrationStatusHandler,
+  onOrchestrationReason as onOrchestrationReasonHandler
+} from "./functions/api/assistant/orchestration.js";
 import { errorResponse, getDb } from "./functions/api/ai/_lib.js";
 import { createAuth } from "./functions/api/auth/config.js";
 
@@ -182,13 +187,15 @@ export const handlers = {
   researchPlan: onResearchPlan,
   researchInterpret: onResearchInterpret,
   researchIdentity: onResearchIdentity,
+  orchestrationStatus: onOrchestrationStatusHandler,
+  orchestrationReason: onOrchestrationReasonHandler,
   auth: onAuth
 };
 
 // Order is explicit. Static and dynamic patterns do not overlap, but the more
 // specific dynamic routes are listed first so future additions stay unambiguous.
 // `names` maps capture groups to the `params` object the handlers expect.
-const ROUTES = [
+export const ROUTES = [
   // M7.15 Better Auth. Handled before API 404; fails closed (503) unless
   // AUTH_ENABLED==='true', BETTER_AUTH_SECRET is set and D1 is bound. No
   // plugins, no OAuth, no invented external config. Built-in email/password
@@ -205,6 +212,10 @@ const ROUTES = [
   { key: "researchPlan", re: /^\/api\/assistant\/plans\/?$/, names: [] },
   { key: "researchInterpret", re: /^\/api\/assistant\/interpret\/?$/, names: [] },
   { key: "researchIdentity", re: /^\/api\/assistant\/identity\/?$/, names: [] },
+  // M7.21: orchestration routes are explicit and static. They must precede
+  // every catch-all so no /api/assistant/** path becomes a static asset.
+  { key: "orchestrationStatus", re: /^\/api\/assistant\/orchestration\/status\/?$/, names: [] },
+  { key: "orchestrationReason", re: /^\/api\/assistant\/orchestration\/reason\/?$/, names: [] },
   // M7.4 batch-1 workspace routes. Specific sub-paths precede the dynamic
   // /:id routes so "archive", "datasets", "runs" and "report" can never be
   // captured as an id. These are listed before the legacy catch-all below.

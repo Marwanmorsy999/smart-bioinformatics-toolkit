@@ -200,6 +200,9 @@ function toolEntries(source = TOOLS) {
       kind: "tool",
       scientific_purpose: TOOL_PURPOSES[tool.id] ?? tool.description,
       description: tool.description,
+      // M7.21: expose the authoritative parameter schema on the catalog entry
+      // so proposal validation can honor enum/required constraints.
+      params_schema: copy(tool.params_schema ?? {}),
       input_schema: inputSchema,
       output_schema: outputSchema,
       supported_formats: formatsFromInputSchema(inputSchema),

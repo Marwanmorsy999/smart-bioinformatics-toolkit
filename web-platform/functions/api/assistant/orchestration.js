@@ -1,0 +1,836 @@
+// M7.21 project-aware AI research orchestration endpoints.
+//
+// This module is the ONLY new orchestration surface. It deliberately reuses
+// the existing human principal resolver, owner-scoped context loader, genuine
+// stored-result reader, deterministic plan builder, tool catalog and provider
+// architecture. It never calls a submit/approve/consent endpoint and never
+// grants approval: every plan remains an unsubmitted proposal.
+//
+// Model text is isolated in `generated` and marked unverified. The `app_state`
+// object is deterministic, server-verified metadata assembled by this module.
+
+import {
+  jsonResponse, errorResponse, readJsonBody, safeString, nowIso, requireMethod
+} from "../ai/_lib.js";
+import { loadResearchContext, isValidProjectId, RESEARCH_NOTICE } from "./_research-context.js";
+import { loadInterpretationResult } from "./_result-access.js";
+import {
+  hasAssociationIntent, classifyQuestion, MAX_QUESTION_CHARS,
+  DATASET_ID_PATTERN, RUN_ID_PATTERN
+} from "./research.js";
+import { buildPlan, DETERMINISTIC_PROVIDER } from "../ai/planner.js";
+import {
+  listCatalog, TOOL_CATALOG_VERSION
+} from "../../../providers/tools/registry.js";
+import {
+  requireHumanPrincipal, authErrorResponse
+} from "../auth/_lib.js";
+import {
+  createOrchestrationModelClient, PROVIDER_ID, UNAVAILABLE_NOTICE
+} from "./_orchestration-model.js";
+import { validateOrchestrationResponse } from "./_orchestration-contract.js";
+
+export const MAX_ORCHESTRATION_BODY_CHARS = 16 * 1024;
+export const MAX_MODEL_CONTEXT_CHARS = 6000;
+export const CONTEXT_SOURCES = Object.freeze([
+  "/api/assistant/context", "/api/tools/catalog"
+]);
+const RUN_RESULT_SOURCE = "/api/assistant/interpret";
+
+const NO_EXECUTION_NOTE =
+  "Nothing was submitted, approved or executed. Approval happens only through the existing plan approval UI; "
+  + "external egress needs separate, scoped, short-lived consent. A model message is never approval or consent.";
+
+const ASSOCIATION_NOTE =
+  "This is a taxa-association question. Identification tools (BLAST/taxonomy) cannot answer it. "
+  + "A genuine per-feature abundance table, sample metadata and a defined outcome or explanatory variable are required; "
+  + "no suitable registered association/differential-abundance tool exists, so no analysis is proposed or executed.";
+
+const EXPLICIT_IDENTIFICATION_PATTERN = /\b(homolog|homology|identify|identification|blastn|blast|similarity)\b/i;
+const FORBIDDEN_BODY_KEYS = Object.freeze(["owner", "researcher_id", "user_id"]);
+
+// --------------------------------------------------------- context minimization
+
+function scrub(value, max) {
+  let text = safeString(value, max);
+  text = text.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[email]");
+  text = text.replace(/\b[0-9a-f]{32,}\b/gi, "[digest]");
+  text = text.replace(/https?:\/\/\S+/gi, "[url]");
+  return text.slice(0, max);
+}
+
+function unique(items) {
+  return [...new Set(items.filter((item) => typeof item === "string" && item.trim()))];
+}
+
+/**
+ * Project a small, allowlisted, owner-scoped view for the model. No bytes,
+ * storage refs, digests, owner ids, emails, secrets or raw rows are included.
+ * This is metadata from server APIs, explicitly labelled as not a measurement.
+ */
+export function buildModelContext({ context, catalog = listCatalog(), resultObservations = [] } = {}) {
+  const project = context?.project ?? {};
+  const datasets = Array.isArray(context?.datasets) ? context.datasets : [];
+  const runs = Array.isArray(context?.runs) ? context.runs : [];
+  const advertised = catalog.filter((entry) => entry?.available === true);
+  const tools = advertised.map((entry) => ({
+    id: scrub(entry.id, 120),
+    scientific_purpose: scrub(entry.scientific_purpose, 240),
+    params_schema_property_names: Object.keys(entry?.params_schema?.properties ?? entry?.input_schema?.properties ?? {})
+      .slice(0, 20).map((name) => scrub(name, 100))
+  }));
+  const catalog_limitations = unique(
+    advertised.flatMap((entry) => Array.isArray(entry?.limitations) ? entry.limitations : [])
+  ).slice(0, 12).map((item) => scrub(item, 240));
+
+  const modelContext = {
+    project: {
+      id: scrub(project.id, 120),
+      name: scrub(project.name, 160),
+      description: scrub(project.description, 300),
+      scientific_objective: scrub(project.scientific_objective, 300),
+      status: scrub(project.status, 80),
+      dataset_count: Number.isFinite(project.dataset_count) ? project.dataset_count : datasets.length,
+      run_count: Number.isFinite(project.run_count) ? project.run_count : runs.length
+    },
+    datasets: datasets.map((item) => ({
+      id: scrub(item?.id, 120),
+      filename: scrub(item?.filename, 160),
+      file_format: scrub(item?.file_format, 80),
+      validation_state: scrub(item?.validation_state, 80),
+      source: scrub(item?.source, 120)
+    })),
+    runs: runs.map((item) => ({
+      id: scrub(item?.id, 120),
+      state: scrub(item?.state, 80),
+      workflow_id: scrub(item?.workflow_id, 120)
+    })),
+    advertised_tools: tools,
+    catalog_limitations,
+    result_observations: resultObservations.slice(0, 6).map((item) => scrub(item, 300)),
+    notice: "This context was supplied by owner-scoped server APIs "
+      + "(/api/assistant/context and /api/tools/catalog) and is metadata only. "
+      + "It is not a measurement, a scientific result, an approval or a consent grant."
+  };
+
+  // Every mutation must be followed by a fresh serialization so `chars` and
+  // `text` always describe the SAME final string. The final hard slice is a
+  // last resort that makes the 6000-character guarantee unconditional.
+  const TRUNCATION_MARKER = "…[truncated]";
+  let text = JSON.stringify(modelContext);
+  let truncated = false;
+  const trims = [
+    () => modelContext.runs.length ? (modelContext.runs.pop(), true) : false,
+    () => modelContext.catalog_limitations.length ? (modelContext.catalog_limitations.pop(), true) : false,
+    () => modelContext.datasets.length > 1 ? (modelContext.datasets.pop(), true) : false,
+    () => {
+      const tool = modelContext.advertised_tools.find((item) => item.params_schema_property_names?.length);
+      if (!tool) return false;
+      tool.params_schema_property_names.pop();
+      return true;
+    },
+    () => modelContext.result_observations.length ? (modelContext.result_observations.pop(), true) : false,
+    () => modelContext.advertised_tools.length > 6 ? (modelContext.advertised_tools.pop(), true) : false,
+    () => modelContext.advertised_tools.length ? (modelContext.advertised_tools.pop(), true) : false
+  ];
+  while (text.length > MAX_MODEL_CONTEXT_CHARS) {
+    const trimmed = trims.some((trim) => trim());
+    if (!trimmed) break;
+    truncated = true;
+    text = JSON.stringify(modelContext);
+  }
+  if (text.length > MAX_MODEL_CONTEXT_CHARS) {
+    modelContext.notice = `Context truncated to ${MAX_MODEL_CONTEXT_CHARS} characters. ` + modelContext.notice;
+    truncated = true;
+    text = JSON.stringify(modelContext);
+    if (text.length > MAX_MODEL_CONTEXT_CHARS) {
+      const limit = Math.max(0, MAX_MODEL_CONTEXT_CHARS - TRUNCATION_MARKER.length);
+      text = text.slice(0, limit) + TRUNCATION_MARKER;
+    }
+  }
+  return {
+    context: modelContext,
+    text,
+    chars: text.length,
+    truncated,
+    sources: resultObservations.length ? [...CONTEXT_SOURCES, RUN_RESULT_SOURCE] : [...CONTEXT_SOURCES]
+  };
+}
+
+// Optional genuine result context. Only bounded scalar observations are read;
+// a denial, a missing result or a store fault simply yields no result context.
+async function boundedResultObservations(request, env, runId) {
+  if (!/^job_[0-9a-f]{16}$/.test(runId)) {
+    return { observations: [], note: "A run_ id cannot be bound: the stored-result reader accepts job_ ids only." };
+  }
+  try {
+    const loaded = await loadInterpretationResult(request, env, runId);
+    if (loaded.response || !loaded.result) {
+      return { observations: [], note: "The referenced stored result was not available; no result context was supplied." };
+    }
+    const result = loaded.result;
+    const observations = [];
+    if (typeof result.status === "string") observations.push(`Stored result status: ${result.status}`);
+    const asv = result.asv ?? {};
+    if (Number.isFinite(asv.sample_count)) observations.push(`Stored artifact sample count: ${asv.sample_count}`);
+    if (Number.isFinite(asv.feature_count)) observations.push(`Stored artifact feature count: ${asv.feature_count}`);
+    return {
+      observations,
+      note: observations.length
+        ? "Only bounded scalar fields of a genuine stored result were supplied. No result body was sent."
+        : "The stored result contained no bounded scalar fields to supply."
+    };
+  } catch {
+    return { observations: [], note: "The stored-result reader was unavailable; no result context was supplied." };
+  }
+}
+
+// --------------------------------------------------- tool validation / guardrails
+
+function groundingTokens(minimized) {
+  const modelContext = minimized?.context ?? {};
+  const tokens = [
+    modelContext.project?.id, modelContext.project?.name,
+    ...(modelContext.datasets ?? []).flatMap((item) => [item.id, item.filename, item.file_format, item.validation_state]),
+    ...(modelContext.runs ?? []).flatMap((item) => [item.id, item.state])
+  ].filter((item) => typeof item === "string" && item.trim().length > 2);
+  if (modelContext.project?.dataset_count === 0) tokens.push("no datasets", "no dataset");
+  if (modelContext.project?.run_count === 0) tokens.push("no runs", "no run");
+  return tokens.map((item) => item.toLowerCase());
+}
+
+function paramSchema(entry) {
+  const params = entry?.params_schema?.properties ?? {};
+  const inputs = entry?.input_schema?.properties ?? {};
+  return { params, inputs };
+}
+
+function validateParams(entry, params) {
+  const { params: properties, inputs } = paramSchema(entry);
+  const allowed = { ...properties, ...inputs };
+  const rejected = [];
+  const accepted = {};
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (!Object.hasOwn(allowed, key)) {
+      rejected.push({ tool_id: entry.id, key, reason: "not_in_schema" });
+      continue;
+    }
+    const rule = allowed[key] ?? {};
+    if (Array.isArray(rule.enum) && !rule.enum.includes(value)) {
+      rejected.push({ tool_id: entry.id, key, reason: "outside_enum" });
+      continue;
+    }
+    const expected = rule.type;
+    const actual = value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
+    if (expected && expected !== actual) {
+      rejected.push({ tool_id: entry.id, key, reason: "wrong_type" });
+      continue;
+    }
+    accepted[key] = value;
+  }
+  return { accepted, rejected };
+}
+
+function missingPrerequisites(entry, acceptedParams) {
+  const missing = [];
+  const { params, inputs } = paramSchema(entry);
+  for (const name of entry?.params_schema?.required ?? []) {
+    if (!Object.hasOwn(acceptedParams, name)) missing.push(`Required parameter '${name}' is not supplied; no value was invented.`);
+  }
+  for (const name of entry?.input_schema?.required ?? []) {
+    // This endpoint never binds bytes, accessions or result bodies to a tool.
+    missing.push(`Required input '${name}' must come from a real, approved dataset; none was bound here.`);
+  }
+  return missing;
+}
+
+// Only values authorised by the real catalog (an enum member) or by the
+// deterministic planner are exposed in app_state. Every other model-supplied
+// value stays in `generated` and is explicitly unverified.
+function deterministicParams(entry, acceptedParams, deterministicStep) {
+  const properties = entry?.params_schema?.properties ?? {};
+  const result = {};
+  for (const [key, value] of Object.entries(acceptedParams ?? {})) {
+    const rule = properties[key] ?? {};
+    const catalogAuthorized = Array.isArray(rule.enum) && rule.enum.includes(value);
+    const plannerAuthorized = Boolean(deterministicStep?.params
+      && Object.hasOwn(deterministicStep.params, key) && deterministicStep.params[key] === value);
+    result[key] = catalogAuthorized || plannerAuthorized
+      ? value : "[value withheld: unverified model input]";
+  }
+  return result;
+}
+
+// Deterministic clarification strings derived only from the classified question
+// and the existing planner's own clarifying question.
+function deterministicClarification(kind, associationBlocked, deterministic) {
+  if (associationBlocked) {
+    return "Which genuine per-feature abundance table, sample metadata and defined outcome should be analysed?";
+  }
+  if (typeof deterministic?.clarifyingQuestion === "string" && deterministic.clarifyingQuestion) {
+    return deterministic.clarifyingQuestion;
+  }
+  const byKind = {
+    group_comparison: "Which researcher-defined groups should be compared, and where are their labels recorded?",
+    taxa_association: "Which features and outcome should be associated, and from which genuine stored result?",
+    sequence_comparison: "Which real sequences or accessions should be compared?",
+    protein_region: "Which protein sequence or accession and which region should be examined?",
+    dataset_suitability: "Which registered method is being evaluated for this dataset?",
+    result_interpretation: "Which genuine stored run_id should be interpreted?"
+  };
+  return byKind[kind] ?? "Clarify the research objective and the owned inputs required before any tool can be proposed.";
+}
+
+function executionBoundary(plan) {
+  return {
+    submitted: false,
+    requires_approval: true,
+    consent_required: plan.steps.some((step) => step.consent_required === true),
+    approval_via: "existing plan approval UI",
+    approval_endpoint_hint: "/api/ai/plans/:id/approve",
+    notice: NO_EXECUTION_NOTE
+  };
+}
+
+/**
+ * Turn a validated model object into a conservative, catalog-checked plan.
+ * Unknown tools, unknown/out-of-enum params and tools outside the deterministic
+ * intent mapping are never silently promoted to executable steps.
+ */
+export function assembleValidatedPlan({
+  validated, catalog = listCatalog(), question = "", minimized = null,
+  deterministic = {}, datasetId = null
+} = {}) {
+  const byId = new Map(catalog.map((entry) => [entry.id, entry]));
+  const kind = classifyQuestion(question);
+  const associationBlocked = hasAssociationIntent(question) || kind === "taxa_association";
+  const explicitIdentification = EXPLICIT_IDENTIFICATION_PATTERN.test(String(question)) && !associationBlocked;
+  const deterministicStepsById = new Map((deterministic?.plan?.steps ?? []).map((step) => [step.tool_id, step]));
+  const deterministicIds = [...deterministicStepsById.keys()];
+  const rejectedTools = [];
+  const rejectedParams = [];
+  const unavailableCandidates = [];
+  const steps = [];              // app_state only: deterministic / catalog facts
+  const generatedSteps = [];     // generated only: model-authored phrasing
+  const recommendations = [];    // app_state only: catalog facts
+  const generatedRecommendations = [];
+
+  // Rejected model steps retain ALL of their authored text in `generated`
+  // (never in app_state), with a deterministic reason code attached.
+  function rejectedStepView(step, id, reasonCode) {
+    return {
+      id,
+      tool_id: step.tool_id,
+      rationale: step.rationale,
+      data_required: step.data_required ?? "",
+      params: step.params ?? {},
+      expected_outputs: (step.expected_outputs ?? []).slice(0, 10),
+      scientific_assumptions: (step.scientific_assumptions ?? []).slice(0, 10),
+      missing_prerequisites: (step.missing_prerequisites ?? []).slice(0, 10),
+      limitations: (step.limitations ?? []).slice(0, 10),
+      status: "rejected",
+      reason_code: reasonCode
+    };
+  }
+
+  for (const [index, step] of (validated?.proposed_steps ?? []).entries()) {
+    const toolId = step.tool_id;
+    const entry = byId.get(toolId);
+    const id = `orch_step_${index + 1}`;
+    if (!entry) {
+      rejectedTools.push({ tool_id: toolId, reason: "not_in_catalog" });
+      generatedSteps.push(rejectedStepView(step, id, "not_in_catalog"));
+      continue;
+    }
+    if (associationBlocked) {
+      rejectedTools.push({ tool_id: toolId, reason: "association_intent_blocks_identification" });
+      generatedSteps.push(rejectedStepView(step, id, "association_intent_blocks_identification"));
+      continue;
+    }
+    if (explicitIdentification === false && /^ncbi\.blastn$|^microbiome-16s\.taxonomy$/.test(toolId)) {
+      rejectedTools.push({ tool_id: toolId, reason: "identification_wording_required" });
+      generatedSteps.push(rejectedStepView(step, id, "identification_wording_required"));
+      continue;
+    }
+    if (entry.available !== true) {
+      unavailableCandidates.push({ tool_id: toolId, availability: entry.availability ?? "unavailable", executable: false });
+      generatedSteps.push(rejectedStepView(step, id, "tool_unavailable"));
+      continue;
+    }
+    const checked = validateParams(entry, step.params ?? {});
+    rejectedParams.push(...checked.rejected);
+    const schemaMissing = missingPrerequisites(entry, checked.accepted);
+    const intentMismatch = Boolean(deterministic?.plan && deterministicIds.length && !deterministicIds.includes(toolId));
+    const deterministicMissing = intentMismatch
+      ? ["The deterministic planner did not map this question to this tool; the rationale is unverified."] : [];
+    const missing = [...schemaMissing, ...deterministicMissing];
+    // Only the real catalog declares egress; the response contract does not
+    // allow a model-supplied external_egress field.
+    const externalEgress = Array.isArray(entry.external_destinations) && entry.external_destinations.length > 0;
+    const catalogOutputs = (entry?.output_schema?.required ?? []).slice(0, 10);
+    const catalogDependencies = (Array.isArray(entry?.dependencies) ? entry.dependencies : [])
+      .filter((item) => typeof item === "string").slice(0, 10);
+    const catalogLimitations = (Array.isArray(entry?.limitations) ? entry.limitations : [])
+      .filter((item) => typeof item === "string").slice(0, 4);
+    const status = missing.length ? "incomplete" : "proposed";
+
+    steps.push({
+      id,
+      tool_id: toolId,
+      params: deterministicParams(entry, checked.accepted, deterministicStepsById.get(toolId)),
+      expected_outputs: catalogOutputs,
+      dependencies: catalogDependencies,
+      limitations: catalogLimitations,
+      missing_prerequisites: unique(missing).slice(0, 10),
+      status,
+      catalog_availability: entry.availability ?? "unavailable",
+      available: true,
+      executable: false,
+      external_egress: externalEgress,
+      consent_required: externalEgress,
+      requires_separate_consent: externalEgress,
+      catalog_version: TOOL_CATALOG_VERSION
+    });
+    generatedSteps.push({
+      id,
+      tool_id: toolId,
+      rationale: step.rationale,
+      data_required: step.data_required ?? "",
+      params: checked.accepted,
+      expected_outputs: unique([...(step.expected_outputs ?? []), ...catalogOutputs]).slice(0, 10),
+      scientific_assumptions: (step.scientific_assumptions ?? []).slice(0, 10),
+      missing_prerequisites: unique([...(step.missing_prerequisites ?? []), ...missing]).slice(0, 10),
+      limitations: (step.limitations ?? []).slice(0, 10),
+      status,
+      external_egress: externalEgress,
+      consent_required: externalEgress,
+      intent_mismatch: intentMismatch
+    });
+  }
+
+  for (const recommendation of validated?.tool_recommendations ?? []) {
+    const entry = byId.get(recommendation.tool_id);
+    if (!entry) {
+      rejectedTools.push({ tool_id: recommendation.tool_id, reason: "not_in_catalog" });
+      generatedRecommendations.push({ tool_id: recommendation.tool_id, why: recommendation.why,
+        available: false, executable: false, status: "rejected", reason_code: "not_in_catalog" });
+      continue;
+    }
+    if (associationBlocked && /^ncbi\.blastn$|^microbiome-16s\.taxonomy$/.test(entry.id)) {
+      rejectedTools.push({ tool_id: entry.id, reason: "association_intent_blocks_identification" });
+      generatedRecommendations.push({ tool_id: entry.id, why: recommendation.why,
+        available: entry.available === true, executable: false,
+        status: "rejected", reason_code: "association_intent_blocks_identification" });
+      continue;
+    }
+    const externalEgress = Array.isArray(entry.external_destinations) && entry.external_destinations.length > 0;
+    recommendations.push({
+      tool_id: entry.id,
+      available: entry.available === true,
+      executable: false,
+      external_egress: externalEgress,
+      catalog_availability: entry.availability ?? "unavailable"
+    });
+    generatedRecommendations.push({
+      tool_id: entry.id,
+      why: recommendation.why,
+      available: entry.available === true,
+      executable: false,
+      external_egress: externalEgress
+    });
+  }
+
+  const allowedRefs = new Set([
+    ...CONTEXT_SOURCES, RUN_RESULT_SOURCE,
+    minimized?.context?.project?.id,
+    ...(minimized?.context?.datasets ?? []).map((item) => item.id),
+    ...(minimized?.context?.runs ?? []).map((item) => item.id)
+  ].filter(Boolean));
+  // Model-authored evidence notes stay in `generated`. app_state records only
+  // deterministic reason codes, never a model-provided reference string.
+  const sources = [];
+  const rejectedSources = [];
+  for (const item of validated?.sources_evidence ?? []) {
+    if (allowedRefs.has(item.ref)) sources.push(item); // { ref, note } -> generated only
+    else rejectedSources.push({ reason_code: "not_in_supplied_context" });
+  }
+
+  const tokens = groundingTokens(minimized);
+  const observations = [];
+  const ungroundedObservations = [];
+  for (const item of validated?.dataset_observations ?? []) {
+    if (tokens.some((token) => item.toLowerCase().includes(token))) observations.push(item);
+    else ungroundedObservations.push(item);
+  }
+
+  // Deterministic-only server facts. No model-authored string is copied here.
+  const requiredInputs = unique([
+    ...steps.flatMap((step) => step.missing_prerequisites),
+    ...(deterministic?.plan ? [] : ["A more specific research objective and owned inputs"]),
+    ...(associationBlocked
+      ? ["per-feature abundance table (features x samples)", "sample metadata", "defined outcome or explanatory variable"]
+      : [])
+  ]).slice(0, 12);
+  const limitations = unique([
+    ...(deterministic?.plan?.limitations ?? []).slice(0, 4),
+    ...(associationBlocked ? [ASSOCIATION_NOTE] : []),
+    RESEARCH_NOTICE,
+    NO_EXECUTION_NOTE
+  ]).slice(0, 10);
+  const clarifying = unique([
+    deterministicClarification(kind, associationBlocked, deterministic)
+  ]).slice(0, 8);
+  const expectedOutputs = unique([
+    ...steps.flatMap((step) => step.expected_outputs),
+    ...(associationBlocked
+      ? ["Proposed effect estimates with uncertainty only after a real, approved analysis", "Explicit outcome definition and multiple-testing plan"]
+      : [])
+  ]).slice(0, 10);
+
+  const status = associationBlocked ? "blocked"
+    : (!deterministic?.plan || !steps.length || rejectedTools.length || rejectedParams.length
+        || steps.some((step) => step.status !== "proposed") ? "incomplete" : "proposed");
+
+  const plan = {
+    status,
+    question_kind: kind,
+    association_blocked: associationBlocked,
+    explicit_identification: explicitIdentification,
+    objective: `Deterministic catalog plan for a ${kind} question`,
+    dataset_id: datasetId ?? null,
+    steps,
+    tool_recommendations: recommendations,
+    required_inputs: requiredInputs,
+    clarifying_questions: clarifying,
+    limitations,
+    expected_outputs: expectedOutputs,
+    evidence_basis: {
+      project_id: minimized?.context?.project?.id ?? null,
+      dataset_id: datasetId ?? null,
+      catalog_version: TOOL_CATALOG_VERSION,
+      context_sources: minimized?.sources ?? [...CONTEXT_SOURCES]
+    },
+    execution: null
+  };
+  plan.execution = executionBoundary(plan);
+
+  return {
+    plan,
+    // Every value below is model-authored and may ONLY be placed in `generated`.
+    generated: {
+      status: validated?.status ?? "incomplete",
+      explanation: validated?.explanation ?? "",
+      clarifying_questions: (validated?.clarifying_questions ?? []).slice(0, 8),
+      dataset_observations: observations,
+      proposed_steps: generatedSteps,
+      required_inputs: unique(validated?.required_inputs ?? []).slice(0, 12),
+      tool_recommendations: generatedRecommendations,
+      limitations: (validated?.limitations ?? []).slice(0, 10),
+      expected_outputs: (validated?.expected_outputs ?? []).slice(0, 10),
+      sources_evidence: sources
+    },
+    rejected_tools: rejectedTools,
+    rejected_params: rejectedParams,
+    unavailable_candidates: unavailableCandidates,
+    rejected_sources: rejectedSources,
+    ungrounded_observations_count: ungroundedObservations.length,
+    dataset_observations: observations,
+    association_blocked: associationBlocked,
+    explicit_identification: explicitIdentification
+  };
+}
+
+function emptyValidated() {
+  return {
+    explanation: "", clarifying_questions: [], dataset_observations: [], proposed_steps: [],
+    required_inputs: [], tool_recommendations: [], limitations: [], expected_outputs: [],
+    sources_evidence: [], status: "incomplete"
+  };
+}
+
+// App-owned deterministic steps for the no-provider path. These come from the
+// existing planner plus the real catalog; no model text is involved and the
+// steps remain unexecutable proposals.
+export function deterministicSteps(deterministic, catalog) {
+  const byId = new Map(catalog.map((entry) => [entry.id, entry]));
+  return (deterministic?.plan?.steps ?? []).map((step, index) => {
+    const entry = byId.get(step.tool_id);
+    if (!entry) return null;
+    return {
+      tool_id: step.tool_id,
+      rationale: `The deterministic planner mapped this intent to a registered catalog tool: ${
+        entry.scientific_purpose ?? entry.description ?? "no purpose declared"
+      } This rationale is app-owned, not model-generated.`,
+      data_required: "Real, owned inputs declared by the tool manifest.",
+      params: step.params ?? {},
+      expected_outputs: entry?.output_schema?.required ?? [],
+      scientific_assumptions: [],
+      missing_prerequisites: [],
+      limitations: []
+    };
+  }).filter(Boolean);
+}
+
+function appState({ minimized, assembly, validation }) {
+  return {
+    deterministic: true,
+    context: minimized.context,
+    context_sources: minimized.sources,
+    context_chars: minimized.chars,
+    context_truncated: minimized.truncated,
+    catalog_version: TOOL_CATALOG_VERSION,
+    validation,
+    plan: assembly.plan,
+    execution: assembly.plan.execution
+  };
+}
+
+function typedError({ error, request, app = null, extra = {} }) {
+  return jsonResponse({
+    available: false,
+    error: error.message,
+    type: error.type ?? "assistant_provider_unavailable",
+    reason: error.reason ?? "no_enabled_llm_provider",
+    generated: false,
+    generated_section: null,
+    app_state: app,
+    auth_ok: error.auth_ok ?? null,
+    provider: PROVIDER_ID,
+    generated_at: nowIso(),
+    notice: error.notice ?? UNAVAILABLE_NOTICE,
+    ...(error.test_double ? { test_double: true, label: error.label } : {}),
+    ...extra
+  }, Number(error.status) || 503, request, {
+    "X-Orchestration-Error": String(error.type ?? "assistant_provider_unavailable")
+  });
+}
+
+// --------------------------------------------------------------- request gates
+
+function forbiddenBodyField(payload) {
+  for (const key of FORBIDDEN_BODY_KEYS) {
+    if (Object.hasOwn(payload, key)) return key;
+  }
+  if (payload.project && typeof payload.project === "object" && Object.hasOwn(payload.project, "owner")) {
+    return "project.owner";
+  }
+  return null;
+}
+
+async function requireHuman(request, env) {
+  const principal = await requireHumanPrincipal(request, env);
+  const unconfigured = authErrorResponse(request, principal);
+  if (unconfigured) return { error: unconfigured };
+  if (!principal || principal.kind !== "human" || !principal.owner) {
+    return { error: errorResponse("A verified human session is required.", 401, request) };
+  }
+  return { principal };
+}
+
+function deterministicFor(question, datasetId) {
+  return buildPlan({ text: question, datasetId: datasetId ?? "", provider: DETERMINISTIC_PROVIDER });
+}
+
+// --------------------------------------------------------------- GET /status
+
+export async function onOrchestrationStatus(context) {
+  const { request, env } = context;
+  const denied = requireMethod(request, "GET", "GET");
+  if (denied) return denied;
+  const client = createOrchestrationModelClient(env, context.deps ?? {});
+  return jsonResponse(await client.status(), 200, request);
+}
+
+// --------------------------------------------------------------- POST /reason
+
+export async function onOrchestrationReason(context) {
+  const { request, env } = context;
+  const denied = requireMethod(request, "POST", "POST");
+  if (denied) return denied;
+
+  const { payload, error: bodyError } = await readJsonBody(request, MAX_ORCHESTRATION_BODY_CHARS);
+  if (bodyError) return errorResponse(bodyError, 400, request);
+  const forbidden = forbiddenBodyField(payload);
+  if (forbidden) {
+    return errorResponse(`Client-supplied identity field is not accepted: ${forbidden}.`, 400, request);
+  }
+  if (typeof payload.question !== "string" || payload.question.length > MAX_QUESTION_CHARS) {
+    return errorResponse(`question must be text within ${MAX_QUESTION_CHARS} characters.`, 400, request);
+  }
+  const question = safeString(payload.question, MAX_QUESTION_CHARS);
+  if (!question) return errorResponse("question must be non-empty text.", 400, request);
+  if (!isValidProjectId(payload.project)) {
+    return errorResponse("project must be a valid proj_<16 hex> id.", 400, request);
+  }
+  if (payload.dataset !== undefined && !DATASET_ID_PATTERN.test(String(payload.dataset))) {
+    return errorResponse("dataset must be a valid ds_<16 hex> id.", 400, request);
+  }
+  if (payload.result_run !== undefined && !RUN_ID_PATTERN.test(String(payload.result_run))) {
+    return errorResponse("result_run must be a valid job_<16 hex> or run_<16 hex> id.", 400, request);
+  }
+
+  const auth = await requireHuman(request, env);
+  if (auth.error) return auth.error;
+
+  // Owner comes ONLY from the verified principal. A cross-owner project is a
+  // 404 from the shared loader; no existence signal leaks to the caller.
+  const loaded = await loadResearchContext(request, env, {
+    projectId: payload.project, owner: auth.principal.owner
+  });
+  if (loaded.error) return loaded.error;
+
+  const knownDatasets = new Set(loaded.context.datasets.map((item) => item.id));
+  const datasetId = knownDatasets.has(payload.dataset) ? payload.dataset : null;
+  const result = payload.result_run !== undefined
+    ? await boundedResultObservations(request, env, payload.result_run)
+    : { observations: [], note: null };
+  const catalog = listCatalog();
+  const minimized = buildModelContext({ context: loaded.context, catalog, resultObservations: result.observations });
+  if (result.note) minimized.context.result_context_note = scrub(result.note, 300);
+  const deterministic = deterministicFor(question, datasetId);
+
+  const client = createOrchestrationModelClient(env, context.deps ?? {});
+  const providerStatus = await client.status();
+  const baseValidated = emptyValidated();
+  if (deterministic.plan) baseValidated.proposed_steps = deterministicSteps(deterministic, catalog);
+  const baseAssembly = assembleValidatedPlan({
+    validated: baseValidated, catalog, question, minimized, deterministic, datasetId
+  });
+  const baseApp = appState({
+    minimized,
+    assembly: baseAssembly,
+    validation: {
+      valid: null,
+      model_response_received: false,
+      errors: [],
+      rejected_tools: baseAssembly.rejected_tools,
+      rejected_params: baseAssembly.rejected_params,
+      rejected_sources: baseAssembly.rejected_sources,
+      ungrounded_observations_count: baseAssembly.ungrounded_observations_count,
+      catalog_version: TOOL_CATALOG_VERSION
+    }
+  });
+
+  // Disabled/unavailable: no model content at all. Deterministic app-owned
+  // context and plan metadata are still returned for honest display.
+  if (!providerStatus.available) {
+    const error = {
+      reason: providerStatus.reason ?? "no_enabled_llm_provider",
+      type: providerStatus.type ?? "assistant_provider_unavailable",
+      status: 503,
+      auth_ok: providerStatus.auth_ok ?? null,
+      message: "AI model unavailable: no authorized model provider is configured. Nothing was generated.",
+      notice: "Structured deterministic guidance only. No model was contacted and no text was generated.",
+      ...(providerStatus.test_double ? { test_double: true, label: providerStatus.label } : {})
+    };
+    return typedError({ error, request, app: baseApp });
+  }
+
+  const advertised = catalog.filter((entry) => entry?.available === true).map((entry) => entry.id);
+  const outcome = await client.reason({
+    request,
+    question,
+    modelContextText: minimized.text,
+    availableToolIds: advertised,
+    contextSources: minimized.sources
+  });
+
+  if (!outcome.ok) {
+    return typedError({
+      error: {
+        ...outcome.error,
+        notice: outcome.error.reason === "validation_error"
+          ? "The provider response failed structured validation. Nothing was generated."
+          : UNAVAILABLE_NOTICE,
+        ...(outcome.meta?.test_double ? { test_double: true, label: outcome.meta.label } : {})
+      },
+      request,
+      app: {
+        ...baseApp,
+        validation: {
+          ...baseApp.validation,
+          errors: [outcome.error.message],
+          provider_reason: outcome.error.reason
+        }
+      }
+    });
+  }
+
+  const checked = validateOrchestrationResponse(outcome.raw);
+  if (!checked.valid) {
+    return typedError({
+      error: {
+        reason: "validation_error", code: "validation_error", type: "assistant_validation_error",
+        status: 502, auth_ok: null,
+        message: "The provider response did not satisfy the orchestration contract. Nothing was generated.",
+        notice: "The structured response failed validation. No fabricated reply was substituted.",
+        ...(outcome.meta?.test_double ? { test_double: true, label: outcome.meta.label } : {})
+      },
+      request,
+      app: {
+        ...baseApp,
+        validation: {
+          ...baseApp.validation,
+          valid: false,
+          model_response_received: true,
+          errors: checked.errors.slice(0, 20),
+          provider: outcome.meta.provider,
+          model: outcome.meta.model,
+          source: outcome.meta.source
+        }
+      }
+    });
+  }
+
+  const assembly = assembleValidatedPlan({
+    validated: checked.value, catalog, question, minimized, deterministic, datasetId
+  });
+  // Provenance boundary: every model-authored string lives in this object.
+  // `app_state` below is assembled from server/catalog facts only.
+  const generated = {
+    by: "model",
+    provider: outcome.meta.provider,
+    model: outcome.meta.model,
+    source: outcome.meta.source,
+    generated_at: outcome.meta.generated_at,
+    evidence_status: "unverified",
+    ...assembly.generated,
+    usage: outcome.meta.usage,
+    usage_source: outcome.meta.usage_source,
+    notice: "AI-generated phrasing only. No scientific measurement or citation is asserted.",
+    ...(outcome.meta.test_double
+      ? { test_double: true, label: outcome.meta.label }
+      : { test_double: false })
+  };
+
+  return jsonResponse({
+    available: true,
+    generated,
+    app_state: appState({
+      minimized,
+      assembly,
+      validation: {
+        valid: true,
+        model_response_received: true,
+        errors: [],
+        provider: outcome.meta.provider,
+        model: outcome.meta.model,
+        source: outcome.meta.source,
+        rejected_tools: assembly.rejected_tools,
+        rejected_params: assembly.rejected_params,
+        rejected_sources: assembly.rejected_sources,
+        ungrounded_observations_count: assembly.ungrounded_observations_count,
+        catalog_version: TOOL_CATALOG_VERSION
+      }
+    }),
+    generated_at: nowIso(),
+    notice: RESEARCH_NOTICE
+  }, 200, request, { "X-Orchestration-Source": "provider.submitJob" });
+}
+
+export function onRequest(context) {
+  const path = new URL(context.request.url).pathname.replace(/\/+$/, "");
+  if (path.endsWith("/orchestration/status")) return onOrchestrationStatus(context);
+  if (path.endsWith("/orchestration/reason")) return onOrchestrationReason(context);
+  return errorResponse("Orchestration route not found.", 404, context.request);
+}

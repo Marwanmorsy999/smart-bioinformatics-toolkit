@@ -172,6 +172,51 @@
         <p class="ra-footnote">Question briefs are deterministic classifications. Plans are proposals only and require the existing approval UI; external egress requires separate scoped consent. Results are read from the genuine stored-result endpoint.</p>
       </section>
     </div>
+
+    <section id="ra-orch" class="ra-orch" aria-labelledby="ra-orch-title">
+      <header class="ra-orch-head">
+        <div>
+          <p class="ra-eyebrow">M7.21 · Model-proposed, app-verified</p>
+          <h2 id="ra-orch-title">AI Research Orchestration</h2>
+          <p class="ra-help">Project-aware structured guidance. Generated phrasing requires a real authorized provider; every plan fact comes from owner-scoped server APIs and the real tool catalog.</p>
+        </div>
+        <span id="ra-orch-provider-chip" class="ra-chip-off">Checking provider…</span>
+      </header>
+
+      <div id="ra-orch-banner" class="ra-banner" role="status" aria-live="polite">
+        <div class="ra-banner-mark" aria-hidden="true">!</div>
+        <div>
+          <p class="ra-banner-title" id="ra-orch-banner-title">AI model unavailable — no authorized provider configured. Structured deterministic guidance only.</p>
+          <p class="ra-banner-detail" id="ra-orch-banner-detail">No model is contacted and no generated text is displayed. The plan below is app-owned deterministic metadata from the existing planner and tool catalog.</p>
+        </div>
+      </div>
+
+      <form id="ra-orch-form" class="ra-orch-form" novalidate>
+        <div class="ra-field">
+          <label for="ra-orch-question">Question for structured orchestration</label>
+          <input id="ra-orch-question" type="text" maxlength="2000" placeholder="e.g. Which taxa are associated with the recorded groups, and what is missing?">
+        </div>
+        <div class="ra-orch-actions">
+          <button id="ra-orch-run" class="primary-button small-button" type="submit">Request structured plan</button>
+          <span class="ra-help">Uses the selected project and dataset above. No bytes, storage refs or identities are sent to a model.</span>
+        </div>
+      </form>
+
+      <p class="ra-help ra-orch-approval-note">Approval always happens in the <a id="ra-orch-approval-link" href="ai.html#plan-panel">existing approval UI</a>. This panel never submits, approves or grants consent.</p>
+
+      <div id="ra-orch-output" class="ra-orch-output" hidden>
+        <div class="ra-orch-grid">
+          <article class="ra-orch-card" aria-labelledby="ra-orch-generated-title">
+            <h3 id="ra-orch-generated-title">Model-generated <span id="ra-orch-gen-badge" class="ra-badge-unverified">AI-generated — unverified phrasing</span></h3>
+            <div id="ra-orch-generated"></div>
+          </article>
+          <article class="ra-orch-card" aria-labelledby="ra-orch-app-title">
+            <h3 id="ra-orch-app-title">Deterministic app state <span class="ra-badge-verified">Deterministic / server-verified</span></h3>
+            <div id="ra-orch-app"></div>
+          </article>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer class="site-footer app-footer">
