@@ -23,6 +23,11 @@ const CLASSIFIER_DS = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const EXPORT_TOOL = "toolshed.g2.bx.psu.edu/repos/q2d2/qiime2_core__tools__export/2026.1.0+dist.h02a552c2";
 const DENOISE_TOOL = "toolshed.g2.bx.psu.edu/repos/iuc/qiime2_dada2_denoise_single/7+galaxy1";
 const TEST_KEY = "stub-key-not-a-real-secret";
+// Legacy unit tests predate sessions: inject a verified human principal rather
+// than weakening the production auth default.
+const LEGACY_OPTIONS = {
+  principalResolver: async () => ({ kind: "human", owner: "usr_legacy_test", userId: "legacy_test" })
+};
 
 const BIOM_TEXT = JSON.stringify({
   id: "table", format: "Biological Observation Matrix 1.0.0", matrix_type: "sparse",
@@ -83,7 +88,11 @@ function seed(s, extra = {}) {
     public_id: RUN, input_sha256: s.input_sha256, metadata_sha256: s.metadata_sha256,
     state: s.status, plan_id: s.plan_id, run_id: RUN, state_json: JSON.stringify(s),
     result_json: null, created_at: s.created_at, completed_at: null
-  }], ...extra });
+  }],
+  // RUN is the single allowlisted public demo id; its ownership row must carry
+  // is_demo = 1 exactly as migration 0014 seeds it.
+  microbiome_run_ownership: [{ run_id: RUN, owner: "usr_legacy_test", project_id: null, is_demo: 1 }],
+  ...extra });
   return { db, d1 };
 }
 
@@ -197,7 +206,7 @@ async function artifact(db, env, fetchImpl, datasetId, runId = RUN) {
   try {
     return await handleArtifact(makeGetRequest(
       `/api/ai/workflows/microbiome/artifact?run_id=${encodeURIComponent(runId)}&dataset_id=${datasetId}`),
-    env, { fetchImpl });
+    env, { fetchImpl, ...LEGACY_OPTIONS });
   } finally { globalThis.fetch = previous; }
 }
 

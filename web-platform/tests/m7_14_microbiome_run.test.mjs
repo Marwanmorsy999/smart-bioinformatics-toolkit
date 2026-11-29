@@ -24,6 +24,13 @@ const PAYLOAD = {
   objective: "Fixture-only 16S workflow test"
 };
 
+// Legacy unit tests predate sessions: inject a verified human principal rather
+// than weakening the production auth default. handleRun records this owner in
+// the new ownership table, which the /result and /recovery guards then match.
+const LEGACY_OPTIONS = {
+  principalResolver: async () => ({ kind: "human", owner: "usr_legacy_test", userId: "legacy_test" })
+};
+
 const IDS = Object.freeze({
   history: "11111111111111111111111111111111",
   reads: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -232,7 +239,7 @@ test("RUN+STATUS+RESULT: one dependent workflow, real parsed artifacts, no dupli
     const { db, state: d1 } = createFakeD1AI();
     const env = envFor(db, stub);
     const started = await handleRun(makePostRequest(PAYLOAD, "/api/ai/workflows/microbiome/run"), env,
-      { fetchImpl: stub.fetchImpl, idFactory: ((map) => (prefix) => {
+      { ...LEGACY_OPTIONS, fetchImpl: stub.fetchImpl, idFactory: ((map) => (prefix) => {
         map.set(prefix, (map.get(prefix) ?? 0) + 1);
         return `${prefix}_${String(map.get(prefix)).padStart(16, "0")}`;
       })(new Map()) });
@@ -258,7 +265,7 @@ test("RUN+STATUS+RESULT: one dependent workflow, real parsed artifacts, no dupli
     assert.equal((await refresh.json()).status, "succeeded");
     assert.equal(stub.submissionCount(), afterCompletion, "completed stages must never be resubmitted");
 
-    const resultResponse = await handleResult(makeGetRequest(`/api/ai/workflows/microbiome/result?run_id=${run.run_id}`), env);
+    const resultResponse = await handleResult(makeGetRequest(`/api/ai/workflows/microbiome/result?run_id=${run.run_id}`), env, LEGACY_OPTIONS);
     const result = await resultResponse.json();
     assert.equal(result.workflow_type, "microbiome");
     assert.equal(result.asv.available, true, JSON.stringify(result.asv));
@@ -293,7 +300,8 @@ test("RUN+STATUS+RESULT: one dependent workflow, real parsed artifacts, no dupli
     assert.ok(runBody.jobs.length >= 11);
     assert.ok(runBody.artifacts.length >= 8);
 
-    const recovery = await handleGetRecovery(makeGetRequest(`/api/ai/runs/${run.run_id}/recovery`), env, run.run_id);
+    const recovery = await handleGetRecovery(makeGetRequest(`/api/ai/runs/${run.run_id}/recovery`), env,
+      run.run_id, LEGACY_OPTIONS);
     const recovered = await recovery.json();
     assert.equal(recovered.workflow_type, "microbiome");
     assert.equal(recovered.microbiome.input.sample_count, 3);

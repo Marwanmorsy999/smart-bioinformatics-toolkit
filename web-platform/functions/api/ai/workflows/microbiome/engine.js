@@ -42,6 +42,8 @@ import { resolvePublicDataset } from "./public-data.js";
 import {
   QIIME_CLASSIFIER, classifierProvenance, inspectClassifierInventory
 } from "./classifier-prep.js";
+import { authorizeMicrobiomeAccess } from "./ownership.js";
+import { authErrorResponse, requireHumanPrincipal } from "../../../auth/_lib.js";
 
 export const STEP_IDS = Object.freeze([
   "import_reads", "demux", "qc_summary", "dada2_denoise", "taxonomy",
@@ -982,6 +984,27 @@ export async function handleRun(request, env, options = {}) {
       JSON.stringify({}), "galaxy", "microbiome-worker", 1, 120, envExecutionMode(env), createdAt, createdAt, null]);
     await insertRow(db, SQL.insertMicrobiomeRun, [runId, inputSha, metadataSha, "running", planId, runId,
       JSON.stringify(state), null, createdAt, null]);
+    // M7.16B: record ownership separately from the existing inserts. No owner
+    // is invented: only a server-verified human session may claim the run, and
+    // a caller-supplied project id is accepted only when it belongs to that
+    // same verified owner.
+    let principal = null;
+    try {
+      const resolver = typeof options.principalResolver === "function"
+        ? options.principalResolver : requireHumanPrincipal;
+      const resolved = await resolver(request, env);
+      if (resolved && resolved.kind === "human" && resolved.owner
+        && !authErrorResponse(request, resolved)) principal = resolved;
+    } catch { principal = null; }
+    let projectId = null;
+    if (principal) {
+      const supplied = safeString(payload?.project_id, 100);
+      if (supplied) {
+        const project = await getRow(db, SQL.getWorkspaceProject, [supplied, principal.owner]);
+        if (project) projectId = supplied;
+      }
+    }
+    await insertRow(db, SQL.insertMicrobiomeOwnership, [runId, principal?.owner ?? null, projectId, 0]);
   } catch (caught) {
     return errorResponse(`Could not persist the microbiome workflow plan: ${caught?.message ?? caught}`, 500, request);
   }
@@ -4847,6 +4870,10 @@ export async function handleArtifact(request, env, options = {}) {
   const state = parseJson(row.state_json);
   if (!state) return errorResponse("The stored run has no state record.", 409, request);
   if (state.workflow_type !== "microbiome") return errorResponse("The referenced run is not a microbiome workflow.", 400, request);
+  // Owner gate before any provider lookup or body streaming, including the
+  // original dataset and export downloads.
+  const access = await authorizeMicrobiomeAccess(request, env, runId, options);
+  if (access.response) return access.response;
   const historyId = safeString(state.history_id, 200);
   if (!historyId) return errorResponse("This run has no owned Galaxy history; no dataset was exposed.", 403, request);
   const known = knownDatasetIds(state);
@@ -4885,11 +4912,22 @@ export async function handleArtifact(request, env, options = {}) {
   } });
 }
 
-export async function handleResult(request, env) {
+export async function handleResult(request, env, options = {}) {
   const rejected = requireMethod(request, "GET", "GET, OPTIONS");
   if (rejected) return rejected;
   const db = getDb(env);
   if (!db) return errorResponse("AI database binding is unavailable.", 503, request);
+  let runId = null;
+  try {
+    const params = new URL(request.url).searchParams;
+    runId = safeString(params.get("run_id"), 100) || safeString(params.get("job_id"), 100);
+  } catch {
+    return errorResponse("Invalid request URL.", 400, request);
+  }
+  // Guard before the run lookup: no result_json (and no export content) may be
+  // read for an anonymous, cross-user or unowned reference.
+  const access = await authorizeMicrobiomeAccess(request, env, runId, options);
+  if (access.response) return access.response;
   const row = await getRunByReference(db, request);
   if (!row) return errorResponse("No stored microbiome run matches this reference.", 404, request);
   const result = parseJson(row.result_json);
@@ -4899,6 +4937,7 @@ export async function handleResult(request, env) {
       status_url: `/api/ai/workflows/microbiome/status?run_id=${encodeURIComponent(row.public_id)}` }, 409, request);
   }
   return jsonResponse({ ...result, status: result.status ?? row.state,
+    ...(access.demo ? { access: "public_demo" } : {}),
     status_url: `/api/ai/workflows/microbiome/status?run_id=${encodeURIComponent(row.public_id)}`,
     recovery_url: `/api/ai/runs/${row.public_id}/recovery` }, 200, request);
 }

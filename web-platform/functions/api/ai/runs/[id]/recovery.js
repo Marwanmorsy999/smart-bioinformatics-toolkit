@@ -34,6 +34,7 @@ import {
   parseDistanceMatrix, parseFeatureTable, parsePcoa, parseQcSummary,
   parseRepSeqsFasta, parseTaxonomyTsv, validateFeatureTableIntegrity
 } from "../../workflows/microbiome/parsers.js";
+import { authorizeMicrobiomeAccess } from "../../workflows/microbiome/ownership.js";
 
 const PROTEIN_KINDS = new Set([
   "protein_input_fasta", "protein_annotation_json", "protein_provider_json",
@@ -438,7 +439,7 @@ function buildMicrobiomeEvidence(artifacts, jobs, plan, reasons, storedResult = 
   };
 }
 
-export async function handleGetRecovery(request, env, runId) {
+export async function handleGetRecovery(request, env, runId, options = {}) {
   const db = getDb(env);
   if (!db) return errorResponse("AI database binding is unavailable.", 503, request);
   if (typeof runId !== "string" || !runId.startsWith("job_")) {
@@ -450,6 +451,16 @@ export async function handleGetRecovery(request, env, runId) {
     if (!jobRow) return errorResponse("Run not found.", 404, request);
     const planRow = await getRow(db, SQL.getPlan, [jobRow.plan_id]);
     const jobRows = await listRows(db, SQL.listJobsForPlan, [jobRow.plan_id]);
+    // M7.16B: a microbiome recovery record contains the same scientific data
+    // and artifact content as /result, so it needs the identical owner gate.
+    // Legacy phylo/protein runs keep their existing behavior.
+    const microbiomeRunRow = await getRow(db, SQL.getMicrobiomeRunByPublicId, [runId]);
+    const earlyPlan = planRow ? parseJson(planRow.plan_json) : null;
+    const earlyType = deriveWorkflowType(earlyPlan, jobRows.map((row) => ({ tool_id: row.tool_id })));
+    if (microbiomeRunRow || earlyType === "microbiome") {
+      const access = await authorizeMicrobiomeAccess(request, env, runId, options);
+      if (access.response) return access.response;
+    }
     const artifactRows = await listRows(db, SQL.listArtifactsForRun, [runId]);
     const proteinRunRow = await getRow(db, SQL.getProteinRunByPublicId, [runId]);
     const storedProteinResult = parseJson(proteinRunRow?.result_json);

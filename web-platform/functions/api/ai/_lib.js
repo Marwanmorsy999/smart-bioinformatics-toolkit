@@ -94,7 +94,11 @@ export const SQL = {
   insertMicrobiomeRun: "INSERT INTO microbiome_runs (public_id, input_sha256, metadata_sha256, state, plan_id, run_id, state_json, result_json, created_at, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   getMicrobiomeRunByPublicId: "SELECT * FROM microbiome_runs WHERE public_id = ?",
   getMicrobiomeRunsByInput: "SELECT * FROM microbiome_runs WHERE input_sha256 = ? AND metadata_sha256 = ? ORDER BY created_at ASC",
-  updateMicrobiomeRun: "UPDATE microbiome_runs SET state = ?, state_json = ?, result_json = ?, completed_at = ? WHERE public_id = ?"
+  updateMicrobiomeRun: "UPDATE microbiome_runs SET state = ?, state_json = ?, result_json = ?, completed_at = ? WHERE public_id = ?",
+  // M7.16B: additive ownership index for stored microbiome results. Never
+  // accept a caller-supplied owner/project on a read path.
+  insertMicrobiomeOwnership: "INSERT OR REPLACE INTO microbiome_run_ownership (run_id, owner, project_id, is_demo) VALUES (?, ?, ?, ?)",
+  getMicrobiomeOwnership: "SELECT * FROM microbiome_run_ownership WHERE run_id = ?"
 };
 
 export const SQL_META = {
@@ -148,6 +152,8 @@ export const SQL_META = {
   [SQL.getMicrobiomeRunByPublicId]: { op: "select", table: "microbiome_runs", where: ["public_id"] },
   [SQL.getMicrobiomeRunsByInput]: { op: "select", table: "microbiome_runs", where: ["input_sha256", "metadata_sha256"], orderBy: "created_at" },
   [SQL.updateMicrobiomeRun]: { op: "update", table: "microbiome_runs", where: ["public_id"], assignments: { state: 0, state_json: 1, result_json: 2, completed_at: 3 } },
+  [SQL.insertMicrobiomeOwnership]: { op: "insert", table: "microbiome_run_ownership", columns: ["run_id", "owner", "project_id", "is_demo"] },
+  [SQL.getMicrobiomeOwnership]: { op: "select", table: "microbiome_run_ownership", where: ["run_id"] },
   // The approval gate issues a legacy BLAST consent token on the same D1
   // binding, so the fake D1 must understand these statements too. The real SQL
   // also checks expiry/grant/used_at inside the UPDATE; the generic fake models

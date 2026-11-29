@@ -12,6 +12,9 @@ import { createFakeD1AI, makeGetRequest, makePostRequest, mockAIEnv } from "./he
 
 const RUN = "job_a8817e35d7534d98";
 const HISTORY = "11ac94870d0bb33aff42f70766c41aa1";
+// Legacy unit tests predate sessions: inject a verified human principal rather
+// than weakening the production auth default.
+const LEGACY_PRINCIPAL = async () => ({ kind: "human", owner: "usr_legacy_test", userId: "legacy_test" });
 
 function state() {
   const steps = {};
@@ -71,7 +74,11 @@ function seeded() {
     public_id: RUN, input_sha256: s.input_sha256, metadata_sha256: s.metadata_sha256,
     state: s.status, plan_id: s.plan_id, run_id: RUN, state_json: JSON.stringify(s),
     result_json: null, created_at: s.created_at, completed_at: null
-  }], artifacts });
+  }],
+  // RUN is the single allowlisted public demo id: its stored row must carry
+  // is_demo = 1 exactly as migration 0014 seeds it.
+  microbiome_run_ownership: [{ run_id: RUN, owner: "usr_legacy_test", project_id: null, is_demo: 1 }],
+  artifacts });
   // Simulate a jobs-table status-guard row-match failure: result persistence
   // must not depend on that best-effort write.
   const realPrepare = db.prepare.bind(db);
@@ -109,7 +116,8 @@ test("FINALIZE RESULT / built result is persisted to the run row and served by /
     assert.equal(result.pcoa.available, true);
     assert.ok(result.exports.some((entry) => entry.name === "report.txt"));
     const served = await handleResult(makeGetRequest(
-      `/api/ai/workflows/microbiome/result?run_id=${RUN}`), env);
+      `/api/ai/workflows/microbiome/result?run_id=${RUN}`), env,
+    { principalResolver: LEGACY_PRINCIPAL });
     assert.equal(served.status, 200);
     const servedBody = await served.json();
     assert.equal(servedBody.asv.feature_count, 2);
