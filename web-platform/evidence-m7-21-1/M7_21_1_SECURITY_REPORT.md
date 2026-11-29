@@ -8,9 +8,10 @@ provider activation was performed. All Wrangler work used `--local` with a dispo
 
 - **Base commit (verified before work):** `a2306cad2a1c207ce50d6fb747b0acc043b4a89c`
 - **Branch:** `implementation/m7-21-1-assistant-tool-security`
-- **Final implementation commit:** `PENDING_COMMIT_HASH` — this report records the implementation
-  commit hash verbatim; a follow-up docs commit replaces this single placeholder with that hash.
-  Verify with `git rev-parse HEAD` on the branch at delivery.
+- **Final implementation commit:** `ce4007f539f7c18aea6f3f73d973eac7616ba2c2`
+  (`fix(m7-21-1): gate assistant chat and authorize stored-result tools`) — contains all code,
+  tests and this report. A follow-up docs-only commit records this hash verbatim; because a
+  commit cannot contain its own hash, verify the delivery HEAD with `git rev-parse HEAD`.
 - **Reference worktrees** (`m721-ai-orchestration`, `m720-integration`, `m720-audit-review`,
   `m716b-ownership`, `m7181-security`) were read-only and untouched.
 
