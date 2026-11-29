@@ -1,13 +1,16 @@
 // GET /api/ai/workflows/phylo/status?plan_id=... — job progress for the website.
+// M7.16C: execution metadata is owner-scoped at the HTTP boundary.
 import { SQL, errorResponse, getDb, jsonResponse, listRows, requireMethod, safeString } from "../../_lib.js";
+import { authorizePlanAccess } from "../../run_ownership.js";
 
 export async function onRequest(context) {
   const rejected = requireMethod(context.request, "GET", "GET, OPTIONS");
   if (rejected) return rejected;
+  const planId = safeString(new URL(context.request.url).searchParams.get("plan_id"), 100);
+  const access = await authorizePlanAccess(context.request, context.env, planId);
+  if (access.response) return access.response;
   const db = getDb(context.env);
   if (!db) return errorResponse("AI database binding is unavailable.", 503, context.request);
-  const planId = safeString(new URL(context.request.url).searchParams.get("plan_id"), 100);
-  if (!planId) return errorResponse("plan_id is required.", 400, context.request);
   try {
     const jobs = await listRows(db, SQL.listJobsForPlan, [planId]);
     return jsonResponse({ plan_id: planId, jobs: jobs.map((j) => ({

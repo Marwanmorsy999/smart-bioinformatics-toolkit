@@ -35,6 +35,7 @@ import {
   parseRepSeqsFasta, parseTaxonomyTsv, validateFeatureTableIntegrity
 } from "../../workflows/microbiome/parsers.js";
 import { authorizeMicrobiomeAccess } from "../../workflows/microbiome/ownership.js";
+import { authorizeRunAccess } from "../../run_ownership.js";
 
 const PROTEIN_KINDS = new Set([
   "protein_input_fasta", "protein_annotation_json", "protein_provider_json",
@@ -588,5 +589,8 @@ export async function onRequest(context) {
   const { request, env, params } = context;
   const rejected = requireMethod(request, "GET", "GET, OPTIONS");
   if (rejected) return rejected;
+  // Recovery contains the same scientific content as /result; gate first.
+  const access = await authorizeRunAccess(request, env, params?.id);
+  if (access.response) return access.response;
   return handleGetRecovery(request, env, params?.id);
 }

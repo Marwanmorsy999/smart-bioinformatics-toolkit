@@ -98,7 +98,12 @@ export const SQL = {
   // M7.16B: additive ownership index for stored microbiome results. Never
   // accept a caller-supplied owner/project on a read path.
   insertMicrobiomeOwnership: "INSERT OR REPLACE INTO microbiome_run_ownership (run_id, owner, project_id, is_demo) VALUES (?, ?, ?, ?)",
-  getMicrobiomeOwnership: "SELECT * FROM microbiome_run_ownership WHERE run_id = ?"
+  getMicrobiomeOwnership: "SELECT * FROM microbiome_run_ownership WHERE run_id = ?",
+  // M7.16C: unscoped authoritative-owner lookups for legacy AI runs. These are
+  // used ONLY to RESOLVE a stored owner; the caller must still authenticate and
+  // compare it. No caller-supplied owner/project value is ever accepted.
+  getAiRequest: "SELECT * FROM ai_requests WHERE public_id = ?",
+  getProjectOwnerById: "SELECT public_id, owner FROM projects WHERE public_id = ?"
 };
 
 export const SQL_META = {
@@ -154,6 +159,8 @@ export const SQL_META = {
   [SQL.updateMicrobiomeRun]: { op: "update", table: "microbiome_runs", where: ["public_id"], assignments: { state: 0, state_json: 1, result_json: 2, completed_at: 3 } },
   [SQL.insertMicrobiomeOwnership]: { op: "insert", table: "microbiome_run_ownership", columns: ["run_id", "owner", "project_id", "is_demo"] },
   [SQL.getMicrobiomeOwnership]: { op: "select", table: "microbiome_run_ownership", where: ["run_id"] },
+  [SQL.getAiRequest]: { op: "select", table: "ai_requests", where: ["public_id"] },
+  [SQL.getProjectOwnerById]: { op: "select", table: "projects", where: ["public_id"] },
   // The approval gate issues a legacy BLAST consent token on the same D1
   // binding, so the fake D1 must understand these statements too. The real SQL
   // also checks expiry/grant/used_at inside the UPDATE; the generic fake models

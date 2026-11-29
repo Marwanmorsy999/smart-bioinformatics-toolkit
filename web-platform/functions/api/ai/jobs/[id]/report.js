@@ -3,6 +3,7 @@
 // The report is generated from persisted run records only. Caller-supplied
 // results/explanations are never trusted: every field is read from D1.
 import { SQL, errorResponse, getDb, jsonResponse, htmlResponse, listRows, requireMethod, safeString } from "../../_lib.js";
+import { authorizeRunAccess } from "../../run_ownership.js";
 
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -11,6 +12,14 @@ function esc(value) {
 export async function onRequest(context) {
   const rejected = requireMethod(context.request, "GET", "GET, OPTIONS");
   if (rejected) return rejected;
+  let jobId = context.params?.id ?? null;
+  if (!jobId) {
+    try {
+      jobId = safeString(decodeURIComponent(new URL(context.request.url).pathname.split("/").filter(Boolean).pop() ?? ""), 100);
+    } catch { /* malformed ids are rejected by the authorization gate */ }
+  }
+  const access = await authorizeRunAccess(context.request, context.env, jobId);
+  if (access.response) return access.response;
   return handleJobReport(context.request, context.env);
 }
 
