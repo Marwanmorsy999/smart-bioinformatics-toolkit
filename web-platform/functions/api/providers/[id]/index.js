@@ -13,8 +13,9 @@ export async function onRequest(context) {
   const { env, request, params } = context;
   const id = String(params?.id ?? "");
   const registry = getRegistry(env, { fetch: env?.FETCH_IMPL });
-  const disabled = requireEnabled(registry, id, request, env);
-  if (disabled) return disabled;
+  // Anonymous callers get the SAME neutral static view regardless of the flag.
+  // Checking requireEnabled first would leak enabled-state via 403 +
+  // X-Error-Detail: {"reason":"feature_flag_disabled"} for disabled providers.
   if (await isPublicProviderViewer(request, env)) {
     return jsonResponse(providerPayload(request, env, {
       provider: publicProviderEntry(id, env),
@@ -22,6 +23,8 @@ export async function onRequest(context) {
       discovery_performed: false
     }), 200, request);
   }
+  const disabled = requireEnabled(registry, id, request, env);
+  if (disabled) return disabled;
 
   const provider = registry.getProvider(id);
   let health = null;

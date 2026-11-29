@@ -10,11 +10,12 @@ provider activation was performed. All Wrangler work used `--local` with a dispo
 - **Branch:** `implementation/m7-21-1-assistant-tool-security`
 - **Initial implementation commit:** `ce4007f539f7c18aea6f3f73d973eac7616ba2c2`
   (`fix(m7-21-1): gate assistant chat and authorize stored-result tools`).
-- **Final implementation commit (review follow-ups):** `87b5c8841a028fd57381b9175f131a710a875ebf`
-  (`fix(m7-21-1): apply review follow-ups to assistant and provider gates`) — contains all
-  seven focused fixes, all tests and this report. A docs-only follow-up records this hash
-  verbatim; a commit cannot contain its own hash, so verify the delivery HEAD with
-  `git rev-parse HEAD`.
+- **Second implementation commit (review follow-ups):** `87b5c8841a028fd57381b9175f131a710a875ebf`
+  (`fix(m7-21-1): apply review follow-ups to assistant and provider gates`) — seven focused fixes.
+- **Final implementation commit (tightly-scoped round):** `PENDING_FINAL_COMMIT_HASH`
+  (`fix(m7-21-1): close anonymous enabled-state and truthful notice gaps`) — contains the two
+  final changes, all tests and this report. A docs-only follow-up records this hash verbatim;
+  a commit cannot contain its own hash, so verify the delivery HEAD with `git rev-parse HEAD`.
 - **Reference worktrees** (`m721-ai-orchestration`, `m720-integration`, `m720-audit-review`,
   `m716b-ownership`, `m7181-security`) were read-only and untouched.
 
@@ -23,7 +24,7 @@ provider activation was performed. All Wrangler work used `--local` with a dispo
 | Route (Worker `ROUTES`) | Handler | Tool / capability reached | Data source | Auth gate before this change | Gap / fix in M7.21.1 |
 |---|---|---|---|---|---|
 | `POST /api/assistant/chat` | `assistant/index.js::onChat` | `runToolLoop` → `executeTool`: `sequence-stats.*`, `protein.validate/annotate/get_result/get_domain_details`, `microbiome.validate/annotate/run/get_result` | AI D1 (`protein_runs`, `microbiome_runs`), provider APIs | **none** (model/config check only) | **P1 closed.** Verify human principal first (`createVerifiedToolContext`); pass frozen server context into every tool; no provider call before auth; tool-level owner gate added. |
-| `GET /api/assistant/status` | `assistant/index.js::onStatus` | `adapter.models()` live 9Router discovery | provider `/v1/models` | none | Anonymous callers now receive a deterministic 200 payload with the DISTINCT reason `human_session_required` (not `no_enabled_llm_provider`, which would falsely claim the flag is off while `enabled: true, configured: true`); zero outbound discovery. Verified humans keep live status. |
+| `GET /api/assistant/status` | `assistant/index.js::onStatus` | `adapter.models()` live 9Router discovery | provider `/v1/models` | none | Anonymous callers now receive a deterministic 200 payload with the DISTINCT reason `human_session_required` (not `no_enabled_llm_provider`, which would falsely claim the flag is off while `enabled: true, configured: true`) and its own truthful notice; zero outbound discovery. Verified humans keep live status. |
 | `POST /api/assistant/interpret` | `assistant/research.js::onInterpret` | `loadInterpretationResult` → `authorizeMicrobiomeAccess` → `handleResult` | `microbiome_run_ownership`, `microbiome_runs.result_json` | M7.16B owner gate, but anonymous 403-vs-401 existence oracle (M-1) | Oracle normalized: anonymous/operator-only private-run probes get uniform 401; literal demo id and authenticated 403 unchanged. |
 | `POST /api/assistant/questions` | `research.js::onQuestion` | deterministic answer + optional owner-scoped context | `projects`, `datasets`, `workspace_runs` | `requireHumanForQuestion` | Unchanged; already correct. |
 | `GET /api/assistant/context` | `research.js::onContext` | `loadResearchContext` | workspace tables | session/owner scoped | Unchanged. |
@@ -68,6 +69,8 @@ Tools reachable from the chat allowlist, individually verified:
 | `functions/api/auth/_lib.js` **(follow-up)** | `getSession` distinguishes a thrown session-store/D1 fault (`{error:"auth_unconfigured"}` → truthful 503) from invalid/expired cookies (`null` → 401). |
 | `functions/api/assistant/index.js` **(follow-up)** | Anonymous live-status reason is the distinct `human_session_required` instead of `no_enabled_llm_provider`. |
 | `functions/api/providers/_lib.js` **(follow-up)** | `publicProviderEntry` no longer exposes `enabled` or a state-derived availability label; anonymous availability is the fixed `unknown`. |
+| `functions/api/providers/[id]/index.js`, `[id]/capabilities.js`, `[id]/limits.js` **(final round)** | The `isPublicProviderViewer` branch now runs BEFORE `requireEnabled`, so anonymous probes of a DISABLED provider get the same neutral 200 static payload with no `feature_flag_disabled` body/header and no live discovery. Verified-human flag-disabled 403 behavior is unchanged. |
+| `functions/api/assistant/index.js` **(final round)** | The `human_session_required` status branch uses its own truthful notice (`"AI chat requires a verified human session; no provider was contacted."`) instead of the shared `UNAVAILABLE_NOTICE` that claimed no provider was configured while `enabled: true, configured: true`. Other branches unchanged. |
 | `functions/api/assistant/protein-tools.js`, `functions/api/protein/workflow.js`, `functions/api/protein/runs.js` **(follow-up)** | Chat annotate passes the verified context owner into `handleAnnotate`; `persistProteinRun` now writes owner-bearing server-side `datasets`/`ai_requests` rows and grammar-valid `ds_`/`req_` ids, so a genuine run is readable by its owner and denied to others. Client identity is never trusted. |
 | Tests (existing files updated) | Real human sessions attached to chat/tool tests; existence-oracle and anonymous-status expectations corrected; protein legacy-run fixtures now seed the authoritative job→plan→request→dataset chain instead of a microbiome row; orchestration status tests use a verified session. |
 
@@ -118,7 +121,7 @@ no scientific content:
 
 ## 6. Tool-level authorization tests (names and counts)
 
-File `tests/m7_21_1_assistant_tool_security.test.mjs` — **23 tests, 23 pass / 0 fail**:
+File `tests/m7_21_1_assistant_tool_security.test.mjs` — **25 tests, 25 pass / 0 fail**:
 
 1. anonymous chat (401, 0 model calls, 0 outbound)
 2. authenticated owner chat (labelled double reply)
@@ -144,8 +147,11 @@ File `tests/m7_21_1_assistant_tool_security.test.mjs` — **23 tests, 23 pass / 
 21. genuinely persisted protein run is readable by its owner / denied to others (functional DoD)
 22. auth-store/D1 fault → truthful 503; invalid/expired cookie → 401
 23. anonymous orchestration status → 0 adapter/fetch calls, distinct `human_session_required`
+24. anonymous DISABLED-provider probes on all three `/:id*` endpoints → neutral 200, no
+    `feature_flag_disabled` body/header, no enabled-state, zero outbound; verified humans keep 403
+25. anonymous status notice → truthful `human_session_required` notice, no false "no provider configured" claim
 
-E2E file `tests/m7_21_1_assistant_tool_security.e2e.mjs` — **14 PASS / 0 FAIL** over real
+E2E file `tests/m7_21_1_assistant_tool_security.e2e.mjs` — **16 PASS / 0 FAIL** over real
 HTTP sessions and a freshly migrated disposable local D1.
 
 ## 7. Existence-oracle correction evidence
@@ -171,8 +177,13 @@ and `/usage` now receives only: static provider ids, the fixed neutral availabil
 state-derived availability indicator were removed from the anonymous catalog (unit test 17 and
 e2e assert `Object.hasOwn(entry,"enabled") === false`). Removed from the anonymous view: live
 health status/error strings, `discovered_at`, `source` URLs, executable tool lists, provider
-limits, governor status and `governor_alerts`. Verified-human discovery is unchanged.
-No `fetch` call occurs (unit test 17 and e2e both assert a zero-length outbound record).
+limits, governor status and `governor_alerts`. **Final round:** the public-viewer branch in
+`/:id`, `/:id/capabilities` and `/:id/limits` now runs BEFORE `requireEnabled`, so even a
+DISABLED provider returns the same neutral 200 payload for anonymous callers — no `403`,
+no `X-Error-Detail: {"reason":"feature_flag_disabled"}`, no enabled-state anywhere in the
+body or headers (unit test 24 and e2e both cover this). Verified-human discovery and the
+flag-disabled 403 are unchanged.
+No `fetch` call occurs (unit tests 17/24 and e2e assert a zero-length outbound record).
 The registry, all adapters and the verified-human live discovery path are intact; no provider
 flag or secret was changed, and 9Router stays disabled locally.
 
@@ -180,9 +191,10 @@ flag or secret was changed, and 9Router stays disabled locally.
 
 | Suite | Command | Result |
 |---|---|---|
-| Full unit suite (includes the 23 security tests) | `npm test` (`node --test tests/*.test.mjs`) | **1252 pass / 0 fail / 0 skip / 0 cancelled** (1252 total, 24.2 s) |
-| Focused security unit file | `node --test tests/m7_21_1_assistant_tool_security.test.mjs` | **23 pass / 0 fail / 0 skip** |
-| E2E with real sessions + real local D1 | `node tests/m7_21_1_assistant_tool_security.e2e.mjs` | **14 PASS / 0 FAIL** |
+| Full unit suite (includes the 25 security tests) | `npm test` (`node --test tests/*.test.mjs`) | **1254 pass / 0 fail / 0 skip / 0 cancelled** (1254 total, 21.1 s) |
+| Focused security unit file | `node --test tests/m7_21_1_assistant_tool_security.test.mjs` | **25 pass / 0 fail / 0 skip** |
+| E2E with real sessions + real local D1 | `node tests/m7_21_1_assistant_tool_security.e2e.mjs` | **16 PASS / 0 FAIL** |
+| Earlier baseline (follow-up round) | `npm test` | 1252 pass / 0 fail / 0 skip |
 | Earlier baseline (initial implementation) | `npm test` | 1249 pass / 0 fail / 0 skip |
 | Original pre-fix baseline | `npm test` | 1200 pass / 29 fail (all 29 were expected contract updates, since fixed) |
 

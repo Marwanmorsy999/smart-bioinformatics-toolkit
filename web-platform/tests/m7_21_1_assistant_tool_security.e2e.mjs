@@ -175,6 +175,19 @@ try {
   }
   pass("anonymous provider discovery -> static safe catalog, no enabled-state, secrets or live metadata");
 
+  const disabledProbe = await api("/api/providers/galaxy"); // GALAXY_ENABLED=false locally
+  assert.equal(disabledProbe.status, 200);
+  assert.equal(disabledProbe.text.includes("feature_flag_disabled"), false);
+  assert.equal(disabledProbe.text.includes("enabled"), false);
+  pass("anonymous disabled-provider probe -> neutral 200, no enabled-state or 403 detail");
+
+  const statusAnon = await api("/api/assistant/status");
+  const statusBody = JSON.parse(statusAnon.text);
+  // Locally the flag IS off, so the disabled-provider reason is truthful here.
+  // The human_session_required notice for an enabled provider is unit-tested.
+  assert.equal(statusBody.reason, "no_enabled_llm_provider");
+  pass("anonymous assistant status with disabled flag -> truthful unavailable payload");
+
   const orchAnon = await api("/api/assistant/orchestration/status");
   assert.equal(orchAnon.status, 200);
   const orchBody = JSON.parse(orchAnon.text);

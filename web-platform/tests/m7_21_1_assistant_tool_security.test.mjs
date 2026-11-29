@@ -14,7 +14,7 @@ import { createFakeD1AI } from "./helpers/fake-d1.mjs";
 import {
   SQL, getDb, getRow
 } from "../functions/api/ai/_lib.js";
-import { onChat } from "../functions/api/assistant/index.js";
+import { onChat, onStatus } from "../functions/api/assistant/index.js";
 import { executeTool } from "../functions/api/assistant/tools.js";
 import { executeProteinTool } from "../functions/api/assistant/protein-tools.js";
 import {
@@ -635,5 +635,53 @@ test("23 anonymous orchestration status makes zero adapter/fetch calls with a di
   assert.equal((await human.json()).available, true);
   assert.equal(adapterCalls, 1); // only the verified human reaches the adapter
   assert.equal(modelCalls, 1);
+  assert.deepEqual(f.records, []);
+});
+
+test("24 anonymous DISABLED-provider endpoints: neutral static payload, no enabled-state, zero egress", async () => {
+  const f = await setup();
+  const env = { ...f.envA, GALAXY_ENABLED: "false", SMARTSBIO_ENABLED: "false", NINEROUTER_ENABLED: "false" };
+  const cases = [
+    [onProviderDetail, "/api/providers/galaxy", "galaxy"],
+    [onProviderCapabilities, "/api/providers/galaxy/capabilities", "galaxy"],
+    [onProviderLimits, "/api/providers/galaxy/limits", "galaxy"]
+  ];
+  for (const [handler, path, id] of cases) {
+    const ctx = context(env, { method: "GET", path });
+    ctx.params = { id };
+    const response = await handler(ctx);
+    assert.equal(response.status, 200, path);
+    const text = await response.clone().text();
+    const body = JSON.parse(text);
+    assert.equal(body.discovery_performed, false, path);
+    assert.ok(text.includes("Public capability view"), path);
+    assert.equal(text.includes("feature_flag_disabled"), false, path);
+    assert.equal(text.includes("enabled"), false, path);
+    assert.equal(response.headers.get("X-Error-Detail"), null, path);
+    assert.equal(response.headers.get("X-Provider"), null, path);
+    // Verified humans keep the existing truthful 403 flag-disabled response.
+    const humanCtx = context(env, { method: "GET", path, headers: humanHeaders(f.sessionA) });
+    humanCtx.params = { id };
+    const humanResponse = await handler(humanCtx);
+    assert.equal(humanResponse.status, 403, path);
+    assert.match(humanResponse.headers.get("X-Error-Detail") ?? "", /feature_flag_disabled/, path);
+  }
+  assert.deepEqual(f.records, [], "anonymous disabled-provider probes triggered outbound fetch");
+});
+
+test("25 anonymous status notice does not falsely claim the provider is unconfigured", async () => {
+  const f = await setup();
+  const double = chatDouble({ envFlag: f.envA });
+  const response = await onStatus(context(f.envA, {
+    method: "GET", path: "/api/assistant/status", deps: { adapterFactory: () => double }
+  }));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.reason, "human_session_required");
+  assert.equal(body.enabled, true);
+  assert.equal(body.configured, true);
+  assert.equal(body.notice, "AI chat requires a verified human session; no provider was contacted.");
+  assert.equal(body.notice.includes("no authorized model provider is configured"), false);
+  assert.equal(double.calls.length, 0);
   assert.deepEqual(f.records, []);
 });

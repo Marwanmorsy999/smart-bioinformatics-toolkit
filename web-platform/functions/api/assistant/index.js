@@ -249,6 +249,9 @@ export async function onStatus(context) {
   if (isAuthUnconfigured(principal) || !principal || principal.kind !== "human" || !principal.owner) {
     return jsonResponse({
       ...unavailablePayload("human_session_required", "human_session_required_for_live_status"),
+      // Do not reuse the "no authorized model provider is configured" notice:
+      // this branch can run while the flag and configuration are both true.
+      notice: "AI chat requires a verified human session; no provider was contacted.",
       enabled: config.enabled,
       configured: config.configured
     }, 200, context.request);
