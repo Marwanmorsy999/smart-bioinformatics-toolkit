@@ -86,6 +86,10 @@ export const SQL = {
   getProteinRunsByMd5AndRoute: "SELECT * FROM protein_runs WHERE md5 = ? AND route = ? ORDER BY created_at ASC",
   getProteinRunByPublicId: "SELECT * FROM protein_runs WHERE public_id = ?",
   getProteinRunByJobId: "SELECT * FROM protein_runs WHERE provider_job_id = ?",
+  // M7.21.2: metadata-only resolution of a provider job id to the authoritative
+  // job_ public id. The HTTP authorization gate uses this BEFORE any stored
+  // result (result_json) is read; it never discloses scientific fields itself.
+  getProteinRunPublicIdByJobId: "SELECT public_id FROM protein_runs WHERE provider_job_id = ?",
   updateProteinRun: "UPDATE protein_runs SET state = ?, provider_job_id = ?, result_json = ?, completed_at = ? WHERE public_id = ?",
 
   // M7.14 microbiome workflow. Additive: one index table keyed by the exact
@@ -152,6 +156,7 @@ export const SQL_META = {
   [SQL.getProteinRunsByMd5AndRoute]: { op: "select", table: "protein_runs", where: ["md5", "route"], orderBy: "created_at" },
   [SQL.getProteinRunByPublicId]: { op: "select", table: "protein_runs", where: ["public_id"] },
   [SQL.getProteinRunByJobId]: { op: "select", table: "protein_runs", where: ["provider_job_id"] },
+  [SQL.getProteinRunPublicIdByJobId]: { op: "select", table: "protein_runs", where: ["provider_job_id"] },
   [SQL.updateProteinRun]: { op: "update", table: "protein_runs", where: ["public_id"], assignments: { state: 0, provider_job_id: 1, result_json: 2, completed_at: 3 } },
   [SQL.insertMicrobiomeRun]: { op: "insert", table: "microbiome_runs", columns: ["public_id", "input_sha256", "metadata_sha256", "state", "plan_id", "run_id", "state_json", "result_json", "created_at", "completed_at"] },
   [SQL.getMicrobiomeRunByPublicId]: { op: "select", table: "microbiome_runs", where: ["public_id"] },

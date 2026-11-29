@@ -31,6 +31,16 @@ import { fetchToolSchema, buildSchemaPayload } from "../../../../../providers/ga
 import { classifyJobState } from "../../../../../providers/galaxy/galaxy_ids.js";
 import { deriveOwner } from "../../../workspace/_lib.js";
 import { validateAlignment, validateInputFasta, validateTree, parseNewick } from "./validators.js";
+import {
+  approvalRequired, auditDecision, hasApprovalFlag, readBodyProbe
+} from "../../run_ownership.js";
+import {
+  getGovernor, isEnabled, rateLimit, verifyOwnedDataset
+} from "../../../providers/_lib.js";
+import { verifyConsent } from "../../../providers/galaxy-artifacts/_lib.js";
+import {
+  authErrorResponse, requireHumanPrincipal
+} from "../../../auth/_lib.js";
 
 const STEP_IDS = Object.freeze([
   "upload_input", "galaxy_mafft", "galaxy_iqtree", "retrieve_outputs",
@@ -192,10 +202,131 @@ async function poll(adapter, jobId, ctx, { attempts = 60, intervalMs = 2000 } = 
   return { status: "timeout", provider_job_id: jobId, timed_out: true };
 }
 
+// Neutral, disclosure-safe policy errors. The distinct codes let the UI explain
+// the refusal without ever returning scientific fields, ids or provider URLs.
+function policyError(request, code, message, status = 400, extraHeaders = {}) {
+  return jsonResponse({ error: message, code, target: null }, status, request, extraHeaders);
+}
+
+/**
+ * HTTP execution gate. Order is security-critical:
+ *   method -> verified human -> enabled flag -> D1/rate limit/reservation
+ *   -> per-request approval and dataset-bound consent -> engine.
+ * No adapter, capability discovery, D1 private read or fetch can occur before
+ * every check passes. handlePhyloRun itself stays pure for the offline tests.
+ */
 export async function onRequest(context) {
-  const rejected = requireMethod(context.request, "POST", "POST, OPTIONS");
+  const { request, env } = context;
+  const rejected = requireMethod(request, "POST", "POST, OPTIONS");
   if (rejected) return rejected;
-  return handlePhyloRun(context.request, context.env, context);
+
+  // (b) A verified human only. The operator token is never a human principal
+  // and must never authorize external egress by itself.
+  let principal;
+  try {
+    principal = await requireHumanPrincipal(request, env);
+  } catch {
+    principal = null;
+  }
+  const unconfigured = authErrorResponse(request, principal);
+  if (unconfigured) return unconfigured;
+  if (!principal || principal.kind !== "human" || !principal.owner) {
+    return policyError(request, "sign_in_required",
+      "A verified human session is required to run a phylogenetic workflow; an operator token cannot authorize external execution.", 401);
+  }
+
+  // (c) Flag check is metadata-only: no adapter is constructed and no
+  // capability discovery runs while the provider is disabled.
+  if (!isEnabled(env, "galaxy")) {
+    return policyError(request, "provider_disabled", "The Galaxy provider is disabled.", 403);
+  }
+
+  // (d) Fail-closed budget control before any egress.
+  const db = getDb(env);
+  if (!db) return policyError(request, "db_unavailable", "AI database binding is unavailable.", 503);
+  const limited = rateLimit(request, "phylo_run", 20, 5 * 60 * 1000);
+  if (limited) return limited;
+  let governor;
+  try {
+    if (typeof context.deps?.governorFactory === "function") {
+      governor = await context.deps.governorFactory();
+    } else {
+      governor = getGovernor(env);
+      await governor.initialize();
+    }
+  } catch {
+    return policyError(request, "governor_unavailable", "Usage governor is unavailable; execution is fail-closed.", 503);
+  }
+  const reserve = await governor.reserve({
+    provider: "galaxy", unit: "jobs", amount: 1, category: "general",
+    consentVerified: true, operation: "submit_job", idFactory: () => makeId("rsv")
+  });
+  if (!reserve.ok) {
+    return policyError(request, "execution_refused", `Request refused: ${reserve.reason}.`,
+      reserve.reason === "budget_exhausted" ? 429 : 503);
+  }
+
+  // (e) Approval and consent are both per-request and strict.
+  const payload = await readBodyProbe(request);
+  if (!hasApprovalFlag(payload)) return approvalRequired(request, null);
+
+  const fasta = typeof payload.fasta_text === "string" ? payload.fasta_text : "";
+  const datasetId = typeof payload.dataset_id === "string" ? payload.dataset_id : "";
+  let inputHash;
+  if (datasetId) {
+    // Ownership is checked BEFORE the dataset row is used for anything.
+    const owned = await verifyOwnedDataset(db, datasetId, principal.owner);
+    if (owned.error) {
+      await auditDecision(env, { actor: principal.owner, action: "phylo_execution_denied",
+        target: null, decision: "deny", reason: "dataset_owner_mismatch" });
+      return policyError(request, "dataset_access_denied", "The dataset is not available to this principal.", 403);
+    }
+    inputHash = String(owned.dataset.sha256 ?? "");
+  } else {
+    // Inline FASTA is supported: no private dataset row is read at all.
+    inputHash = await hashInput(fasta);
+  }
+
+  const consentId = typeof payload.consent_id === "string" ? payload.consent_id : "";
+  let consentBasis = null;
+  if (consentId) {
+    try {
+      await verifyConsent(db, {
+        consentId, datasetId, owner: principal.owner, datasetSha256: inputHash
+      });
+      consentBasis = "stored_consent";
+    } catch {
+      consentBasis = null;
+    }
+  } else if (payload.consent_granted === true) {
+    // Strict equality: a truthy string/object is not consent.
+    consentBasis = "consent_granted_true";
+  }
+  if (!consentBasis) {
+    await auditDecision(env, { actor: principal.owner, action: "phylo_execution_denied",
+      target: inputHash, decision: "deny", reason: "consent_required" });
+    return policyError(request, "consent_required", "Explicit, dataset-bound consent is required for this request.");
+  }
+  await auditDecision(env, { actor: principal.owner, action: "phylo_execution_authorized",
+    target: inputHash, decision: "allow", reason: consentBasis });
+
+  // (f) Only now may the engine create an adapter and submit to Galaxy.
+  const handlerOptions = {};
+  if (context.now !== undefined) handlerOptions.now = context.now;
+  if (context.idFactory !== undefined) handlerOptions.idFactory = context.idFactory;
+  if (context.fetchImpl !== undefined) handlerOptions.fetchImpl = context.fetchImpl;
+  let response;
+  try {
+    response = await handlePhyloRun(request, env, handlerOptions);
+  } catch {
+    try { await governor.release(reserve.reservation_id); } catch { /* advisory */ }
+    return policyError(request, "execution_failed", "The workflow could not be executed.", 502);
+  }
+  try {
+    if (response.status >= 400) await governor.release(reserve.reservation_id);
+    else await governor.consume(reserve.reservation_id, 1);
+  } catch { /* accounting must not change an already decided response */ }
+  return response;
 }
 
 export async function handlePhyloRun(request, env, { now = Date.now(), idFactory, fetchImpl } = {}) {

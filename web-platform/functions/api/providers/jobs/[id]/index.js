@@ -3,12 +3,10 @@
 // principal.owner. Cross-user job access is rejected.
 
 import {
-  jsonResponse, errorResponse, requireMethod, getRegistry,
-  providerPayload, normalizeForApi, safeString
+  jsonResponse, errorResponse, requireMethod, authorizeProviderJob,
+  providerPayload, normalizeForApi, safeString, PROVIDER_SQL
 } from "../../_lib.js";
-import { getDb, getRow, parseJson, runStatement } from "../../../ai/_lib.js";
-import { PROVIDER_SQL } from "../../_lib.js";
-import { requirePrincipal, isAuthUnconfigured, authErrorResponse } from "../../../auth/_lib.js";
+import { parseJson, runStatement } from "../../../ai/_lib.js";
 
 export async function onRequest(context) {
   const denied = requireMethod(context.request, "GET", "GET");
@@ -16,20 +14,10 @@ export async function onRequest(context) {
   const { env, request, params } = context;
   const id = String(params?.id ?? "");
 
-  const principal = await requirePrincipal(request, env);
-  if (isAuthUnconfigured(principal)) return authErrorResponse(request, principal);
-  if (!principal) return errorResponse("Authentication required.", 401, request);
+  const auth = await authorizeProviderJob(request, env, id);
+  if (auth.response) return auth.response;
+  const { row, db, registry } = auth;
 
-  const db = getDb(env);
-  if (!db) return errorResponse("D1 binding is unavailable.", 503, request);
-  const row = await getRow(db, PROVIDER_SQL.getProviderJob, [id]);
-  if (!row) return errorResponse("Provider job not found.", 404, request);
-  // Cross-user job access rejected; no consent as ownership.
-  if (String(row.owner ?? "") !== String(principal.owner)) {
-    return errorResponse("Provider job not found.", 404, request);
-  }
-
-  const registry = getRegistry(env, { fetch: env?.FETCH_IMPL });
   const provider = registry.getProvider(row.provider);
   if (!provider) return errorResponse("Provider adapter is unavailable.", 503, request);
 

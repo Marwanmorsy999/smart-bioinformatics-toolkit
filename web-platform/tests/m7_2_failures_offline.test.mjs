@@ -286,6 +286,11 @@ async function call(env, method, path, body, headers = {}) {
   }
   return workerFetch(req, env, {});
 }
+// M7.21.2: an owner_ job is readable only by the operator token. No human
+// session cookie is attached here (requirePrincipal would prefer the human).
+function callOperator(env, method, path) {
+  return workerFetch(request(method, path), env, {});
+}
 function submit(env, overrides = {}) {
   return call(env, "POST", "/api/providers/jobs", {
     provider: "galaxy", tool_id: TOOL_ID, dataset_id: DATASET, consent_id: CONSENT,
@@ -496,7 +501,7 @@ test("OFFLINE/MOCK status monitoring observes a cancelled MOCK job and records i
     }]
   });
   const env = makeEnv(db, mockFetch([], { state: "cancelled" }));
-  const response = await call(env, "GET", "/api/providers/jobs/pjob_3333333333333333");
+  const response = await callOperator(env, "GET", "/api/providers/jobs/pjob_3333333333333333");
   assert.equal(response.status, 200);
   assert.equal((await response.json()).job.status, JOB_STATUS.CANCELLED);
   assert.equal(state.providerJobs.get("pjob_3333333333333333").status, JOB_STATUS.CANCELLED);

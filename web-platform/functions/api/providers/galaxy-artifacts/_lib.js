@@ -3,10 +3,11 @@
 // whitelisted code header and never carry provider bodies or credentials.
 
 import {
-  errorResponse, jsonResponse, requireMethod, getDb, getRow, runStatement,
+  SQL, errorResponse, jsonResponse, requireMethod, getDb, getRow, runStatement,
   nowIso, safeString
 } from "../../ai/_lib.js";
-import { PROVIDER_SQL, isEnabled } from "../_lib.js";
+import { PROVIDER_SQL, isEnabled, requireOwner } from "../_lib.js";
+import { operatorOwner } from "../../auth/_lib.js";
 import {
   artifactError, isArtifactError, MAX_UPLOAD_BYTES, isAllowedFilename,
   isSha256, publicArtifact, sanitizeFilename
@@ -40,6 +41,63 @@ export function requireGalaxy(env, request) {
 
 export function headerString(request, name, max = 200) {
   return safeString(request?.headers?.get?.(name) ?? "", max);
+}
+
+// M7.21.2: an artifact id is not a credential. Resolve the ONE authoritative
+// owner from the artifact's dataset (and, when present, its project). Zero,
+// ambiguous or conflicting owners fail closed. This never reads artifact bytes
+// or contacts Galaxy; it is only a metadata lookup on the authoritative rows.
+async function authoritativeArtifactOwner(db, row) {
+  if (!db || !row?.dataset_id) return null;
+  let dataset;
+  try {
+    dataset = await getRow(db, SQL.getDataset, [row.dataset_id]);
+  } catch {
+    return null;
+  }
+  if (!dataset) return null;
+  let owner = typeof dataset.owner === "string" ? dataset.owner : null;
+  if (dataset.project_id) {
+    let project;
+    try {
+      project = await getRow(db, SQL.getProjectOwnerById, [dataset.project_id]);
+    } catch {
+      return null;
+    }
+    if (!project?.owner) return null;
+    if (owner && owner !== project.owner) return null;
+    owner = project.owner;
+  }
+  return owner || null;
+}
+
+/** True only when the artifact's dataset owner equals this operator identity. */
+export async function galaxyArtifactOwnerAllowed(env, row, expectedOwner) {
+  const owner = await authoritativeArtifactOwner(getDb(env), row);
+  return !!expectedOwner && !!owner && owner === expectedOwner;
+}
+
+/**
+ * Gate the metadata/download routes. The operator token is required (these
+ * routes remain operator-only) and the derived operator owner must match the
+ * authoritative dataset owner. Denials are neutral 404s: no artifact metadata,
+ * no download URL and no provider call reaches the caller.
+ */
+export async function authorizeGalaxyArtifact(request, env, row) {
+  const ownerError = requireOwner(request, env);
+  if (ownerError) return { response: ownerError };
+  let expectedOwner;
+  try {
+    expectedOwner = await operatorOwner(env.AI_AGENT_TOKEN);
+  } catch {
+    return { response: typedError("Operator identity is unavailable.", 503, request, "auth_unconfigured") };
+  }
+  if (!getDb(env)) return { response: typedError("D1 binding is unavailable.", 503, request, "no_d1") };
+  const allowed = await galaxyArtifactOwnerAllowed(env, row, expectedOwner);
+  if (!allowed) {
+    return { response: typedError("Galaxy artifact not found.", 404, request, "artifact_not_found") };
+  }
+  return { allowed: true, owner: expectedOwner };
 }
 
 export const DS_ID_PATTERN = /^ds_[0-9a-f]{16}$/;

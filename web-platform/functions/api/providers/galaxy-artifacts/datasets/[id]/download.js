@@ -3,7 +3,8 @@
 // bounded by the artifact cap, hash-verified and audit-logged.
 
 import {
-  requireMethod, getDb, typedError, artifactFailure, requireGalaxy
+  requireMethod, getDb, typedError, artifactFailure, requireGalaxy,
+  authorizeGalaxyArtifact
 } from "../../_lib.js";
 import { requireOwner } from "../../../_lib.js";
 import { createGalaxyArtifactStore, MAX_UPLOAD_BYTES } from "../../../../../../storage/galaxy-artifacts.js";
@@ -25,6 +26,9 @@ export async function onRequest(context) {
   const store = createGalaxyArtifactStore(db, env, { fetch: env.FETCH_IMPL });
   const row = await store.resolve(String(params?.id ?? ""));
   if (!row) return typedError("Galaxy artifact not found.", 404, request, "artifact_not_found");
+  // No dataset body, audit row or Galaxy call before the owner is verified.
+  const auth = await authorizeGalaxyArtifact(request, env, row);
+  if (auth.response) return auth.response;
 
   let result;
   try {
