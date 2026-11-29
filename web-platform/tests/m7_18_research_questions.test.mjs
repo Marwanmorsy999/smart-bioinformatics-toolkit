@@ -138,6 +138,21 @@ test("all deterministic question kinds are reachable with a human session", asyn
   }
 });
 
+test("M7.18.2: taxa group-comparison wording classifies as taxa_association", async () => {
+  const { env, session } = await seeded();
+  const questions = [
+    "Which taxa differ between groups?",
+    "Which taxa differ between case and control groups?",
+    "Compare microbial abundance between groups.",
+    "Are there differences in microbial composition between sample groups?"
+  ];
+  for (const question of questions) {
+    const response = await onQuestion({ request: post({ question }, humanHeaders(session)), env });
+    assert.equal(response.status, 200, question);
+    assert.equal((await response.json()).question_kind, "taxa_association", question);
+  }
+});
+
 test("a supplied project must be valid and owned by the verified human", async () => {
   const { env, session } = await seeded();
   const invalid = await onQuestion({ request: post({ question: "Why?", project: "proj_123" },

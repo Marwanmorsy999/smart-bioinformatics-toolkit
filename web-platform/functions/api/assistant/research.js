@@ -103,6 +103,25 @@ export function hasAssociationWording(question) {
   return ASSOCIATION_WORDING_PATTERN.test(text) && ASSOCIATION_CONTEXT_PATTERN.test(text);
 }
 
+// Narrower, direct detector of association / comparative-abundance intent.
+// A question is an association question only when it names a SPECIFIC
+// taxa/feature context (never broad "microbiome"/"microbial", "16s" or
+// "sequence" alone) and either uses strong association wording or combines
+// difference/comparison wording with group/condition wording. This keeps
+// genuine sequence-identification requests on the BLAST path.
+const SPECIFIC_FEATURE_CONTEXT_PATTERN = /\b(taxa|taxon|taxonomy|taxonomic|asv|asvs|feature|features|abundance|genus|species|phylum|family|bacteri\w*|composition)\b/i;
+const COMPARISON_WORDING_PATTERN = /\b(differ\w*|different|differences?|enrich\w*|enrichment|compare|compared|comparison|abundance)\b/i;
+const GROUP_CONDITION_PATTERN = /\b(groups?|cohorts?|treatment|treatments|control|controls|case|cases|condition|conditions|between|across)\b/i;
+
+export function hasAssociationIntent(question) {
+  const text = String(question ?? "");
+  // Preserve the existing detector's behaviour for callers that import it.
+  if (hasAssociationWording(text)) return true;
+  if (!SPECIFIC_FEATURE_CONTEXT_PATTERN.test(text)) return false;
+  if (ASSOCIATION_WORDING_PATTERN.test(text)) return true;
+  return COMPARISON_WORDING_PATTERN.test(text) && GROUP_CONDITION_PATTERN.test(text);
+}
+
 function cap(items, limit) {
   return items.slice(0, limit);
 }
@@ -113,10 +132,11 @@ function unique(items) {
 
 export function classifyQuestion(question) {
   const text = String(question ?? "");
-  // Hard override: explicit association wording in a taxa/abundance context is
-  // taxa_association, even if "group"/"treatment" wins the keyword score.
-  // An unambiguous identification request is the only exception.
-  if (hasAssociationWording(text) && !EXPLICIT_IDENTIFICATION_PATTERN.test(text)) {
+  // Hard override: association/comparative-abundance intent in a specific
+  // taxa/feature context is taxa_association, even if identification or
+  // "group"/"treatment" wording wins the keyword score. Mission requirement:
+  // association language takes precedence over identification intent.
+  if (hasAssociationIntent(text)) {
     return "taxa_association";
   }
   const tokens = text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
@@ -276,6 +296,7 @@ export async function onQuestion(context) {
 
 function catalogAlternatives(intent, question_kind, catalog, question = "") {
   const byId = new Map(catalog.map((entry) => [entry.id, entry]));
+  const associationBlocked = hasAssociationIntent(question) || question_kind === "taxa_association";
   const alternatives = [];
   const alphaBeta = () => {
     alternatives.push({
@@ -303,10 +324,10 @@ function catalogAlternatives(intent, question_kind, catalog, question = "") {
   // A taxa-association question never gets an identification tool, whatever
   // the deterministic planner classified it as.
   // Identification tools require explicit identification wording AND no
-  // association wording. A planner `identify_taxa` intent alone never authorizes
-  // BLAST/taxonomy alternatives for an association question.
+  // association/comparison intent. A planner `identify_taxa` intent alone never
+  // authorizes BLAST/taxonomy alternatives for an association question.
   const allowIdentification = EXPLICIT_IDENTIFICATION_PATTERN.test(String(question))
-    && !hasAssociationWording(question);
+    && !associationBlocked;
   if (allowIdentification) {
     const blast = byId.get("ncbi.blastn");
     if (blast) alternatives.push({
@@ -343,7 +364,7 @@ function catalogAlternatives(intent, question_kind, catalog, question = "") {
     });
   }
   if (question_kind === "result_interpretation") alphaBeta();
-  if (question_kind === "taxa_association") {
+  if (associationBlocked) {
     const associationPattern = /\b(association|differential abundance|correlation|statistical test|hypothesis test)\b/i;
     const matchingTools = catalog
       .filter((entry) => associationPattern.test(`${entry.id} ${entry.scientific_purpose ?? ""} ${entry.description ?? ""}`))
@@ -434,7 +455,7 @@ export async function onPlan(context) {
   const question_kind = classifyQuestion(question);
   // Direct detector, not the scored kind: group-comparison wording must not
   // sneakingly re-enable identification tools for an association question.
-  const associationBlocked = hasAssociationWording(question) || question_kind === "taxa_association";
+  const associationBlocked = hasAssociationIntent(question) || question_kind === "taxa_association";
   // No provider key, no remote call: the deterministic classifier is the only
   // intent source. buildPlan is a pure proposal builder, not an executor.
   const built = buildPlan({
