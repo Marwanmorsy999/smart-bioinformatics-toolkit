@@ -4,7 +4,8 @@
 
 - Starting commit (verified): `551767f4473bc89d7f7d7c06277d78f105e37256`
 - Branch: `implementation/m7-16c-legacy-run-security`
-- Final implementation commit: recorded in `git log` (see handoff report for the exact hash).
+- Final implementation commit: `6a7b821ce62af5d9aba95380ec13b3273057a6ff`
+  (the following documentation-only commit records this hash).
 - No push, deploy, merge, remote D1 mutation, credential change or provider call
   was made. Work was confined to the existing M7.16C worktree at
   `D:\DevCache\Temp\m716c-legacy-run-security`.
