@@ -6,6 +6,8 @@
 - Branch: `implementation/m7-16c-legacy-run-security`
 - Final implementation commit: `6a7b821ce62af5d9aba95380ec13b3273057a6ff`
   (the following documentation-only commit records this hash).
+- Follow-up hardening (public-demo read-only fix, expired-session and mutation
+  regression tests): this commit; see `git log` for its hash.
 - No push, deploy, merge, remote D1 mutation, credential change or provider call
   was made. Work was confined to the existing M7.16C worktree at
   `D:\DevCache\Temp\m716c-legacy-run-security`.
@@ -20,7 +22,10 @@ the allowlisted public demo and for runs with an explicit ownership row.
 Every route in scope now calls the gate in its `onRequest` (the authoritative
 Worker entry point); internal `handle*` exports remain workflow primitives used
 by offline unit tests and are never reachable from the Worker without the
-boundary guard.
+boundary guard. Mutations require BOTH a verified owner AND an explicit
+per-request `approved === true`; the seeded public demo has `owner = NULL` and
+is therefore **public READ-ONLY** — no anonymous, cross-user, operator-token or
+self-supplied-approval caller can mutate it.
 
 Error shape and codes are consistent with M7.16B:
 
@@ -29,6 +34,7 @@ Error shape and codes are consistent with M7.16B:
 | `invalid_run_id` / `invalid_plan_id` | 400 | malformed id (strict `job_[0-9a-f]{16}` / `plan_[0-9a-f]{16}`) |
 | `sign_in_required` | 401 | anonymous, expired session, or operator-only on a human-private row |
 | `no_access` | 403 | cross-user, unowned, ambiguous owner, wrong owner |
+| `demo_read_only` | 403 | any mutation attempt against the public demo (owner is NULL) |
 | `not_found` | 404 | genuinely missing row, disclosed only after a principal is verified |
 | `db_unavailable` / `auth_unconfigured` | 503 | no DB binding or a cookie on an unconfigured deployment |
 
@@ -50,11 +56,11 @@ validation or execution metadata.
 | `GET /api/ai/plans/:id` | anonymous `plan_json` | owner-scoped before plan read |
 | `POST /api/ai/plans/:id/approve` | anonymous; created jobs and BLAST consent tokens from client payload | owner-scoped; per-step `approved`/`consent_granted` still required; no jobs/tokens on denial |
 | `GET /api/ai/workflows/microbiome/status` | anonymous; test-only `MICROBIOME_TEST_ADVANCE` could **mutate state from GET** | owner-scoped before engine call; denied reads cannot trigger `legacyStatusAdvance`; production status stays read-only |
-| `POST /api/ai/workflows/microbiome/advance` | anonymous mutation | verified owner **and** explicit per-request `approved === true`; non-secret audit row records the decision |
-| `POST /api/ai/workflows/microbiome/retry` | anonymous mutation | same owner + `approved === true` rule |
-| `POST /api/ai/workflows/microbiome/continue-stages` | anonymous state reset | owner + `approved === true` |
-| `POST /api/ai/workflows/microbiome/resume-stages` | anonymous state reset | owner + `approved === true` |
-| `POST /api/ai/workflows/microbiome/refresh-discovery` | anonymous state write | owner + `approved === true` |
+| `POST /api/ai/workflows/microbiome/advance` | anonymous mutation, including anonymous demo advance with `approved:true` | verified owner **and** explicit per-request `approved === true`; the public demo is always denied `demo_read_only`; non-secret audit row records the decision |
+| `POST /api/ai/workflows/microbiome/retry` | anonymous mutation | same owner + `approved === true` rule; demo read-only |
+| `POST /api/ai/workflows/microbiome/continue-stages` | anonymous state reset | owner + `approved === true`; demo read-only |
+| `POST /api/ai/workflows/microbiome/resume-stages` | anonymous state reset | owner + `approved === true`; demo read-only |
+| `POST /api/ai/workflows/microbiome/refresh-discovery` | anonymous state write | owner + `approved === true`; demo read-only |
 | `GET /api/ai/workflows/microbiome/import-job` | anonymous provider/execution metadata | owner-scoped before provider lookup |
 | `GET /api/ai/workflows/microbiome/dataset-detail` | anonymous provider dataset checksums/metadata | owner-scoped before provider lookup |
 | `GET /api/ai/workflows/microbiome/submission-failures` | anonymous stored failure excerpts | owner-scoped before state read |
@@ -90,8 +96,11 @@ mismatch denial — is documented as an intentional designed contract.
 For a `job_` id:
 
 1. If the id is the allowlisted public demo and its stored
-   `microbiome_run_ownership` row has `is_demo = 1`, access is public via the
-   reused M7.16B gate. The literal id alone grants nothing.
+   `microbiome_run_ownership` row has `is_demo = 1`, **public READ access** is
+   granted via the reused M7.16B gate. The literal id alone grants nothing,
+   and every state-changing request against the demo is denied with
+   `403 demo_read_only` before any engine code runs (its stored owner is NULL,
+   so there is no principal whose ownership could authorize a mutation).
 2. Otherwise all authoritative owner relations are collected:
    - `microbiome_run_ownership.owner` for the run id;
    - `jobs.inputs_json.dataset_id -> datasets.owner` and
@@ -140,22 +149,29 @@ idempotence.
 markers for artifact scientific content, stored report HTML, provenance output,
 result explanation, plan steps, validation flags and execution metadata. For
 every denied case (anonymous, cross-user, operator-only, unowned, demo without
-`is_demo`, missing run, malformed id, expired cookie, unconfigured auth, no DB,
-missing approval flag) the test reads the full response body and asserts that
-**none** of those markers — nor the JSON keys `artifacts`, `plan_json`,
-`report_html`, `result_json` or `steps` — appear in it. Authorized owner and
-public-demo responses are asserted to contain their real stored content, so the
-guard is proven to deny only the wrong callers.
+`is_demo`, **demo mutation attempts**, missing run, malformed id, genuinely
+expired session, sign-out cookie, unconfigured auth, no DB, missing approval
+flag) the test reads the full response body and asserts that **none** of those
+markers — nor the JSON keys `artifacts`, `plan_json`, `report_html`,
+`result_json` or `steps` — appear in it. Authorized owner and public-demo READ
+responses are asserted to contain their real stored content, so the guard is
+proven to deny only the wrong callers.
 
 State transitions are asserted from the real SQLite rows: denied advance/retry
-leave `state_json` byte-identical, owner advance persists `advance_op:
-finalize_result`, owner retry persists `status: running` with `retry_count: 1`
-and makes no POST provider call, and denied plan approval creates no jobs.
+leave `state_json` byte-identical, denied public-demo mutations (anonymous,
+cross-user and operator-token callers, with `approved:true`, across all five
+mutation wrappers) leave the raw `state_json` column byte-identical and make no
+provider call, owner advance persists `advance_op: finalize_result`, owner retry
+persists `status: running` with `retry_count: 1` and makes no POST provider
+call, denied plan approval creates no jobs, and a REAL expired Better Auth
+session row (`expiresAt` moved into the past) yields 401 with no stored artifact
+change. The public demo remains anonymously readable (HTTP 200) after all those
+denials.
 
 ## Test results
 
-- `cd web-platform && npm test` → **1095 tests, 1095 pass, 0 fail**.
-- Focused: `node --test tests/m7_16c_legacy_run_security.test.mjs` → 18 pass.
+- `cd web-platform && npm test` → **1098 tests, 1098 pass, 0 fail**.
+- Focused: `node --test tests/m7_16c_legacy_run_security.test.mjs` → 21 pass.
 - Regression fixtures in `m7_13_protein_workflow.test.mjs` and
   `m7_13_protein_ui.test.mjs` were updated to bind their offline protein runs to
   a real signed-in test user before calling the router; no assertion was

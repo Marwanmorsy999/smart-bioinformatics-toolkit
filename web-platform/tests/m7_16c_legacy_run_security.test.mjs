@@ -318,6 +318,65 @@ test("explicit public demo requires the stored is_demo row, not just the id", as
     403, "no_access");
 });
 
+// A demo state that WOULD advance if the read-only gate were missing.
+function demoAdvanceableState() {
+  return {
+    workflow_type: "microbiome", run_id: PUBLIC_DEMO_RUN_ID, status: "running",
+    current_step: "report", steps: { report: { status: "succeeded" } },
+    advance_op: "poll_current_job", artifacts: [], errors: [], poll_count: 0
+  };
+}
+
+test("public demo is read-only: anonymous advance with approved:true is denied", async () => {
+  const db = makeDb();
+  const providerCalls = [];
+  const env = makeEnv(db, randomBytes(32).toString("hex"), providerCalls);
+  seedMicrobiomeRun(db, { runId: PUBLIC_DEMO_RUN_ID, isDemo: 1, state: "running",
+    stateJson: demoAdvanceableState() });
+  const before = runState(db, PUBLIC_DEMO_RUN_ID);
+  const response = await call(env, "POST", "/api/ai/workflows/microbiome/advance",
+    { run_id: PUBLIC_DEMO_RUN_ID, approved: true });
+  const body = await readDenied(response, 403, "demo_read_only");
+  assert.equal(body.target, PUBLIC_DEMO_RUN_ID);
+  assert.deepEqual(db.raw.prepare("SELECT state_json FROM microbiome_runs WHERE public_id = ?")
+    .get(PUBLIC_DEMO_RUN_ID).state_json, JSON.stringify(before),
+    "denied demo advance must not touch a single byte of state_json");
+  assert.deepEqual(providerCalls, [], "a denied demo mutation must make no provider call");
+  // The allowlisted public READ behavior must remain intact.
+  const readable = await call(env, "GET", `/api/ai/runs/${PUBLIC_DEMO_RUN_ID}/recovery`);
+  await assertStatus(readable, 200);
+});
+
+test("public demo mutations by cross-user and operator callers are denied across all wrappers", async () => {
+  const db = makeDb();
+  const env = makeEnv(db);
+  const other = await signUp(env, "other-demo-mutator");
+  seedMicrobiomeRun(db, { runId: PUBLIC_DEMO_RUN_ID, isDemo: 1, state: "running",
+    stateJson: demoAdvanceableState() });
+  const before = runState(db, PUBLIC_DEMO_RUN_ID);
+  const callers = [
+    { label: "cross-user", headers: { cookie: other.cookie } },
+    { label: "operator-only", headers: { "X-Agent-Token": OPERATOR_TOKEN } }
+  ];
+  const mutationPaths = [
+    "/api/ai/workflows/microbiome/advance",
+    "/api/ai/workflows/microbiome/retry",
+    "/api/ai/workflows/microbiome/continue-stages",
+    "/api/ai/workflows/microbiome/resume-stages",
+    "/api/ai/workflows/microbiome/refresh-discovery"
+  ];
+  for (const path of mutationPaths) {
+    for (const caller of callers) {
+      const response = await call(env, "POST", path,
+        { run_id: PUBLIC_DEMO_RUN_ID, approved: true }, caller.headers);
+      const body = await readDenied(response, 403, "demo_read_only");
+      assert.equal(body.target, PUBLIC_DEMO_RUN_ID);
+      assert.deepEqual(runState(db, PUBLIC_DEMO_RUN_ID), before,
+        `${caller.label} mutated the public demo via ${path}`);
+    }
+  }
+});
+
 test("missing run is 404 only after identity; malformed ids are 400", async () => {
   const db = makeDb();
   const env = makeEnv(db);
@@ -502,6 +561,25 @@ test("session expiry, sign-out and unconfigured auth fail closed", async () => {
     { cookie: stillSignedIn.cookie });
   assert.equal(unconfigured503.status, 503);
   assertNoDisclosure(await unconfigured503.text());
+});
+
+test("a genuinely expired Better Auth session is 401 with no disclosure or state change", async () => {
+  const db = makeDb();
+  const env = makeEnv(db);
+  const owner = await signUp(env, "expiring");
+  seedLegacyRun(db, { owner: owner.owner });
+  const before = db.raw.prepare("SELECT content FROM artifacts WHERE run_id = ?").all(RUN);
+  assert.equal(before.length, 1);
+  // Expire the REAL server-side session row, not just the browser cookie.
+  // Better Auth cookie value is `<session.token>.<HMAC signature>`.
+  const token = owner.cookie.slice(owner.cookie.indexOf("=") + 1).split(".")[0];
+  const updated = db.raw.prepare("UPDATE session SET expiresAt = ? WHERE token = ?")
+    .run("2000-01-01T00:00:00.000Z", token);
+  assert.equal(Number(updated.changes), 1, "fixture must expire a genuine session row");
+  await readDenied(await call(env, "GET", runDetailPath(RUN), undefined,
+    { cookie: owner.cookie }), 401, "sign_in_required");
+  const after = db.raw.prepare("SELECT content FROM artifacts WHERE run_id = ?").all(RUN);
+  assert.deepEqual(after, before, "an expired session must not touch stored run state");
 });
 
 test("database/auth unavailability is 503 and never discloses data", async () => {

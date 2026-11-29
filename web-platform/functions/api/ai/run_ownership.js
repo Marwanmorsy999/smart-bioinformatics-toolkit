@@ -11,8 +11,9 @@
 //      operator token is not a human identity and cannot access them.
 //   4. Operator-owned rows require a valid, independently verified
 //      X-Agent-Token whose derived owner matches.
-//   5. The single allowlisted public demo is public ONLY via its stored
-//      is_demo = 1 ownership row (delegated to authorizeMicrobiomeAccess).
+//   5. The single allowlisted public demo is public-READ ONLY via its stored
+//      is_demo = 1 ownership row (delegated to authorizeMicrobiomeAccess). Its
+//      owner is NULL: no caller, anonymous or otherwise, may mutate it.
 //   6. Denial bodies never contain ids from other rows, content or secrets.
 
 import {
@@ -21,8 +22,7 @@ import {
   audit,
   getDb,
   getRow,
-  jsonResponse,
-  listRows
+  jsonResponse
 } from "./_lib.js";
 import {
   authErrorResponse,
@@ -300,6 +300,18 @@ export function approvalRequired(request, target) {
   }, 400, request);
 }
 
+/**
+ * The seeded public demo exists for READ access only: its ownership row stores
+ * owner = NULL and is_demo = 1, so there is no owner to authorize a mutation.
+ * No `approved` flag supplied by a caller can substitute for an owner.
+ */
+export function demoReadOnly(request, target) {
+  return jsonResponse({
+    error: "The public demo run is read-only.",
+    code: "demo_read_only", target: target ?? null
+  }, 403, request);
+}
+
 /** Non-secret audit of an authorization/consent decision. Best effort only. */
 export async function auditDecision(env, { actor, action, target, decision, reason }) {
   try {
@@ -338,6 +350,18 @@ export async function guardRunRequest(context, { fromBody = false, requireApprov
     await auditDecision(env, { actor: "anonymous", action: "ai_run_access_denied", target: runId,
       decision: "deny", reason: "authorization" });
     return { response: access.response, access, payload, runId };
+  }
+  // The public demo is a PUBLIC READ fixture only. Its stored owner is NULL,
+  // so there is no principal whose ownership could authorize a mutation -- an
+  // anonymous caller or a self-supplied `approved: true` flag grants nothing.
+  // This runs BEFORE the engine is called, so no state can be mutated first.
+  const mutating = requireApproval
+    || !["GET", "HEAD", "OPTIONS"].includes(request.method)
+    || context.env?.MICROBIOME_TEST_ADVANCE === true;
+  if (mutating && access.demo === true) {
+    await auditDecision(env, { actor: actorOf(access), action: "ai_run_mutation_denied", target: runId,
+      decision: "deny", reason: "demo_read_only" });
+    return { response: demoReadOnly(request, runId), access, payload, runId };
   }
   if (requireApproval) {
     if (!hasApprovalFlag(payload)) {
