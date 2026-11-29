@@ -10,7 +10,9 @@ import {
   handleAnnotate, handleDomains, handlePlan, handleResult, handleStatus
 } from "../functions/api/protein/workflow.js";
 import { handleGetRecovery } from "../functions/api/ai/runs/[id]/recovery.js";
+import { SQL } from "../functions/api/ai/_lib.js";
 import { createFakeD1AI, mockAIEnv } from "./helpers/fake-d1.mjs";
+import { humanSession, attachHumanSession } from "./helpers/human-session.js";
 import { createFetch, handlers } from "../worker.js";
 
 const FIX = new URL("./fixtures/m7_13_protein/", import.meta.url);
@@ -34,6 +36,17 @@ function post(payload, path = "/api/ai/workflows/protein/annotate") {
 
 function get(path) {
   return new Request(`https://worker.example.test${path}`, { method: "GET" });
+}
+
+// M7.16C: the router now requires a verified owner for legacy run detail.
+// These offline fixtures bind the protein run to a real signed-in test user.
+async function ownedRunDetail(db, runId) {
+  const env = { AI_DB: db, BLAST_DB: db, AI_AGENT_TOKEN: "fixture-agent-token" };
+  const session = await humanSession(env, { origin: "https://worker.example.test", label: "protein-owner" });
+  await db.prepare(SQL.insertMicrobiomeOwnership).bind(runId, session.owner, null, 0).run();
+  const request = await attachHumanSession(env, get(`/api/ai/runs/${runId}`),
+    { origin: "https://worker.example.test" });
+  return createFetch()(request, env, null);
 }
 
 function setup(handler, { email = null } = {}) {
@@ -105,9 +118,7 @@ test("ROUTE A: genuine matches produce labelled evidence, 10-section report and 
   assert.match(body.reopen.ai_run_id, /^job_[0-9a-f]{16}$/);
   assert.equal(body.input.fasta_text.trim(), fasta.trim());
   const detail = await (await handleResult(get(`/api/ai/workflows/protein/result?run_id=${body.run_id}`), ctx.env)).json();
-  const runDetail = await (await createFetch()(
-    new Request(`https://worker.example.test/api/ai/runs/${body.run_id}`),
-    { ASSETS: null, AI_DB: ctx.db, BLAST_DB: ctx.db }, null)).json();
+  const runDetail = await (await ownedRunDetail(ctx.db, body.run_id)).json();
   assert.equal(runDetail.artifacts.length, 7);
   assert.deepEqual(runDetail.artifacts.map((artifact) => artifact.name).sort(),
     ["annotation.json", "annotations.gff3", "annotations.tsv", "input.fasta", "provider.json", "report.txt", "summary.json"]);
@@ -353,8 +364,7 @@ test("FAILED EXECUTED JOB: ERROR is reported failed on first and repeated status
   assert.equal(recovery.protein.original_execution_state.run_status, "failed");
   assert.equal(recovery.protein.original_execution_state.provider_job_state, "ERROR");
   assert.equal(recovery.protein.proteins.length, 0);
-  const runDetail = await (await createFetch()(new Request(`https://worker.example.test/api/ai/runs/${running.run_id}`),
-    { AI_DB: ctx.db, BLAST_DB: ctx.db }, null)).json();
+  const runDetail = await (await ownedRunDetail(ctx.db, running.run_id)).json();
   assert.equal(runDetail.artifacts.length, 0, "no fabricated evidence artifacts for a failed job");
   const stepStatuses = Object.fromEntries((runDetail.jobs ?? []).map((job) => [job.step_id, job.status]));
   assert.equal(stepStatuses.protein_run, "failed");
@@ -382,8 +392,7 @@ test("ROUTE B FASTA: FINISHED run stores the submitted bytes verbatim with a mat
   assert.equal(finished.state, "FINISHED");
   const stored = await (await handleResult(get(`/api/ai/workflows/protein/result?run_id=${running.run_id}`), ctx.env)).json();
   assert.equal(stored.input.fasta_text, fasta, "the exact submitted FASTA survives the asynchronous result");
-  const runDetail = await (await createFetch()(new Request(`https://worker.example.test/api/ai/runs/${running.run_id}`),
-    { AI_DB: ctx.db, BLAST_DB: ctx.db }, null)).json();
+  const runDetail = await (await ownedRunDetail(ctx.db, running.run_id)).json();
   const fastaArtifact = runDetail.artifacts.find((artifact) => artifact.name === "input.fasta");
   assert.ok(fastaArtifact);
   assert.equal(fastaArtifact.content, fasta);

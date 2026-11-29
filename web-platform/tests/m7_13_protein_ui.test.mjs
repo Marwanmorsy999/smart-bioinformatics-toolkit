@@ -11,8 +11,10 @@ import { chromium } from "playwright";
 
 import { handleAnnotate } from "../functions/api/protein/workflow.js";
 import { handleGetRecovery } from "../functions/api/ai/runs/[id]/recovery.js";
+import { SQL } from "../functions/api/ai/_lib.js";
 import { createFetch } from "../worker.js";
 import { createFakeD1AI, mockAIEnv } from "./helpers/fake-d1.mjs";
+import { humanSession, attachHumanSession } from "./helpers/human-session.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PROTEIN_PAGE = "file://" + resolve(HERE, "../public/protein.html").replace(/\\/g, "/");
@@ -47,8 +49,13 @@ async function genuineServerRun() {
     body: JSON.stringify({ mode: "fasta", fasta_text: fasta })
   });
   const body = await (await handleAnnotate(request, env, { fetchImpl, idFactory: ids() })).json();
-  const runRow = await (await createFetch()(new Request(`https://worker.example.test/api/ai/runs/${body.run_id}`),
-    { AI_DB: db, BLAST_DB: db }, null)).json();
+  const routerEnv = { AI_DB: db, BLAST_DB: db, AI_AGENT_TOKEN: "fixture-agent-token" };
+  const owner = await humanSession(routerEnv, { origin: "https://worker.example.test", label: "protein-owner" });
+  await db.prepare(SQL.insertMicrobiomeOwnership).bind(body.run_id, owner.owner, null, 0).run();
+  const ownedRequest = await attachHumanSession(routerEnv,
+    new Request(`https://worker.example.test/api/ai/runs/${body.run_id}`),
+    { origin: "https://worker.example.test" });
+  const runRow = await (await createFetch()(ownedRequest, routerEnv, null)).json();
   const recovery = await (await handleGetRecovery(
     new Request(`https://worker.example.test/api/ai/runs/${body.run_id}/recovery`), env, body.run_id)).json();
   return { body, runRow, recovery };

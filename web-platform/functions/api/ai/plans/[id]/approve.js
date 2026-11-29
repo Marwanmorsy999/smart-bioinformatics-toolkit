@@ -29,6 +29,7 @@ import {
   cryptoUnavailableResponse,
   issueBlastConsent
 } from "../../../blast/_lib.js";
+import { authorizePlanAccess } from "../../run_ownership.js";
 
 const DEFAULT_TIMEOUT_S = 300;
 
@@ -47,6 +48,11 @@ export async function onRequest(context) {
   const { request, env, params } = context;
   const rejected = requireMethod(request, "POST", "POST, OPTIONS");
   if (rejected) return rejected;
+  // M7.16C: an anonymous caller can no longer turn a plan into jobs/consents.
+  // The per-step `approved`/`consent_granted` flags remain the explicit,
+  // per-request consent gate inside handleApprove.
+  const access = await authorizePlanAccess(request, env, params?.id);
+  if (access.response) return access.response;
   return handleApprove(request, env, params?.id, context);
 }
 

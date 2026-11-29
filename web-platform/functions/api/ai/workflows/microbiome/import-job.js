@@ -1,8 +1,10 @@
 // GET /api/ai/workflows/microbiome/import-job?run_id=<id> — read-only view of
-// the single qza import job stored in a microbiome run. GET only: no job
-// submission, no state mutation and no new run. Provider calls are GETs through
-// the existing Galaxy adapter; all returned text is sanitized and capped.
+// the stored qza import job. M7.16C: owned-run gate before any provider lookup.
 import { handleImportJob } from "./engine.js";
+import { guardRunRequest } from "../../run_ownership.js";
+
 export async function onRequest(context) {
+  const guard = await guardRunRequest(context);
+  if (guard.response) return guard.response;
   return handleImportJob(context.request, context.env, { fetchImpl: context.env?.FETCH_IMPL });
 }

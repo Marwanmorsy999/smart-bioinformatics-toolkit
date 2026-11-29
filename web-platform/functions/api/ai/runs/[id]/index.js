@@ -12,11 +12,15 @@ import {
   toArtifactDto,
   toJobDto
 } from "../../_lib.js";
+import { authorizeRunAccess } from "../../run_ownership.js";
 
 export async function onRequest(context) {
   const { request, env, params } = context;
   const rejected = requireMethod(request, "GET", "GET, OPTIONS");
   if (rejected) return rejected;
+  // M7.16C: authorize BEFORE any plan/job/artifact/result content is read.
+  const access = await authorizeRunAccess(request, env, params?.id);
+  if (access.response) return access.response;
   return handleGetRun(request, env, params?.id);
 }
 
