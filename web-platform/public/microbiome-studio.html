@@ -56,6 +56,8 @@
 
     <p id="studio-status" class="studio-status" role="status" aria-live="polite"></p>
 
+    <p id="studio-demo-badge" class="studio-demo-badge" role="note" hidden></p>
+
     <div id="studio-error" class="studio-error" role="alert" hidden></div>
 
     <div class="studio-layout">
@@ -245,7 +247,7 @@
         <!-- H. Exports -->
         <section id="exports" class="panel studio-section" aria-labelledby="exports-title">
           <div class="panel-head"><h2 id="exports-title">Exports</h2><span class="section-index">H</span></div>
-          <p class="panel-note">Download the genuine result files. Each file's SHA-256 is recomputed in your browser and compared with the checksum stored in the result artifact.</p>
+          <p class="panel-note">Download the genuine result files. SHA-256 can be <strong>computed locally in your browser</strong> over the exact bytes downloaded. When a checksum is recorded in the result payload, it is shown for comparison; agreement is a <strong>local checksum calculation compared with a checksum supplied alongside this same response</strong>, which is <strong>not</strong> independent upstream source-artifact integrity verification. <strong>No independently stored expected checksum is available to this page</strong>, so no independent comparison is performed here. Actual source-artifact integrity verification is reported separately (see Methods &amp; provenance; a provider-reported MD5 fallback such as SILVA MD5 is not source-file integrity verification). If your browser lacks Web Crypto, the file still downloads and the checksum step is skipped with a clear notice. Export bytes are preserved exactly; no line-ending conversion, normalization, or regeneration is applied by this page, and any unavoidable server-side transformation is disclosed. See each export's source and filename; untouched original artifacts remain available through the server recovery view.</p>
           <div id="ex-list" class="export-list"></div>
           <p id="ex-status" class="export-status" role="status" aria-live="polite"></p>
           <div id="ex-recovery"></div>

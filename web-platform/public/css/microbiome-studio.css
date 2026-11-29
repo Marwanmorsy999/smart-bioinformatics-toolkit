@@ -6,7 +6,14 @@
   max-width: var(--maxw);
   margin: 0 auto;
   padding: var(--space-6) max(4vw, var(--space-6)) var(--space-16);
-  overflow-x: clip;
+  /* M1 — content layout, not concealment. No document-level overflow rule and
+     no overflow:hidden here; long content wraps, tables scroll in their own
+     bounded frames, and sections never exceed the viewport. */
+  overflow-wrap: anywhere;
+  word-break: normal;
+  hyphens: auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .microbiome-studio-view *,
@@ -137,7 +144,7 @@
    stays navigable; the sticky header remains visible while scrolling. */
 #sb-table, #dv-table, #tx-table { max-height: 460px; overflow-y: auto; }
 .studio-section table { width: 100%; border-collapse: collapse; font-size: var(--fs-300); }
-.studio-section th, .studio-section td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line-soft); text-align: left; white-space: nowrap; }
+.studio-section th, .studio-section td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line-soft); text-align: left; white-space: normal; overflow-wrap: anywhere; word-break: normal; }
 .studio-section thead th { position: sticky; top: 0; background: var(--surface-3); font-size: var(--fs-200); text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); z-index: 1; }
 .studio-section tbody tr:hover { background: var(--surface-2); }
 .studio-section td.num { text-align: right; font-family: var(--font-mono); font-variant-numeric: var(--numeric); }
@@ -257,4 +264,64 @@
 @media (max-width: 420px) {
   .composition-frame .bar-label { flex-basis: 6rem; font-size: var(--fs-100); }
   .composition-frame .bar-value { flex-basis: 3.4rem; font-size: var(--fs-100); }
+}
+
+/* ---- M1 long content: readable + copyable, never clipped ------------------ */
+.microbiome-studio-view .studio-section { max-width: 100%; }
+.microbiome-studio-view p, .microbiome-studio-view li, .microbiome-studio-view dd,
+.microbiome-studio-view dt, .microbiome-studio-view .panel-note, .microbiome-studio-view .studio-status,
+.microbiome-studio-view .studio-error, .microbiome-studio-view .inspect-box, .microbiome-studio-view .pair-readout,
+.microbiome-studio-view .export-meta, .microbiome-studio-view .export-name, .microbiome-studio-view .toc-meta,
+.microbiome-studio-view .simple-list, .microbiome-studio-view .method-list, .microbiome-studio-view .kv-list {
+  overflow-wrap: anywhere; word-break: normal; min-width: 0; max-width: 100%;
+}
+.microbiome-studio-view .mono, .microbiome-studio-view .identifier-text, .microbiome-studio-view .hash-cell {
+  overflow-wrap: anywhere; word-break: break-word; }
+.mono { overflow-wrap: anywhere; }
+
+/* Full identifiers (never truncated); optional copy control. */
+.identifier { display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap; max-width: 100%; min-width: 0; }
+.identifier-text { overflow-wrap: anywhere; word-break: break-word; }
+.identifier.mono .identifier-text { font-family: var(--font-mono); }
+.copy-button {
+  font-size: var(--fs-100); padding: 1px 8px; line-height: 1.4; cursor: pointer;
+  border: var(--border-hairline); border-radius: var(--radius-2); background: var(--surface-3); color: var(--ink-2);
+  white-space: nowrap; flex: 0 0 auto;
+}
+.copy-button:hover { background: var(--surface-2); color: var(--accent-strong); }
+.copy-button[data-state="copied"] { color: var(--accent-strong); border-color: var(--accent); }
+.copy-button[data-state="error"] { color: var(--danger); border-color: var(--danger-line); }
+.hash-cell { min-width: 0; }
+
+/* Scientific notes wrap; sections keep usable width at 390px. */
+.panel-note { overflow-wrap: anywhere; }
+.studio-section { overflow-wrap: anywhere; }
+
+/* ---- L1 unavailable composition values ----------------------------------- */
+.bar-row-unavailable .bar-label { color: var(--muted); }
+.bar-track-empty { background: repeating-linear-gradient(45deg, var(--surface-3), var(--surface-3) 4px, transparent 4px, transparent 8px); }
+.bar-unavailable { color: var(--muted); font-style: italic; text-align: right; }
+.mini-bar-empty { background: var(--surface-3); }
+
+/* ---- L2 demo badge ------------------------------------------------------- */
+.studio-demo-badge {
+  margin: 0 0 var(--space-4); padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--caution); border-left: 3px solid var(--caution);
+  background: var(--caution-bg); border-radius: var(--radius-2);
+  font-size: var(--fs-200); color: var(--ink-2); overflow-wrap: anywhere;
+}
+
+/* ---- L3 error recovery --------------------------------------------------- */
+.studio-error .studio-error-message { margin: 0 0 var(--space-3); overflow-wrap: anywhere; }
+.studio-error .studio-retry { margin-top: var(--space-1); }
+
+/* ---- L4 export checksum detail ------------------------------------------- */
+.export-checksum { font-size: var(--fs-100); color: var(--faint); margin-top: 3px; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; }
+.export-byte-note { font-size: var(--fs-100); }
+
+/* small-screen safeguards */
+@media (max-width: 420px) {
+  .microbiome-studio-view { padding-left: var(--space-3); padding-right: var(--space-3); }
+  .composition-frame .bar-label { flex-basis: 100%; }
+  .composition-frame .bar-value { flex-basis: auto; }
 }
