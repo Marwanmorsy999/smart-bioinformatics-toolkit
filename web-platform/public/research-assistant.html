@@ -106,7 +106,7 @@
             <h2 id="ra-assistant-title">Research conversation</h2>
             <p id="ra-assistant-state" class="ra-help">Checking provider and project context…</p>
           </div>
-          <span id="ra-run-badge" class="status-chip ra-stored-chip" hidden>Stored result · not a fresh execution</span>
+          <span id="ra-run-badge" class="status-chip ra-stored-chip" hidden>Public/reference stored result · not project-owned · not a fresh execution</span>
         </header>
 
         <section class="ra-timeline" aria-label="Message timeline">
@@ -125,7 +125,7 @@
           </div>
         </section>
 
-        <div class="ra-action-bar">
+        <div id="ask" class="ra-action-bar">
           <div class="ra-field">
             <label for="ra-plan-question">Question to plan</label>
             <input id="ra-plan-question" type="text" maxlength="2000" placeholder="e.g. Profile this FASTA with local statistics">

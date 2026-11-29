@@ -12,7 +12,7 @@ import {
 import {
   loadResearchContext, isValidProjectId, RESEARCH_NOTICE
 } from "./_research-context.js";
-import { classifyIntent, buildPlan, DETERMINISTIC_PROVIDER } from "../ai/planner.js";
+import { buildPlan, DETERMINISTIC_PROVIDER } from "../ai/planner.js";
 import { listCatalog, TOOL_CATALOG_VERSION } from "../../../providers/tools/registry.js";
 import { handleResult } from "../ai/workflows/microbiome/engine.js";
 
@@ -339,7 +339,6 @@ export async function onPlan(context) {
   }
 
   const question_kind = classifyQuestion(question);
-  const classification = classifyIntent(question);
   // No provider key, no remote call: the deterministic classifier is the only
   // intent source. buildPlan is a pure proposal builder, not an executor.
   const built = buildPlan({
@@ -417,6 +416,44 @@ export async function onPlan(context) {
 
 function available(field, reason) {
   return { field, value: "not available", reason };
+}
+
+// Only explicit test fields actually present in the stored response count as
+// a statistical result. No test name, p-value or significance is inferred from
+// descriptive diversity, ordination or taxonomy values.
+const STAT_TEST_SOURCES = Object.freeze([
+  ["statistical_tests", (result) => result.statistical_tests],
+  ["statistics.tests", (result) => result.statistics?.tests],
+  ["significance.tests", (result) => result.significance?.tests],
+  ["differential_abundance.tests", (result) => result.differential_abundance?.tests]
+]);
+
+function reportedTestValue(value, max = 40) {
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  if (typeof value === "string" && value.trim() && value.length <= max) return value.trim();
+  return null;
+}
+
+function statisticalFindingsFrom(result, push, stored) {
+  const findings = [];
+  for (const [source, read] of STAT_TEST_SOURCES) {
+    const value = read(result);
+    const entries = Array.isArray(value) ? value
+      : (value && typeof value === "object" && !Array.isArray(value) ? [value] : []);
+    for (const entry of entries.slice(0, 10)) {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+      const pValue = reportedTestValue(
+        entry.p_value ?? entry.pvalue ?? entry.p ?? entry.adjusted_p_value ?? entry.q_value);
+      const test = reportedTestValue(entry.test ?? entry.test_name ?? entry.method, 120);
+      if (!pValue && !test) continue;
+      if (pValue) push(`${source}.p_value`, pValue, `${stored}.${source}`);
+      if (test) push(`${source}.test`, test, `${stored}.${source}`);
+      findings.push(pValue
+        ? `Stored statistical test result from ${source}: ${test ? `test ${test}, ` : ""}p-value ${pValue}.`
+        : `Stored statistical test name from ${source}: ${test}; no p-value is present in that entry.`);
+    }
+  }
+  return cap(findings, 10);
 }
 
 function interpretStoredResult(result, question) {
@@ -502,6 +539,7 @@ function interpretStoredResult(result, question) {
     observations.push(`The stored artifact reports integrity.valid = ${result.integrity.valid}.`);
   }
 
+  const statisticalFindings = statisticalFindingsFrom(result, push, stored);
   const interpretations = [];
   if (shannonValues.length > 1 && new Set(shannonValues).size > 1) {
     interpretations.push("Stored Shannon values differ across samples; this is a descriptive observation of the stored numbers, not a tested difference.");
@@ -509,11 +547,15 @@ function interpretStoredResult(result, question) {
   if (Object.keys(variance).length) {
     interpretations.push("The stored ordination describes sample positions only; it does not establish group separation without group labels and a test.");
   }
-  interpretations.push("No statistical test was run by this endpoint; the stored artifact contains no p-value or test result, so no significance claim is supported.");
+  interpretations.push(statisticalFindings.length
+    ? "Statistical findings are copied only from test fields present in the stored artifact; no statistical test was run by this endpoint."
+    : "No statistical test was reported by the stored artifact, and no statistical test was run by this endpoint; no significance claim is supported.");
   interpretations.push("Taxonomy strings, when present, are assignments stored by the workflow; this endpoint did not re-identify any organism.");
 
-  unavailable.push(available("statistical_significance",
-    "No p-value or statistical test result exists in the stored artifact; no test was run and none is implied."));
+  if (!statisticalFindings.length) {
+    unavailable.push(available("statistical_significance",
+      "No p-value or statistical test result was reported by the stored artifact; no test was run and none is implied."));
+  }
   unavailable.push(available("group_labels",
     "Group labels are not present in the stored result; no between-group claim can be grounded here."));
   if (result.qc && result.qc.available === false) {
@@ -539,14 +581,17 @@ function interpretStoredResult(result, question) {
     status,
     evidence: cap(evidence, 40),
     observations: cap(observations, 12),
-    statistical_findings: [],
+    statistical_findings: statisticalFindings,
     interpretations: cap(interpretations, 10),
     hypotheses: [],
     limitations: cap(unique(limitations), 20),
     unavailable: cap(unavailable, 12),
     answer_scope: `Stored artifact only (run_id ${String(result.run_id ?? "")}, status ${status}). ` +
-      "Descriptive reading of fields actually present; no new execution, no significance test, " +
-      "no group comparison and no taxonomic re-identification." +
+      "Descriptive reading of fields actually present; no new execution, "
+      + (statisticalFindings.length
+        ? "statistical findings limited to stored test results, "
+        : "no significance test was reported, ")
+      + "no group comparison and no taxonomic re-identification." +
       (question ? " The supplied question only selected which stored fields to surface; it was not answered by a model." : ""),
     generated_at: nowIso()
   };

@@ -285,6 +285,9 @@ function renderConversations() {
     li.append(select, tools);
     dom.list.append(li);
   }
+  // Rows may be rebuilt mid-request (e.g. by appendEntry); keep their
+  // rename/delete/select controls gated while any request is in flight.
+  for (const control of dom.list.querySelectorAll("button, input")) control.disabled = state.busy;
   dom.empty.hidden = visible.length > 0;
   const active = activeConversation();
   dom.current.textContent = active
@@ -407,7 +410,8 @@ function renderPlan(payload) {
 }
 
 function renderInterpret(payload) {
-  const { root, body } = card("Stored result interpretation", chip(`stored artifact · status: ${payload.status ?? "unknown"}`, "yes"));
+  const { root, body } = card("Stored result interpretation",
+    chip(`public/reference stored result · not project-owned · status: ${payload.status ?? "unknown"}`, "yes"));
   body.append(el("p", "ra-message-body", payload.answer_scope ?? ""));
   itemsBlock(body, "Observations", payload.observations);
   const findings = Array.isArray(payload.statistical_findings) ? payload.statistical_findings : [];
@@ -449,7 +453,7 @@ function renderTimeline() {
     const li = el("li", `ra-message ${message.kind}`);
     const label = {
       user: "Researcher", brief: "Question brief · deterministic", plan: "Plan proposal · deterministic",
-      interpret: "Stored result · deterministic", error: "Error", chat: "Model response · real provider"
+      interpret: "Public/reference stored result · deterministic", error: "Error", chat: "Model response · real provider"
     }[message.kind] ?? "Message";
     li.append(el("p", "ra-message-label", label));
     if (message.kind === "brief") li.append(renderBrief(message.payload));
@@ -466,7 +470,12 @@ function renderTimeline() {
 function setBusy(busy) {
   state.busy = busy;
   for (const control of [dom.draftPlan, dom.explainResult, dom.reloadContext,
-    dom.reloadProjects, dom.newConversation, dom.clear]) control.disabled = busy;
+    dom.reloadProjects, dom.newConversation, dom.clear, dom.picker, dom.search]) {
+    control.disabled = busy;
+  }
+  // Conversation controls are re-rendered during a request, so they are also
+  // gated in renderConversations(); this covers the currently rendered rows.
+  for (const control of dom.list.querySelectorAll("button, input")) control.disabled = busy;
   for (const button of dom.suggested.querySelectorAll("button")) button.disabled = busy;
   if (state.providerAvailable) {
     dom.sendModel.disabled = busy || !dom.modelInput.value.trim();
@@ -622,13 +631,16 @@ async function explainResult(runIdOverride) {
   clearError();
   dom.runId.value = runId;
   state.runId = runId;
-  dom.runBadge.hidden = false;
-  appendEntry("user", { text: `Explain stored result ${runId}` });
+  dom.runBadge.hidden = true;
+  appendEntry("user", { text: `Explain public/reference stored result ${runId}` });
   try {
     const body = { run_id: runId };
     const question = dom.planQuestion.value.trim();
     if (question) body.question = question;
     const data = await api("/api/assistant/interpret", { method: "POST", body });
+    // Only a genuine stored-artifact payload earns the badge. An honest
+    // not_available payload or any error leaves it hidden.
+    dom.runBadge.hidden = data.status === "not_available" || !data.deterministic;
     appendEntry("interpret", data);
   } catch (error) {
     appendEntry("error", { message: `Stored-result interpretation failed: ${error.message}` });
