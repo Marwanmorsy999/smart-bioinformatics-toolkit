@@ -242,13 +242,13 @@ export async function onStatus(context) {
       configured: config.configured
     }, 200, context.request);
   }
-  // Live model discovery is a provider request. Anonymous callers get the same
-  // truthful deterministic "unavailable" payload as a disabled provider; no
-  // outbound request is made and no model/health detail is disclosed.
+  // Live model discovery is a provider request. Anonymous callers get a
+  // deterministic neutral payload with a DISTINCT reason; no outbound request
+  // is made and no model/health detail is disclosed.
   const principal = await requireHumanPrincipal(context.request, env);
   if (isAuthUnconfigured(principal) || !principal || principal.kind !== "human" || !principal.owner) {
     return jsonResponse({
-      ...unavailablePayload(UNAVAILABLE_REASON, "human_session_required_for_live_status"),
+      ...unavailablePayload("human_session_required", "human_session_required_for_live_status"),
       enabled: config.enabled,
       configured: config.configured
     }, 200, context.request);

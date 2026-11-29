@@ -164,11 +164,13 @@ export async function isPublicProviderViewer(request, env) {
   return !principal || principal.kind !== "human" || !principal.owner;
 }
 
-export function publicProviderEntry(id, env) {
+export function publicProviderEntry(id) {
+  // No enabled flag and no state-derived availability: neither the boolean nor
+  // an equivalent enabled-state indicator is disclosed to anonymous callers.
+  // The availability label is a fixed neutral value, not a config reflection.
   return {
     id,
-    enabled: isEnabled(env, id),
-    availability: isEnabled(env, id) ? "unknown" : "disabled",
+    availability: "unknown",
     health: null,
     operations: [],
     tools: [],

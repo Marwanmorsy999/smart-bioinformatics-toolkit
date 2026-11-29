@@ -12,7 +12,9 @@ import {
 } from "../protein/provider.js";
 import { handleAnnotate, handleDomains } from "../protein/workflow.js";
 import { readStoredResult } from "../protein/runs.js";
-import { authorizeStoredResultAccess } from "./_tool-security.js";
+import {
+  authorizeStoredResultAccess, isTrustedToolContext
+} from "./_tool-security.js";
 
 export const PROTEIN_ASSISTANT_TOOL_IDS = Object.freeze([
   "protein.validate", "protein.annotate", "protein.get_result", "protein.get_domain_details"
@@ -155,12 +157,20 @@ export async function executeProteinTool(name, args, deps = {}) {
         return refusal(name, "route_b_requires_explicit_ui_action",
           "Executed InterProScan 6 jobs are never submitted from chat. Use the Protein annotation page.");
       }
+      // Owner comes ONLY from the server-created verified context, never from
+      // model-generated arguments. It is persisted with the run so its genuine
+      // result is later readable by that same verified researcher.
+      const verifiedContext = isTrustedToolContext(deps.context)
+        && deps.context.principalKind === "human" && /^usr_/.test(deps.context.owner)
+        ? deps.context : null;
       const response = await handleAnnotate(requestFrom({ ...args, route: "precomputed" },
         "/api/ai/workflows/protein/annotate"), env, {
         fetchImpl: ctx.fetch,
         // A chat tool must NEVER receive a deduped stored result: that path
         // reads protein_runs.result_json by MD5 without an owner check.
-        skipStoredDedupe: true
+        skipStoredDedupe: true,
+        owner: verifiedContext?.owner ?? null,
+        principalKind: verifiedContext?.principalKind ?? null
       });
       const body = await response.json();
       return envelope(tool, { result: { status: response.status, body } }, {

@@ -13,7 +13,6 @@ import { getTool, validateParams } from "../functions/api/ai/registry.js";
 import { listCatalog } from "../providers/tools/registry.js";
 import { createFakeD1AI, mockAIEnv } from "./helpers/fake-d1.mjs";
 import { handleAnnotate } from "../functions/api/protein/workflow.js";
-import { SQL, insertRow } from "../functions/api/ai/_lib.js";
 import { createToolContext } from "../functions/api/assistant/_tool-security.js";
 import { humanSession, humanHeaders } from "./helpers/human-session.js";
 
@@ -115,13 +114,10 @@ test("protein.get_result and protein.get_domain_details read only owner-authoriz
   const body = await (await handleAnnotate(new Request("https://worker.internal/api/ai/workflows/protein/annotate", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ mode: "fasta", fasta_text: fasta })
-  }), env, { fetchImpl: stub(genuineFetch), idFactory })).json();
-  // Authoritative protein ownership comes from the job -> plan -> request ->
-  // project chain recorded in the AI tables (not from a microbiome row).
-  await insertRow(db, SQL.insertWorkspaceProject, ["proj_protein_owner0001", "Owner project", session.owner,
-    "{}", "2026-11-29T00:00:00.000Z", "", "", "active", "2026-11-29T00:00:00.000Z"]);
-  await insertRow(db, SQL.insertRequest, [`req:${body.run_id}`, "proj_protein_owner0001", null,
-    "synthetic fixture", "annotation", "1", "2026-11-29T00:00:00.000Z"]);
+  }), env, { fetchImpl: stub(genuineFetch), idFactory,
+    owner: session.owner, principalKind: "human" })).json();
+  // No hand-seeded ownership rows: the genuinely persisted run carries its
+  // owner-bearing dataset/request rows from persistProteinRun.
   const deps = { env, context };
   const result = await executeProteinTool("protein.get_result", { run_id: body.run_id }, deps);
   assert.equal(result.ok, true);

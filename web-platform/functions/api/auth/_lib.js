@@ -72,6 +72,15 @@ function configuredForValidation(env) {
   return typeof secret === "string" && secret.length > 0 && env?.AUTH_ENABLED === "true";
 }
 
+// Better Auth returns `null` for an invalid/expired/revoked cookie. A THROWN
+// error from the session store is a D1/auth-store fault and must be reported
+// as unavailable (503), never mislabelled as an anonymous request (401).
+function isInvalidSessionError(error) {
+  const text = `${String(error?.name ?? "")} ${String(error?.code ?? "")} ${String(error?.message ?? "")}`.toLowerCase();
+  return /invalid|expired|revoked|unauthor|malformed|signature|not found/.test(text)
+    && !/d1|sqlite|database|no such table|no such column|sql/i.test(text);
+}
+
 /**
  * Resolve a human session from the request's HttpOnly cookie only.
  *
@@ -94,10 +103,10 @@ export async function getSession(request, env, overrides = {}) {
   let session;
   try {
     session = await auth.api.getSession({ headers: request.headers });
-  } catch {
-    // Bad signature, expired/revoked row, or store failure: all are "no
-    // session". Do not leak the underlying error (it may quote a token).
-    return null;
+  } catch (error) {
+    // Never leak the underlying error (it may quote a token). Invalid/expired
+    // cookies stay anonymous; a store/D1 fault is truthfully unavailable.
+    return isInvalidSessionError(error) ? null : { error: AUTH_UNCONFIGURED };
   }
   if (!session?.session || !session?.user?.id || !session.session.id) return null;
 

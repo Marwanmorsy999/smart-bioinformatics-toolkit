@@ -26,7 +26,7 @@ import {
   requireHumanPrincipal, authErrorResponse
 } from "../auth/_lib.js";
 import {
-  createOrchestrationModelClient, PROVIDER_ID, UNAVAILABLE_NOTICE
+  createOrchestrationModelClient, PROVIDER_ID, UNAVAILABLE_NOTICE, UNAVAILABLE_TYPE
 } from "./_orchestration-model.js";
 import { validateOrchestrationResponse } from "./_orchestration-contract.js";
 
@@ -637,6 +637,27 @@ export async function onOrchestrationStatus(context) {
   const { request, env } = context;
   const denied = requireMethod(request, "GET", "GET");
   if (denied) return denied;
+
+  // Live model discovery is a provider request. Gate it exactly like the
+  // assistant status endpoint: anonymous/operator-only callers receive a
+  // deterministic neutral payload with NO adapter or fetch call.
+  const principal = await requireHumanPrincipal(request, env);
+  const unconfigured = authErrorResponse(request, principal);
+  if (unconfigured) return unconfigured;
+  if (!principal || principal.kind !== "human" || !principal.owner) {
+    return jsonResponse({
+      available: false,
+      reason: "human_session_required",
+      enabled: null,
+      configured: null,
+      provider: PROVIDER_ID,
+      generated: false,
+      type: UNAVAILABLE_TYPE,
+      notice: "AI model status requires a verified human session. No provider was contacted.",
+      selected_model: null,
+      generated_at: nowIso()
+    }, 200, request);
+  }
   const client = createOrchestrationModelClient(env, context.deps ?? {});
   return jsonResponse(await client.status(), 200, request);
 }

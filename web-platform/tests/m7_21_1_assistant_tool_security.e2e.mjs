@@ -168,7 +168,24 @@ try {
   assert.ok(discovery.text.includes("Public capability view"));
   assert.equal(discovery.text.includes(secret), false);
   assert.equal(discovery.text.includes("discovered_at"), false);
-  pass("anonymous provider discovery -> static safe catalog, no live metadata or secrets");
+  const discoveryBody = JSON.parse(discovery.text);
+  for (const provider of discoveryBody.providers ?? []) {
+    assert.equal(Object.hasOwn(provider, "enabled"), false);
+    assert.equal(provider.availability, "unknown");
+  }
+  pass("anonymous provider discovery -> static safe catalog, no enabled-state, secrets or live metadata");
+
+  const orchAnon = await api("/api/assistant/orchestration/status");
+  assert.equal(orchAnon.status, 200);
+  const orchBody = JSON.parse(orchAnon.text);
+  assert.equal(orchBody.available, false);
+  assert.equal(orchBody.reason, "human_session_required");
+  pass("anonymous orchestration status -> deterministic neutral payload, no provider discovery");
+
+  const orchOwner = await api("/api/assistant/orchestration/status", { headers: { cookie: ownerA.cookie } });
+  assert.equal(orchOwner.status, 200);
+  assert.equal(JSON.parse(orchOwner.text).reason, "no_enabled_llm_provider");
+  pass("verified-human orchestration status -> truthful disabled reason with no provider call");
 
   console.log(`M7.21.1 E2E: ${results.length} PASS / 0 FAIL (local-only, no provider activation)`);
 } finally {

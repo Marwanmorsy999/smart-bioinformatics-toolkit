@@ -43,7 +43,7 @@ async function reasonWith(fixture, { mode = "valid", body = DEFAULT_BODY, deps, 
 
 test("status: disabled payload is exact and truthful with zero outbound calls", async () => {
   const fixture = await setup();
-  const response = await onOrchestrationStatus(makeContext(fixture.env));
+  const response = await onOrchestrationStatus(makeContext(fixture.env, { session: fixture.session }));
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.available, false);

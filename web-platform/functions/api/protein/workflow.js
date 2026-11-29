@@ -394,8 +394,12 @@ export async function handleAnnotate(request, env, options = {}) {
   const idFactory = options.idFactory;
   const runId = makeId("job", idFactory);
   const planId = makeId("plan", idFactory);
+  // A grammar-valid server-side request id lets the authoritative ownership
+  // chain (request -> dataset -> owner) resolve for genuinely persisted runs.
+  const requestId = `req_${runId.slice(4)}`;
+  const persistOptions = { owner: options.owner ?? null, principalKind: options.principalKind ?? null, requestId };
   try {
-    await insertRow(db, SQL.insertPlan, [planId, `req:${runId}`, 1,
+    await insertRow(db, SQL.insertPlan, [planId, requestId, 1,
       JSON.stringify({ goal: input.objective || "Protein functional annotation", workflow_type: "protein",
         route, md5: input.md5_key,
         // The exact submitted bytes are persisted up front so an asynchronous
@@ -427,7 +431,7 @@ export async function handleAnnotate(request, env, options = {}) {
       releases: collectReleases([]), notes: ["The job has been submitted; no result is claimed until the dispatcher reports FINISHED."],
       status: "running", providerJobId: submission.job_id, runId, planId });
     await persistProteinRun(db, { runId, planId, md5Key: input.md5_key, route,
-      providerJobId: submission.job_id, result, now, idFactory });
+      providerJobId: submission.job_id, result, now, idFactory, ...persistOptions });
     return jsonResponse({ ...result,
       status_url: `/api/ai/workflows/protein/status?run_id=${encodeURIComponent(runId)}`,
       result_url: `/api/ai/workflows/protein/result?run_id=${encodeURIComponent(runId)}`,
@@ -442,7 +446,8 @@ export async function handleAnnotate(request, env, options = {}) {
     errorCode: annotation.status === "failed" ? "protein_provider_lookup_failed" : null,
     runId, planId });
   if (!result.provider_job_id) result.report = buildProteinReport(result);
-  await persistProteinRun(db, { runId, planId, md5Key: input.md5_key, route, result, now, idFactory });
+  await persistProteinRun(db, { runId, planId, md5Key: input.md5_key, route, result, now, idFactory,
+    ...persistOptions });
   return jsonResponse({ ...result, status_url: `/api/ai/workflows/protein/status?run_id=${encodeURIComponent(runId)}`,
     result_url: `/api/ai/workflows/protein/result?run_id=${encodeURIComponent(runId)}`,
     poll_after_ms: null, max_polls: LIMITS.maxPolls }, 200, request);

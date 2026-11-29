@@ -5,8 +5,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 import { createAuth } from "../functions/api/auth/config.js";
+import { getSession, AUTH_UNCONFIGURED } from "../functions/api/auth/_lib.js";
 import { humanSession, humanHeaders } from "./helpers/human-session.js";
 import { createFakeD1AI } from "./helpers/fake-d1.mjs";
 import {
@@ -19,11 +21,27 @@ import {
   createToolContext, authorizeStoredResultAccess
 } from "../functions/api/assistant/_tool-security.js";
 import { onInterpret } from "../functions/api/assistant/research.js";
+import { onOrchestrationStatus } from "../functions/api/assistant/orchestration.js";
+import { handleAnnotate } from "../functions/api/protein/workflow.js";
+import { parseProteinFasta } from "../functions/api/protein/provider.js";
 import { onRequest as onProviders } from "../functions/api/providers/index.js";
 import { onRequest as onProviderDetail } from "../functions/api/providers/[id]/index.js";
 import { onRequest as onProviderCapabilities } from "../functions/api/providers/[id]/capabilities.js";
 import { onRequest as onProviderLimits } from "../functions/api/providers/[id]/limits.js";
 import { onRequest as onProviderUsage } from "../functions/api/providers/usage.js";
+
+const PROTEIN_FASTA = readFileSync(new URL("./fixtures/m7_13_protein/P04637.fasta", import.meta.url), "utf8");
+const PROTEIN_MATCHES = JSON.parse(readFileSync(new URL("./fixtures/m7_13_protein/matches-P04637.json", import.meta.url), "utf8"));
+const PROTEIN_UNIPROT = JSON.parse(readFileSync(new URL("./fixtures/m7_13_protein/uniprot-P04637.json", import.meta.url), "utf8"));
+const PROTEIN_INTERPRO = JSON.parse(readFileSync(new URL("./fixtures/m7_13_protein/interpro-protein-P04637.json", import.meta.url), "utf8"));
+function proteinFetch(url) {
+  const text = String(url);
+  if (text.includes("rest.uniprot.org")) return new Response(JSON.stringify(PROTEIN_UNIPROT));
+  if (text.includes("interpro/api/protein")) return new Response(JSON.stringify(PROTEIN_INTERPRO));
+  if (text.includes("/matches/api/matches/")) return new Response(JSON.stringify(PROTEIN_MATCHES));
+  if (text.includes("/entry/interpro/IPR")) return new Response(JSON.stringify({ metadata: { go_terms: [] } }));
+  return new Response("{}", { status: 404 });
+}
 
 const ORIGIN = "https://m7211-security.test";
 const OPERATOR_TOKEN = "m7211-operator-token-never-a-human";
@@ -376,6 +394,8 @@ test("11 authorization precedes every result-table read (DB call instrumentation
   // Authoritative owner relations WERE consulted, and only then denied.
   assert.ok(f.state.calls.some((call) => call.sql === SQL.getJob));
   assert.ok(f.state.calls.some((call) => call.sql === SQL.getProjectOwnerById));
+  // Protein ownership MUST NOT consult the M7.16B microbiome ownership index.
+  assert.equal(f.state.calls.some((call) => call.sql === SQL.getMicrobiomeOwnership), false);
 });
 
 // ---------------------------------------------------------------------------
@@ -482,6 +502,15 @@ test("17 provider discovery: anonymous callers get static, safe catalog and zero
     assert.equal(body.discovery_performed, false, wire);
     assert.ok(wire.includes("Public capability view"), wire);
     assertNoSentinels(wire, "provider discovery");
+    // No enabled flag or equivalent enabled-state indicator is disclosed.
+    const hasEnabled = (value) => {
+      if (Array.isArray(value)) return value.some(hasEnabled);
+      if (!value || typeof value !== "object") return false;
+      return Object.hasOwn(value, "enabled")
+        || (typeof value.availability === "string" && ["disabled", "available", "degraded"].includes(value.availability))
+        || Object.values(value).some(hasEnabled);
+    };
+    assert.equal(hasEnabled(body), false, `anonymous discovery leaked enabled state: ${wire}`);
     for (const forbidden of ["mock-key-only-for-tests", "router.invalid", "discovered_at", "health_check", "alerts"]) {
       assert.equal(wire.includes(forbidden), false, `provider discovery leaked ${forbidden}`);
     }
@@ -515,15 +544,96 @@ test("19 forged/plain context objects are rejected by the tool-level gate", asyn
   assert.ok(direct.error);
 });
 
-test("20 protein annotate from chat never replays a stored result by MD5", async () => {
+test("20 protein annotate from chat never replays a stored result by MD5 (behavioral)", async () => {
   const f = await setup();
-  // A stored owner-private result exists for this exact MD5/route; a chat
-  // annotation must produce fresh public evidence, not replay the stored JSON.
-  assert.ok(await getRow(getDb(f.envA), SQL.getProteinRunByPublicId, [RUN_PROTEIN_A]));
-  // Static inspection + option contract: the chat executor passes the guard.
-  const { readFileSync } = await import("node:fs");
-  const source = readFileSync(new URL("../functions/api/assistant/protein-tools.js", import.meta.url), "utf8");
-  assert.match(source, /skipStoredDedupe:\s*true/);
-  const workflow = readFileSync(new URL("../functions/api/protein/workflow.js", import.meta.url), "utf8");
-  assert.match(workflow, /options\.skipStoredDedupe !== true/);
+  const md5Key = parseProteinFasta(PROTEIN_FASTA).records.map((record) => String(record.md5).toUpperCase()).join(",");
+  const { db, state } = createFakeD1AI({
+    protein_runs: [{ public_id: RUN_PROTEIN_A, md5: md5Key, route: "precomputed", provider_job_id: null,
+      state: "succeeded", result_json: JSON.stringify({ route_label: "precomputed_reference_annotation",
+        synthetic_marker: SENTINEL.protein, proteins: [] }), created_at: iso(), completed_at: iso() }]
+  });
+  const env = { ...f.envA, AI_DB: db };
+  const contextA = toolContextFor(env, f.sessionA);
+  assert.ok(await getRow(getDb(env), SQL.getProteinRunByPublicId, [RUN_PROTEIN_A]));
+  const result = await executeProteinTool("protein.annotate",
+    { route: "precomputed", mode: "fasta", fasta_text: PROTEIN_FASTA },
+    { env, context: contextA, fetch: proteinFetch });
+  assert.equal(result.ok, true, JSON.stringify(result.error ?? {}));
+  // Fresh public evidence was computed; the stored sentinel was NOT replayed.
+  assert.equal(JSON.stringify(result).includes(SENTINEL.protein), false);
+  // The MD5 dedupe reader was never called from the chat tool path.
+  assert.equal(state.calls.some((call) => call.sql === SQL.getProteinRunsByMd5AndRoute), false);
+});
+
+test("21 genuinely persisted protein run is readable by its owner and denied to others", async () => {
+  const f = await setup();
+  const { db, state } = createFakeD1AI();
+  const envA = { ...f.envA, AI_DB: db };
+  const envB = { ...f.envB, AI_DB: db };
+  let counter = 1;
+  const idFactory = (kind) => `${kind}_${(counter++).toString(16).padStart(16, "0")}`;
+  const created = await (await handleAnnotate(new Request(`${ORIGIN}/api/ai/workflows/protein/annotate`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mode: "fasta", fasta_text: PROTEIN_FASTA })
+  }), envA, { fetchImpl: proteinFetch, idFactory,
+    owner: f.sessionA.owner, principalKind: "human" })).json();
+  assert.match(created.run_id, /^job_[0-9a-f]{16}$/);
+  // Owner-bearing server-side rows really exist; no hand-seeded ownership.
+  assert.ok(await getRow(db, SQL.getDataset, [`ds_${created.run_id.slice(4)}`]));
+  assert.ok(await getRow(db, SQL.getAiRequest, [`req_${created.run_id.slice(4)}`]));
+  const ownerRead = await executeTool("protein.get_result", { run_id: created.run_id },
+    { env: envA, context: toolContextFor(envA, f.sessionA) });
+  assert.equal(ownerRead.ok, true, JSON.stringify(ownerRead.error ?? {}));
+  assert.equal(ownerRead.output.result.route_label, "precomputed_reference_annotation");
+  const crossRead = await executeTool("protein.get_result", { run_id: created.run_id },
+    { env: envB, context: toolContextFor(envB, f.sessionB) });
+  assert.equal(crossRead.ok, false);
+  assert.equal(crossRead.error.code, "result_access_denied");
+  // Protein authorization never consulted the microbiome ownership index.
+  assert.equal(state.calls.some((call) => call.sql === SQL.getMicrobiomeOwnership), false);
+});
+
+test("22 auth-store/D1 fault is a truthful 503; invalid/expired cookie stays 401", async () => {
+  const f = await setup();
+  const verifiedRequest = new Request(`${ORIGIN}/api/assistant/chat`, { headers: humanHeaders(f.sessionA) });
+  assert.ok((await getSession(verifiedRequest, f.envA))?.user?.id);
+  const brokenDb = { prepare() { throw new Error("D1_ERROR: database unavailable"); } };
+  const fault = await getSession(verifiedRequest, { ...f.envA, BLAST_DB: brokenDb });
+  assert.deepEqual(fault, { error: AUTH_UNCONFIGURED });
+  const invalid = await getSession(new Request(`${ORIGIN}/x`, {
+    headers: { cookie: "better-auth.session_token=expired-m7211" }
+  }), f.envA);
+  assert.equal(invalid, null);
+  const chat = await onChat(context({ ...f.envA, BLAST_DB: brokenDb }, {
+    body: { message: "hello" }, headers: humanHeaders(f.sessionA)
+  }));
+  assert.equal(chat.status, 503);
+});
+
+test("23 anonymous orchestration status makes zero adapter/fetch calls with a distinct reason", async () => {
+  const f = await setup();
+  let adapterCalls = 0;
+  let modelCalls = 0;
+  const double = chatDouble();
+  const originalModels = double.models.bind(double);
+  double.models = async (...args) => { modelCalls += 1; return originalModels(...args); };
+  const opts = { method: "GET", path: "/api/assistant/orchestration/status",
+    deps: { adapterFactory: () => { adapterCalls += 1; return double; } } };
+  const anonymous = await onOrchestrationStatus(context(f.envA, opts));
+  assert.equal(anonymous.status, 200);
+  const body = await anonymous.json();
+  assert.equal(body.reason, "human_session_required");
+  assert.equal(body.available, false);
+  assert.equal(adapterCalls, 0);
+  assert.equal(modelCalls, 0);
+  assert.deepEqual(f.records, []);
+  const operatorOnly = await onOrchestrationStatus(context(f.envA, { ...opts, headers: AGENT_HEADER }));
+  assert.equal((await operatorOnly.json()).reason, "human_session_required");
+  assert.equal(adapterCalls, 0);
+  assert.equal(modelCalls, 0);
+  const human = await onOrchestrationStatus(context(f.envA, { ...opts, headers: humanHeaders(f.sessionA) }));
+  assert.equal((await human.json()).available, true);
+  assert.equal(adapterCalls, 1); // only the verified human reaches the adapter
+  assert.equal(modelCalls, 1);
+  assert.deepEqual(f.records, []);
 });

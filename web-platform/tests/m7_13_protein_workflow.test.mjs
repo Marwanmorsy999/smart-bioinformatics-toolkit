@@ -38,12 +38,20 @@ function get(path) {
   return new Request(`https://worker.example.test${path}`, { method: "GET" });
 }
 
-// M7.16C: the router now requires a verified owner for legacy run detail.
-// These offline fixtures bind the protein run to a real signed-in test user.
+// M7.16C: the router requires a verified owner for legacy run detail. Protein
+// ownership is resolved through the job -> plan -> request -> dataset chain,
+// NOT through a microbiome ownership row. Seed that authoritative chain here.
 async function ownedRunDetail(db, runId) {
   const env = { AI_DB: db, BLAST_DB: db, AI_AGENT_TOKEN: "fixture-agent-token" };
   const session = await humanSession(env, { origin: "https://worker.example.test", label: "protein-owner" });
-  await db.prepare(SQL.insertMicrobiomeOwnership).bind(runId, session.owner, null, 0).run();
+  const hex = /^job_([0-9a-f]{16})$/.exec(String(runId))?.[1];
+  if (hex) {
+    await db.prepare(SQL.insertWorkspaceDataset).bind(`ds_${hex}`, null, "protein-run-input.fasta",
+      "0".repeat(64), 0, "text/plain", null, null, "2026-11-29T00:00:00.000Z", "fasta",
+      "protein-run", "validated", null, "2026-11-29T00:00:00.000Z", session.owner, 0).run();
+    await db.prepare(SQL.insertRequest).bind(`req_${hex}`, null, `ds_${hex}`, "fixture request",
+      "protein-annotation", 1, "2026-11-29T00:00:00.000Z").run();
+  }
   const request = await attachHumanSession(env, get(`/api/ai/runs/${runId}`),
     { origin: "https://worker.example.test" });
   return createFetch()(request, env, null);

@@ -106,14 +106,24 @@ async function addRequestOwner(db, requestId, owners) {
   await addDatasetOwner(db, row.dataset_id, owners);
 }
 
+/** Protein runs are owned through the job/plan chain, never via M7.16B rows. */
+function isProteinRunJob(job) {
+  if (!job || typeof job !== "object") return false;
+  const toolId = typeof job.tool_id === "string" ? job.tool_id : "";
+  const stepId = typeof job.step_id === "string" ? job.step_id : "";
+  return /protein/i.test(toolId) || /^protein_/.test(stepId);
+}
+
 /**
  * Collect every authoritative owner relation for a stored job/plan.
  * A single shared owner is returned; zero or several owners means FAIL CLOSED.
  */
-async function collectOwners(db, { job = null, plan = null, runId = null } = {}) {
+async function collectOwners(db, { job = null, plan = null, runId = null, kind = null } = {}) {
   const owners = new Set();
-  // The explicit ownership index is authoritative when present (M7.16B).
-  if (runId) {
+  // The M7.16B ownership index is authoritative for MICROBIOME runs only.
+  // A protein run id must never be resolved from a microbiome ownership row;
+  // protein ownership comes solely from jobs -> plan -> request -> dataset.
+  if (runId && kind !== "protein" && !isProteinRunJob(job)) {
     try {
       const own = await getRow(db, SQL.getMicrobiomeOwnership, [runId]);
       if (own?.owner && typeof own.owner === "string") owners.add(own.owner);
@@ -217,7 +227,7 @@ export async function authorizeRunAccess(request, env, runId, options = {}) {
   } catch {
     return deny(request, 503, { error: "AI database binding is unavailable.", code: "db_unavailable" });
   }
-  const owners = await collectOwners(db, { job, runId });
+  const owners = await collectOwners(db, { job, runId, kind: options.kind });
   const owner = await singleOwner(owners);
   if (!owner) {
     // Unowned, ambiguous, or a row with only a non-identity owner value.
@@ -244,7 +254,7 @@ export async function authorizePlanAccess(request, env, planId, options = {}) {
   } catch {
     return deny(request, 503, { error: "AI database binding is unavailable.", code: "db_unavailable" });
   }
-  const owners = await collectOwners(db, { plan });
+  const owners = await collectOwners(db, { plan, kind: options.kind });
   const owner = await singleOwner(owners);
   if (!owner) return plan ? noAccess(request) : missingAfterIdentity(request, env);
   return authorizeStoredOwner(request, env, owner, options);

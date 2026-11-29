@@ -43,7 +43,9 @@ test("routing: stub handlers receive the two orchestration paths", async () => {
 test("routing: real Worker serves the truthful disabled status without static fallback", async () => {
   const fixture = await setup();
   const fetchImpl = createFetch();
-  const response = await fetchImpl(new Request("https://x.test/api/assistant/orchestration/status"), fixture.env, {});
+  const response = await fetchImpl(new Request("https://x.test/api/assistant/orchestration/status", {
+    headers: { cookie: fixture.session.cookie }
+  }), fixture.env, {});
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("content-type"), "application/json; charset=utf-8");
   const body = await response.json();

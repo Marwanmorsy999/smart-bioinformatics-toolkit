@@ -68,8 +68,9 @@ test("disabled providers are reported without any network call", async () => {
   assert.equal(body.execution_mode, "real");
   assert.equal(body.providers.length, 3);
   for (const provider of body.providers) {
-    assert.equal(provider.enabled, false);
-    assert.equal(provider.availability, "disabled");
+    // Anonymous catalog must not reflect config/flag state.
+    assert.equal(Object.hasOwn(provider, "enabled"), false);
+    assert.equal(provider.availability, "unknown");
     assert.deepEqual(provider.tools, []);
   }
 });

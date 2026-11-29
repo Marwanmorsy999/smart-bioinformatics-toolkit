@@ -103,7 +103,7 @@ export async function authorizeStoredResultAccess({ context, kind, runId } = {})
   try {
     decision = kind === "microbiome"
       ? await authorizeMicrobiomeAccess(context.request, context.env, runId, { principalResolver })
-      : await authorizeRunAccess(context.request, context.env, runId, { principalResolver });
+      : await authorizeRunAccess(context.request, context.env, runId, { principalResolver, kind: "protein" });
   } catch {
     return denial("result_authorization_unavailable");
   }

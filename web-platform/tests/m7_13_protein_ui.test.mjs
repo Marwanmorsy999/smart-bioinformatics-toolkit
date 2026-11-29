@@ -51,7 +51,16 @@ async function genuineServerRun() {
   const body = await (await handleAnnotate(request, env, { fetchImpl, idFactory: ids() })).json();
   const routerEnv = { AI_DB: db, BLAST_DB: db, AI_AGENT_TOKEN: "fixture-agent-token" };
   const owner = await humanSession(routerEnv, { origin: "https://worker.example.test", label: "protein-owner" });
-  await db.prepare(SQL.insertMicrobiomeOwnership).bind(body.run_id, owner.owner, null, 0).run();
+  // Protein runs are owned through the authoritative job -> plan -> request ->
+  // dataset chain, never through a microbiome ownership row.
+  const hex = /^job_([0-9a-f]{16})$/.exec(body.run_id)?.[1];
+  if (hex) {
+    await db.prepare(SQL.insertWorkspaceDataset).bind(`ds_${hex}`, null, "protein-run-input.fasta",
+      "0".repeat(64), 0, "text/plain", null, null, "2026-11-29T00:00:00.000Z", "fasta",
+      "protein-run", "validated", null, "2026-11-29T00:00:00.000Z", owner.owner, 0).run();
+    await db.prepare(SQL.insertRequest).bind(`req_${hex}`, null, `ds_${hex}`, "fixture request",
+      "protein-annotation", 1, "2026-11-29T00:00:00.000Z").run();
+  }
   const ownedRequest = await attachHumanSession(routerEnv,
     new Request(`https://worker.example.test/api/ai/runs/${body.run_id}`),
     { origin: "https://worker.example.test" });
