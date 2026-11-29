@@ -210,10 +210,11 @@ function policyError(request, code, message, status = 400, extraHeaders = {}) {
 
 /**
  * HTTP execution gate. Order is security-critical:
- *   method -> verified human -> enabled flag -> D1/rate limit/reservation
- *   -> per-request approval and dataset-bound consent -> engine.
- * No adapter, capability discovery, D1 private read or fetch can occur before
- * every check passes. handlePhyloRun itself stays pure for the offline tests.
+ *   method -> verified human -> enabled flag -> D1/rate limit
+ *   -> per-request approval and dataset-bound consent -> reservation -> engine.
+ * Policy denials never reserve budget (no leak / availability DoS). No adapter,
+ * capability discovery, D1 private read or fetch can occur before every check
+ * passes. handlePhyloRun itself stays pure for the offline tests.
  */
 export async function onRequest(context) {
   const { request, env } = context;
@@ -241,32 +242,15 @@ export async function onRequest(context) {
     return policyError(request, "provider_disabled", "The Galaxy provider is disabled.", 403);
   }
 
-  // (d) Fail-closed budget control before any egress.
+  // (d) D1 and rate limit are checked before any policy read. Budget is NOT
+  // reserved yet: a policy denial below must not consume a reservation slot.
   const db = getDb(env);
   if (!db) return policyError(request, "db_unavailable", "AI database binding is unavailable.", 503);
   const limited = rateLimit(request, "phylo_run", 20, 5 * 60 * 1000);
   if (limited) return limited;
-  let governor;
-  try {
-    if (typeof context.deps?.governorFactory === "function") {
-      governor = await context.deps.governorFactory();
-    } else {
-      governor = getGovernor(env);
-      await governor.initialize();
-    }
-  } catch {
-    return policyError(request, "governor_unavailable", "Usage governor is unavailable; execution is fail-closed.", 503);
-  }
-  const reserve = await governor.reserve({
-    provider: "galaxy", unit: "jobs", amount: 1, category: "general",
-    consentVerified: true, operation: "submit_job", idFactory: () => makeId("rsv")
-  });
-  if (!reserve.ok) {
-    return policyError(request, "execution_refused", `Request refused: ${reserve.reason}.`,
-      reserve.reason === "budget_exhausted" ? 429 : 503);
-  }
 
-  // (e) Approval and consent are both per-request and strict.
+  // (e) Approval and consent are both per-request and strict, and run BEFORE
+  // governor.reserve() so a denial can never leak budget.
   const payload = await readBodyProbe(request);
   if (!hasApprovalFlag(payload)) return approvalRequired(request, null);
 
@@ -310,7 +294,30 @@ export async function onRequest(context) {
   await auditDecision(env, { actor: principal.owner, action: "phylo_execution_authorized",
     target: inputHash, decision: "allow", reason: consentBasis });
 
-  // (f) Only now may the engine create an adapter and submit to Galaxy.
+  // (f) Fail-closed budget control AFTER every policy check but BEFORE egress.
+  // Only fully authorized requests may reserve; the reservation is consumed on
+  // success and released on engine failure below.
+  let governor;
+  try {
+    if (typeof context.deps?.governorFactory === "function") {
+      governor = await context.deps.governorFactory();
+    } else {
+      governor = getGovernor(env);
+      await governor.initialize();
+    }
+  } catch {
+    return policyError(request, "governor_unavailable", "Usage governor is unavailable; execution is fail-closed.", 503);
+  }
+  const reserve = await governor.reserve({
+    provider: "galaxy", unit: "jobs", amount: 1, category: "general",
+    consentVerified: true, operation: "submit_job", idFactory: () => makeId("rsv")
+  });
+  if (!reserve.ok) {
+    return policyError(request, "execution_refused", `Request refused: ${reserve.reason}.`,
+      reserve.reason === "budget_exhausted" ? 429 : 503);
+  }
+
+  // (g) Only now may the engine create an adapter and submit to Galaxy.
   const handlerOptions = {};
   if (context.now !== undefined) handlerOptions.now = context.now;
   if (context.idFactory !== undefined) handlerOptions.idFactory = context.idFactory;

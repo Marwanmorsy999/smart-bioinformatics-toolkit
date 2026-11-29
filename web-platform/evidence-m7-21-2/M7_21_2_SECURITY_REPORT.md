@@ -29,7 +29,7 @@ route is unauthenticated.
 | `GET /api/ai/workflows/protein/domains` | `handleDomains` | stored protein annotation | **none** | **CHANGED.** Same gate before the stored result is read. |
 | `POST /api/ai/workflows/protein/annotate` | `handleAnnotate` | EBI/UniProt + MD5 dedupe of stored runs + D1 persistence | **none** | **CHANGED.** HTTP boundary requires `requireHumanPrincipal` before body parse/provider egress; passes server-derived `owner` into the pure handler; dedupe is owner-authorized and cross-owner MD5 hits are skipped. |
 | `POST /api/ai/workflows/protein/plan` | `handlePlan` | submitted input + public metadata discovery | none | **UNCHANGED (documented).** No stored private read, no job submission; only input validation and public capability metadata. Gating it would change an existing unauthenticated workflow for no security benefit. Test 10 proves zero stored reads/writes. |
-| `POST /api/ai/workflows/phylo/run` | `phylo/run.js::onRequest` → `handlePhyloRun` | Galaxy discovery/upload/MAFFT/IQ-TREE + D1 | no explicit auth/flag gate; fail-closed only because the flag was off | **CHANGED.** Full ordered gate (method → verified human → `isEnabled` → D1/rate limit/governor reserve → strict approval → consent → engine). `handlePhyloRun` remains pure for existing tests. |
+| `POST /api/ai/workflows/phylo/run` | `phylo/run.js::onRequest` → `handlePhyloRun` | Galaxy discovery/upload/MAFFT/IQ-TREE + D1 | no explicit auth/flag gate; fail-closed only because the flag was off | **CHANGED.** Full ordered gate (method → verified human → `isEnabled` → D1/rate limit → strict approval → dataset ownership/consent → governor reserve → engine). A policy denial never reserves budget. `handlePhyloRun` remains pure for existing tests. |
 | `GET /api/ai/workflows/phylo/tool` | `phylo/tool.js::onRequest` | arbitrary Galaxy tool/job schema probe | none | **CHANGED.** Human + `isEnabled("galaxy")` + `rateLimit` before URL construction or fetch. Disabled provider → 403, zero fetch. |
 | `GET /api/ai/workflows/phylo/status` | `phylo/status.js` | plan/job metadata | `authorizePlanAccess` | Unchanged; already owner-scoped and neutral for anonymous probes. |
 | `GET /api/providers/jobs/:id` | `providers/jobs/[id]/index.js` | `provider_jobs` + live provider status | `requirePrincipal` + raw string owner compare; some routes lacked `requireEnabled` | **CHANGED.** Shared `authorizeProviderJob` enforces strict owner-kind separation, neutral 404, and `requireEnabled` before any provider call. |
@@ -88,6 +88,21 @@ the new secure contract (no production behavior was disabled):
   `owner_` jobs/datasets were dispatched with a human cookie that rebound the
   dataset owner; they now use operator-only dispatch (`callOperator`).
 
+### Review follow-ups (non-blocking, applied in a separate commit)
+- **F1:** phylo reservation moved after approval/dataset-ownership/consent so a
+  policy denial never reserves budget (no leak / availability DoS). Tests 13,
+  15–18 and 21 capture the governor and prove the invariant.
+- **F2:** the Galaxy list now uses `GALAXY_ARTIFACT_SQL.listArtifactsForOwner`,
+  applying the dataset/project owner predicate in D1 before `ORDER BY`/`LIMIT`;
+  registered in `GALAXY_ARTIFACT_SQL_META` and modelled by both list-test fakes.
+  Test 40 proves no cross-owned row is listed and the caller's own row survives a
+  page preceded by 150 cross-owned rows.
+- **F3:** §4 evidence wording tightened; reviewer N3 and the mixed-cookie/token
+  observation documented in §6.
+- **F4:** direct adapter/store call counters judged not cheap (static-imported
+  constructors); §6 item 10 records the structural + zero-fetch-proxy proof.
+- No security behavior was weakened and no new access was granted by these fixes.
+
 ## 3. Per-route authorization design
 
 ### Protein HTTP boundary
@@ -109,9 +124,10 @@ behavior is byte-for-byte unchanged.
 1. `requireMethod`;
 2. `requireHumanPrincipal` (503 when auth is unconfigured, 401 anonymous/operator/expired) — zero adapter, fetch and private D1 reads;
 3. `isEnabled(env,"galaxy")` → neutral 403 `provider_disabled` before `createAdapter`/`getCapabilities`;
-4. D1 availability, `rateLimit`, governor `initialize` + `reserve` (fail-closed; reservation consumed on success, released on failure);
+4. D1 availability and `rateLimit` (the governor is deliberately NOT initialized yet);
 5. cloned body probe: strict `hasApprovalFlag(payload)` → 400 `approval_required`; consent: stored `consent_id` re-verified with `verifyConsent` (owner, galaxy provider, dataset id + hash), otherwise strict `payload.consent_granted === true`; `verifyOwnedDataset` when `dataset_id` is supplied; both decisions audited with `auditDecision`; 400 `consent_required` on failure;
-6. only then `handlePhyloRun`.
+6. governor `initialize` + `reserve` only after every policy check passes (fail-closed; reservation consumed on success, released on engine failure). Review F1: policy denials at step 5 therefore never enter the reservation path — no leaked slot / availability DoS;
+7. only then `handlePhyloRun`.
 
 The operator workspace-indexing path inside `handlePhyloRun` is untouched; an
 operator token alone can never pass step 2. `phylo/tool.js` applies human → flag →
@@ -131,9 +147,14 @@ to humans; a human session never authorizes an `owner_` job.
 `operatorOwner(env.AI_AGENT_TOKEN)`, then resolves the authoritative owner from
 `SQL.getDataset(row.dataset_id)` and, if a project is set, `SQL.getProjectOwnerById`.
 Zero, ambiguous or conflicting owners fail closed. Metadata/download apply it
-before `inspectDataset`/`downloadDataset`; the list filters rows by the same
-owner check and stays bounded at ≤100. Denials are neutral 404s with no artifact
-metadata, download URL, audit row or provider call.
+before `inspectDataset`/`downloadDataset`. Review F2: the list uses the new
+metadata-only `GALAXY_ARTIFACT_SQL.listArtifactsForOwner` JOIN, which applies
+`d.owner = ?` (and `p.owner = ?` when a project is referenced) in D1 BEFORE
+`ORDER BY`/`LIMIT`; a caller's own rows can no longer be hidden by cross-owned
+rows on an earlier page, and no per-row lookup is needed. The result stays
+bounded at ≤100. Denials are neutral 404s with no artifact metadata, download
+URL, audit row or provider call. The statement is registered in
+`GALAXY_ARTIFACT_SQL_META`; the two fake D1s used by list tests model the JOIN.
 
 ### Provider submission approval
 `/api/providers/jobs` has no separate `approved` flag by design: the single-use,
@@ -144,7 +165,7 @@ before provider egress. Unchanged.
 
 ## 4. Authorization evidence (exact test names)
 
-File: `tests/m7_21_2_scientific_api_security.test.mjs` — 39 tests.
+File: `tests/m7_21_2_scientific_api_security.test.mjs` — 40 tests.
 
 **Human owner / legitimate workflow**
 - `2 verified human owner reads protein result/status/domains with the synthetic sentinel`
@@ -169,19 +190,20 @@ File: `tests/m7_21_2_scientific_api_security.test.mjs` — 39 tests.
 **Cross-owner**
 - `3 cross-researcher protein reads are denied without the sentinel`
 - `9 annotate: cross-owner MD5 dedupe cannot replay another researcher's result`
-- `21 phylo run cross-owner dataset_id: denied before the dataset is used for execution`
+- `21 phylo run cross-owner dataset_id: denied with zero fetch and zero reservation`
 - `29 provider job routes: different owner and disabled provider are denied before any provider call`
 - `35 arbitrary artifact id with mismatched owner -> 404 with zero provider fetch/download`
 - `36 galaxy artifact list is bounded <=100 and filters cross-owned rows`
+- `40 galaxy list applies the owner predicate in SQL before LIMIT (own rows are not truncated away)`
 
 **Before-auth / zero-egress**
 - `1 anonymous protein result/status/domains: denied, zero protein_runs reads, zero fetch`
 - `5 invalid operator token plus expired/invalid session is denied`
 - `11 phylo run anonymous: 401 with zero adapter discovery, fetch and private D1 reads`
-- `15 phylo run missing approval: 400 approval_required with zero fetch`
-- `16 phylo run truthy-string approval is rejected`
-- `17 phylo run missing consent: 400 consent_required with zero fetch`
-- `18 phylo run truthy-string consent is rejected`
+- `15 phylo run missing approval: 400 approval_required with zero fetch and zero reservation`
+- `16 phylo run truthy-string approval is rejected with zero reservation`
+- `17 phylo run missing consent: 400 consent_required with zero fetch and zero reservation`
+- `18 phylo run truthy-string consent is rejected with zero reservation`
 - `23 provider job status/artifacts/cancel: anonymous -> 401`
 - `24 provider job routes: invalid token / expired session -> 401`
 - `32 galaxy artifacts list/metadata/download: anonymous and invalid token -> 401`
@@ -200,21 +222,32 @@ File: `tests/m7_21_2_scientific_api_security.test.mjs` — 39 tests.
 
 **Call-ordering assertions** (test 6): `getProteinRunPublicIdByJobId` index <
 `SQL.getJob` (authorization) index < `SQL.getProteinRunByJobId` (result read) index.
-Tests 1–5 also assert zero `protein_runs` result reads and zero outbound records
-on denial. Synthetic sentinels `M7212_PRIVATE_SENTINEL`,
-`M7212_PRIVATE_FASTA_SENTINEL` and `M7212_PHYLO_PRIVATE_SENTINEL` are asserted
-absent from every denial body.
+Tests **1, 3 and 4** assert both zero `protein_runs` result reads and zero outbound
+records on denial; test **5** asserts zero outbound records but not a result-read
+count; test **2** is the authenticated happy path, not a denial. The synthetic
+sentinels `M7212_PRIVATE_SENTINEL`, `M7212_PRIVATE_FASTA_SENTINEL` and
+`M7212_PHYLO_PRIVATE_SENTINEL` are asserted absent from the denial bodies in tests
+**1, 3, 4, 5, 9, 11, 12 and 21**.
+
+**Reservation-leak assertions (review F1):** tests 15–18 and 21 capture the
+injected governor and assert its factory was never called (zero reserved units;
+`reserve()` was never entered); test 13 asserts an authorized run consumed its
+reservation with no leak. Test 40 asserts the owner-scoped SQL string contains
+both `d.owner = ?` and `p.owner = ?` and that the caller-owned row survives a
+`limit=10` page preceded by 150 cross-owned rows.
 
 ## 5. Exact test counts
 
 | Suite | Command | Result |
 |---|---|---|
-| Focused security suite | `node --test tests/m7_21_2_scientific_api_security.test.mjs` | **39 pass / 0 fail / 0 skip / 0 cancelled** (14.7 s) |
-| Full unit suite | `npm test` (`node --test tests/*.test.mjs`) | **1293 pass / 0 fail / 0 skip / 0 cancelled** (31.6 s) |
+| Focused security suite | `node --test tests/m7_21_2_scientific_api_security.test.mjs` | **40 pass / 0 fail / 0 skip / 0 cancelled** (15.0 s) |
+| Full unit suite | `npm test` (`node --test tests/*.test.mjs`) | **1294 pass / 0 fail / 0 skip / 0 cancelled** (29.9 s) |
 
-Baseline before this work was 1254 pass / 0 fail. Two existing test files were
-updated only to dispatch `owner_` fixtures with operator-only credentials (§2);
-no assertion was weakened and no test was deleted or skipped.
+Baseline before the initial implementation was 1254 pass / 0 fail. Two existing test files were
+updated only to dispatch `owner_` fixtures with operator-only credentials (§2); the
+review follow-up additionally taught the `galaxy_artifacts_handlers.test.mjs` fake
+D1 to model the new owner-scoped JOIN (§F2). No assertion was weakened and no test
+was deleted or skipped.
 
 ## 6. Remaining limitations
 
@@ -231,10 +264,15 @@ no assertion was weakened and no test was deleted or skipped.
 3. **Cross-owner authenticated responses remain distinguishable** (403 for a
    known private protein/plan run vs 404 for a provider job or Galaxy artifact),
    by design and consistent with M7.21.1 audit finding L-1.
-4. **Galaxy artifact owner resolution uses `SELECT *`** on the dataset row via the
-   existing `SQL.getDataset`; the code never reads or returns `fasta_text`, but the
-   metadata statement does select it. A narrower column projection would require
-   a new SQL statement and fake-D1 metadata entry and was intentionally avoided.
+4. **`SELECT * FROM datasets` is used at BOTH authoritative-owner call sites
+   (reviewer N3).** `providers/_lib.js::verifyOwnedDataset` reads the dataset via
+   `PROVIDER_SQL.getDatasetByPublicId`, and
+   `galaxy-artifacts/_lib.js::authorizeGalaxyArtifact` reads it via `SQL.getDataset`
+   — both statements are the same `SELECT * FROM datasets WHERE public_id = ?`, so
+   the metadata row technically includes `fasta_text`. Neither code path reads or
+   returns that column, and identity is verified *before* either query. A narrower
+   column projection would require a new SQL statement plus fake-D1 metadata at
+   both call sites and was intentionally avoided in this fix.
 5. **`rateLimit` is in-memory and per-isolate**, inherited from the provider
    library. It is abuse friction, not a durable per-user quota.
 6. **The phylo governance reservation is consumed/released by the HTTP gate**; the
@@ -245,3 +283,19 @@ no assertion was weakened and no test was deleted or skipped.
 8. Unit tests exercise real handlers through `createFetch()` and gated `onRequest`
    handlers with labelled fakes; no live Wrangler/D1/provider e2e was run in this
    milestone, so deployment-time binding configuration is unverified by this work.
+9. **Mixed-cookie-and-token requests are treated as human (observation).**
+   `requirePrincipal` prefers a server-verified human session, so a request that
+   presents both a session cookie and `X-Agent-Token` resolves to the human
+   principal. Such a request cannot read an `owner_` provider job: kind separation
+   requires the operator identity, so the gate returns a neutral 404. This is
+   fail-closed by design and is exercised by test 27. Genuine operator workflows
+   must send the token only (as the corrected fixtures in §2 now do).
+10. **Before-provider proof is structural + zero-fetch-proxy (review F4).** The
+    focused tests do not monkeypatch `adapter.getCapabilities`,
+    `getIprscanResult` or `store.downloadDataset` directly (those objects are
+    created inside static-imported modules, so a direct counter would require
+    experimental module mocking and would destabilize the suite). Instead they
+    assert the gate's control flow structurally — zero `SQL.insertDataset` /
+    `SQL.getProteinRunByPublicId` calls on denial, zero recorded outbound URLs,
+    and no adapter/store creation reachable before the policy checks. Direct
+    call counters were intentionally not added.

@@ -20,7 +20,9 @@ import {
   authorizeRunAccess, demoReadOnly, guardRunRequest
 } from "../functions/api/ai/run_ownership.js";
 import { PROVIDER_SQL } from "../functions/api/providers/_lib.js";
-import { GALAXY_ARTIFACT_SQL_META } from "../storage/galaxy-artifacts.js";
+import {
+  GALAXY_ARTIFACT_SQL, GALAXY_ARTIFACT_SQL_META
+} from "../storage/galaxy-artifacts.js";
 import { onRequest as onPhyloRun } from "../functions/api/ai/workflows/phylo/run.js";
 import { onRequest as onPhyloTool } from "../functions/api/ai/workflows/phylo/tool.js";
 import { createGovernor } from "../providers/common/governor.js";
@@ -136,6 +138,26 @@ function createRecordingD1(initialTables = {}) {
         },
         async all() {
           state.calls.push({ sql, kind: "all", values: [...statement.values] });
+          if (sql === GALAXY_ARTIFACT_SQL.listArtifactsForOwner) {
+            // Mimic the real D1 JOIN: owner predicates are evaluated BEFORE
+            // ORDER/LIMIT, and a referenced project must exist and match too.
+            const [expectedOwner, , rawLimit] = statement.values;
+            const dataSets = ensure("datasets");
+            const projects = ensure("projects");
+            let owned = ensure("galaxy_artifacts").filter((row) => {
+              if (row.deleted_at) return false;
+              const dataset = dataSets.find((item) => item.public_id === row.dataset_id);
+              if (!dataset || dataset.owner !== expectedOwner) return false;
+              if (dataset.project_id) {
+                const project = projects.find((item) => item.public_id === dataset.project_id);
+                if (!project || project.owner !== expectedOwner) return false;
+              }
+              return true;
+            });
+            owned = [...owned].sort((left, right) =>
+              String(right.created_at).localeCompare(String(left.created_at))).slice(0, Number(rawLimit));
+            return { success: true, results: owned.map((row) => ({ ...row })) };
+          }
           if (meta.op !== "select") throw new Error(`Unexpected all SQL: ${sql}`);
           let rows = ensure(meta.table).filter((row) => matches(row, meta.where, statement.values));
           if (meta.orderBy) rows = [...rows].sort((a, b) => String(a[meta.orderBy]).localeCompare(String(b[meta.orderBy])));
@@ -387,17 +409,38 @@ async function governorFactory() {
   await governor.configureTotals({ galaxy: { jobs: 1000, bytes: 10000000 } });
   return governor;
 }
-function phyloContext(f, { body = {}, headers = {}, envOverrides = {}, responder = null, mutateDb } = {}) {
+function phyloContext(f, { body = {}, headers = {}, envOverrides = {}, responder = null, mutateDb,
+  governorOut } = {}) {
   const env = { ...f.env, ...envOverrides };
   if (mutateDb) mutateDb(env.AI_DB);
   const stub = responder ? responder : null;
   if (stub) env.FETCH_IMPL = stub.fetchImpl;
+  const factory = async () => {
+    if (governorOut) governorOut.factoryCalls = (governorOut.factoryCalls ?? 0) + 1;
+    const governor = await governorFactory();
+    if (governorOut) governorOut.governor = governor;
+    return governor;
+  };
   return {
     request: request("/api/ai/workflows/phylo/run", { method: "POST", body,
       headers: { "CF-Connecting-IP": `m7212-${randomBytes(4).toString("hex")}`, ...headers } }),
-    env, params: {}, deps: { governorFactory },
+    env, params: {}, deps: { governorFactory: factory },
     fetchImpl: stub?.fetchImpl
   };
+}
+
+/**
+ * Review F1: a policy denial must never reach the reservation path. The gate
+ * now checks approval/ownership/consent before creating the governor at all,
+ * so the factory call count is the direct proof that reserve() never ran.
+ */
+function assertNoReservation(governorOut, label) {
+  assert.equal(governorOut?.factoryCalls ?? 0, 0, `${label}: reservation path was entered`);
+  if (governorOut?.governor) {
+    const state = governorOut.governor.state;
+    assert.deepEqual(state.reservations, {}, `${label}: reservation leaked`);
+    assert.equal(state.reserved?.galaxy?.jobs ?? 0, 0, `${label}: reserved jobs leaked`);
+  }
 }
 
 // ===========================================================================
@@ -579,9 +622,10 @@ test("13 phylo run human + approval + strict consent: allowed through the gated 
   const originalFetch = globalThis.fetch;
   globalThis.fetch = stub.fetchImpl;
   t.after(() => { globalThis.fetch = originalFetch; });
+  const governorOut = {};
   const response = await onPhyloRun(phyloContext(f, {
     headers: { ...human(f.sessionA), "CF-Connecting-IP": "m7212-allowed" },
-    body: PHYLO_BODY, responder: stub
+    body: PHYLO_BODY, responder: stub, governorOut
   }));
   const text = await bodyText(response);
   assert.equal(response.status, 200, text);
@@ -590,6 +634,9 @@ test("13 phylo run human + approval + strict consent: allowed through the gated 
   assert.equal(body.tree_newick, PHYLO_TREE);
   assert.ok(stub.record.some((call) => call.url.includes("/api/tools")));
   assert.equal(callsFor(f.state, SQL.insertDataset).length, 1);
+  // An authorized run reserves, then consumes: no reservation may leak.
+  assert.deepEqual(governorOut.governor.state.reservations, {});
+  assert.equal(governorOut.governor.state.reserved?.galaxy?.jobs ?? 0, 0);
 });
 
 test("14 phylo run stored consent bound to an owned dataset and hash: allowed", async (t) => {
@@ -608,50 +655,58 @@ test("14 phylo run stored consent bound to an owned dataset and hash: allowed", 
   assert.equal(callsFor(f.state, SQL.insertDataset).length, 1);
 });
 
-test("15 phylo run missing approval: 400 approval_required with zero fetch", async () => {
+test("15 phylo run missing approval: 400 approval_required with zero fetch and zero reservation", async () => {
   const f = await setup();
+  const governorOut = {};
   const response = await onPhyloRun(phyloContext(f, {
     headers: { ...human(f.sessionA), "CF-Connecting-IP": "m7212-no-approval" },
-    body: { fasta_text: PHYLO_INPUT, consent_granted: true }
+    body: { fasta_text: PHYLO_INPUT, consent_granted: true }, governorOut
   }));
   assert.equal(response.status, 400);
   assert.equal(JSON.parse(await bodyText(response)).code, "approval_required");
   assert.equal(f.records.length, 0);
   assert.equal(callsFor(f.state, SQL.insertDataset).length, 0);
+  assertNoReservation(governorOut, "missing approval");
 });
 
-test("16 phylo run truthy-string approval is rejected", async () => {
+test("16 phylo run truthy-string approval is rejected with zero reservation", async () => {
   const f = await setup();
+  const governorOut = {};
   const response = await onPhyloRun(phyloContext(f, {
     headers: { ...human(f.sessionA), "CF-Connecting-IP": "m7212-truthy-approval" },
-    body: { ...PHYLO_BODY, approved: "true" }
+    body: { ...PHYLO_BODY, approved: "true" }, governorOut
   }));
   assert.equal(response.status, 400);
   assert.equal(JSON.parse(await bodyText(response)).code, "approval_required");
   assert.equal(f.records.length, 0);
+  assertNoReservation(governorOut, "truthy approval");
 });
 
-test("17 phylo run missing consent: 400 consent_required with zero fetch", async () => {
+test("17 phylo run missing consent: 400 consent_required with zero fetch and zero reservation", async () => {
   const f = await setup();
+  const governorOut = {};
   const response = await onPhyloRun(phyloContext(f, {
     headers: { ...human(f.sessionA), "CF-Connecting-IP": "m7212-no-consent" },
-    body: { fasta_text: PHYLO_INPUT, approved: true }
+    body: { fasta_text: PHYLO_INPUT, approved: true }, governorOut
   }));
   assert.equal(response.status, 400);
   assert.equal(JSON.parse(await bodyText(response)).code, "consent_required");
   assert.equal(f.records.length, 0);
   assert.equal(callsFor(f.state, SQL.insertDataset).length, 0);
+  assertNoReservation(governorOut, "missing consent");
 });
 
-test("18 phylo run truthy-string consent is rejected", async () => {
+test("18 phylo run truthy-string consent is rejected with zero reservation", async () => {
   const f = await setup();
+  const governorOut = {};
   const response = await onPhyloRun(phyloContext(f, {
     headers: { ...human(f.sessionA), "CF-Connecting-IP": "m7212-truthy-consent" },
-    body: { ...PHYLO_BODY, consent_granted: "yes" }
+    body: { ...PHYLO_BODY, consent_granted: "yes" }, governorOut
   }));
   assert.equal(response.status, 400);
   assert.equal(JSON.parse(await bodyText(response)).code, "consent_required");
   assert.equal(f.records.length, 0);
+  assertNoReservation(governorOut, "truthy consent");
 });
 
 test("19 phylo run provider disabled: 403 before adapter creation, zero fetch", async () => {
@@ -676,16 +731,19 @@ test("20 phylo run DB unavailable: 503 fail-closed with zero fetch", async () =>
   assert.equal(f.records.length, 0);
 });
 
-test("21 phylo run cross-owner dataset_id: denied before the dataset is used for execution", async () => {
+test("21 phylo run cross-owner dataset_id: denied with zero fetch and zero reservation", async () => {
   const f = await setup();
+  const governorOut = {};
   const response = await onPhyloRun(phyloContext(f, {
     headers: { ...human(f.sessionA), "CF-Connecting-IP": "m7212-cross-ds" },
-    body: { ...PHYLO_BODY, dataset_id: DS_B, consent_granted: undefined, consent_id: CONSENT_A }
+    body: { ...PHYLO_BODY, dataset_id: DS_B, consent_granted: undefined, consent_id: CONSENT_A },
+    governorOut
   }));
   assert.equal(response.status, 403);
   assertNoSentinel(await bodyText(response), "cross-owner dataset");
   assert.equal(f.records.length, 0);
   assert.equal(callsFor(f.state, SQL.insertDataset).length, 0);
+  assertNoReservation(governorOut, "cross-owner dataset");
 });
 
 test("22 phylo tool probe: anonymous/operator/disabled denied with zero fetch; human enabled allowed", async (t) => {
@@ -932,6 +990,37 @@ test("36 galaxy artifact list is bounded <=100 and filters cross-owned rows", as
   assert.equal(body.count > 1, true);
   assert.equal(body.artifacts.every((item) => item.id.startsWith("art_0") || item.id === ART_OP), true);
   assert.equal(body.artifacts.some((item) => item.id === ART_A || item.id === ART_B), false);
+});
+
+test("40 galaxy list applies the owner predicate in SQL before LIMIT (own rows are not truncated away)", async () => {
+  const f = await setup();
+  // 150 cross-owned rows with NEWER timestamps would fill every page under the
+  // old list-then-filter implementation.
+  for (let index = 0; index < 150; index += 1) {
+    f.state.tables.galaxy_artifacts.push({
+      ...f.state.tables.galaxy_artifacts[0],
+      public_id: `art_f${String(index).padStart(15, "0")}`,
+      dataset_id: DS_A,
+      created_at: new Date(Date.parse(iso()) + index * 1000).toISOString()
+    });
+  }
+  // The caller's own artifact is the OLDEST row: only an owner predicate
+  // applied by D1 BEFORE ORDER/LIMIT can keep it in a limit=10 page.
+  f.state.tables.galaxy_artifacts.find((row) => row.public_id === ART_OP).created_at =
+    new Date(Date.parse(iso()) - 1_000_000).toISOString();
+
+  const { response } = await dispatchArtifact(f, "/api/providers/galaxy/artifacts?limit=10", operatorHeaders());
+  assert.equal(response.status, 200, await bodyText(response));
+  const body = JSON.parse(await bodyText(response));
+  assert.equal(body.artifacts.some((item) => item.id === ART_OP), true, "caller-owned row survived truncation");
+  assert.equal(body.artifacts.some((item) => item.id.startsWith("art_f")), false, "cross-owned row never listed");
+  assert.equal(body.count, 1);
+
+  const listCall = f.state.calls.find((call) => call.sql === GALAXY_ARTIFACT_SQL.listArtifactsForOwner);
+  assert.ok(listCall, "the owner-scoped metadata query was used");
+  assert.match(listCall.sql, /d\.owner = \?/);
+  assert.match(listCall.sql, /p\.owner = \?/);
+  assert.equal(listCall.values[0], f.operator);
 });
 
 test("37 galaxy artifact DB-unavailable fail-closed before any provider call", async () => {

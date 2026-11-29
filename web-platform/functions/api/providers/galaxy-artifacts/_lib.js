@@ -9,8 +9,8 @@ import {
 import { PROVIDER_SQL, isEnabled, requireOwner } from "../_lib.js";
 import { operatorOwner } from "../../auth/_lib.js";
 import {
-  artifactError, isArtifactError, MAX_UPLOAD_BYTES, isAllowedFilename,
-  isSha256, publicArtifact, sanitizeFilename
+  GALAXY_ARTIFACT_SQL, artifactError, isArtifactError, MAX_UPLOAD_BYTES,
+  isAllowedFilename, isSha256, publicArtifact, sanitizeFilename
 } from "../../../../storage/galaxy-artifacts.js";
 
 export {
@@ -75,6 +75,19 @@ async function authoritativeArtifactOwner(db, row) {
 export async function galaxyArtifactOwnerAllowed(env, row, expectedOwner) {
   const owner = await authoritativeArtifactOwner(getDb(env), row);
   return !!expectedOwner && !!owner && owner === expectedOwner;
+}
+
+/**
+ * Owner-scoped, metadata-only list query. The authoritative-owner predicates
+ * are evaluated by D1 BEFORE ORDER/LIMIT, so no caller-owned row can be hidden
+ * by a cross-owned artifact on an earlier page. Selects artifact metadata only;
+ * no dataset bytes, project settings or provider credentials are returned.
+ */
+export async function listOwnedGalaxyArtifacts(db, expectedOwner, limit) {
+  if (!db || !expectedOwner) return [];
+  const result = await db.prepare(GALAXY_ARTIFACT_SQL.listArtifactsForOwner)
+    .bind(expectedOwner, expectedOwner, limit).all();
+  return result?.results ?? [];
 }
 
 /**

@@ -3,11 +3,10 @@
 
 import {
   jsonResponse, requireMethod, getDb, typedError, requireGalaxy, publicArtifact,
-  galaxyArtifactOwnerAllowed
+  listOwnedGalaxyArtifacts
 } from "./_lib.js";
 import { requireOwner, providerPayload } from "../_lib.js";
 import { operatorOwner } from "../../auth/_lib.js";
-import { createGalaxyArtifactStore } from "../../../../storage/galaxy-artifacts.js";
 
 export async function onRequest(context) {
   const denied = requireMethod(context.request, "GET", "GET");
@@ -29,13 +28,9 @@ export async function onRequest(context) {
   }
   const rawLimit = Number(new URL(request.url).searchParams.get("limit"));
   const limit = Math.max(1, Math.min(Number.isInteger(rawLimit) ? rawLimit : 50, 100));
-  const listed = await createGalaxyArtifactStore(db, env, { fetch: env.FETCH_IMPL }).list(limit);
-  // A list is bounded to <=100 rows, so per-row authoritative-owner checks are
-  // bounded too. Cross-owned artifacts are filtered out, never enumerated.
-  const rows = [];
-  for (const row of listed) {
-    if (await galaxyArtifactOwnerAllowed(env, row, expectedOwner)) rows.push(row);
-  }
+  // Review F2: the owner predicate is enforced by D1 before ORDER/LIMIT. This
+  // avoids both the truncated-page gap and one owner lookup per listed row.
+  const rows = await listOwnedGalaxyArtifacts(db, expectedOwner, limit);
   return jsonResponse(providerPayload(request, env, {
     artifacts: rows.map(publicArtifact),
     count: rows.length,
