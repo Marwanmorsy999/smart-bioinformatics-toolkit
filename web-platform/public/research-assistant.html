@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Project-aware research assistant: deterministic question briefs, analysis plan proposals and interpretations of genuine stored results. No model provider is enabled; no answer is simulated.">
+  <meta name="theme-color" content="#F5F7F6">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <title>Research assistant · Smart Bioinformatics AI</title>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/research-assistant.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="topbar app-header">
+    <a class="brand" href="index.html" aria-label="Smart Bioinformatics AI home">
+      <img class="brand-logo" src="brand/sbio-logo-primary.svg" alt="Smart Bioinformatics AI" width="245" height="28">
+    </a>
+    <button class="nav-toggle" type="button" aria-label="Open navigation" aria-controls="primary-nav" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
+      <a href="index.html#tools">Tools</a>
+      <a href="workspace.html">Research workspace</a>
+      <a href="phylo.html">Phylogenetics</a>
+      <a href="protein.html">Protein annotation</a>
+      <a href="16s.html">16S</a>
+      <a href="microbiome.html">Microbiome</a>
+      <a href="assistant.html">Assistant</a>
+      <a href="research-assistant.html" aria-current="page">Research assistant</a>
+      <a href="history.html">Research history</a>
+      <a href="index.html#about">About</a>
+    </nav>
+    <a class="nav-start-action" href="workspace.html" tabindex="-1">Open workspace</a>
+    <span id="ra-backend-badge" class="local-badge unavailable">
+      <span class="status-dot" aria-hidden="true"></span> Deterministic only
+    </span>
+  </header>
+
+  <main id="main-content" class="ra-main" tabindex="-1">
+    <header class="ra-page-head">
+      <div>
+        <p class="ra-eyebrow">Research workspace · M7.18</p>
+        <h1>Research assistant</h1>
+        <p class="section-lede">A project-aware reading room for scientific questions. It classifies intent, proposes an unsubmitted analysis plan and explains genuine stored results. No model provider is enabled and no scientific value is invented.</p>
+      </div>
+      <span class="research-notice" role="note"><strong>Research use only.</strong> No clinical diagnosis. <a href="research-use.html">Terms</a>.</span>
+    </header>
+
+    <div id="ra-provider-banner" class="ra-banner" role="status" aria-live="polite">
+      <div class="ra-banner-mark" aria-hidden="true">!</div>
+      <div>
+        <p class="ra-banner-title" id="ra-provider-title">AI chat is unavailable: no authorized model provider is configured.</p>
+        <p class="ra-banner-detail" id="ra-provider-detail">The composer is disabled. Deterministic question briefs, plan proposals and stored-result explanations still work; nothing is generated or sent to a model.</p>
+      </div>
+    </div>
+
+    <section class="ra-project-bar" aria-labelledby="ra-project-heading">
+      <div class="ra-project-identity">
+        <p class="ra-eyebrow" id="ra-project-heading">Active project</p>
+        <h2 id="ra-active-name">No project selected</h2>
+        <p id="ra-active-description">Select an owned project to ground question briefs and plan proposals in real project metadata.</p>
+        <p id="ra-active-meta" class="ra-mono">Access: not determined · no context loaded</p>
+      </div>
+      <div class="ra-project-controls">
+        <label for="ra-project-picker">Project context</label>
+        <select id="ra-project-picker" aria-describedby="ra-project-help">
+          <option value="">Loading projects…</option>
+        </select>
+        <p id="ra-project-help" class="ra-help">Loaded from owner-scoped <code>/api/workspace/projects</code>. No file bytes are read by this page.</p>
+        <button id="ra-reload-projects" class="secondary-button small-button" type="button">Reload projects</button>
+      </div>
+    </section>
+
+    <div id="ra-error" class="ra-error" role="alert" aria-live="assertive" hidden></div>
+
+    <div class="ra-shell">
+      <button id="ra-sidebar-toggle" class="ra-sidebar-toggle" type="button" aria-controls="ra-sidebar" aria-expanded="false">
+        <span aria-hidden="true">☰</span> Conversations
+      </button>
+
+      <aside id="ra-sidebar" class="ra-sidebar" aria-label="Conversations">
+        <div class="ra-sidebar-head">
+          <h2>Conversations</h2>
+          <button id="ra-new-conversation" class="primary-button small-button" type="button">New</button>
+        </div>
+        <p class="ra-storage-note"><strong>Browser-local only</strong> — not server-stored; cleared by browser data. No cross-device recovery.</p>
+
+        <div class="ra-field">
+          <label for="ra-conversation-search">Search conversations</label>
+          <input id="ra-conversation-search" type="search" placeholder="Filter by title or message" autocomplete="off">
+        </div>
+
+        <ul id="ra-conversation-list" class="ra-conversation-list" aria-live="polite"></ul>
+        <p id="ra-conversation-empty" class="ra-sidebar-empty">No conversations yet. Nothing has been stored on a server.</p>
+        <p id="ra-current-conversation" class="ra-current-conversation">Current conversation: none</p>
+        <button id="ra-clear-conversations" class="quiet-button ra-clear" type="button">Clear all (browser-local)</button>
+      </aside>
+
+      <section class="ra-panel" aria-labelledby="ra-assistant-title">
+        <header class="ra-panel-head">
+          <div>
+            <h2 id="ra-assistant-title">Research conversation</h2>
+            <p id="ra-assistant-state" class="ra-help">Checking provider and project context…</p>
+          </div>
+          <span id="ra-run-badge" class="status-chip ra-stored-chip" hidden>Public/reference stored result · not project-owned · not a fresh execution</span>
+        </header>
+
+        <section class="ra-timeline" aria-label="Message timeline">
+          <ol id="ra-message-list" class="ra-message-list" aria-live="polite" aria-relevant="additions text"></ol>
+          <p id="ra-timeline-note" class="ra-timeline-note">No messages yet. Choose a suggested action below to start a deterministic brief.</p>
+
+          <div class="ra-suggested" aria-labelledby="ra-suggested-title">
+            <h3 id="ra-suggested-title">Suggested research actions</h3>
+            <p class="ra-help">These buttons call a deterministic endpoint directly; they do not just fill a disabled composer.</p>
+            <div id="ra-suggested-list" class="ra-suggested-list">
+              <button type="button" class="ra-suggested-button" data-action="understand" data-question="Which taxa are associated with the recorded variables in this project?">Understand a taxa-association question</button>
+              <button type="button" class="ra-suggested-button" data-action="understand" data-question="Are these groups comparable, and what is missing before a comparison?">Understand a group-comparison question</button>
+              <button type="button" class="ra-suggested-button" data-action="understand" data-question="Is this dataset suitable for 16S analysis?">Check dataset suitability</button>
+              <button type="button" class="ra-suggested-button" data-action="interpret">Explain an available stored result</button>
+            </div>
+          </div>
+        </section>
+
+        <div id="ask" class="ra-action-bar">
+          <div class="ra-field">
+            <label for="ra-plan-question">Question to plan</label>
+            <input id="ra-plan-question" type="text" maxlength="2000" placeholder="e.g. Profile this FASTA with local statistics">
+          </div>
+          <div class="ra-field">
+            <label for="ra-plan-dataset">Dataset input</label>
+            <select id="ra-plan-dataset"><option value="">No dataset selected</option></select>
+          </div>
+          <div class="ra-field">
+            <label for="ra-run-id">Stored run_id</label>
+            <input id="ra-run-id" type="text" maxlength="100" placeholder="job_a8817e35d7534d98" spellcheck="false">
+          </div>
+          <div class="ra-action-buttons">
+            <button id="ra-draft-plan" class="primary-button small-button" type="button">Draft analysis plan</button>
+            <button id="ra-explain-result" class="secondary-button small-button" type="button">Explain this result</button>
+            <button id="ra-reload-context" class="quiet-button" type="button">Reload context</button>
+          </div>
+        </div>
+
+        <form id="ra-composer" class="ra-composer" novalidate>
+          <div class="ra-composer-head">
+            <label for="ra-model-input">AI chat <span class="ra-mono">(requires an authorized model provider)</span></label>
+            <span id="ra-chat-state" class="ra-chip-off">Disabled</span>
+          </div>
+          <textarea id="ra-model-input" rows="3" maxlength="4000" disabled
+            aria-describedby="ra-composer-help"
+            placeholder="Unavailable — no authorized model provider is configured"></textarea>
+          <p id="ra-composer-help" class="ra-help">No authorized model provider. No answer is generated, streamed or simulated. Use the deterministic actions above instead.</p>
+          <div class="ra-composer-actions">
+            <button id="ra-send-model" class="secondary-button small-button" type="submit" disabled>Send to model</button>
+          </div>
+        </form>
+
+        <p class="ra-footnote">Question briefs are deterministic classifications. Plans are proposals only and require the existing approval UI; external egress requires separate scoped consent. Results are read from the genuine stored-result endpoint.</p>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer app-footer">
+    <div class="footer-grid">
+      <div>
+        <p>Smart Bioinformatics AI — research-use software. Deterministic guidance only; no clinical diagnosis and no autonomous execution.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="js/nav.js"></script>
+  <script type="module" src="js/research-assistant.js"></script>
+</body>
+</html>
