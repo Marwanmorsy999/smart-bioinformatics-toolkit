@@ -3,7 +3,8 @@
 
 import {
   jsonResponse, requireMethod, getRegistry, getCachedCapabilities,
-  requireEnabled, providerPayload, safeString, typedProviderError
+  requireEnabled, providerPayload, safeString, typedProviderError,
+  isPublicProviderViewer, PUBLIC_PROVIDER_NOTICE
 } from "../_lib.js";
 import { executableTools } from "../../../../providers/common/contract.js";
 
@@ -15,6 +16,15 @@ export async function onRequest(context) {
   const registry = getRegistry(env, { fetch: env?.FETCH_IMPL });
   const disabled = requireEnabled(registry, id, request, env);
   if (disabled) return disabled;
+  if (await isPublicProviderViewer(request, env)) {
+    return jsonResponse(providerPayload(request, env, {
+      provider: id,
+      capabilities: { operations: [], tools: [], workflows: [], discovery_mode: "unavailable" },
+      executable_tool_count: 0,
+      notice: PUBLIC_PROVIDER_NOTICE,
+      discovery_performed: false
+    }), 200, request);
+  }
 
   try {
     const capabilities = await getCachedCapabilities(registry, id, env);

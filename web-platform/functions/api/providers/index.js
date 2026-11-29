@@ -3,7 +3,8 @@
 
 import {
   jsonResponse, requireMethod, getRegistry, getCachedCapabilities,
-  isEnabled, providerPayload, safeString, getCachedHealth
+  isEnabled, providerPayload, safeString, getCachedHealth,
+  isPublicProviderViewer, publicProviderEntry, PUBLIC_PROVIDER_NOTICE
 } from "./_lib.js";
 import { PROVIDER_IDS, AVAILABILITY, executableTools as filterExecutable } from "../../../providers/common/contract.js";
 
@@ -12,12 +13,13 @@ export async function onRequest(context) {
   if (denied) return denied;
   const { env, request } = context;
   const registry = getRegistry(env, { fetch: env?.FETCH_IMPL });
+  const publicViewer = await isPublicProviderViewer(request, env);
   const providers = [];
 
   for (const id of PROVIDER_IDS) {
     const provider = registry.getProvider(id);
     const enabled = isEnabled(env, id);
-    const entry = {
+    const entry = publicViewer ? publicProviderEntry(id, env) : {
       id,
       enabled,
       availability: enabled ? AVAILABILITY.UNKNOWN : AVAILABILITY.DISABLED,
@@ -29,7 +31,7 @@ export async function onRequest(context) {
       discovered_at: null,
       source: null
     };
-    if (provider && enabled) {
+    if (!publicViewer && provider && enabled) {
       try {
         const health = await getCachedHealth(provider, id, env);
         entry.health = {
@@ -68,5 +70,8 @@ export async function onRequest(context) {
     providers.push(entry);
   }
 
-  return jsonResponse(providerPayload(request, env, { providers }), 200, request);
+  return jsonResponse(providerPayload(request, env, {
+    providers,
+    ...(publicViewer ? { notice: PUBLIC_PROVIDER_NOTICE, discovery_performed: false } : {})
+  }), 200, request);
 }

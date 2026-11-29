@@ -183,12 +183,13 @@ test("Anonymous + explicit public demo (is_demo=1 allowlisted) -> 200 public_dem
   assert.equal(evidenceValue(body, "asv.sample_count"), SNAPSHOT.asv.sample_count);
 });
 
-test("Anonymous + unknown/unowned run -> denied with zero private data", async () => {
-  // No ownership row at all: the gate fails closed structurally before any
-  // result row is read, and the denial carries no scientific field or value.
+test("Anonymous + unknown/unowned run -> same 401 as a private run (no existence oracle)", async () => {
+  // M7.20 M-1 correction: an anonymous probe of a private run id and an
+  // unknown id receive the identical sign_in_required response. The denial
+  // carries no scientific field, value or ownership detail.
   const { env, routerFetch } = await fixture({ withOwnership: false, withRun: false });
   await assertDenied(
-    await interpretViaRouter(routerFetch, env, { run_id: OTHER_RUN }), 403, "no_access");
+    await interpretViaRouter(routerFetch, env, { run_id: OTHER_RUN }), 401, "sign_in_required");
 });
 
 test("Authorized owner + run with no stored result -> 404, not a fake result", async () => {

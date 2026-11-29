@@ -1,6 +1,9 @@
 // GET /api/providers/usage — centralized governor status and alerts.
 
-import { jsonResponse, requireMethod, getGovernor, providerPayload } from "./_lib.js";
+import {
+  jsonResponse, requireMethod, getGovernor, providerPayload,
+  isPublicProviderViewer, PUBLIC_PROVIDER_NOTICE
+} from "./_lib.js";
 import { listRows, getDb } from "../ai/_lib.js";
 import { PROVIDER_SQL } from "./_lib.js";
 
@@ -8,6 +11,11 @@ export async function onRequest(context) {
   const denied = requireMethod(context.request, "GET", "GET");
   if (denied) return denied;
   const { env, request } = context;
+  if (await isPublicProviderViewer(request, env)) {
+    return jsonResponse(providerPayload(request, env, {
+      status_available: false, notice: PUBLIC_PROVIDER_NOTICE, discovery_performed: false
+    }), 200, request);
+  }
   try {
     const governor = getGovernor(env);
     await governor.initialize();

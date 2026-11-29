@@ -8,6 +8,7 @@ import {
   readJsonBody, getDb, insertRow, listRows, getRow, makeId, audit, nowIso,
   agentTokenError, safeString, isPublicId
 } from "../ai/_lib.js";
+import { requireHumanPrincipal } from "../auth/_lib.js";
 import { createRegistry } from "../../../providers/registry.js";
 import { createGovernor, DEFAULT_ALLOCATION } from "../../../providers/common/governor.js";
 import { normalizeProviderError, PROVIDER_IDS, OPERATIONS, EXECUTION_MODE } from "../../../providers/common/contract.js";
@@ -143,6 +144,37 @@ const ENABLED_FLAG = Object.freeze({
 
 export function isEnabled(env, providerId) {
   return env?.[ENABLED_FLAG[providerId] ?? "__never__"] === "true";
+}
+
+// Public provider-discovery endpoints are intentionally readable, but an
+// anonymous caller gets ONLY the static, disclosure-safe catalog below: no live
+// health/capability/limit/usage network call, no upstream error text, no
+// discovered_at/source URLs and no governor/alert data. Verified humans keep
+// the existing full discovery view. An operator token is not a human view.
+export const PUBLIC_PROVIDER_NOTICE =
+  "Public capability view: static registration metadata only. Sign in with a verified human session for live discovery.";
+
+export async function isPublicProviderViewer(request, env) {
+  let principal;
+  try {
+    principal = await requireHumanPrincipal(request, env);
+  } catch {
+    return true; // fail closed to the static view
+  }
+  return !principal || principal.kind !== "human" || !principal.owner;
+}
+
+export function publicProviderEntry(id, env) {
+  return {
+    id,
+    enabled: isEnabled(env, id),
+    availability: isEnabled(env, id) ? "unknown" : "disabled",
+    health: null,
+    operations: [],
+    tools: [],
+    workflows: [],
+    discovery_mode: "unavailable"
+  };
 }
 
 export function requireEnabled(registry, providerId, request, env) {

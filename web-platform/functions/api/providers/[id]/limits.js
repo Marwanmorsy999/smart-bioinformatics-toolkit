@@ -2,7 +2,8 @@
 
 import {
   jsonResponse, requireMethod, getRegistry, requireEnabled,
-  providerPayload, safeString, typedProviderError
+  providerPayload, safeString, typedProviderError,
+  isPublicProviderViewer, PUBLIC_PROVIDER_NOTICE
 } from "../_lib.js";
 
 export async function onRequest(context) {
@@ -13,6 +14,11 @@ export async function onRequest(context) {
   const registry = getRegistry(env, { fetch: env?.FETCH_IMPL });
   const disabled = requireEnabled(registry, id, request, env);
   if (disabled) return disabled;
+  if (await isPublicProviderViewer(request, env)) {
+    return jsonResponse(providerPayload(request, env, {
+      provider: id, limits: null, notice: PUBLIC_PROVIDER_NOTICE, discovery_performed: false
+    }), 200, request);
+  }
 
   try {
     const limits = await registry.getProvider(id).getLimits({ fetch: env?.FETCH_IMPL });

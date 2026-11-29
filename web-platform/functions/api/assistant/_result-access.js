@@ -6,7 +6,9 @@
 // headers into the internal result request. It is read-only and offline.
 
 import { jsonResponse } from "../ai/_lib.js";
-import { authorizeMicrobiomeAccess } from "../ai/workflows/microbiome/ownership.js";
+import {
+  authorizeMicrobiomeAccess, isPublicDemoRun
+} from "../ai/workflows/microbiome/ownership.js";
 import { handleResult } from "../ai/workflows/microbiome/engine.js";
 import { requireHumanPrincipal } from "../auth/_lib.js";
 
@@ -57,7 +59,29 @@ export async function loadInterpretationResult(request, env, runId) {
       code: "result_authorization_unavailable"
     });
   }
-  if (access.response) return { response: access.response };
+  if (access.response) {
+    // M7.20 M-1 existence-oracle correction, narrowly scoped: an anonymous
+    // (or operator-token-only) probe of a PRIVATE run must receive the same
+    // 401 sign_in_required as an existing private run. 404/409 and the literal
+    // public-demo id are left exactly as the authoritative gate produced them;
+    // authenticated callers keep their truthful 403 no_access.
+    if (access.response.status === 403 && !isPublicDemoRun(runId)) {
+      let principal;
+      try {
+        principal = await requireHumanPrincipal(request, env);
+      } catch {
+        return { response: access.response };
+      }
+      if (principal && principal.error === "auth_unconfigured") return { response: access.response };
+      if (!principal || principal.kind !== "human" || !principal.owner) {
+        return deny(request, 401, {
+          error: "A verified human session is required; an operator token cannot access a private result.",
+          code: "sign_in_required", access: "private"
+        });
+      }
+    }
+    return { response: access.response };
+  }
   const accessLabel = access.demo === true ? "public_demo" : "private_owner";
 
   let response;

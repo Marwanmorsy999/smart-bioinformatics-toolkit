@@ -20,6 +20,7 @@ import { OPERATIONS } from "../providers/common/contract.js";
 import { onChat } from "../functions/api/assistant/index.js";
 import { createFakeD1, makeGetRequest } from "./helpers/fake-d1.mjs";
 import { JSON2_FIXTURE_TEXT } from "./fixtures/m7_10_json2_fixture.mjs";
+import { humanSession, humanHeaders } from "./helpers/human-session.js";
 
 // ---------------------------------------------------------------- helpers
 
@@ -92,9 +93,18 @@ const ROUTER_BASE = "https://router.example.invalid/v1";
 const ROUTER_KEY = "mock-key-not-a-real-secret"; // fixture, never printed by tests
 const MODELS = { data: [{ id: "auto", name: "Auto router" }] };
 
+// Verified human session for the now HUMAN-ONLY assistant chat path.
+const AUTH_ENV = { BLAST_DB: {} };
+const CHAT_SESSION = await humanSession(AUTH_ENV, {
+  origin: "https://worker.example.test", label: "m7-10-correctness-chat"
+});
+
 function routerEnv(fetchImpl, overrides = {}) {
   return {
-    ASSETS: { fetch() {} }, BLAST_DB: {},
+    ASSETS: { fetch() {} },
+    BLAST_DB: AUTH_ENV.BLAST_DB,
+    AUTH_ENABLED: "true",
+    BETTER_AUTH_SECRET: AUTH_ENV.BETTER_AUTH_SECRET,
     NINEROUTER_ENABLED: "true", NINEROUTER_BASE_URL: ROUTER_BASE,
     NINEROUTER_API_KEY: ROUTER_KEY, NINEROUTER_MODEL: "auto",
     NINEROUTER_TIMEOUT: "5", FETCH_IMPL: fetchImpl, ...overrides
@@ -105,7 +115,7 @@ function chatContext(payload, fetchImpl, init = {}, overrides = {}) {
   return {
     request: new Request("https://worker.example.test/api/assistant/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
+      headers: { "Content-Type": "application/json", ...humanHeaders(CHAT_SESSION), ...(init.headers ?? {}) },
       body: JSON.stringify(payload),
       ...(init.signal ? { signal: init.signal } : {})
     }),

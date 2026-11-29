@@ -361,28 +361,32 @@ export async function handleAnnotate(request, env, options = {}) {
   // Refresh-safe dedupe on (MD5, route), never MD5 alone. A stored Route A
   // run must not satisfy a Route B request: that request falls through to the
   // Route B branch, which fails closed when no contact email is configured.
-  // Pick the newest matching run deterministically (the SQL orders ascending).
-  const matchingRuns = await listRows(db, SQL.getProteinRunsByMd5AndRoute, [input.md5_key, route]);
-  const existing = matchingRuns.at(-1) ?? null;
-  if (existing && existing.route === route) {
-    const stored = readStoredResult(existing);
-    if (stored && storedRouteMatches(stored, route)) {
-      return jsonResponse({ ...stored, deduped: true, dedupe_basis: "stored_protein_run_by_md5",
-        dedupe_key: proteinDedupeKey(input.md5_key, route), dedupe_route: route }, 200, request);
-    }
-    // A running executed job is only reusable with its real provider job id;
-    // no id means there is no genuine job to return.
-    if (!stored && existing.provider_job_id && /^iprscan\d?-\S+$/.test(existing.provider_job_id)) {
-      return jsonResponse({
-        workflow_type: "protein", status: "running", deduped: true,
-        dedupe_basis: "stored_protein_run_by_md5", run_id: existing.public_id,
-        dedupe_key: proteinDedupeKey(input.md5_key, route, existing.provider_job_id),
-        dedupe_route: route, provider_job_id: existing.provider_job_id,
-        route_label: routeLabel(existing.route),
-        status_url: `/api/ai/workflows/protein/status?run_id=${encodeURIComponent(existing.public_id)}`,
-        result_url: `/api/ai/workflows/protein/result?run_id=${encodeURIComponent(existing.public_id)}`,
-        error: null, execution_mode: "real"
-      }, 202, request);
+  // M7.21.1: a chat tool sets skipStoredDedupe so it can NEVER receive a stored
+  // result by MD5 (that path has no owner context). The HTTP page path is
+  // unchanged. Pick the newest matching run deterministically (SQL ascending).
+  if (options.skipStoredDedupe !== true) {
+    const matchingRuns = await listRows(db, SQL.getProteinRunsByMd5AndRoute, [input.md5_key, route]);
+    const existing = matchingRuns.at(-1) ?? null;
+    if (existing && existing.route === route) {
+      const stored = readStoredResult(existing);
+      if (stored && storedRouteMatches(stored, route)) {
+        return jsonResponse({ ...stored, deduped: true, dedupe_basis: "stored_protein_run_by_md5",
+          dedupe_key: proteinDedupeKey(input.md5_key, route), dedupe_route: route }, 200, request);
+      }
+      // A running executed job is only reusable with its real provider job id;
+      // no id means there is no genuine job to return.
+      if (!stored && existing.provider_job_id && /^iprscan\d?-\S+$/.test(existing.provider_job_id)) {
+        return jsonResponse({
+          workflow_type: "protein", status: "running", deduped: true,
+          dedupe_basis: "stored_protein_run_by_md5", run_id: existing.public_id,
+          dedupe_key: proteinDedupeKey(input.md5_key, route, existing.provider_job_id),
+          dedupe_route: route, provider_job_id: existing.provider_job_id,
+          route_label: routeLabel(existing.route),
+          status_url: `/api/ai/workflows/protein/status?run_id=${encodeURIComponent(existing.public_id)}`,
+          result_url: `/api/ai/workflows/protein/result?run_id=${encodeURIComponent(existing.public_id)}`,
+          error: null, execution_mode: "real"
+        }, 202, request);
+      }
     }
   }
 

@@ -9,6 +9,8 @@ import {
 } from "../ai/_lib.js";
 import { createAdapter } from "../../../providers/ninerouter/index.js";
 import { getAssistantToolDefinitions, executeTool } from "./tools.js";
+import { createVerifiedToolContext } from "./_tool-security.js";
+import { isAuthUnconfigured, requireHumanPrincipal } from "../auth/_lib.js";
 
 export const ASSISTANT_SYSTEM_INSTRUCTION = `You are S Bio Assistant, a guidance assistant for Smart Bioinformatics AI.
 You help users understand sequence formats, FASTA, 16S rRNA analysis,
@@ -240,6 +242,17 @@ export async function onStatus(context) {
       configured: config.configured
     }, 200, context.request);
   }
+  // Live model discovery is a provider request. Anonymous callers get the same
+  // truthful deterministic "unavailable" payload as a disabled provider; no
+  // outbound request is made and no model/health detail is disclosed.
+  const principal = await requireHumanPrincipal(context.request, env);
+  if (isAuthUnconfigured(principal) || !principal || principal.kind !== "human" || !principal.owner) {
+    return jsonResponse({
+      ...unavailablePayload(UNAVAILABLE_REASON, "human_session_required_for_live_status"),
+      enabled: config.enabled,
+      configured: config.configured
+    }, 200, context.request);
+  }
   try {
     const ctx = providerContext(env, context.request);
     // One live discovery call is authoritative; healthCheck() would repeat it.
@@ -289,7 +302,7 @@ function toolCallId(call, index) {
 
 // Shared by the JSON and SSE paths. Every tool result is a real Worker
 // computation; tool failure is reported to the model as data, never faked.
-async function runToolLoop({ adapter, ctx, env, messages, useStream, sink }) {
+async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink }) {
   const definitions = getAssistantToolDefinitions();
   const toolChoice = definitions.length ? "auto" : undefined;
   const toolActivity = [];
@@ -367,7 +380,9 @@ async function runToolLoop({ adapter, ctx, env, messages, useStream, sink }) {
         const parsed = JSON.parse(call.function?.arguments ?? "");
         if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) args = parsed;
       } catch { args = {}; }
-      const result = await executeTool(call.function?.name, args, { env });
+      // `context` is the immutable, server-created principal. Model-generated
+      // arguments supply only tool inputs; identity can never come from here.
+      const result = await executeTool(call.function?.name, args, { env, context });
       const event = {
         tool_id: result.tool_id,
         tool_name: safeString(call.function?.name, 200),
@@ -505,6 +520,14 @@ export async function onChat(context) {
   if (denied) return denied;
   const { request, env } = context;
 
+  // Private-data-capable chat is HUMAN ONLY. The operator token is not a human
+  // session, expired/forged sessions fail closed, and an auth store/config
+  // failure is a truthful 503. This runs before any body parsing or provider
+  // call, so no anonymous request can reach the tool loop or the model.
+  const verified = await createVerifiedToolContext(request, env);
+  if (verified.error) return verified.error;
+  const toolContext = verified.context;
+
   const { payload, error } = await readJsonBody(request, MAX_CHAT_BODY_CHARS);
   if (error) {
     return typedError(error, 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
@@ -540,7 +563,11 @@ export async function onChat(context) {
     return typedError(history.error, 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
   }
 
-  const adapter = createAdapter(env ?? {});
+  // Offline tests may inject a labelled test double; production uses the
+  // existing ninerouter adapter exactly as before.
+  const makeAdapter = typeof context.deps?.adapterFactory === "function"
+    ? context.deps.adapterFactory : createAdapter;
+  const adapter = makeAdapter(env ?? {});
   const config = adapter.config();
   if (!config.enabled || !config.configured) {
     return typedError(UNAVAILABLE_NOTICE, 503, request, {}, {
@@ -559,7 +586,7 @@ export async function onChat(context) {
 
   if (useStream) {
     return streamResponse(request, async (sink) => {
-      const out = await runToolLoop({ adapter, ctx, env, messages, useStream: true, sink });
+      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink });
       if (!out.meta_sent) sink.meta({ model: out.model });
       // Exactly one terminator for the whole loop. If upstream sent [DONE]
       // this relays it; otherwise it is a protocol terminator only — no text
@@ -569,7 +596,7 @@ export async function onChat(context) {
   }
 
   try {
-    const out = await runToolLoop({ adapter, ctx, env, messages, useStream: false, sink: null });
+    const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: false, sink: null });
     return jsonResponse(chatPayload(out, conversationId), 200, request);
   } catch (caught) {
     const classified = classifyError(caught);
