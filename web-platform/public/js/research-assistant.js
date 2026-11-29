@@ -5,13 +5,19 @@
  * stored result), and every plan is an unsubmitted proposal. No model text is
  * produced here; the AI chat composer is disabled unless /api/assistant/status
  * reports a genuinely available provider. Conversations live in localStorage
- * only and are labelled as browser-local everywhere they are shown.
+ * only, under a bucket derived from the server-supplied opaque account_scope,
+ * and are labelled as browser-local everywhere they are shown. No client value
+ * (email, user id, token or URL parameter) is ever used to choose that bucket.
  */
 
-const STORAGE_KEY = "m718.researchAssistant.conversations.v1";
+const STORAGE_PREFIX = "m718.researchAssistant.conversations.v2.scope_";
 const MESSAGE_KINDS = new Set(["user", "brief", "plan", "interpret", "error", "chat"]);
 const CONVERSATION_ID = /^conv_[A-Za-z0-9_-]{1,80}$/;
-const RUN_ID = /^(job|run)_[0-9a-f]{16}$/;
+// This branch accepts only job_<16 hex>. run_<16 hex> is not a valid reference.
+const RUN_ID = /^job_[0-9a-f]{16}$/;
+// Opaque, server-derived hash. The regex only guards against key injection;
+// it never constructs or infers an identity from client data.
+const ACCOUNT_SCOPE = /^[A-Za-z0-9_-]{6,128}$/;
 
 const byId = (id) => document.getElementById(id);
 const dom = {
@@ -36,6 +42,13 @@ const dom = {
   clear: byId("ra-clear-conversations"),
   status: byId("ra-assistant-state"),
   runBadge: byId("ra-run-badge"),
+  identityNote: byId("ra-identity-note"),
+  ask: byId("ask"),
+  referenced: byId("ra-referenced-result"),
+  referencedId: byId("ra-referenced-id"),
+  referencedNote: byId("ra-referenced-note"),
+  referencedExplain: byId("ra-referenced-explain"),
+  referencedAsk: byId("ra-referenced-ask"),
   messages: byId("ra-message-list"),
   timelineNote: byId("ra-timeline-note"),
   suggested: byId("ra-suggested-list"),
@@ -63,8 +76,29 @@ const state = {
   renamingId: null,
   deleteConfirmId: null,
   clearConfirm: false,
-  search: ""
+  search: "",
+  // null means no verified human account scope (signed out / operator-only /
+  // auth unconfigured). No previous researcher's conversations may be shown.
+  accountScope: null,
+  identityMode: "unknown",
+  // Bumped whenever the account scope changes; in-flight results from the
+  // previous scope are discarded instead of being rendered.
+  scopeGeneration: 0,
+  referencedRunId: null
 };
+
+// Fixed, code-owned labels. A payload stored in localStorage never gets to
+// choose its own label; a "chat" entry without the code-owned marker is not
+// presented as genuine model output.
+const MESSAGE_LABELS = Object.freeze({
+  user: "Researcher",
+  brief: "Question brief · deterministic",
+  plan: "Plan proposal · deterministic",
+  interpret: "Stored result interpretation · deterministic",
+  error: "Error",
+  chat: "Model response · real provider"
+});
+
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -89,6 +123,17 @@ function clearError() {
   dom.error.hidden = true;
 }
 
+class AssistantApiError extends Error {
+  constructor(message, status, code) {
+    super(message);
+    this.name = "AssistantApiError";
+    this.status = status;
+    this.code = typeof code === "string" ? code : "";
+    // Denied bodies contain error/code only. The full body is deliberately
+    // not retained here so no scientific field can leak into the UI.
+  }
+}
+
 async function api(path, { method = "GET", body } = {}) {
   const options = { method, credentials: "same-origin", headers: { Accept: "application/json" } };
   if (body !== undefined) {
@@ -101,7 +146,7 @@ async function api(path, { method = "GET", body } = {}) {
   if (!response.ok) {
     const message = typeof payload?.error === "string" && payload.error
       ? payload.error : `Request failed (${response.status}).`;
-    throw new Error(message);
+    throw new AssistantApiError(message, response.status, payload?.code);
   }
   return payload;
 }
@@ -113,6 +158,9 @@ function normalizeConversation(value) {
   if (!Array.isArray(value.messages)) return null;
   const messages = value.messages
     .filter((item) => item && MESSAGE_KINDS.has(item.kind) && item.payload && typeof item.payload === "object")
+    // Deterministic entries never carry the code-owned provider marker. A
+    // stored entry claiming to be chat without it is kept but relabelled as
+    // unverified by labelFor() — it is not shown as real model output.
     .slice(0, 200)
     .map((item) => ({
       kind: item.kind,
@@ -128,9 +176,19 @@ function normalizeConversation(value) {
   };
 }
 
+function storageKeyFor(scope) {
+  return typeof scope === "string" && ACCOUNT_SCOPE.test(scope) ? `${STORAGE_PREFIX}${scope}` : null;
+}
+
+function storageKey() {
+  return storageKeyFor(state.accountScope);
+}
+
 function loadConversations() {
+  const key = storageKey();
+  if (!key) return []; // never read an unscoped or previous account's bucket
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     const parsed = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(parsed)) return [];
     return parsed.map(normalizeConversation).filter(Boolean);
@@ -140,12 +198,15 @@ function loadConversations() {
 }
 
 function persistConversations() {
+  const key = storageKey();
+  if (!key) return; // signed out: nothing is written under a shared key
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.conversations));
+    localStorage.setItem(key, JSON.stringify(state.conversations));
   } catch {
     showError("Browser storage is unavailable or full. This conversation will not survive a reload.");
   }
 }
+
 
 function activeConversation() {
   return state.conversations.find((item) => item.id === state.activeId) ?? null;
@@ -332,6 +393,53 @@ function card(title, chipNode) {
   return { root, body };
 }
 
+// Every access label comes from the server response (or the HTTP status of a
+// failed request) captured when the request was made. Nothing here assumes a
+// run is public, owned, attached to a project, or even present.
+function classifyInterpret({ ok = true, httpStatus = 200, code = "", payload = null } = {}) {
+  const denied = (label) => ({ label, tone: "no", showBadge: false });
+  if (!ok) {
+    if (httpStatus === 401) return denied("Access denied · sign in required");
+    if (httpStatus === 403) return denied("Access denied");
+    if (httpStatus === 404) return denied("Result not found");
+    if (httpStatus === 503) return denied("Result unavailable");
+    if (httpStatus === 400) return denied("Invalid result reference");
+    return denied("Result unavailable");
+  }
+  if (payload?.status === "not_available") return denied("Result unavailable / not available");
+  // No "Not attached to a project" label is derived here: the server does not
+  // emit a project-attachment field, and a client-stored one is not evidence.
+  if (payload?.access === "private_owner") {
+    return { label: "Private result · accessible to signed-in owner", tone: "", showBadge: true };
+  }
+  if (payload?.access === "public_demo") {
+    return { label: "Explicit public demonstration result", tone: "", showBadge: true };
+  }
+  const hasContent = payload && (Array.isArray(payload.evidence) || Array.isArray(payload.observations)
+    || Array.isArray(payload.statistical_findings) || Array.isArray(payload.interpretations)
+    || typeof payload.answer_scope === "string");
+  return hasContent ? denied("Result unavailable / not available") : denied("Missing result");
+}
+
+function applyRunBadge(classification) {
+  dom.runBadge.classList.remove("denied");
+  if (!classification?.showBadge) {
+    dom.runBadge.hidden = true;
+    dom.runBadge.textContent = "";
+    return;
+  }
+  dom.runBadge.textContent = classification.label;
+  dom.runBadge.hidden = false;
+  dom.runBadge.classList.toggle("denied", classification.tone === "no");
+}
+
+function labelFor(message) {
+  if (message.kind === "chat" && message.payload?.provider_response !== true) {
+    return "Stored entry · label not verified";
+  }
+  return MESSAGE_LABELS[message.kind] ?? "Message";
+}
+
 function renderBrief(payload) {
   const { root, body } = card("Question brief", chip("deterministic · no model"));
   body.append(el("p", "ra-message-body", `Question kind: ${payload.question_kind ?? "general_method"}`));
@@ -372,6 +480,13 @@ function renderPlan(payload) {
   }
   body.append(facts);
 
+  const planStatus = payload.status ?? payload.plan_status;
+  if (typeof planStatus === "string" && /blocked|incomplete/i.test(planStatus)) {
+    body.append(chip(`plan status: ${planStatus}`, "no"));
+    body.append(el("p", "ra-card-note",
+      `Plan status: ${planStatus}. No analysis was submitted and no findings exist from this plan.`));
+  }
+
   const steps = Array.isArray(payload.steps) ? payload.steps : [];
   if (steps.length) {
     body.append(el("h4", "ra-section-title", "Proposed steps (catalog tools only)"));
@@ -409,16 +524,41 @@ function renderPlan(payload) {
   return root;
 }
 
+function statisticalFindingsBlock(parent, findings) {
+  parent.append(el("h4", "ra-section-title", "Statistical findings"));
+  if (!Array.isArray(findings) || findings.length === 0) {
+    parent.append(el("p", "ra-card-note",
+      "None computed. No p-value or test result was reported; no test was run by this interpretation."));
+    return;
+  }
+  const list = el("ul", "ra-items");
+  for (const item of findings.slice(0, 12)) {
+    if (!item || typeof item !== "object") continue;
+    const li = el("li");
+    // Verbatim server label and value; no generic relabelling (p/q/adjusted).
+    li.append(el("span", "field", `${item.label ?? "unlabelled"}: `));
+    li.append(document.createTextNode(String(item.value ?? "")));
+    list.append(li);
+  }
+  parent.append(list);
+}
+
 function renderInterpret(payload) {
+  const classification = payload.access_classification
+    ?? classifyInterpret({ ok: true, httpStatus: 200, payload });
   const { root, body } = card("Stored result interpretation",
-    chip(`public/reference stored result · not project-owned · status: ${payload.status ?? "unknown"}`, "yes"));
+    chip(classification.label, classification.tone));
   body.append(el("p", "ra-message-body", payload.answer_scope ?? ""));
+  if (classification.tone === "no") {
+    // Denied, unavailable, missing or unattached results expose no scientific
+    // fields at all — only the honest status and any "not available" reasons.
+    itemsBlock(body, "Not available", payload.unavailable,
+      (item) => `${item.field}: ${item.value} — ${item.reason}`);
+    body.append(el("p", "ra-card-note", "No scientific fields are shown for this result classification."));
+    return root;
+  }
   itemsBlock(body, "Observations", payload.observations);
-  const findings = Array.isArray(payload.statistical_findings) ? payload.statistical_findings : [];
-  body.append(el("h4", "ra-section-title", "Statistical findings"));
-  body.append(el("p", "ra-card-note", findings.length
-    ? findings.join("; ")
-    : "None computed. No p-value or test result was reported; no test was run by this interpretation."));
+  statisticalFindingsBlock(body, payload.statistical_findings);
   itemsBlock(body, "Interpretations", payload.interpretations);
   itemsBlock(body, "Hypotheses", payload.hypotheses, (item) => String(item));
   if (!Array.isArray(payload.hypotheses) || payload.hypotheses.length === 0) {
@@ -451,26 +591,116 @@ function renderTimeline() {
   dom.timelineNote.textContent = "No messages yet. Choose a suggested action below to start a deterministic brief.";
   for (const message of conversation.messages) {
     const li = el("li", `ra-message ${message.kind}`);
-    const label = {
-      user: "Researcher", brief: "Question brief · deterministic", plan: "Plan proposal · deterministic",
-      interpret: "Public/reference stored result · deterministic", error: "Error", chat: "Model response · real provider"
-    }[message.kind] ?? "Message";
-    li.append(el("p", "ra-message-label", label));
+    li.append(el("p", "ra-message-label", labelFor(message)));
     if (message.kind === "brief") li.append(renderBrief(message.payload));
     else if (message.kind === "plan") li.append(renderPlan(message.payload));
     else if (message.kind === "interpret") li.append(renderInterpret(message.payload));
-    else if (message.kind === "error") li.append(el("p", "ra-message-body", message.payload.message ?? ""));
-    else li.append(el("p", "ra-message-body", message.payload.text ?? ""));
+    else if (message.kind === "error") {
+      li.append(el("p", "ra-message-body", message.payload.message ?? ""));
+      if (message.payload.classification) {
+        li.append(chip(message.payload.classification.label, message.payload.classification.tone));
+      }
+    } else li.append(el("p", "ra-message-body", message.payload.text ?? ""));
     dom.messages.append(li);
   }
 }
+
+// ------------------------------------------------ account scope / identity
+
+function renderIdentityNote() {
+  if (!dom.identityNote) return;
+  if (state.accountScope) {
+    dom.identityNote.textContent = "Signed-in researcher: conversations are browser-local only for this account "
+      + "scope — not server-persisted. Scope: " + state.accountScope.slice(0, 12) + "…";
+  } else {
+    dom.identityNote.textContent = "Signed out / operator-only: no researcher conversations are shown. "
+      + "Conversations are browser-local only, not server-persisted.";
+  }
+}
+
+function clearStateForScopeChange() {
+  state.scopeGeneration += 1;
+  state.conversations = [];
+  state.activeId = null;
+  state.renamingId = null;
+  state.deleteConfirmId = null;
+  state.clearConfirm = false;
+  state.search = "";
+  if (dom.clear) dom.clear.textContent = "Clear all (browser-local)";
+  if (dom.search) dom.search.value = "";
+}
+
+function applyScope(scope, mode = "unknown") {
+  const next = typeof scope === "string" && ACCOUNT_SCOPE.test(scope) ? scope : null;
+  if (next === state.accountScope && mode === state.identityMode) {
+    renderIdentityNote();
+    return;
+  }
+  state.accountScope = next;
+  state.identityMode = mode;
+  clearStateForScopeChange();
+  if (next) {
+    state.conversations = loadConversations();
+    if (state.conversations.length) state.activeId = state.conversations[0].id;
+  }
+  renderConversations();
+  renderTimeline();
+  renderIdentityNote();
+}
+
+async function refreshIdentity() {
+  try {
+    const data = await api("/api/assistant/identity");
+    const scope = typeof data?.account_scope === "string" && ACCOUNT_SCOPE.test(data.account_scope)
+      ? data.account_scope : null;
+    const mode = typeof data?.mode === "string" ? data.mode
+      : (data?.authenticated === true ? "human_session" : "anonymous");
+    applyScope(scope, mode);
+    return { scope, mode, authenticated: data?.authenticated === true, notice: data?.notice ?? "" };
+  } catch (error) {
+    const mode = error?.status === 503 ? "unconfigured" : "anonymous";
+    applyScope(null, mode);
+    return { scope: null, mode, authenticated: false, notice: "" };
+  }
+}
+
+// A 401 means the server did not accept this session for the requested data.
+// Re-check identity; without a verified session, hide every conversation from
+// view. The stored bucket is deliberately NOT deleted here so reloading after
+// signing back in as the SAME account still recovers its browser-local data.
+async function handleUnauthorized() {
+  const identity = await refreshIdentity();
+  if (!identity.scope) {
+    state.conversations = [];
+    state.activeId = null;
+    state.scopeGeneration += 1;
+    renderConversations();
+    renderTimeline();
+    renderIdentityNote();
+  }
+}
+
+window.addEventListener("m718:account-change", (event) => {
+  const detail = event.detail ?? {};
+  if (detail.reason === "logout") {
+    const oldKey = storageKeyFor(state.accountScope);
+    if (oldKey) {
+      try { localStorage.removeItem(oldKey); } catch { /* nothing persisted */ }
+    }
+    applyScope(null, "anonymous");
+  } else if (detail.reason === "login") {
+    // Never trust a client-supplied identity; ask the server again.
+    refreshIdentity();
+  }
+});
 
 // ---------------------------------------------------------- projects / context
 
 function setBusy(busy) {
   state.busy = busy;
   for (const control of [dom.draftPlan, dom.explainResult, dom.reloadContext,
-    dom.reloadProjects, dom.newConversation, dom.clear, dom.picker, dom.search]) {
+    dom.reloadProjects, dom.newConversation, dom.clear, dom.picker, dom.search,
+    dom.referencedExplain, dom.referencedAsk]) {
     control.disabled = busy;
   }
   // Conversation controls are re-rendered during a request, so they are also
@@ -537,6 +767,7 @@ async function loadContext(projectId) {
       + `context loaded for ${data.project?.name ?? projectId}; no execution performed.`;
     applyDatasetOptions();
   } catch (error) {
+    if (error.status === 401) await handleUnauthorized();
     state.context = null;
     const local = state.projects.find((project) => project.id === projectId);
     dom.name.textContent = local?.name ?? projectId;
@@ -581,6 +812,8 @@ async function loadProviderStatus() {
 
 async function understandQuestion(question) {
   if (!question) { showError("Enter a question before requesting a brief."); return; }
+  await refreshIdentity();
+  const generation = state.scopeGeneration;
   setBusy(true);
   clearError();
   appendEntry("user", { text: question });
@@ -588,10 +821,13 @@ async function understandQuestion(question) {
     const body = { question };
     if (state.projectId) body.project = state.projectId;
     const data = await api("/api/assistant/questions", { method: "POST", body });
+    if (generation !== state.scopeGeneration) return;
     appendEntry("brief", { ...data, question });
   } catch (error) {
-    appendEntry("error", { message: `Question brief failed: ${error.message}` });
+    if (error.status === 401) await handleUnauthorized();
     showError(`Question brief failed: ${error.message}`);
+    if (generation !== state.scopeGeneration) return;
+    appendEntry("error", { message: `Question brief failed: ${error.message}` });
   } finally {
     setBusy(false);
   }
@@ -602,6 +838,8 @@ async function draftPlan() {
   const question = typed || lastUserQuestion();
   if (!question) { showError("Enter a question to plan, or choose a suggested action first."); return; }
   if (!state.projectId) { showError("Select an owned project before drafting a plan."); return; }
+  await refreshIdentity();
+  const generation = state.scopeGeneration;
   setBusy(true);
   clearError();
   appendEntry("user", { text: `Draft a plan for: ${question}` });
@@ -610,12 +848,15 @@ async function draftPlan() {
     const dataset = dom.planDataset.value.trim();
     if (dataset) body.dataset = dataset;
     const run = dom.runId.value.trim();
-    if (run) body.result_run = run;
+    if (RUN_ID.test(run)) body.result_run = run;
     const data = await api("/api/assistant/plans", { method: "POST", body });
+    if (generation !== state.scopeGeneration) return;
     appendEntry("plan", data);
   } catch (error) {
-    appendEntry("error", { message: `Plan proposal failed: ${error.message}` });
+    if (error.status === 401) await handleUnauthorized();
     showError(`Plan proposal failed: ${error.message}`);
+    if (generation !== state.scopeGeneration) return;
+    appendEntry("error", { message: `Plan proposal failed: ${error.message}` });
   } finally {
     setBusy(false);
   }
@@ -624,27 +865,36 @@ async function draftPlan() {
 async function explainResult(runIdOverride) {
   const runId = String(runIdOverride ?? dom.runId.value ?? "").trim();
   if (!RUN_ID.test(runId)) {
-    showError("Enter a valid stored run_id (job_<16 hex> or run_<16 hex>) before explaining a result.");
+    showError("Enter a valid stored run_id (job_<16 hex>) before explaining a result.");
     return;
   }
+  await refreshIdentity();
+  const generation = state.scopeGeneration;
   setBusy(true);
   clearError();
   dom.runId.value = runId;
   state.runId = runId;
-  dom.runBadge.hidden = true;
-  appendEntry("user", { text: `Explain public/reference stored result ${runId}` });
+  applyRunBadge(null);
+  appendEntry("user", { text: `Explain stored result ${runId}` });
   try {
     const body = { run_id: runId };
     const question = dom.planQuestion.value.trim();
     if (question) body.question = question;
     const data = await api("/api/assistant/interpret", { method: "POST", body });
-    // Only a genuine stored-artifact payload earns the badge. An honest
-    // not_available payload or any error leaves it hidden.
-    dom.runBadge.hidden = data.status === "not_available" || !data.deterministic;
-    appendEntry("interpret", data);
+    if (generation !== state.scopeGeneration) return;
+    const classification = classifyInterpret({ ok: true, httpStatus: 200, payload: data });
+    applyRunBadge(classification);
+    appendEntry("interpret", { ...data, access_classification: classification });
   } catch (error) {
-    appendEntry("error", { message: `Stored-result interpretation failed: ${error.message}` });
-    showError(`Stored-result interpretation failed: ${error.message}`);
+    if (error.status === 401) await handleUnauthorized();
+    const classification = classifyInterpret({ ok: false, httpStatus: error.status, code: error.code });
+    applyRunBadge(classification); // denied/unavailable results never get a badge
+    showError(`Stored-result interpretation failed (${classification.label}): ${error.message}`);
+    if (generation !== state.scopeGeneration) return;
+    appendEntry("error", {
+      message: `Stored-result interpretation failed (${classification.label}): ${error.message}`,
+      classification
+    });
   } finally {
     setBusy(false);
   }
@@ -703,6 +953,36 @@ async function sendToModel(message) {
   }
 }
 
+// ------------------------------------------------- URL-referenced result panel
+
+// A URL can only prepare a reference. It never triggers a POST: the researcher
+// must press an explicit button, and the server still enforces auth/ownership.
+function prepareReferencedRun(runId) {
+  state.referencedRunId = runId;
+  dom.referenced.hidden = false;
+  dom.referencedId.textContent = runId;
+  dom.referencedNote.textContent = "Prepared from the URL only. No request has been made.";
+  dom.referencedExplain.hidden = false;
+  dom.referencedExplain.disabled = false;
+  dom.runId.value = runId;
+}
+
+function showInvalidReference(raw) {
+  state.referencedRunId = null;
+  dom.referenced.hidden = false;
+  dom.referencedId.textContent = String(raw || "(empty)");
+  dom.referencedNote.textContent = "Referenced result ignored: invalid run id. Expected job_<16 hex>. "
+    + "No request was made. Extra URL parameters are never used for access.";
+  dom.referencedExplain.hidden = true;
+}
+
+function focusAsk() {
+  dom.ask.scrollIntoView({ block: "center" });
+  try { dom.ask.focus({ preventScroll: true }); } catch { dom.ask.focus(); }
+  const target = state.referencedRunId ? dom.runId : dom.planQuestion;
+  try { target.focus({ preventScroll: true }); } catch { target.focus(); }
+}
+
 // --------------------------------------------------------------- initialisation
 
 function wireControls() {
@@ -732,6 +1012,11 @@ function wireControls() {
   dom.reloadContext.addEventListener("click", () => { loadContext(state.projectId); });
   dom.draftPlan.addEventListener("click", () => { draftPlan(); });
   dom.explainResult.addEventListener("click", () => { explainResult(); });
+  dom.referencedExplain.addEventListener("click", () => { explainResult(state.referencedRunId); });
+  dom.referencedAsk.addEventListener("click", () => {
+    if (state.referencedRunId) dom.runId.value = state.referencedRunId;
+    focusAsk(); // prepare only; never submit a question or interpretation
+  });
   for (const button of dom.suggested.querySelectorAll("button")) {
     button.addEventListener("click", () => {
       const action = button.dataset.action;
@@ -754,16 +1039,18 @@ function wireControls() {
 
 async function init() {
   const params = new URL(window.location.href).searchParams;
-  state.conversations = loadConversations();
+  wireControls();
+  // Account scope comes only from the server. Until it resolves, no stored
+  // conversations from any previous browser user may be displayed.
+  await refreshIdentity();
   const requestedConversation = params.get("conversation");
   if (requestedConversation && state.conversations.some((item) => item.id === requestedConversation)) {
     state.activeId = requestedConversation;
-  } else if (requestedConversation && CONVERSATION_ID.test(requestedConversation)) {
+  } else if (requestedConversation && CONVERSATION_ID.test(requestedConversation) && state.accountScope) {
     newConversation(requestedConversation);
   } else if (state.conversations.length) {
     state.activeId = state.conversations[0].id;
   }
-  wireControls();
   renderConversations();
   renderTimeline();
   loadProviderStatus();
@@ -772,8 +1059,14 @@ async function init() {
   if (projectParam && state.projects.some((project) => project.id === projectParam)) {
     await selectProject(projectParam);
   }
+  // A referenced result is displayed and prepared, but never interpreted
+  // automatically. Only an explicit click may POST to /api/assistant/interpret.
   const runParam = params.get("run_id");
-  if (runParam && RUN_ID.test(runParam)) await explainResult(runParam);
+  if (runParam) {
+    if (RUN_ID.test(runParam)) prepareReferencedRun(runParam);
+    else showInvalidReference(runParam);
+  }
+  if (window.location.hash === "#ask" || params.has("ask")) focusAsk();
 }
 
 init();

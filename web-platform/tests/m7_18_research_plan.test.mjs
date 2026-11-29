@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { onPlan } from "../functions/api/assistant/research.js";
+import { classifyQuestion, onPlan } from "../functions/api/assistant/research.js";
 import { catalogIds, listCatalog } from "../providers/tools/registry.js";
 import { createFakeD1AI, mockAIEnv } from "./helpers/fake-d1.mjs";
 import { TOKEN_A, TOKEN_B, ownerOf } from "./helpers/workspace.mjs";
@@ -153,4 +153,83 @@ test("foreign or invalid ids fail closed", async () => {
   const wrongMethod = await onPlan({ request: post(undefined, TOKEN_A, "GET"), env });
   assert.equal(wrongMethod.status, 405);
   assert.equal(wrongMethod.headers.get("Allow"), "POST");
+});
+
+test("taxa_association is blocked: no BLAST/taxonomy steps or alternatives", async () => {
+  const { db, state } = await seeded();
+  const question = "Which taxa are associated with body site in this project?";
+  assert.equal(classifyQuestion(question), "taxa_association");
+  const response = await onPlan({ request: post({
+    question, project: PROJECT, dataset: DATASET
+  }), env: mockAIEnv(db, TOKEN_A) });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.status, "blocked");
+  assert.equal(body.plan_status, "incomplete");
+  assert.deepEqual(body.steps, []);
+  assert.equal(body.execution.submitted, false);
+
+  const text = JSON.stringify(body);
+  for (const forbidden of ["ncbi.blastn", "microbiome-16s.taxonomy", "BLASTN", "taxonomy verdict"]) {
+    assert.equal(text.includes(forbidden), false, `association plan offered identification: ${forbidden}`);
+  }
+  for (const needed of ["per-feature abundance table", "sample metadata", "group/explanatory variable"]) {
+    assert.ok(body.required_inputs.some((item) => item.includes(needed)), `missing required input ${needed}`);
+  }
+  assert.ok(body.method_alternatives.some((item) => /compositional-aware differential abundance|correlation/i.test(item.method)));
+  assert.ok(body.method_alternatives.some((item) => item.catalog_check?.matching_tool_ids?.length === 0));
+  assert.ok(body.expected_outputs.length > 0);
+  assert.ok(body.limitations.some((item) => /no analysis was run and no finding exists/i.test(item)));
+  assert.ok(body.clarifying_questions.some((item) => /per-feature abundance table/i.test(item)));
+  assert.ok(body.clarifying_questions.some((item) => /explanatory variable/i.test(item)));
+  assert.ok(state.calls.every((call) => call.kind === "all"), "planning performed a write");
+});
+
+test("association wording hard-overrides group-comparison token scoring", async () => {
+  const { db } = await seeded();
+  const phrasings = [
+    "Which taxa are associated with the treatment group?",
+    "Is there a correlation between taxa abundance and treatment?"
+  ];
+  for (const question of phrasings) {
+    assert.equal(classifyQuestion(question), "taxa_association", question);
+    const response = await onPlan({ request: post({
+      question, project: PROJECT, dataset: DATASET
+    }), env: mockAIEnv(db, TOKEN_A) });
+    assert.equal(response.status, 200, question);
+    const body = await response.json();
+    assert.equal(body.status, "blocked", question);
+    assert.equal(body.plan_status, "incomplete", question);
+    assert.deepEqual(body.steps, [], question);
+    assert.equal(body.steps.some((step) => step.tool_id === "ncbi.blastn"), false, question);
+    assert.equal(body.steps.some((step) => step.tool_id === "microbiome-16s.taxonomy"), false, question);
+    const text = JSON.stringify(body.method_alternatives);
+    for (const forbidden of ["ncbi.blastn", "microbiome-16s.taxonomy", "BLASTN", "taxonomy verdict"]) {
+      assert.equal(text.includes(forbidden), false, `${question}: identification alternative ${forbidden}`);
+    }
+    assert.ok(body.clarifying_questions.some((item) => /abundance table/i.test(item)), question);
+  }
+});
+
+test("the catalog really has no association/statistical-test tool", () => {
+  const pattern = /\b(association|differential abundance|correlation|statistical test|hypothesis test)\b/i;
+  const matches = listCatalog()
+    .filter((entry) => pattern.test(`${entry.id} ${entry.scientific_purpose ?? ""} ${entry.description ?? ""}`))
+    .map((entry) => entry.id);
+  assert.deepEqual(matches, []);
+});
+
+test("a genuine identification question keeps the BLASTN alternative", async () => {
+  const { db } = await seeded();
+  for (const question of ["Identify taxa with BLAST", "Identify this sequence with BLAST"]) {
+    assert.notEqual(classifyQuestion(question), "taxa_association", question);
+    const response = await onPlan({ request: post({
+      question, project: PROJECT, dataset: DATASET
+    }), env: mockAIEnv(db, TOKEN_A) });
+    assert.equal(response.status, 200, question);
+    const body = await response.json();
+    assert.notEqual(body.status, "blocked", question);
+    assert.ok(body.steps.some((step) => step.tool_id === "ncbi.blastn"), question);
+    assert.ok(body.method_alternatives.some((item) => /NCBI BLASTN/i.test(item.method)), question);
+  }
 });

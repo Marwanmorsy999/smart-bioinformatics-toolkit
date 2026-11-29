@@ -34,18 +34,28 @@ export function isValidProjectId(value) {
 /**
  * Load a bounded, owner-scoped research context.
  *
+ * @param {object} options
+ * @param {string} [options.owner] Server-verified owner supplied only by an
+ *   internal caller that has already required a human principal. It is never
+ *   taken from the request body or headers.
  * @returns {Promise<{ context?: object, owner?: string, error?: Response }>}
  *   Exactly one of `context` or `error` is present.
  */
-export async function loadResearchContext(request, env, { projectId } = {}) {
+export async function loadResearchContext(request, env, { projectId, owner: verifiedOwner } = {}) {
   if (!isValidProjectId(projectId)) {
     return { error: errorResponse("project must be a valid proj_<16 hex> id.", 400, request) };
   }
 
   // Human session first, operator token fallback; both are verified before a
   // single project row is read. An unconfigured auth cookie fails closed.
-  const { owner, error: authError } = await deriveOwner(request, env);
-  if (authError) return { error: authError };
+  // A caller that has already verified a human principal passes its server-
+  // derived owner explicitly so the operator fallback cannot be used later.
+  let owner = verifiedOwner;
+  if (!owner) {
+    const derived = await deriveOwner(request, env);
+    if (derived.error) return { error: derived.error };
+    owner = derived.owner;
+  }
 
   const db = getDb(env);
   if (!db) {

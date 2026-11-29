@@ -12,19 +12,32 @@ import {
 import {
   loadResearchContext, isValidProjectId, RESEARCH_NOTICE
 } from "./_research-context.js";
+import { loadInterpretationResult } from "./_result-access.js";
 import { buildPlan, DETERMINISTIC_PROVIDER } from "../ai/planner.js";
 import { listCatalog, TOOL_CATALOG_VERSION } from "../../../providers/tools/registry.js";
-import { handleResult } from "../ai/workflows/microbiome/engine.js";
+import {
+  requireHumanPrincipal, authErrorResponse, isAuthUnconfigured, AUTH_UNCONFIGURED
+} from "../auth/_lib.js";
 
 export const MAX_QUESTION_CHARS = 2000;
 export const MAX_BODY_CHARS = 16 * 1024;
 export const DATASET_ID_PATTERN = /^ds_[0-9a-f]{16}$/;
+// Plan inputs may reference a workspace run_ id; interpretation never may.
 export const RUN_ID_PATTERN = /^(job|run)_[0-9a-f]{16}$/;
-export const SELF_RESULT_ORIGIN = "https://research-assistant.local";
+export { SELF_RESULT_ORIGIN } from "./_result-access.js";
 
 const EPISTEMIC_NOTE =
   "Deterministic keyword classification of your question, not model output. " +
-  "Evidence is limited to owner-scoped project DTO fields; 'wants' describe research intent, not dataset facts.";
+  "Evidence is limited to owner-scoped project DTO fields; 'wants' describe research intent, not dataset facts. " +
+  "Generic projectless briefs are deterministic and contain no project data.";
+
+const QUESTION_POLICY_NOTICE =
+  "A verified human session is required for every question brief. " +
+  "Projectless briefs are deterministic and contain no project data.";
+
+const IDENTITY_NOTICE =
+  "account_scope is an opaque, server-derived local-storage namespace only. " +
+  "It is not an authorization token, user id, email or credential.";
 
 const NO_EXECUTION_NOTE =
   "This planner produced a proposal only. Nothing was submitted, approved or executed; " +
@@ -64,6 +77,32 @@ const MISSING_BY_KIND = Object.freeze({
   general_method: "A more specific research objective is needed before a method can be proposed."
 });
 
+// An explicit identification/homology question is not a taxa-association
+// question, even though both mention taxa. This keeps genuine identification
+// plans on the existing BLAST path and keeps association questions blocked.
+const IDENTIFICATION_SIGNALS = Object.freeze([
+  "identify", "identification", "blast", "blastn", "homolog", "homology",
+  "species", "organism", "reidentify"
+]);
+const ASSOCIATION_SIGNALS = Object.freeze([
+  "association", "associated", "associate", "correlation", "correlated",
+  "correlate", "variable", "outcome", "explanatory"
+]);
+// Unambiguous identification wording. "species"/"organism" are deliberately
+// NOT enough: association questions routinely mention taxa or species.
+const EXPLICIT_IDENTIFICATION_PATTERN = /\b(homolog|homology|identify|identification|blastn|blast|similarity)\b/i;
+
+// Association wording is detected directly from the question, independently
+// of the scored keyword classifier. This makes the planner fail closed even
+// when group-comparison words beat taxa words in the score.
+const ASSOCIATION_WORDING_PATTERN = /\b(association|associations|associated|correlat\w*|relationship between|linked to)\b/i;
+const ASSOCIATION_CONTEXT_PATTERN = /\b(taxa|taxon|taxonomy|taxonomic|microbiome|microbiota|asv|asvs|feature|features|abundance|genus|species|phylum|family)\b/i;
+
+export function hasAssociationWording(question) {
+  const text = String(question ?? "");
+  return ASSOCIATION_WORDING_PATTERN.test(text) && ASSOCIATION_CONTEXT_PATTERN.test(text);
+}
+
 function cap(items, limit) {
   return items.slice(0, limit);
 }
@@ -73,11 +112,22 @@ function unique(items) {
 }
 
 export function classifyQuestion(question) {
-  const tokens = String(question ?? "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const text = String(question ?? "");
+  // Hard override: explicit association wording in a taxa/abundance context is
+  // taxa_association, even if "group"/"treatment" wins the keyword score.
+  // An unambiguous identification request is the only exception.
+  if (hasAssociationWording(text) && !EXPLICIT_IDENTIFICATION_PATTERN.test(text)) {
+    return "taxa_association";
+  }
+  const tokens = text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   const positions = new Map();
   tokens.forEach((token, index) => {
     if (!positions.has(token)) positions.set(token, index);
   });
+  if (IDENTIFICATION_SIGNALS.some((token) => positions.has(token))
+      && !ASSOCIATION_SIGNALS.some((token) => positions.has(token))) {
+    return "sequence_comparison";
+  }
   let best = null;
   for (const [kind, keywords] of QUESTION_SIGNALS) {
     const matches = keywords.filter((keyword) => positions.has(keyword));
@@ -134,6 +184,18 @@ function badBody(error, request) {
   return errorResponse(error, 400, request);
 }
 
+// Every question brief (with or without a project) requires a verified HUMAN
+// session. The operator token is never promoted to a human identity.
+async function requireHumanForQuestion(request, env) {
+  const principal = await requireHumanPrincipal(request, env);
+  const unconfigured = authErrorResponse(request, principal);
+  if (unconfigured) return { error: unconfigured };
+  if (!principal || principal.kind !== "human" || !principal.owner) {
+    return { error: errorResponse("A verified human session is required.", 401, request) };
+  }
+  return { principal };
+}
+
 // ---------------------------------------------------------- GET /context
 
 export async function onContext(context) {
@@ -165,10 +227,16 @@ export async function onQuestion(context) {
   const question = safeString(payload.question, MAX_QUESTION_CHARS);
   if (!question) return badBody("question must be non-empty text.", request);
 
+  const auth = await requireHumanForQuestion(request, env);
+  if (auth.error) return auth.error;
+
   let loaded = null;
   if (payload.project !== undefined) {
     if (!isValidProjectId(payload.project)) return badBody("project must be a valid proj_<16 hex> id.", request);
-    loaded = await loadResearchContext(request, env, { projectId: payload.project });
+    // The owner comes from the verified human principal, never from the body.
+    loaded = await loadResearchContext(request, env, {
+      projectId: payload.project, owner: auth.principal.owner
+    });
     if (loaded.error) return loaded.error;
   }
 
@@ -199,13 +267,14 @@ export async function onQuestion(context) {
     missing_information: cap(unique(missing_information), 10),
     clarifying_questions: cap(unique(clarifying_questions), 10),
     epistemic_note: EPISTEMIC_NOTE,
+    notice: QUESTION_POLICY_NOTICE,
     generated_at: nowIso()
   }, 200, request);
 }
 
 // ------------------------------------------------------------ POST /plans
 
-function catalogAlternatives(intent, question_kind, catalog) {
+function catalogAlternatives(intent, question_kind, catalog, question = "") {
   const byId = new Map(catalog.map((entry) => [entry.id, entry]));
   const alternatives = [];
   const alphaBeta = () => {
@@ -230,7 +299,15 @@ function catalogAlternatives(intent, question_kind, catalog) {
     });
     alphaBeta();
   }
-  if (intent === "identify_taxa" || question_kind === "taxa_association") {
+  // BLAST/taxonomy identification is for genuine identification questions only.
+  // A taxa-association question never gets an identification tool, whatever
+  // the deterministic planner classified it as.
+  // Identification tools require explicit identification wording AND no
+  // association wording. A planner `identify_taxa` intent alone never authorizes
+  // BLAST/taxonomy alternatives for an association question.
+  const allowIdentification = EXPLICIT_IDENTIFICATION_PATTERN.test(String(question))
+    && !hasAssociationWording(question);
+  if (allowIdentification) {
     const blast = byId.get("ncbi.blastn");
     if (blast) alternatives.push({
       method: `Consent-gated NCBI BLASTN (${blast.id})`,
@@ -266,6 +343,22 @@ function catalogAlternatives(intent, question_kind, catalog) {
     });
   }
   if (question_kind === "result_interpretation") alphaBeta();
+  if (question_kind === "taxa_association") {
+    const associationPattern = /\b(association|differential abundance|correlation|statistical test|hypothesis test)\b/i;
+    const matchingTools = catalog
+      .filter((entry) => associationPattern.test(`${entry.id} ${entry.scientific_purpose ?? ""} ${entry.description ?? ""}`))
+      .map((entry) => entry.id);
+    alternatives.push({
+      method: "Proposal only: compositional-aware differential abundance or correlation analysis; no matching tool is registered here",
+      difference: "A taxa-association question needs a per-feature abundance table, sample metadata and a defined group/explanatory variable. BLAST/taxonomy identification cannot answer it, and no finding is implied.",
+      when_to_use: "Use only as a method proposal after a real abundance table and metadata are supplied and an approved tool is available.",
+      catalog_check: {
+        checked_entries: catalog.length,
+        matching_tool_ids: matchingTools,
+        note: "No association, differential-abundance or statistical-test tool exists in the real catalog; nothing was invented or executed."
+      }
+    });
+  }
   if (!alternatives.length) alternatives.push({
     method: "No alternative was identified from the real tool catalog for this question.",
     difference: "No capability was invented to fill the gap.",
@@ -339,6 +432,9 @@ export async function onPlan(context) {
   }
 
   const question_kind = classifyQuestion(question);
+  // Direct detector, not the scored kind: group-comparison wording must not
+  // sneakingly re-enable identification tools for an association question.
+  const associationBlocked = hasAssociationWording(question) || question_kind === "taxa_association";
   // No provider key, no remote call: the deterministic classifier is the only
   // intent source. buildPlan is a pure proposal builder, not an executor.
   const built = buildPlan({
@@ -352,37 +448,55 @@ export async function onPlan(context) {
   }
   if (question_kind === "group_comparison") clarifying.push("Provide the group labels and their source; project DTOs do not contain them.");
   if (question_kind === "protein_region") clarifying.push("Provide a protein sequence or accession; no protein input is present in the project context.");
+  if (associationBlocked) {
+    clarifying.push("Which genuine per-feature abundance table (feature by sample) should be analysed?");
+    clarifying.push("Which sample metadata defines the group or explanatory variable for the association?");
+    clarifying.push("Which association method and multiple-testing correction should be proposed once real inputs exist?");
+  }
 
   const catalog = listCatalog();
   const byId = new Map(catalog.map((entry) => [entry.id, entry]));
-  const steps = (built.plan?.steps ?? [])
+  // A taxa-association question can never be served by BLAST/taxonomy steps.
+  const steps = associationBlocked ? [] : (built.plan?.steps ?? [])
     .filter((step) => byId.has(step.tool_id))
     .map((step) => buildStepView(step, byId, resolvedDatasetId));
-  if (built.plan && steps.length === 0) {
+  if (built.plan && steps.length === 0 && !associationBlocked) {
     clarifying.push("No registered catalog tool matched the classified intent; no executable step was proposed.");
   }
 
   const limitations = cap(unique([
     RESEARCH_NOTICE,
     NO_EXECUTION_NOTE,
+    ...(associationBlocked
+      ? ["No association, differential-abundance or statistical-test tool is registered; no analysis was run and no finding exists."] : []),
     ...(built.plan?.limitations ?? []),
     ...(steps.flatMap((step) => byId.get(step.tool_id)?.limitations ?? []))
   ]), 12);
   const required_inputs = cap(unique([
     ...(resolvedDatasetId ? [`dataset:${resolvedDatasetId}`] : ["dataset id (not selected)"]),
+    ...(associationBlocked
+      ? ["per-feature abundance table (features x samples)", "sample metadata", "group/explanatory variable definition"]
+      : []),
     ...steps.flatMap((step) => byId.get(step.tool_id)?.validation_requirements ?? [])
   ]), 20);
   const assumptions = cap(unique([
     "Intent was classified deterministically from question keywords, not by a model.",
     "Only DTO fields from this owner-scoped project are treated as project facts.",
-    ...(built.plan?.intent === "identify_taxa"
+    ...(built.plan?.intent === "identify_taxa" && !associationBlocked
       ? ["Taxonomic identification would require real external BLAST evidence; none was transmitted."] : []),
     ...(question_kind === "group_comparison"
       ? ["Any grouping variable must be supplied by the researcher; none is present in project DTOs."] : [])
   ]), 10);
+  const expected_outputs = associationBlocked ? [
+    "proposed per-feature effect estimates with uncertainty, if a real analysis is later approved",
+    "explicit definition of the grouping/explanatory variable and any adjustment method",
+    "quality control and multiple-testing summary produced by a genuine tool, not by this planner"
+  ] : [];
 
   return jsonResponse({
     deterministic: true,
+    status: associationBlocked ? "blocked" : "proposed",
+    plan_status: associationBlocked ? "incomplete" : "proposed",
     execution: {
       submitted: false,
       requires_approval: true,
@@ -399,9 +513,10 @@ export async function onPlan(context) {
       "No analysis result is produced by drafting this plan."
     ]), 10),
     steps,
-    method_alternatives: catalogAlternatives(built.plan?.intent ?? null, question_kind, catalog),
+    method_alternatives: catalogAlternatives(built.plan?.intent ?? null, question_kind, catalog, question),
     scientific_assumptions: assumptions,
     limitations,
+    ...(associationBlocked ? { expected_outputs } : {}),
     clarifying_questions: cap(unique(clarifying), 12),
     evidence_basis: {
       project_id: researchContext.project.id,
@@ -434,6 +549,22 @@ function reportedTestValue(value, max = 40) {
   return null;
 }
 
+// Exact source field names only. p/adjusted p/q are different measures and are
+// never collapsed into one "p-value" string. Unknown keys are not relabelled.
+const STAT_VALUE_LABELS = Object.freeze({
+  p_value: "p-value",
+  pvalue: "p-value",
+  p: "p-value",
+  q_value: "q-value",
+  qvalue: "q-value",
+  fdr: "q-value",
+  bh_q_value: "q-value",
+  adjusted_p_value: "adjusted p-value"
+});
+const ADJUSTED_VALUE_KEYS = Object.freeze([
+  "adjusted_p_value", "q_value", "qvalue", "fdr", "bh_q_value"
+]);
+
 function statisticalFindingsFrom(result, push, stored) {
   const findings = [];
   for (const [source, read] of STAT_TEST_SOURCES) {
@@ -442,21 +573,43 @@ function statisticalFindingsFrom(result, push, stored) {
       : (value && typeof value === "object" && !Array.isArray(value) ? [value] : []);
     for (const entry of entries.slice(0, 10)) {
       if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
-      const pValue = reportedTestValue(
-        entry.p_value ?? entry.pvalue ?? entry.p ?? entry.adjusted_p_value ?? entry.q_value);
       const test = reportedTestValue(entry.test ?? entry.test_name ?? entry.method, 120);
-      if (!pValue && !test) continue;
-      if (pValue) push(`${source}.p_value`, pValue, `${stored}.${source}`);
       if (test) push(`${source}.test`, test, `${stored}.${source}`);
-      findings.push(pValue
-        ? `Stored statistical test result from ${source}: ${test ? `test ${test}, ` : ""}p-value ${pValue}.`
-        : `Stored statistical test name from ${source}: ${test}; no p-value is present in that entry.`);
+      const hasAdjusted = ADJUSTED_VALUE_KEYS.some((key) => Object.hasOwn(entry, key));
+      const before = findings.length;
+      for (const [key, label] of Object.entries(STAT_VALUE_LABELS)) {
+        if (!Object.hasOwn(entry, key)) continue;
+        // `p` is accepted only when no adjusted/q field is supplied, i.e. the
+        // source clearly means an unadjusted p-value.
+        if (key === "p" && (hasAdjusted || !Object.hasOwn(entry, "p"))) continue;
+        const raw = entry[key];
+        const printable = reportedTestValue(raw);
+        if (printable === null) continue;
+        push(`${source}.${key}`, raw, `${stored}.${source}`);
+        findings.push({
+          field: `${source}.${key}`,
+          label,
+          value: raw,
+          source: `${stored}.${source}`,
+          text: `Stored ${label} ${printable} from ${source}${test ? ` for test ${test}` : ""}; `
+            + "copied from the stored artifact, not computed or deemed significant by this endpoint."
+        });
+      }
+      if (findings.length === before && test) {
+        findings.push({
+          field: `${source}.test`,
+          label: "test name",
+          value: test,
+          source: `${stored}.${source}`,
+          text: `Stored test name from ${source}: ${test}; no test value is present in that entry.`
+        });
+      }
     }
   }
   return cap(findings, 10);
 }
 
-function interpretStoredResult(result, question) {
+function interpretStoredResult(result, question, access) {
   const evidence = [];
   const observations = [];
   const limitations = [];
@@ -579,6 +732,7 @@ function interpretStoredResult(result, question) {
     deterministic: true,
     run_id: String(result.run_id ?? ""),
     status,
+    access: access === "public_demo" ? "public_demo" : "private_owner",
     evidence: cap(evidence, 40),
     observations: cap(observations, 12),
     statistical_findings: statisticalFindings,
@@ -597,11 +751,14 @@ function interpretStoredResult(result, question) {
   };
 }
 
-function unavailablePayload(runId, reason) {
+function unavailablePayload(runId, reason, access) {
   return {
     deterministic: true,
     run_id: runId,
     status: "not_available",
+    // Classification comes from the server-side gate, even when no result row
+    // exists. It never reflects a client-supplied owner/project.
+    access: access === "public_demo" ? "public_demo" : "private_owner",
     evidence: [],
     observations: ["No genuine stored result was available for this run; nothing was reconstructed."],
     statistical_findings: [],
@@ -621,44 +778,61 @@ export async function onInterpret(context) {
   const { payload, error: bodyError } = await readJsonBody(request, MAX_BODY_CHARS);
   if (bodyError) return badBody(bodyError, request);
   const runId = String(payload.run_id ?? "");
-  if (!RUN_ID_PATTERN.test(runId)) return badBody("run_id must be a valid job_<16 hex> or run_<16 hex> id.", request);
   if (payload.question !== undefined && (typeof payload.question !== "string" || payload.question.length > MAX_QUESTION_CHARS)) {
     return badBody(`question must be text within ${MAX_QUESTION_CHARS} characters.`, request);
   }
   const question = safeString(payload.question, MAX_QUESTION_CHARS);
 
-  // Reuse the exact stored-result handler behind
-  // /api/ai/workflows/microbiome/result. No fixture or parallel reader is used.
-  const resultRequest = new Request(
-    `${SELF_RESULT_ORIGIN}/api/ai/workflows/microbiome/result?run_id=${encodeURIComponent(runId)}`
-  );
-  let resultResponse;
-  try {
-    resultResponse = await handleResult(resultRequest, env);
-  } catch {
-    return jsonResponse(unavailablePayload(runId, "The stored result reader failed; nothing was reconstructed."),
+  // Shared policy: strict job_ grammar, M7.16B owner gate on the ORIGINAL
+  // request, then the genuine result handler with a header-free internal
+  // request. Denials keep their exact status and body; only a post-authorization
+  // 409 may become an honest 200 not_available payload.
+  const loaded = await loadInterpretationResult(request, env, runId);
+  if (loaded.response) return loaded.response;
+  if (loaded.unavailable) {
+    return jsonResponse(unavailablePayload(runId, safeString(loaded.reason, 300), loaded.access),
       200, request);
   }
-  if (!resultResponse.ok) {
-    let reason = "No stored result was available for this run.";
-    try {
-      const body = await resultResponse.json();
-      if (typeof body?.error === "string") reason = safeString(body.error, 300);
-    } catch { /* keep the honest default */ }
-    return jsonResponse(unavailablePayload(runId, reason), 200, request);
+  return jsonResponse(interpretStoredResult(loaded.result, question, loaded.access), 200, request);
+}
+
+// ------------------------------------------------------- GET /identity
+
+async function opaqueAccountScope(owner) {
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(owner)));
+  const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `scope_${hex.slice(0, 16)}`;
+}
+
+/**
+ * Server-derived, opaque browser-local namespace. This is NOT an authorization
+ * token: it only namespaces localStorage conversations on this device.
+ */
+export async function onIdentity(context) {
+  const denied = requireMethod(context.request, "GET", "GET");
+  if (denied) return denied;
+  const { request, env } = context;
+  const principal = await requireHumanPrincipal(request, env);
+  if (isAuthUnconfigured(principal)) {
+    return jsonResponse({
+      error: "Authentication is not configured for this deployment.",
+      code: AUTH_UNCONFIGURED
+    }, 503, request);
   }
-  let result;
-  try {
-    result = await resultResponse.json();
-  } catch {
-    return jsonResponse(unavailablePayload(runId, "The stored result could not be parsed; nothing was reconstructed."),
-      200, request);
+  if (!principal || principal.kind !== "human" || !principal.owner) {
+    return jsonResponse({
+      authenticated: false,
+      account_scope: null,
+      mode: "anonymous",
+      notice: IDENTITY_NOTICE
+    }, 200, request);
   }
-  if (!result || typeof result !== "object" || Array.isArray(result)) {
-    return jsonResponse(unavailablePayload(runId, "The stored result was not an object; nothing was reconstructed."),
-      200, request);
-  }
-  return jsonResponse(interpretStoredResult(result, question), 200, request);
+  return jsonResponse({
+    authenticated: true,
+    account_scope: await opaqueAccountScope(principal.owner),
+    mode: "human_session",
+    notice: IDENTITY_NOTICE
+  }, 200, request);
 }
 
 export function onRequest(context) {
@@ -667,5 +841,6 @@ export function onRequest(context) {
   if (path.endsWith("/questions")) return onQuestion(context);
   if (path.endsWith("/plans")) return onPlan(context);
   if (path.endsWith("/interpret")) return onInterpret(context);
+  if (path.endsWith("/identity")) return onIdentity(context);
   return errorResponse("Research assistant route not found.", 404, context.request);
 }

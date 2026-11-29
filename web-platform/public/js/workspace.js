@@ -203,6 +203,12 @@ async function finishSignOut(message) {
   currentProject = null;
   $("ws-detail").hidden = true;
   updateModeLabel();
+  // M7.18.1: the SERVER has already confirmed sign-out. Tell the research
+  // assistant (same page/other listeners) to drop its account-scoped browser
+  // state. No client identity value is sent — only "no scope" and the reason.
+  window.dispatchEvent(new CustomEvent("m718:account-change", {
+    detail: { accountScope: null, reason: "logout" }
+  }));
   await loadProjects();
   setStatus(message);
 }
@@ -307,6 +313,12 @@ async function applySession(observed, message) {
   currentProject = null;
   $("ws-detail").hidden = true;
   updateModeLabel();
+  // M7.18.1: sign-in was confirmed by the SERVER. Notify listeners without
+  // trusting the client-side session object; the assistant must re-fetch its
+  // opaque account_scope from /api/assistant/identity.
+  window.dispatchEvent(new CustomEvent("m718:account-change", {
+    detail: { accountScope: null, reason: "login" }
+  }));
   try {
     await loadProjects();
     setStatus(message ?? `Signed in as ${session.email || session.userId}; server-verified session.`);

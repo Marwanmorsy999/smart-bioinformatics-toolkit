@@ -88,6 +88,7 @@
           <button id="ra-new-conversation" class="primary-button small-button" type="button">New</button>
         </div>
         <p class="ra-storage-note"><strong>Browser-local only</strong> — not server-stored; cleared by browser data. No cross-device recovery.</p>
+        <p id="ra-identity-note" class="ra-storage-note" role="status">Checking account scope… Conversations are browser-local only, not server-persisted.</p>
 
         <div class="ra-field">
           <label for="ra-conversation-search">Search conversations</label>
@@ -106,10 +107,19 @@
             <h2 id="ra-assistant-title">Research conversation</h2>
             <p id="ra-assistant-state" class="ra-help">Checking provider and project context…</p>
           </div>
-          <span id="ra-run-badge" class="status-chip ra-stored-chip" hidden>Public/reference stored result · not project-owned · not a fresh execution</span>
+          <span id="ra-run-badge" class="status-chip ra-stored-chip" hidden>Awaiting an explicit interpretation</span>
         </header>
 
         <section class="ra-timeline" aria-label="Message timeline">
+          <div id="ra-referenced-result" class="ra-referenced" role="note" hidden>
+            <p class="ra-eyebrow">Referenced result</p>
+            <p class="ra-referenced-id">Run id: <code id="ra-referenced-id"></code></p>
+            <p id="ra-referenced-note" class="ra-help">No request has been made.</p>
+            <div class="ra-referenced-actions">
+              <button id="ra-referenced-explain" class="secondary-button small-button" type="button">Explain this result</button>
+              <button id="ra-referenced-ask" class="quiet-button" type="button">Ask a question about this result</button>
+            </div>
+          </div>
           <ol id="ra-message-list" class="ra-message-list" aria-live="polite" aria-relevant="additions text"></ol>
           <p id="ra-timeline-note" class="ra-timeline-note">No messages yet. Choose a suggested action below to start a deterministic brief.</p>
 
@@ -117,7 +127,7 @@
             <h3 id="ra-suggested-title">Suggested research actions</h3>
             <p class="ra-help">These buttons call a deterministic endpoint directly; they do not just fill a disabled composer.</p>
             <div id="ra-suggested-list" class="ra-suggested-list">
-              <button type="button" class="ra-suggested-button" data-action="understand" data-question="Which taxa are associated with the recorded variables in this project?">Understand a taxa-association question</button>
+              <button type="button" class="ra-suggested-button" data-action="understand" data-question="What association can be tested between taxa and the recorded variables in this project, and what is missing before a comparison plan can be approved?">Explore a taxa–variable association (blocked plan)</button>
               <button type="button" class="ra-suggested-button" data-action="understand" data-question="Are these groups comparable, and what is missing before a comparison?">Understand a group-comparison question</button>
               <button type="button" class="ra-suggested-button" data-action="understand" data-question="Is this dataset suitable for 16S analysis?">Check dataset suitability</button>
               <button type="button" class="ra-suggested-button" data-action="interpret">Explain an available stored result</button>
@@ -125,7 +135,7 @@
           </div>
         </section>
 
-        <div id="ask" class="ra-action-bar">
+        <div id="ask" class="ra-action-bar" tabindex="-1">
           <div class="ra-field">
             <label for="ra-plan-question">Question to plan</label>
             <input id="ra-plan-question" type="text" maxlength="2000" placeholder="e.g. Profile this FASTA with local statistics">
