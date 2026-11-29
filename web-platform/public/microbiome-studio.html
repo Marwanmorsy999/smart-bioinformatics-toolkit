@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F5F7F6">
+  <meta name="description" content="Microbiome Results Studio: explore the genuine Moving Pictures 16S analysis — samples, diversity, taxonomy, community composition, Bray–Curtis ordination, provenance and real result exports.">
+  <title>Microbiome Results Studio — Smart Bioinformatics AI</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/app-views.css">
+  <link rel="stylesheet" href="css/microbiome-studio.css">
+</head>
+<body>
+  <a class="skip-link" href="#studio-main">Skip to main content</a>
+
+  <header class="topbar app-header">
+    <a class="brand" href="index.html" aria-label="Smart Bioinformatics AI home">
+      <img class="brand-logo" src="brand/sbio-logo-primary.svg" alt="Smart Bioinformatics AI" width="245" height="28">
+    </a>
+    <button class="nav-toggle" type="button" aria-label="Open navigation" aria-controls="primary-nav" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
+      <a href="index.html#tools">Tools</a>
+      <a href="workspace.html">Research workspace</a>
+      <a href="phylo.html">Phylogenetics</a>
+      <a href="protein.html">Protein annotation</a>
+      <a href="16s.html">16S</a>
+      <a href="microbiome.html">Microbiome</a>
+      <a href="microbiome-studio.html" aria-current="location">Results Studio</a>
+      <a href="assistant.html">Assistant</a>
+      <a href="history.html">Research history</a>
+      <a href="index.html#about">About</a>
+    </nav>
+    <a class="nav-start-action" href="16s.html" tabindex="-1">Start an analysis</a>
+    <span class="local-badge"><span class="status-dot" aria-hidden="true"></span> Local research view</span>
+  </header>
+
+  <main id="studio-main" class="app-main microbiome-studio-view" tabindex="-1">
+
+    <header class="view-head studio-head">
+      <div>
+        <p class="section-kicker">Results Studio · genuine moving pictures 16S analysis</p>
+        <h1>Microbiome Results Studio</h1>
+        <p class="studio-lead">An interactive view of a completed, verified analysis. Every sample, measurement, taxon and coordinate below is read from the stored result artifact — nothing on this page is synthesised.</p>
+        <p class="studio-runline" id="ov-runline">Loading the stored result…</p>
+      </div>
+      <div class="research-strip" role="note">
+        <span class="privacy-icon" aria-hidden="true">i</span>
+        <p><strong>Read-only research view.</strong> No new analysis is submitted. Results are observational; no group separation, statistical significance or differential abundance is claimed.</p>
+      </div>
+    </header>
+
+    <p id="studio-status" class="studio-status" role="status" aria-live="polite"></p>
+
+    <p id="studio-demo-badge" class="studio-demo-badge" role="note" hidden></p>
+
+    <div id="studio-error" class="studio-error" role="alert" hidden></div>
+
+    <div class="studio-layout">
+      <aside class="studio-toc" aria-label="Studio sections">
+        <p class="toc-title">Explore this result</p>
+        <nav aria-label="Jump to section">
+          <a href="#overview">Overview</a>
+          <a href="#samples">Sample explorer</a>
+          <a href="#diversity">Alpha diversity</a>
+          <a href="#taxonomy">Taxonomy explorer</a>
+          <a href="#composition">Community composition</a>
+          <a href="#ordination">Beta diversity &amp; PCoA</a>
+          <a href="#methods">Methods &amp; provenance</a>
+          <a href="#exports">Exports</a>
+        </nav>
+        <p class="toc-meta" id="toc-meta"></p>
+      </aside>
+
+      <div class="studio-content">
+
+        <!-- A. Research overview -->
+        <section id="overview" class="panel studio-section" aria-labelledby="overview-title">
+          <div class="panel-head"><h2 id="overview-title">Research overview</h2><span class="section-index">A</span></div>
+          <p class="panel-note">What was analysed, what is available, and how it was produced.</p>
+          <div class="ov-grid">
+            <div class="ov-block">
+              <h3>Dataset &amp; analysis identity</h3>
+              <dl id="ov-context" class="kv-list"><dt>Loading…</dt><dd></dd></dl>
+            </div>
+            <div class="ov-block">
+              <h3>Available results</h3>
+              <div id="ov-results" class="ov-results"><p class="muted">Loading…</p></div>
+            </div>
+            <div class="ov-block">
+              <h3>Methods</h3>
+              <div id="ov-methods"><p class="muted">Loading…</p></div>
+            </div>
+            <div class="ov-block">
+              <h3>Execution provenance</h3>
+              <div id="ov-provenance"><p class="muted">Loading…</p></div>
+            </div>
+          </div>
+          <div class="ov-next">
+            <h3>Continue exploring</h3>
+            <p><a href="#samples">Explore samples</a> · <a href="#diversity">Compare alpha diversity</a> · <a href="#taxonomy">Find a taxon</a> · <a href="#ordination">Inspect distances &amp; PCoA</a> · <a href="#exports">Download results</a></p>
+          </div>
+        </section>
+
+        <!-- B. Sample explorer -->
+        <section id="samples" class="panel studio-section" aria-labelledby="samples-title">
+          <div class="panel-head"><h2 id="samples-title">Sample explorer</h2><span class="section-index">B</span></div>
+          <p class="panel-note">Browse, search and select individual samples. Measurements shown are sample-level; they do not represent the whole dataset. Select up to four samples to compare.</p>
+          <div class="controls-row">
+            <div class="field-group">
+              <label for="sb-search">Search samples</label>
+              <input id="sb-search" type="search" placeholder="Sample ID, e.g. L1S105" autocomplete="off">
+            </div>
+            <div class="field-group">
+              <label for="sb-site-filter">Body site</label>
+              <select id="sb-site-filter"><option value="">All body sites</option></select>
+            </div>
+          </div>
+          <p id="sb-count" class="result-count" aria-live="polite"></p>
+          <div id="sb-table" class="table-scroll"></div>
+          <div class="sb-lower">
+            <div class="sb-detail-wrap">
+              <h3>Sample inspection</h3>
+              <div id="sb-detail" class="inspect-box"><p class="muted">Select a sample above to inspect its available measurements.</p></div>
+            </div>
+            <div class="sb-compare-wrap">
+              <h3>Comparison</h3>
+              <div id="sb-compare" class="inspect-box"><p class="muted">Tick “Compare” on sample rows to compare them side by side.</p></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- C. Diversity analysis -->
+        <section id="diversity" class="panel studio-section" aria-labelledby="diversity-title">
+          <div class="panel-head"><h2 id="diversity-title">Alpha diversity</h2><span class="section-index">C</span></div>
+          <p class="panel-note">Observed within-sample values from the retrieved feature table. Select a metric and a sample; hover bars for exact values.</p>
+          <div class="controls-row">
+            <div class="field-group">
+              <label for="dv-metric">Metric</label>
+              <select id="dv-metric">
+                <option value="shannon">Shannon diversity</option>
+                <option value="observed_features">Observed features (ASVs)</option>
+              </select>
+            </div>
+          </div>
+          <div id="dv-chart" class="chart-frame"></div>
+          <div id="dv-defs" class="defs"></div>
+          <h3>Per-sample values</h3>
+          <div id="dv-table" class="table-scroll"></div>
+          <p id="dv-note" class="panel-note"></p>
+        </section>
+
+        <!-- D. Taxonomy explorer -->
+        <section id="taxonomy" class="panel studio-section" aria-labelledby="taxonomy-title">
+          <div class="panel-head"><h2 id="taxonomy-title">Taxonomy explorer</h2><span class="section-index">D</span></div>
+          <p class="panel-note">Genuine classification assignments. Search by taxon name or feature ID; select a row to inspect its full lineage and reported confidence.</p>
+          <div class="controls-row">
+            <div class="field-group">
+              <label for="tx-search">Search taxa</label>
+              <input id="tx-search" type="search" placeholder="e.g. Bacteroides or feature ID" autocomplete="off">
+            </div>
+          </div>
+          <p id="tx-count" class="result-count" aria-live="polite"></p>
+          <div id="tx-table" class="table-scroll"></div>
+          <div id="tx-detail" class="inspect-box"><p class="muted">Select an assignment to inspect its lineage and confidence.</p></div>
+        </section>
+
+        <!-- E. Community composition -->
+        <section id="composition" class="panel studio-section" aria-labelledby="composition-title">
+          <div class="panel-head"><h2 id="composition-title">Community composition</h2><span class="section-index">E</span></div>
+          <p class="panel-note">Per-sample relative abundance computed from real feature-table counts and exported taxonomy. These are sample-level profiles, not a dataset-wide aggregate.</p>
+          <div class="controls-row">
+            <div class="field-group">
+              <label for="cp-sample">Sample</label>
+              <select id="cp-sample"></select>
+            </div>
+            <div class="field-group">
+              <label for="cp-rank">Rank</label>
+              <select id="cp-rank"></select>
+            </div>
+          </div>
+          <div id="cp-chart" class="composition-frame"></div>
+          <p id="cp-note" class="panel-note"></p>
+        </section>
+
+        <!-- F. Beta diversity and ordination -->
+        <section id="ordination" class="panel studio-section" aria-labelledby="ordination-title">
+          <div class="panel-head"><h2 id="ordination-title">Beta diversity &amp; ordination</h2><span class="section-index">F</span></div>
+          <p class="panel-note">Bray–Curtis distances between samples and a principal coordinates (PCoA) view of the same real distance matrix.</p>
+
+          <h3>Inspect a sample pair</h3>
+          <div class="controls-row pair-controls">
+            <div class="field-group">
+              <label for="bd-pair-a">Sample A</label>
+              <select id="bd-pair-a"></select>
+            </div>
+            <div class="field-group">
+              <label for="bd-pair-b">Sample B</label>
+              <select id="bd-pair-b"></select>
+            </div>
+          </div>
+          <div id="bd-pair-value" class="pair-readout"></div>
+
+          <h3>Principal coordinates plot</h3>
+          <div class="controls-row">
+            <div class="field-group">
+              <label for="bd-axes">Axes</label>
+              <select id="bd-axes">
+                <option value="PC1:PC2">PC1 × PC2</option>
+                <option value="PC1:PC3">PC1 × PC3</option>
+                <option value="PC2:PC3">PC2 × PC3</option>
+              </select>
+            </div>
+          </div>
+          <div id="bd-chart" class="chart-frame"></div>
+          <p id="bd-note" class="panel-note"></p>
+
+          <h3>Distance matrix (first 12 samples)</h3>
+          <p class="panel-note">Hover or select a cell to inspect the exact Bray–Curtis distance for that pair. The full matrix is available as an export.</p>
+          <div id="bd-matrix" class="table-scroll matrix-scroll"></div>
+        </section>
+
+        <!-- G. Methods and provenance -->
+        <section id="methods" class="panel studio-section" aria-labelledby="methods-title">
+          <div class="panel-head"><h2 id="methods-title">Methods &amp; provenance</h2><span class="section-index">G</span></div>
+          <p class="panel-note">How this result was produced and what it does not support.</p>
+          <h3>Input dataset</h3>
+          <div id="mp-input"></div>
+          <h3>Analysis methods &amp; tool versions</h3>
+          <div id="mp-tools" class="table-scroll"></div>
+          <h3>Parameters</h3>
+          <div id="mp-params"></div>
+          <h3>Taxonomy reference</h3>
+          <div id="mp-taxref"></div>
+          <h3>Execution metadata</h3>
+          <div id="mp-exec" class="table-scroll"></div>
+          <h3>Result availability</h3>
+          <div id="mp-availability"></div>
+          <h3>Known scientific limitations</h3>
+          <div id="mp-limits"></div>
+        </section>
+
+        <!-- H. Exports -->
+        <section id="exports" class="panel studio-section" aria-labelledby="exports-title">
+          <div class="panel-head"><h2 id="exports-title">Exports</h2><span class="section-index">H</span></div>
+          <p class="panel-note">Download the genuine result files. SHA-256 can be <strong>computed locally in your browser</strong> over the exact bytes downloaded. When a checksum is recorded in the result payload, it is shown for comparison; agreement is a <strong>local checksum calculation compared with a checksum supplied alongside this same response</strong>, which is <strong>not</strong> independent upstream source-artifact integrity verification. <strong>No independently stored expected checksum is available to this page</strong>, so no independent comparison is performed here. Actual source-artifact integrity verification is reported separately (see Methods &amp; provenance; a provider-reported MD5 fallback such as SILVA MD5 is not source-file integrity verification). If your browser lacks Web Crypto, the file still downloads and the checksum step is skipped with a clear notice. Export bytes are preserved exactly; no line-ending conversion, normalization, or regeneration is applied by this page, and any unavoidable server-side transformation is disclosed. See each export's source and filename; untouched original artifacts remain available through the server recovery view.</p>
+          <div id="ex-list" class="export-list"></div>
+          <p id="ex-status" class="export-status" role="status" aria-live="polite"></p>
+          <div id="ex-recovery"></div>
+        </section>
+
+      </div>
+    </div>
+
+  </main>
+
+  <footer class="site-footer app-footer">
+    <div class="footer-grid">
+      <div>
+        <div class="footer-brand">
+          <img class="footer-logo" src="brand/sbio-logo-dark.svg" alt="Smart Bioinformatics AI" width="245" height="28">
+        </div>
+        <p>A precise, research-grade workspace for scientific analysis. Inspect the inputs, keep the outputs, and read the caveats.</p>
+      </div>
+      <div>
+        <h2 class="footer-heading">Analyze</h2>
+        <ul class="footer-links">
+          <li><a href="16s.html">16S identification</a></li>
+          <li><a href="phylo.html">Phylogenetics</a></li>
+          <li><a href="protein.html">Protein annotation</a></li>
+          <li><a href="microbiome.html">Microbiome workflow</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2 class="footer-heading">Research</h2>
+        <ul class="footer-links">
+          <li><a href="microbiome-studio.html">Results Studio</a></li>
+          <li><a href="workspace.html">Research workspace</a></li>
+          <li><a href="history.html">Research history</a></li>
+          <li><a href="assistant.html">AI assistant</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2 class="footer-heading">About</h2>
+        <ul class="footer-links">
+          <li><a href="index.html#about">About</a></li>
+          <li><a href="benchmark.html#bench-limits-title">Known limitations</a></li>
+          <li><a href="research-use.html">Research-use policy</a></li>
+        </ul>
+      </div>
+    </div>
+    <p class="footer-disclaimer">Research and educational use only. Results require independent scientific interpretation. <a href="research-use.html">Full research-use statement</a>.</p>
+    <div class="footer-bottom"><span>Smart Bioinformatics AI</span></div>
+  </footer>
+
+  <script src="js/nav.js"></script>
+  <script type="module" src="js/microbiome-studio.js"></script>
+</body>
+</html>

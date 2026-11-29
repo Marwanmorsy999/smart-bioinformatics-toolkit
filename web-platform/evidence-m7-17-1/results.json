@@ -1,0 +1,1047 @@
+[
+  {
+    "name": "science.run_identity",
+    "pass": true,
+    "detail": "job_a8817e35d7534d98 · status succeeded · public dataset · 34 samples · execution real"
+  },
+  {
+    "name": "science.34_samples",
+    "pass": true,
+    "detail": "Showing 34 of 34 samples."
+  },
+  {
+    "name": "science.alpha_34",
+    "pass": true,
+    "detail": "rows 34"
+  },
+  {
+    "name": "science.taxonomy_702",
+    "pass": true,
+    "detail": "702 assignment(s) found; showing first 500 (display limit 500)."
+  },
+  {
+    "name": "science.charts",
+    "pass": true,
+    "detail": "alpha 1 pcoa 1"
+  },
+  {
+    "name": "science.pcoa_variance",
+    "pass": true,
+    "detail": "-0.51-0.34-0.29-0.16-0.080.010.130.190.350.36PC1 (50.61% of variance)PC2 (34.49% of variance)L1S105 · PC1 -0.507929 · PC2 -0.136663L1S105L1S140 · PC1 -0.506553 "
+  },
+  {
+    "name": "science.bray_curtis_pair",
+    "pass": true,
+    "detail": "Bray–Curtis distance, L1S105 ↔ L1S140: 0.684022"
+  },
+  {
+    "name": "science.faith_pd_unavailable",
+    "pass": true,
+    "detail": "L1S105\t60\t2.630248\t—"
+  },
+  {
+    "name": "science.faith_pd_rooted_tree",
+    "pass": true,
+    "detail": "Shannon diversity\n\nEntropy-based within-sample diversity computed from the retrieved feature-table counts. Higher values indicate more even, richer communities within one sample.\n\nObserved features (A"
+  },
+  {
+    "name": "science.per_sample_qc_unavailable",
+    "pass": true,
+    "detail": "Integrity: passed\nFeature coverage: 702 features; 702 representative sequences; 34 samples\nAssignable reads: 134820\nQIIME 2 artifact availability: per-sample QC is unavailable (No tool QC artifact was"
+  },
+  {
+    "name": "science.vsearch_qza_unparsed",
+    "pass": true,
+    "detail": "Integrity: passed\nFeature coverage: 702 features; 702 representative sequences; 34 samples\nAssignable reads: 134820\nQIIME 2 artifact availability: per-sample QC is unavailable (No tool QC artifact was retrieved. Bounded plan-time sample val"
+  },
+  {
+    "name": "science.silva_md5_not_integrity",
+    "pass": true,
+    "detail": "Reference identity (as recorded): Silva 138 99% OTUs full-length sequences\nCompatible QIIME 2: 2024.5–2026.1\nVerification basis: local_sha256_and_size_with_verified_url_import_provenance\nLive classifier option: not exposed (No classifier/re"
+  },
+  {
+    "name": "science.provenance",
+    "pass": true,
+    "detail": "STEP\tSTATUS\tPROVIDER JOB\tTOOL\tVERSION\nimport_reads\tsucceeded\t4838ba20a6d86765c80a3b8648ead0bb\tupload1\t—\ndemux\tsucceeded\t"
+  },
+  {
+    "name": "science.taxonomy_limits",
+    "pass": true,
+    "detail": "702 assignment(s) found; showing first 500 (display limit 500)."
+  },
+  {
+    "name": "science.no_significance_claim",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "science.metadata_sha256_full",
+    "pass": true,
+    "detail": "Dataset\nMoving Pictures 16S tutorial dataset (public)\nSamples\n34\nInput files\nsequences.fastq.gz, barcodes.fastq.gz, sample-metadata.tsv\nMetadata SHA-256\n245f8e3"
+  },
+  {
+    "name": "science.no_console_errors",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "science.no_page_errors",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "science.no_failed_requests",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "M1.no_page_overflow_390",
+    "pass": true,
+    "detail": "overflow=false"
+  },
+  {
+    "name": "M1.no_document_overflow_conceal",
+    "pass": true,
+    "detail": "{\"ox\":\"visible\",\"oy\":\"visible\"}"
+  },
+  {
+    "name": "M1.sections_usable_width",
+    "pass": true,
+    "detail": "{\"count\":8,\"problems\":[],\"vw\":390}"
+  },
+  {
+    "name": "M1.long_notes_wrap",
+    "pass": true,
+    "detail": "{\"checked\":81,\"problems\":[]}"
+  },
+  {
+    "name": "M1.long_hashes_readable",
+    "pass": true,
+    "detail": "{\"found\":29,\"problems\":[],\"vw\":390}"
+  },
+  {
+    "name": "M1.sha256_not_truncated",
+    "pass": true,
+    "detail": "Dataset\nMoving Pictures 16S tutorial dataset (public)\nSamples\n34\nInput files\nsequences.fastq.gz, barcodes.fastq.gz, sample-metadata.tsv\nMetadata SHA-256\n245f8e389ddf3dd05a95d870d214de918a06d03c5ce1775"
+  },
+  {
+    "name": "M1.hashes_copyable",
+    "pass": true,
+    "detail": "copy buttons 8"
+  },
+  {
+    "name": "L1.no_zero_percent_for_missing",
+    "pass": true,
+    "detail": "Sample L1S105 · 100 assigned reads · rank phylum\n\nValidA\n50.00%\nValidB\n25.00%\nMissing\nunavailable\nNullFrac\nunavailable\nBadString\nunavailable\nTooBig\nunavailable\nNegative\nunavailable\nEmptyStr\nunavailable\n\nUnclassified reads in this sample: 0."
+  },
+  {
+    "name": "L1.no_NaN",
+    "pass": true,
+    "detail": "Sample L1S105 · 100 assigned reads · rank phylum\n\nValidA\n50.00%\nValidB\n25.00%\nMissing\nunavailable\nNullFrac\nunavailable\nBadString\nunavailable\nTooBig\nunavailable\nNegative\nunavailable\nEmptyStr\nunavailable\n\nUnclassified reads in this sample: 0."
+  },
+  {
+    "name": "L1.unavailable_label",
+    "pass": true,
+    "detail": "Sample L1S105 · 100 assigned reads · rank phylum\n\nValidA\n50.00%\nValidB\n25.00%\nMissing\nunavailable\nNullFrac\nunavailable\nBadString\nunavailable\nTooBig\nunavailable\nNegative\nunavailable\nEmptyStr\nunavailable\n\nUnclassified reads in this sample: 0."
+  },
+  {
+    "name": "L1.invalid_rows_present",
+    "pass": true,
+    "detail": "invalid rows 6"
+  },
+  {
+    "name": "L1.invalid_no_bar",
+    "pass": true,
+    "detail": "invalid bars 0"
+  },
+  {
+    "name": "L1.valid_rendered",
+    "pass": true,
+    "detail": "Sample L1S105 · 100 assigned reads · rank phylum\n\nValidA\n50.00%\nValidB\n25.00%\nMissing\nunavailable\nNullFrac\nunavailable\nBadString\nunavailable\nTooBig\nunavailable\nNegative\nunavailable\nEmptyStr\nunavailable\n\nUnclassified reads in this sample: 0."
+  },
+  {
+    "name": "L1.valid_bars",
+    "pass": true,
+    "detail": "valid bars 2"
+  },
+  {
+    "name": "L1.not_zero_substituted",
+    "pass": true,
+    "detail": "Composition is computed from real feature-table counts and genuine exported taxonomy text (basis: test-double). Bars show one selected sample only; no cross-sam"
+  },
+  {
+    "name": "L2.demo_only_when_absent",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L2.demo_clearly_identified",
+    "pass": true,
+    "detail": "Demonstration dataset — job_a8817e35d7534d98 · explicitly allowlisted public run · read-only · nothing was loaded in place of a requested private run."
+  },
+  {
+    "name": "L2.demo_uses_default_when_no_id",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L2.invalid_rejected(\"not-a-real-id\")",
+    "pass": true,
+    "detail": "err=Invalid run identifier. The supplied run_id is not a valid result reference (exp reqs=0"
+  },
+  {
+    "name": "L2.no_demo_substitution(\"not-a-real-id\")",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L2.invalid_rejected(\"job_xyz\")",
+    "pass": true,
+    "detail": "err=Invalid run identifier. The supplied run_id is not a valid result reference (exp reqs=0"
+  },
+  {
+    "name": "L2.no_demo_substitution(\"job_xyz\")",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L2.invalid_rejected(\"job_AAAAAAAAAAAAAAAA\")",
+    "pass": true,
+    "detail": "err=Invalid run identifier. The supplied run_id is not a valid result reference (exp reqs=0"
+  },
+  {
+    "name": "L2.no_demo_substitution(\"job_AAAAAAAAAAAAAAAA\")",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L2.invalid_rejected(\"job_12345\")",
+    "pass": true,
+    "detail": "err=Invalid run identifier. The supplied run_id is not a valid result reference (exp reqs=0"
+  },
+  {
+    "name": "L2.no_demo_substitution(\"job_12345\")",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L2.invalid_rejected(\"\")",
+    "pass": true,
+    "detail": "err=Invalid run identifier. The supplied run_id is not a valid result reference (exp reqs=0"
+  },
+  {
+    "name": "L2.no_demo_substitution(\"\")",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L2.invalid_rejected(\"job_a8817e35d7534d98EXTRA\")",
+    "pass": true,
+    "detail": "err=Invalid run identifier. The supplied run_id is not a valid result reference (exp reqs=0"
+  },
+  {
+    "name": "L2.no_demo_substitution(\"job_a8817e35d7534d98EXTRA\")",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L2.invalid_rejected(\"job_gggggggggggggggg\")",
+    "pass": true,
+    "detail": "err=Invalid run identifier. The supplied run_id is not a valid result reference (exp reqs=0"
+  },
+  {
+    "name": "L2.no_demo_substitution(\"job_gggggggggggggggg\")",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L2.invalid_rejected(\"../../etc\")",
+    "pass": true,
+    "detail": "err=Invalid run identifier. The supplied run_id is not a valid result reference (exp reqs=0"
+  },
+  {
+    "name": "L2.no_demo_substitution(\"../../etc\")",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L2.invalid_rejected(\"job_a8817e35d7534d98 \")",
+    "pass": true,
+    "detail": "err=Invalid run identifier. The supplied run_id is not a valid result reference (exp reqs=0"
+  },
+  {
+    "name": "L2.no_demo_substitution(\"job_a8817e35d7534d98 \")",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L2.invalid_rejected(\"JOB_a8817e35d7534d98\")",
+    "pass": true,
+    "detail": "err=Invalid run identifier. The supplied run_id is not a valid result reference (exp reqs=0"
+  },
+  {
+    "name": "L2.no_demo_substitution(\"JOB_a8817e35d7534d98\")",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L2.valid_format_404_no_demo",
+    "pass": true,
+    "detail": "demo=false"
+  },
+  {
+    "name": "L3.repeated_loads_no_duplication",
+    "pass": true,
+    "detail": "samples=34 exports=8 alpha=34"
+  },
+  {
+    "name": "L3.no_duplicate_listeners",
+    "pass": true,
+    "detail": "{\"sbSearch\":1,\"sbSite\":1,\"dvMetric\":1,\"txSearch\":1,\"cpSample\":1,\"cpRank\":1,\"bdA\":1,\"bdB\":1,\"bdAxes\":1}"
+  },
+  {
+    "name": "L3.no_duplicate_observers",
+    "pass": true,
+    "detail": "{\"count\":3,\"targets\":24,\"has\":true}"
+  },
+  {
+    "name": "L3.single_handler_after_repeats",
+    "pass": true,
+    "detail": "Showing 1 of 34 samples."
+  },
+  {
+    "name": "L3.failure_shows_error",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L3.failure_not_permanently_blank",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L3.failed_then_success_restores",
+    "pass": true,
+    "detail": "Showing 34 of 34 samples. layout=true errHidden=true"
+  },
+  {
+    "name": "L3.overlapping_requests_safe",
+    "pass": true,
+    "detail": "final=222 reqs=2"
+  },
+  {
+    "name": "L4.local_checksum_calc",
+    "pass": true,
+    "detail": "exports\nh\n\ndownload the genuine result files. sha-256 can be computed locally in your browser over the exact bytes downl"
+  },
+  {
+    "name": "L4.independently_stored_expected",
+    "pass": true,
+    "detail": "exports\nh\n\ndownload the genuine result files. sha-256 can be computed locally in your browser over the exact bytes downloaded. when a checksum is recorded in the result payload, it is shown for compar"
+  },
+  {
+    "name": "L4.not_independent_upstream",
+    "pass": true,
+    "detail": "exports\nh\n\ndownload the genuine result files. sha-256 can be computed locally in your browser over the exact bytes downloaded. when a checksum is recorded in the result payload, it is shown for comparison; agreement is a local checksum calculation compared with a checksum supplied alongside this sam"
+  },
+  {
+    "name": "L4.source_artifact_integrity_separate",
+    "pass": true,
+    "detail": "exports\nh\n\ndownload the genuine result files. sha-256 can be computed locally in your browser over the exact bytes downloaded. when a checksum is recorded in the result payload, it is shown for comparison; agreement is a local checksum calculation compared with a checksum supplied alongside this sam"
+  },
+  {
+    "name": "L4.download_status_local_calc",
+    "pass": true,
+    "detail": "alpha-diversity.tsv: downloaded. local sha-256 46a0cfb5392b44b56b4e3a48b638eb23958ba5edc072415c541fc8369fad4d9b. matches the checksum recorded in the same resul"
+  },
+  {
+    "name": "L4.download_status_not_independent",
+    "pass": true,
+    "detail": "alpha-diversity.tsv: downloaded. local sha-256 46a0cfb5392b44b56b4e3a48b638eb23958ba5edc072415c541fc8369fad4d9b. matches the checksum recorded in the same result payload. this is a local checksum calculation compared with a checksum supplie"
+  },
+  {
+    "name": "L4.no_overclaim",
+    "pass": true,
+    "detail": "alpha-diversity.tsv: downloaded. local sha-256 46a0cfb5392b44b56b4e3a48b638eb23958ba5edc072415c541fc8369fad4d9b. matches the checksum recorded in the same result payload. this is a local checksum calc"
+  },
+  {
+    "name": "L9.export_count_8",
+    "pass": true,
+    "detail": "8"
+  },
+  {
+    "name": "L9.eight_genuine_names",
+    "pass": true,
+    "detail": "alpha-diversity.tsv,distance-matrix.tsv,feature-table.tsv,manifest.json,pcoa-coordinates.tsv,rep-seqs.fasta,report.txt,taxonomy.tsv"
+  },
+  {
+    "name": "L9.filename(feature-table.tsv)",
+    "pass": true,
+    "detail": "feature-table.tsv"
+  },
+  {
+    "name": "L5.bytes_preserved(feature-table.tsv)",
+    "pass": true,
+    "detail": "len 72865 vs 72865"
+  },
+  {
+    "name": "L5.no_lineending_conversion(feature-table.tsv)",
+    "pass": true,
+    "detail": "origCRLF=false dlCRLF=false"
+  },
+  {
+    "name": "L4.checksum_matches(feature-table.tsv)",
+    "pass": true,
+    "detail": "ba92b7020d63f5679c43c79832f9c6a2c244faed2b4ef824fdec746b06c0f697 vs ba92b7020d63f5679c43c79832f9c6a2c244faed2b4ef824fdec746b06c0f697"
+  },
+  {
+    "name": "M1.stored_checksum_full(feature-table.tsv)",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L9.mime(feature-table.tsv)",
+    "pass": true,
+    "detail": "text/tab-separated-values;charset=utf-8 expected text/tab-separated-values;charset=utf-8"
+  },
+  {
+    "name": "L9.download_status(feature-table.tsv)",
+    "pass": true,
+    "detail": "feature-table.tsv: downloaded. Local SHA-256 ba92b7020d63f5679c43c79832f9c6a2c244faed2b4ef824fdec746b06c0f697. MATCHES t"
+  },
+  {
+    "name": "L9.filename(rep-seqs.fasta)",
+    "pass": true,
+    "detail": "rep-seqs.fasta"
+  },
+  {
+    "name": "L5.bytes_preserved(rep-seqs.fasta)",
+    "pass": true,
+    "detail": "len 111617 vs 111617"
+  },
+  {
+    "name": "L5.no_lineending_conversion(rep-seqs.fasta)",
+    "pass": true,
+    "detail": "origCRLF=false dlCRLF=false"
+  },
+  {
+    "name": "L4.checksum_matches(rep-seqs.fasta)",
+    "pass": true,
+    "detail": "9531728c0b00278c47980de8e511bfd09b61c8aefabfa304190afe30e86f6c6c vs 9531728c0b00278c47980de8e511bfd09b61c8aefabfa304190afe30e86f6c6c"
+  },
+  {
+    "name": "M1.stored_checksum_full(rep-seqs.fasta)",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L9.mime(rep-seqs.fasta)",
+    "pass": true,
+    "detail": "text/x-fasta;charset=utf-8 expected text/x-fasta;charset=utf-8"
+  },
+  {
+    "name": "L9.download_status(rep-seqs.fasta)",
+    "pass": true,
+    "detail": "rep-seqs.fasta: downloaded. Local SHA-256 9531728c0b00278c47980de8e511bfd09b61c8aefabfa304190afe30e86f6c6c. MATCHES the "
+  },
+  {
+    "name": "L9.filename(taxonomy.tsv)",
+    "pass": true,
+    "detail": "taxonomy.tsv"
+  },
+  {
+    "name": "L5.bytes_preserved(taxonomy.tsv)",
+    "pass": true,
+    "detail": "len 104207 vs 104207"
+  },
+  {
+    "name": "L5.no_lineending_conversion(taxonomy.tsv)",
+    "pass": true,
+    "detail": "origCRLF=false dlCRLF=false"
+  },
+  {
+    "name": "L4.checksum_matches(taxonomy.tsv)",
+    "pass": true,
+    "detail": "db26f6dab6d5347e1ff454baa76d164f9849a12221d4b976c24ba0cbcd54b85f vs db26f6dab6d5347e1ff454baa76d164f9849a12221d4b976c24ba0cbcd54b85f"
+  },
+  {
+    "name": "M1.stored_checksum_full(taxonomy.tsv)",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L9.mime(taxonomy.tsv)",
+    "pass": true,
+    "detail": "text/tab-separated-values;charset=utf-8 expected text/tab-separated-values;charset=utf-8"
+  },
+  {
+    "name": "L9.download_status(taxonomy.tsv)",
+    "pass": true,
+    "detail": "taxonomy.tsv: downloaded. Local SHA-256 db26f6dab6d5347e1ff454baa76d164f9849a12221d4b976c24ba0cbcd54b85f. MATCHES the ch"
+  },
+  {
+    "name": "L9.filename(alpha-diversity.tsv)",
+    "pass": true,
+    "detail": "alpha-diversity.tsv"
+  },
+  {
+    "name": "L5.bytes_preserved(alpha-diversity.tsv)",
+    "pass": true,
+    "detail": "len 716 vs 716"
+  },
+  {
+    "name": "L5.no_lineending_conversion(alpha-diversity.tsv)",
+    "pass": true,
+    "detail": "origCRLF=false dlCRLF=false"
+  },
+  {
+    "name": "L4.checksum_matches(alpha-diversity.tsv)",
+    "pass": true,
+    "detail": "46a0cfb5392b44b56b4e3a48b638eb23958ba5edc072415c541fc8369fad4d9b vs 46a0cfb5392b44b56b4e3a48b638eb23958ba5edc072415c541fc8369fad4d9b"
+  },
+  {
+    "name": "M1.stored_checksum_full(alpha-diversity.tsv)",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L9.mime(alpha-diversity.tsv)",
+    "pass": true,
+    "detail": "text/tab-separated-values;charset=utf-8 expected text/tab-separated-values;charset=utf-8"
+  },
+  {
+    "name": "L9.download_status(alpha-diversity.tsv)",
+    "pass": true,
+    "detail": "alpha-diversity.tsv: downloaded. Local SHA-256 46a0cfb5392b44b56b4e3a48b638eb23958ba5edc072415c541fc8369fad4d9b. MATCHES"
+  },
+  {
+    "name": "L9.filename(distance-matrix.tsv)",
+    "pass": true,
+    "detail": "distance-matrix.tsv"
+  },
+  {
+    "name": "L5.bytes_preserved(distance-matrix.tsv)",
+    "pass": true,
+    "detail": "len 10044 vs 10044"
+  },
+  {
+    "name": "L5.no_lineending_conversion(distance-matrix.tsv)",
+    "pass": true,
+    "detail": "origCRLF=false dlCRLF=false"
+  },
+  {
+    "name": "L4.checksum_matches(distance-matrix.tsv)",
+    "pass": true,
+    "detail": "b3a2bd944d0f6a44eb70e227d9cc15c02a0fb29a004f9397a7c97d08db107142 vs b3a2bd944d0f6a44eb70e227d9cc15c02a0fb29a004f9397a7c97d08db107142"
+  },
+  {
+    "name": "M1.stored_checksum_full(distance-matrix.tsv)",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L9.mime(distance-matrix.tsv)",
+    "pass": true,
+    "detail": "text/tab-separated-values;charset=utf-8 expected text/tab-separated-values;charset=utf-8"
+  },
+  {
+    "name": "L9.download_status(distance-matrix.tsv)",
+    "pass": true,
+    "detail": "distance-matrix.tsv: downloaded. Local SHA-256 b3a2bd944d0f6a44eb70e227d9cc15c02a0fb29a004f9397a7c97d08db107142. MATCHES"
+  },
+  {
+    "name": "L9.filename(pcoa-coordinates.tsv)",
+    "pass": true,
+    "detail": "pcoa-coordinates.tsv"
+  },
+  {
+    "name": "L5.bytes_preserved(pcoa-coordinates.tsv)",
+    "pass": true,
+    "detail": "len 1310 vs 1310"
+  },
+  {
+    "name": "L5.no_lineending_conversion(pcoa-coordinates.tsv)",
+    "pass": true,
+    "detail": "origCRLF=false dlCRLF=false"
+  },
+  {
+    "name": "L4.checksum_matches(pcoa-coordinates.tsv)",
+    "pass": true,
+    "detail": "a66e7927b83bd580f6bb7f2f89d4b78eae3a068cb505a494a1568cf7cf12eb55 vs a66e7927b83bd580f6bb7f2f89d4b78eae3a068cb505a494a1568cf7cf12eb55"
+  },
+  {
+    "name": "M1.stored_checksum_full(pcoa-coordinates.tsv)",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L9.mime(pcoa-coordinates.tsv)",
+    "pass": true,
+    "detail": "text/tab-separated-values;charset=utf-8 expected text/tab-separated-values;charset=utf-8"
+  },
+  {
+    "name": "L9.download_status(pcoa-coordinates.tsv)",
+    "pass": true,
+    "detail": "pcoa-coordinates.tsv: downloaded. Local SHA-256 a66e7927b83bd580f6bb7f2f89d4b78eae3a068cb505a494a1568cf7cf12eb55. MATCHE"
+  },
+  {
+    "name": "L9.filename(report.txt)",
+    "pass": true,
+    "detail": "report.txt"
+  },
+  {
+    "name": "L5.bytes_preserved(report.txt)",
+    "pass": true,
+    "detail": "len 1356 vs 1356"
+  },
+  {
+    "name": "L5.no_lineending_conversion(report.txt)",
+    "pass": true,
+    "detail": "origCRLF=false dlCRLF=false"
+  },
+  {
+    "name": "L4.checksum_matches(report.txt)",
+    "pass": true,
+    "detail": "0e25b060701b88d32bc77560697500eb33e33dce9b96b7f45d1e275bdeb6920c vs 0e25b060701b88d32bc77560697500eb33e33dce9b96b7f45d1e275bdeb6920c"
+  },
+  {
+    "name": "M1.stored_checksum_full(report.txt)",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L9.mime(report.txt)",
+    "pass": true,
+    "detail": "text/plain;charset=utf-8 expected text/plain;charset=utf-8"
+  },
+  {
+    "name": "L9.download_status(report.txt)",
+    "pass": true,
+    "detail": "report.txt: downloaded. Local SHA-256 0e25b060701b88d32bc77560697500eb33e33dce9b96b7f45d1e275bdeb6920c. MATCHES the chec"
+  },
+  {
+    "name": "L9.filename(manifest.json)",
+    "pass": true,
+    "detail": "manifest.json"
+  },
+  {
+    "name": "L5.bytes_preserved(manifest.json)",
+    "pass": true,
+    "detail": "len 7459 vs 7459"
+  },
+  {
+    "name": "L5.no_lineending_conversion(manifest.json)",
+    "pass": true,
+    "detail": "origCRLF=false dlCRLF=false"
+  },
+  {
+    "name": "L4.checksum_matches(manifest.json)",
+    "pass": true,
+    "detail": "42df92b5edfa560ba1b71e5b04e9c1e80fba9c9f86bf3bed2c200efdeef9311b vs 42df92b5edfa560ba1b71e5b04e9c1e80fba9c9f86bf3bed2c200efdeef9311b"
+  },
+  {
+    "name": "M1.stored_checksum_full(manifest.json)",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "L9.mime(manifest.json)",
+    "pass": true,
+    "detail": "application/json expected application/json"
+  },
+  {
+    "name": "L9.download_status(manifest.json)",
+    "pass": true,
+    "detail": "manifest.json: downloaded. Local SHA-256 42df92b5edfa560ba1b71e5b04e9c1e80fba9c9f86bf3bed2c200efdeef9311b. MATCHES the c"
+  },
+  {
+    "name": "L9.mime_map(feature-table.tsv)",
+    "pass": true,
+    "detail": "text/tab-separated-values;charset=utf-8 != text/tab-separated-values;charset=utf-8"
+  },
+  {
+    "name": "L9.mime_map(rep-seqs.fasta)",
+    "pass": true,
+    "detail": "text/x-fasta;charset=utf-8 != text/x-fasta;charset=utf-8"
+  },
+  {
+    "name": "L9.mime_map(taxonomy.tsv)",
+    "pass": true,
+    "detail": "text/tab-separated-values;charset=utf-8 != text/tab-separated-values;charset=utf-8"
+  },
+  {
+    "name": "L9.mime_map(alpha-diversity.tsv)",
+    "pass": true,
+    "detail": "text/tab-separated-values;charset=utf-8 != text/tab-separated-values;charset=utf-8"
+  },
+  {
+    "name": "L9.mime_map(distance-matrix.tsv)",
+    "pass": true,
+    "detail": "text/tab-separated-values;charset=utf-8 != text/tab-separated-values;charset=utf-8"
+  },
+  {
+    "name": "L9.mime_map(pcoa-coordinates.tsv)",
+    "pass": true,
+    "detail": "text/tab-separated-values;charset=utf-8 != text/tab-separated-values;charset=utf-8"
+  },
+  {
+    "name": "L9.mime_map(report.txt)",
+    "pass": true,
+    "detail": "text/plain;charset=utf-8 != text/plain;charset=utf-8"
+  },
+  {
+    "name": "L9.mime_map(manifest.json)",
+    "pass": true,
+    "detail": "application/json != application/json"
+  },
+  {
+    "name": "L6.subtle_detected_missing",
+    "pass": true,
+    "detail": "hasSubtle=false"
+  },
+  {
+    "name": "L6.download_still_works",
+    "pass": true,
+    "detail": "72865"
+  },
+  {
+    "name": "L6.bytes_still_preserved",
+    "pass": true,
+    "detail": "72865"
+  },
+  {
+    "name": "L6.clear_checksum_unavailable",
+    "pass": true,
+    "detail": "feature-table.tsv: downloaded. checksum could not be calculated in this browser: web crypto (crypto.subtle) is unavailable. the file was still downloaded; verify its sha-256 with a trusted external tool. a checksum was recorded in the paylo"
+  },
+  {
+    "name": "L6.not_integrity_guarantee",
+    "pass": true,
+    "detail": "feature-table.tsv: downloaded. checksum could not be calculated in this browser: web crypto (crypto.subtle) is unavailable. the file was still downloaded; verify its sha-256 with a trusted external tool. a checksum was recorded in the paylo"
+  },
+  {
+    "name": "L7.reject(\"javascript:alert(document.cookie)\")",
+    "pass": true,
+    "detail": "href=/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.no_open_redirect(\"javascript:alert(document.cookie)\")",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.reject(\"JaVaScRiPt:alert(1)\")",
+    "pass": true,
+    "detail": "href=/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.no_open_redirect(\"JaVaScRiPt:alert(1)\")",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.reject(\"javascript:alert(1)//\")",
+    "pass": true,
+    "detail": "href=/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.no_open_redirect(\"javascript:alert(1)//\")",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.reject(\"data:text/html,<script>alert(1)</script)",
+    "pass": true,
+    "detail": "href=/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.no_open_redirect(\"data:text/html,<script>alert(1)</script)",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.reject(\"vbscript:msgbox(1)\")",
+    "pass": true,
+    "detail": "href=/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.no_open_redirect(\"vbscript:msgbox(1)\")",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.reject(\"file:///etc/passwd\")",
+    "pass": true,
+    "detail": "href=/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.no_open_redirect(\"file:///etc/passwd\")",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.reject(\"http://evil.example/steal\")",
+    "pass": true,
+    "detail": "href=/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.no_open_redirect(\"http://evil.example/steal\")",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.reject(\"https://evil.example/steal\")",
+    "pass": true,
+    "detail": "href=/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.no_open_redirect(\"https://evil.example/steal\")",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.reject(\"//evil.example/steal\")",
+    "pass": true,
+    "detail": "href=/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.no_open_redirect(\"//evil.example/steal\")",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.reject(\"\\\\\\\\evil.example\\\\share\")",
+    "pass": true,
+    "detail": "href=/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.no_open_redirect(\"\\\\\\\\evil.example\\\\share\")",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.reject(\"https://user:pass@evil.example/\")",
+    "pass": true,
+    "detail": "href=/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.no_open_redirect(\"https://user:pass@evil.example/\")",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.reject(\"https://127.0.0.1.evil.example/job_a881)",
+    "pass": true,
+    "detail": "href=/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.no_open_redirect(\"https://127.0.0.1.evil.example/job_a881)",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.reject(\"not a url :::: ////\")",
+    "pass": true,
+    "detail": "href=/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.no_open_redirect(\"not a url :::: ////\")",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.reject(\"javascript&colon;alert(1)\")",
+    "pass": true,
+    "detail": "href=/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.no_open_redirect(\"javascript&colon;alert(1)\")",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.reject(\"http://\")",
+    "pass": true,
+    "detail": "href=/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.no_open_redirect(\"http://\")",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.reject(\"http://[::1\")",
+    "pass": true,
+    "detail": "href=/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.no_open_redirect(\"http://[::1\")",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.reject(\"http://127.0.0.1:badport/x\")",
+    "pass": true,
+    "detail": "href=/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.no_open_redirect(\"http://127.0.0.1:badport/x\")",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.reject(\"ftp://127.0.0.1/x\")",
+    "pass": true,
+    "detail": "href=/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.no_open_redirect(\"ftp://127.0.0.1/x\")",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.reject(\"\")",
+    "pass": true,
+    "detail": "href=/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.no_open_redirect(\"\")",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.safe_relative_allowed",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L7.approved_http_same_origin_allowed",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/runs/job_a8817e35d7534d98/recovery"
+  },
+  {
+    "name": "L8.single_rank_hidden_or_disabled",
+    "pass": true,
+    "detail": "hidden=true disabled=true"
+  },
+  {
+    "name": "L8.multi_rank_visible_enabled",
+    "pass": true,
+    "detail": "hidden=false disabled=false opts=2"
+  },
+  {
+    "name": "L8.rank_selector_functional",
+    "pass": true,
+    "detail": "Sample S1 · 7141 assigned reads · rank genus\n\nBacteroidota_g => Sample S1 · 7141 assigned reads · rank genus\n\nBacteroidota_g"
+  },
+  {
+    "name": "API.public_demo_success",
+    "pass": true,
+    "detail": "Loaded genuine result job_a8817e35d7534d98. All values below are read from the stored artifact."
+  },
+  {
+    "name": "API.authenticated_owner_success",
+    "pass": true,
+    "detail": "Loaded genuine result job_1111111111111111. All values below are read from the stored artifact."
+  },
+  {
+    "name": "API.owner_not_demo",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "API.401_signin_required",
+    "pass": true,
+    "detail": "Sign-in required (HTTP 401). Sign-in required A verified human session is needed; private results require their verified human owner to authenticate. The stored"
+  },
+  {
+    "name": "API.401_no_demo_substitution",
+    "pass": true,
+    "detail": "sawDemo=false"
+  },
+  {
+    "name": "API.401_no_fabricated_content",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "API.403_no_access",
+    "pass": true,
+    "detail": "Access denied (HTTP 403). No access You do not have access to this result; ownership is verified server-side. The stored result could not be retrieved. No scien"
+  },
+  {
+    "name": "API.403_not_missing_dataset",
+    "pass": true,
+    "detail": "Access denied (HTTP 403). No access You do not have access to this result; ownership is verified server-side. The stored result could not be retrieved. No scien"
+  },
+  {
+    "name": "API.403_no_demo_substitution",
+    "pass": true,
+    "detail": "sawDemo=false"
+  },
+  {
+    "name": "API.403_no_fabricated_content",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "API.404_missing",
+    "pass": true,
+    "detail": "Result not found (HTTP 404). No stored microbiome run matches this reference. No stored result matches this reference, or its existence is deliberately not disc"
+  },
+  {
+    "name": "API.404_no_demo_substitution",
+    "pass": true,
+    "detail": "sawDemo=false"
+  },
+  {
+    "name": "API.404_no_fabricated_content",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "API.409_running_or_incomplete",
+    "pass": true,
+    "detail": "Result not ready (HTTP 409). No result has been stored for this run yet The analysis is still running or the stored result is incomplete; no result was reconstr"
+  },
+  {
+    "name": "API.409_no_demo_substitution",
+    "pass": true,
+    "detail": "sawDemo=false"
+  },
+  {
+    "name": "API.409_no_reconstructed_result",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "API.503_service_unavailable",
+    "pass": true,
+    "detail": "Service unavailable (HTTP 503). AI database binding is unavailable. The result service or its configuration is unavailable; nothing was fabricated. The stored r"
+  },
+  {
+    "name": "API.503_no_demo_substitution",
+    "pass": true,
+    "detail": "sawDemo=false"
+  },
+  {
+    "name": "API.503_no_fabricated_content",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "API.no_bypass_params_forwarded",
+    "pass": true,
+    "detail": "http://127.0.0.1:53170/api/ai/workflows/microbiome/result?run_id=job_1111111111111111"
+  },
+  {
+    "name": "API.not_classified_from_url",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "API.credentials_same_origin",
+    "pass": true,
+    "detail": "fetch uses credentials:'same-origin'; no auth header injected"
+  }
+]
