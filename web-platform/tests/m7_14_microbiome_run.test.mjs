@@ -250,7 +250,7 @@ test("RUN+STATUS+RESULT: one dependent workflow, real parsed artifacts, no dupli
     assert.equal(stub.uploadCount(), 1);
     const beforeDuplicate = stub.uploadCount();
     const again = await handleRun(makePostRequest(PAYLOAD, "/api/ai/workflows/microbiome/run"), env,
-      { fetchImpl: stub.fetchImpl });
+      { ...LEGACY_OPTIONS, fetchImpl: stub.fetchImpl });
     const repeated = await again.json();
     assert.equal(repeated.run_id, run.run_id);
     assert.equal(repeated.deduped, true);

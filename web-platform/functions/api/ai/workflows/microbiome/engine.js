@@ -913,13 +913,20 @@ export async function handleRun(request, env, options = {}) {
     : await hashInput(resolved.metadata_text);
   const existing = (await listRows(db, SQL.getMicrobiomeRunsByInput, [inputSha, metadataSha])).at(-1) ?? null;
   if (existing) {
+    // A dedupe hit replays the stored result verbatim. Guard BEFORE reading
+    // result_json, for both terminal and running rows: identical published
+    // inputs must not make a private result or its run urls anonymous.
+    const access = await authorizeMicrobiomeAccess(request, env, existing.public_id, options);
+    if (access.response) return access.response;
     const storedState = parseJson(existing.state_json) ?? {};
     if (existing.state === "succeeded" || existing.state === "failed") {
       return jsonResponse({ ...(parseJson(existing.result_json) ?? {}), deduped: true,
+        ...(access.demo ? { access: "public_demo" } : {}),
         dedupe_basis: "stored_microbiome_run_by_input_hash", run_id: existing.public_id,
         status: existing.state, execution_mode: envExecutionMode(env) }, 200, request);
     }
     return jsonResponse({ workflow_type: "microbiome", run_id: existing.public_id, deduped: true,
+      ...(access.demo ? { access: "public_demo" } : {}),
       dedupe_basis: "stored_microbiome_run_by_input_hash", status: existing.state ?? "running",
       status_url: `/api/ai/workflows/microbiome/status?run_id=${encodeURIComponent(existing.public_id)}`,
       result_url: `/api/ai/workflows/microbiome/result?run_id=${encodeURIComponent(existing.public_id)}`,

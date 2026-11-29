@@ -15,6 +15,12 @@ const RUN_ID = "job_a8817e35d7534d98";
 const HISTORY = "22222222222222222222222222222222";
 const INPUT_SHA = await hashInput(`${DESCRIPTOR.expected_reads_sha256}:${DESCRIPTOR.expected_barcodes_sha256}`);
 const RETRY_PATH = "/api/ai/workflows/microbiome/retry";
+// Legacy unit tests predate sessions: inject a verified human principal rather
+// than weakening the production auth default. handleRun records this owner on
+// the run that the second call dedupes.
+const LEGACY_OPTIONS = {
+  principalResolver: async () => ({ kind: "human", owner: "usr_legacy_test", userId: "legacy_test" })
+};
 
 const IDS = Object.freeze({
   reads: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -403,12 +409,12 @@ test("LABELLED STUB / /run dedupe unchanged: a failed run is never a second retr
     const { db } = seededDb(failedState());
     const env = envFor(db, stub);
     const first = await handleRun(makePostRequest(payload, "/api/ai/workflows/microbiome/run"), env,
-      { fetchImpl: stub.fetchImpl, sleep: () => {} });
+      { ...LEGACY_OPTIONS, fetchImpl: stub.fetchImpl, sleep: () => {} });
     assert.equal(first.status, 502);
     const run = await first.json();
     const submitsAfterFirst = stub.submitCount();
     const second = await handleRun(makePostRequest(payload, "/api/ai/workflows/microbiome/run"), env,
-      { fetchImpl: stub.fetchImpl, sleep: () => {} });
+      { ...LEGACY_OPTIONS, fetchImpl: stub.fetchImpl, sleep: () => {} });
     assert.equal(second.status, 200);
     const deduped = await second.json();
     assert.equal(deduped.deduped, true);

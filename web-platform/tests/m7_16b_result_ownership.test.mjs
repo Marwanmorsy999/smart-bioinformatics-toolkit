@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import { createFetch, handlers } from "../worker.js";
 import { createAuth } from "../functions/api/auth/config.js";
+import { hashInput } from "../functions/api/ai/_lib.js";
 import { PUBLIC_DEMO_RUN_ID } from "../functions/api/ai/workflows/microbiome/ownership.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -37,6 +38,23 @@ const EXPORTS = [
 ];
 const EXPORT_NAMES = EXPORTS.map((entry) => entry.name);
 const EXPORT_CONTENTS = EXPORTS.map((entry) => entry.content);
+
+// Minimal valid /run payload: real fixture text, all parsing local. A dedupe
+// hit returns before discovery/upload, so no provider call is possible.
+const FIXTURE_DIR = path.join(ROOT, "tests", "fixtures", "m7_14_microbiome");
+const DEDUPE_PAYLOAD = {
+  reads_text: readFileSync(path.join(FIXTURE_DIR, "sequences.fastq"), "utf8"),
+  barcodes_text: readFileSync(path.join(FIXTURE_DIR, "barcodes.fastq"), "utf8"),
+  metadata_text: readFileSync(path.join(FIXTURE_DIR, "sample-metadata.tsv"), "utf8"),
+  reads_filename: "sequences.fastq",
+  barcodes_filename: "barcodes.fastq",
+  metadata_filename: "sample-metadata.tsv",
+  objective: "dedupe ownership fixture"
+};
+const DEDUPE_HASHES = {
+  inputSha: await hashInput(DEDUPE_PAYLOAD.reads_text + "\n" + DEDUPE_PAYLOAD.barcodes_text),
+  metadataSha: await hashInput(DEDUPE_PAYLOAD.metadata_text)
+};
 
 function makeDb() {
   const raw = new DatabaseSync(":memory:");
@@ -107,7 +125,8 @@ function resultBody(runId) {
 }
 
 function seedRun(db, { runId, owner = null, isDemo = 0, withOwnership = true,
-  state = "succeeded", result = resultBody(runId) } = {}) {
+  state = "succeeded", result = resultBody(runId),
+  inputSha = "a".repeat(64), metadataSha = "b".repeat(64) } = {}) {
   const now = "2026-11-28T00:00:00.000Z";
   const planId = `plan_${runId.slice(4)}`;
   db.raw.prepare(`INSERT INTO plans (public_id, request_id, version, plan_json, created_at)
@@ -123,7 +142,7 @@ function seedRun(db, { runId, owner = null, isDemo = 0, withOwnership = true,
       JSON.stringify({ status: state, report: EVIDENCE_MARKER }));
   db.raw.prepare(`INSERT INTO microbiome_runs (public_id, input_sha256, metadata_sha256, state,
     plan_id, run_id, state_json, result_json, created_at, completed_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(runId, "a".repeat(64), "b".repeat(64), state,
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(runId, inputSha, metadataSha, state,
     planId, runId, JSON.stringify({ workflow_type: "microbiome", history_id: "history1234567890" }),
     result === null ? null : JSON.stringify(result), now, now);
   if (withOwnership) {
@@ -149,7 +168,8 @@ const recoveryPath = (runId) => `/api/ai/runs/${runId}/recovery`;
 const artifactPath = (runId) => `/api/ai/workflows/microbiome/artifact?run_id=${runId}&dataset_id=11111111111111111111111111111111`;
 
 function assertNoResultData(text) {
-  for (const value of [...EXPORT_NAMES, ...EXPORT_CONTENTS, EVIDENCE_MARKER, '"asv"']) {
+  for (const value of [...EXPORT_NAMES, ...EXPORT_CONTENTS, EVIDENCE_MARKER,
+    '"asv"', '"exports"', '"report"']) {
     assert.equal(text.includes(value), false, `denied response leaked ${value}`);
   }
 }
@@ -333,4 +353,70 @@ test("session changes and unconfigured auth fail closed", async () => {
     { cookie: secondUser.cookie });
   assert.equal(response.status, 503);
   assertNoResultData(await response.text());
+});
+
+// ---------------------------------------------------------------- dedupe /run
+
+test("dedupe POST cannot disclose a private result anonymously or cross-user", async () => {
+  const db = makeDb();
+  const providerCalls = [];
+  const env = makeEnv(db, randomBytes(32).toString("hex"), providerCalls);
+  const owner = await signUp(env, "owner");
+  const other = await signUp(env, "other");
+  seedRun(db, { runId: RUN, owner: owner.owner, state: "succeeded", ...DEDUPE_HASHES });
+  const path = "/api/ai/workflows/microbiome/run";
+  await readDenied(await call(env, "POST", path, DEDUPE_PAYLOAD), 401, "sign_in_required");
+  await readDenied(await call(env, "POST", path, DEDUPE_PAYLOAD,
+    { cookie: other.cookie }), 403, "no_access");
+  assert.deepEqual(providerCalls, [], "a dedupe hit must never submit to the provider");
+});
+
+test("dedupe POST returns the stored result only to its verified owner", async () => {
+  const db = makeDb();
+  const providerCalls = [];
+  const env = makeEnv(db, randomBytes(32).toString("hex"), providerCalls);
+  const owner = await signUp(env, "owner");
+  seedRun(db, { runId: RUN, owner: owner.owner, state: "succeeded", ...DEDUPE_HASHES });
+  const response = await call(env, "POST", "/api/ai/workflows/microbiome/run",
+    DEDUPE_PAYLOAD, { cookie: owner.cookie });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.deduped, true);
+  assert.equal(body.run_id, RUN);
+  assert.equal(body.status, "succeeded");
+  await assertAllExports(body, "private");
+  assert.deepEqual(providerCalls, []);
+});
+
+test("public demo dedupe is anonymous and labelled public_demo", async () => {
+  const db = makeDb();
+  const env = makeEnv(db, randomBytes(32).toString("hex"));
+  seedRun(db, { runId: PUBLIC_DEMO_RUN_ID, isDemo: 1, state: "succeeded", ...DEDUPE_HASHES });
+  const response = await call(env, "POST", "/api/ai/workflows/microbiome/run", DEDUPE_PAYLOAD);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.deduped, true);
+  await assertAllExports(body, "public_demo");
+});
+
+test("running dedupe hit is guarded before any run id or urls are returned", async () => {
+  const db = makeDb();
+  const providerCalls = [];
+  const env = makeEnv(db, randomBytes(32).toString("hex"), providerCalls);
+  const owner = await signUp(env, "owner");
+  const other = await signUp(env, "other");
+  seedRun(db, { runId: RUN, owner: owner.owner, state: "running", result: null, ...DEDUPE_HASHES });
+  const path = "/api/ai/workflows/microbiome/run";
+  await readDenied(await call(env, "POST", path, DEDUPE_PAYLOAD), 401, "sign_in_required");
+  const crossUser = await call(env, "POST", path, DEDUPE_PAYLOAD, { cookie: other.cookie });
+  assert.equal(crossUser.status, 403);
+  assertNoResultData(await crossUser.text());
+
+  const allowed = await call(env, "POST", path, DEDUPE_PAYLOAD, { cookie: owner.cookie });
+  assert.equal(allowed.status, 202);
+  const body = await allowed.json();
+  assert.equal(body.deduped, true);
+  assert.equal(body.run_id, RUN);
+  assert.equal(body.result, undefined);
+  assert.deepEqual(providerCalls, []);
 });
