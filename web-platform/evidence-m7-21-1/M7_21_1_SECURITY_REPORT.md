@@ -12,7 +12,7 @@ provider activation was performed. All Wrangler work used `--local` with a dispo
   (`fix(m7-21-1): gate assistant chat and authorize stored-result tools`).
 - **Second implementation commit (review follow-ups):** `87b5c8841a028fd57381b9175f131a710a875ebf`
   (`fix(m7-21-1): apply review follow-ups to assistant and provider gates`) — seven focused fixes.
-- **Final implementation commit (tightly-scoped round):** `PENDING_FINAL_COMMIT_HASH`
+- **Final implementation commit (tightly-scoped round):** `055049475309e076c8ee9d431437b5eee2e001ac`
   (`fix(m7-21-1): close anonymous enabled-state and truthful notice gaps`) — contains the two
   final changes, all tests and this report. A docs-only follow-up records this hash verbatim;
   a commit cannot contain its own hash, so verify the delivery HEAD with `git rev-parse HEAD`.
