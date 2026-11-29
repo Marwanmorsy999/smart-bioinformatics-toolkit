@@ -26,7 +26,12 @@ async function loadContext() {
   const item = (text) => { const li = document.createElement("li"); li.textContent = text; list.append(li); };
   try {
     const response = await fetch(`/api/ai/workflows/microbiome/result?run_id=${encodeURIComponent(runId)}`);
-    if (!response.ok) { item(`Run ${runId}: no stored result available (HTTP ${response.status}). No value was fabricated.`); }
+    if (!response.ok) {
+      item(`Run ${runId}: no stored result available (HTTP ${response.status}). No value was fabricated.`);
+      // A denied/unavailable run must still render the honest error, not an
+      // empty visible panel (M7.20 F3).
+      panel.append(title, note, list);
+    }
     else {
       const r = await response.json();
       item(`Run: ${r.run_id ?? runId}`);

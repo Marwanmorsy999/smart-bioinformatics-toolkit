@@ -132,7 +132,7 @@ Real sign-up through `/workspace.html` on `http://127.0.0.1:8787` (not the QA sh
 - Owner A: `m720a-mx2a1eiw1ef2b4@example.test`, Better Auth user id `BKf9SE0dHbVFlkok2Ka9Idm4LbPE9Gi5`, owner `usr_BKf9SE0dHbVFlkok2Ka9Idm4LbPE9Gi5`, project `proj_a60ec8c6a8ac1b21` (dataset `ds_492be76a58907fed`).
 - Researcher B: `m720b-mx2a1eiw1ef2b4@example.test`, user id `051Tg7SLPLGG5vDgyRBXmpWHRbgKyWd6`, independent project `proj_e53bcbf89dad971b`.
 - A local private run `job_5f8a3c2b9d1e4a70` was seeded with a real `microbiome_run_ownership` row mapping it to A's `usr_` owner and a legacy `jobs` row bound to A's dataset, so both the M7.16B and M7.16C gates resolve the same single authoritative owner. **The result JSON was copied from the committed genuine M7.14.3 snapshot and relabelled to this private run; it is a local access-control fixture, not a new provider job or newly generated scientific result.**
-- `/api/assistant/identity` returned `human_session` with distinct opaque scopes `scope_b150e7dbd5fba785` (A) and `scope_abafa65f43c66545` (B).
+- `/api/assistant/identity` returned `human_session` with distinct opaque scopes `scope_098e9021155622e3` (A) and `scope_f87ebab935928cf4` (B). Both values were re-verified independently by hashing the two Better Auth user ids through `opaqueAccountScope()` (`functions/api/assistant/research.js:822-825`) and against the raw harness JSON `D:\DevCache\Temp\m720-integration-results.json` / Appendix A.
 - Studio opened the private run in A's real browser session and showed `Loaded genuine result job_5f8a3c2b9d1e4a70`; B got `Access denied (HTTP 403)` and anonymous got `Sign-in required (HTTP 401)`; neither fell back to the demo.
 
 ## 5. Studio export evidence (eight exports, real secured endpoint + real browser)
@@ -158,7 +158,7 @@ Fresh integrated screenshots at 1440×900 and 390×844 are committed under `web-
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Full unit suite | `npm test` (before and after the fix) | 1159 tests, 1159 pass, 0 fail, 0 skip |
+| Full unit suite | `npm test` (baseline, after F1, and after F2/F3) | 1159 tests, 1159 pass, 0 fail, 0 skip |
 | Targeted security/assistant unit suites | `node --test tests/m7_16b_result_ownership.test.mjs tests/m7_16c_legacy_run_security.test.mjs tests/m7_18_1_security_integration.test.mjs tests/m7_18_research_questions.test.mjs tests/m7_18_research_plan.test.mjs tests/m7_18_research_interpret.test.mjs tests/m7_18_research_context.test.mjs tests/m7_16_auth_session.test.mjs tests/workspace.test.mjs` | 127 pass, 0 fail |
 | Studio hardening | `node tests/m7_17_1_studio_hardening.e2e.mjs` | 209 PASS, 0 FAIL (committed snapshot + labeled route doubles) |
 | Studio acceptance | `STUDIO_BASE=http://127.0.0.1:8740 node tests/m7_17_microbiome_studio.e2e.mjs` | 33 PASS, 0 FAIL (QA shim snapshot-derived; first attempt without a server exited 2) |
@@ -168,11 +168,11 @@ Fresh integrated screenshots at 1440×900 and 390×844 are committed under `web-
 | UI/UX browser | `node tests/uiux_browser.e2e.mjs` | 10 pass, 0 fail |
 | 16S browser | `node tests/sixteen_s.e2e.mjs` | after fix: 3 pass, 0 fail, 1 skip (live NCBI opt-in); before fix: 2 pass, 1 fail, 1 skip |
 | M7.4.2 browser | `node tests/m7_4_2_browser.e2e.mjs` | after fix: 9 pass, 0 fail; before fix: 8 pass, 1 fail |
-| New M7.20 regression | `node tests/m7_20_assistant_context.e2e.mjs` | 3 pass (snapshot stub; no live provider) |
+| New M7.20 regression | `node tests/m7_20_assistant_context.e2e.mjs` | 4 pass (genuine snapshot / 403 denial test doubles; no live provider) |
 | Integrated real-session harness | `node _m720-integration-check.mjs` (temporary, not committed) | **95 checks, 95 PASS, 0 FAIL** |
-| `npm run test:workspace-e2e` | `node tests/workspace.e2e.mjs` | **1 FAIL — pre-existing stale assertion**, see limitations |
+| `npm run test:workspace-e2e` | `node tests/workspace.e2e.mjs` | **PASS — full suite** after F2 (previously 1 FAIL from the stale banner assertion) |
 
-`git diff --check` returned exit 0 after reverting test-generated evidence artifacts.
+`git diff --check` on the clean working tree returned exit 0. For the committed delta, `git diff --check 551767f HEAD` returned exit 2 with one finding: `web-platform/functions/api/ai/run_ownership.js:377: new blank line at EOF.` That trailing blank line is inherited byte-for-byte from the M7.16C source branch; the security helper was deliberately left byte-identical to its source. It is recorded as a harmless hygiene note (M2), not a runtime or security defect.
 
 ## 7. Fixes made in this task
 
@@ -181,20 +181,36 @@ Fresh integrated screenshots at 1440×900 and 390×844 are committed under `web-
 - **Reproduction:** `node tests/m7_4_2_browser.e2e.mjs` and `node tests/sixteen_s.e2e.mjs` both failed with an unexpected `GET /api/ai/workflows/microbiome/result?run_id=job_a8817e35d7534d98` from the `assistant.html` page and a 404 console error, even when the page was opened without a `run_id`.
 - **Root cause:** `public/js/assistant-context.js:11` defaulted to the public demo run id on every load. This also conflicted with the M7.18 explicit-selection rule.
 - **Narrow fix:** require an explicit, grammatically valid `run_id` query parameter; otherwise hide the context panel and make no fetch. No result data, authorization or provider behavior was changed.
-- **Regression coverage:** new `tests/m7_20_assistant_context.e2e.mjs` (no id → 0 fetches/hidden; valid id → 1 fetch/shown with genuine stored values; malformed id → 0 fetches/hidden). The two previously failing suites now pass.
-- **Verification:** 3/3 new regression checks, 9/9 M7.4.2, 3/3+1 skip 16S.
+- **Regression coverage:** new `tests/m7_20_assistant_context.e2e.mjs` (no id → 0 fetches/hidden; valid id → 1 fetch/shown with genuine stored values; malformed id → 0 fetches/hidden; denied 403 → 1 fetch/shown honest denial). The two previously failing suites now pass.
+- **Verification:** 4/4 new regression checks, 9/9 M7.4.2, 3/3+1 skip 16S.
 
-No other product code was changed. No migration was added.
+### F2 — stale workspace E2E banner assertion
+
+- **Reproduction:** `npm run test:workspace-e2e` failed at `tests/workspace.e2e.mjs:38` with `AssertionError [ERR_ASSERTION]: The input did not match the regular expression /Local browser session — not persisted to the server; no server-side ownership applies/. Input: 'Three access modes: a server-verified researcher session (HttpOnly cookie), an operator API token (not a visitor login), or a local browser session kept only in this browser. A verified researcher session takes precedence over the operator token.'`
+- **Authoritative-source reasoning:** tester-verified commit `9199a65` (ancestor of base `551767f`, hence of this branch) rewrote the copy at `public/workspace.html:43` without updating the test; neither file changed in `236f35c..HEAD`. The current HTML copy is authoritative and truthful, so the product was **not** altered.
+- **Narrow fix (test-only):** the test now extracts the expected `#ws-mode-banner` text directly from `public/workspace.html` and asserts exact equality, plus explicit invariant checks that the banner discloses three access modes, the server-verified session (HttpOnly cookie), the operator API token (not a visitor login), the browser-only local session, and session-over-token precedence. Nothing was deleted, skipped or reduced to a trivial match; `assert.match` on `#ws-mode-label` was kept unchanged.
+- **Verification:** `npm run test:workspace-e2e` → `M7.4 workspace E2E: PASS (local project -> dataset -> planned run -> distinct statuses -> labelled sample; screenshot: …test-results\m7_4_workspace.png)`, full suite, no secondary failures.
+
+### F3 — denied assistant context rendered an empty visible panel
+
+- **Reproduction:** with the new explicit-selection behavior, opening `assistant.html?run_id=<known but denied>` made the 401/403 branch of `public/js/assistant-context.js` add the honest error to a detached `list` without appending the heading/note/list to the panel, leaving an empty visible panel.
+- **Narrow fix:** append `title, note, list` in the non-OK branch (mirroring the catch branch), so the denial message is actually displayed. No authorization or result logic changed.
+- **Regression coverage:** `tests/m7_20_assistant_context.e2e.mjs` gained a clearly labeled 403 test-double case asserting the panel is shown, contains `Active research context`, `no stored result available (HTTP 403)` and `No value was fabricated`, and shows no stored scientific values.
+- **Verification:** 4/4 checks in the new regression suite pass.
+
+No other product code was changed. No migration was added. No source branch was modified.
 
 ## 8. Remaining limitations and unfinished edges
 
 1. **D1 — setup harness on Windows:** `scripts/m716-local-setup.mjs` uses `spawnSync("npx.cmd", …)` without `shell:true`; Node 24 returns `EINVAL` and the script aborts before applying migrations (confirmed with a minimal reproduction: `spawnSync ... EINVAL`; with `shell:true`, exit 0 / wrangler 4.169.1). Workaround used here: keep the generated config/secrets and apply each migration with the explicit Wrangler commands in §2.2. Not changed in this task (harness-only, outside the runtime fix scope).
 2. **D2 — non-idempotent historical migrations:** see §2.4. A second run against the same D1 state fails on 0008/0010/0011/0015. No new migration added; use a fresh isolated state dir.
-3. **`workspace.e2e.mjs` stale assertion:** it expects the pre-M7.16 banner text `Local browser session — not persisted to the server; no server-side ownership applies`, while the integrated app truthfully shows the three-access-mode banner introduced by M7.16A. This is a test-copy drift predating this task; the test was not weakened or edited. The newer `tests/m7_16_local_runtime.e2e.mjs` covers the current behavior and passes.
-4. **Snapshot/provider honesty:** the integrated private-run result and the QA shim/snapshot suites use the committed genuine M7.14.3 snapshot as local fixtures. They prove authorization, UI rendering and byte handling; they are **not** evidence of a new LLM/provider output or a new scientific execution. No provider was enabled.
-5. **Export `bytes` metadata:** for two server-rebuilt derived exports the recorded upstream byte count differs from the payload content length; downloads preserve payload bytes exactly. This is disclosed by the UI note and not "byte-identical to untouched upstream source".
-6. **Forced-500 Studio case** used a labeled Playwright route double; it proves only that the UI fabricates no data on failure.
-7. No live NCBI, Galaxy, 9Router or smarts.bio path was exercised; the assistant chat composer is disabled because no LLM provider is configured.
+3. **M2 — committed-delta whitespace hygiene:** `git diff --check 551767f HEAD` reports one trailing blank line at `web-platform/functions/api/ai/run_ownership.js:377`, inherited from M7.16C. The helper was kept byte-identical to its source branch; the plain working-tree `git diff --check` is clean. No behavior impact.
+4. **Pre-existing anonymous existence-oracle on assistant interpretation:** `functions/api/assistant/_result-access.js:53` delegates to `authorizeMicrobiomeAccess`; `functions/api/ai/workflows/microbiome/ownership.js:50-53` returns 403 for a well-formed unknown run id, while an existing private id reaches the human-session gate and returns 401. An anonymous caller can therefore distinguish "unknown" from "exists but private" by status code. This is inherited from M7.16B, discloses no result content, and was not introduced by M7.20; changing the uniform denial shape would alter established security behavior and was left untouched.
+5. **Pre-existing staging provider flags:** `web-platform/wrangler.toml` `[env.staging.vars]` (lines 43-53) still declares `GALAXY_ENABLED = "true"` and `NINEROUTER_ENABLED = "true"`. Git blame dates these to `8cc2d93a` / `f0467431` (before this integration); `git diff 551767f HEAD -- web-platform/wrangler.toml` is empty. Top-level flags (lines 16-18) and the generated local config used for all verification are `false`; no staging environment was contacted or modified.
+6. **Snapshot/provider honesty:** the integrated private-run result and the QA shim/snapshot suites use the committed genuine M7.14.3 snapshot as local fixtures. They prove authorization, UI rendering and byte handling; they are **not** evidence of a new LLM/provider output or a new scientific execution. No provider was enabled.
+7. **Export `bytes` metadata:** for two server-rebuilt derived exports the recorded upstream byte count differs from the payload content length; downloads preserve payload bytes exactly. This is disclosed by the UI note and not "byte-identical to untouched upstream source".
+8. **Forced-500 Studio case** used a labeled Playwright route double; it proves only that the UI fabricates no data on failure.
+9. No live NCBI, Galaxy, 9Router or smarts.bio path was exercised; the assistant chat composer is disabled because no LLM provider is configured.
 
 ## 9. Remote/shared-resource statement
 
@@ -325,4 +341,5 @@ node tests/m7_4_2_browser.e2e.mjs
 node tests/m7_20_assistant_context.e2e.mjs
 node _m720-integration-check.mjs
 git diff --check
+git diff --check 551767f HEAD
 ```
