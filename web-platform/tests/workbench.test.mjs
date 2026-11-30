@@ -196,7 +196,7 @@ test("narrow nav links are present exactly where allowed", () => {
 });
 
 test("narrow no-store cache rules leave the global security policy intact", () => {
-  for (const path of ["/workbench.html", "/js/workbench.js", "/js/workbench-data.js", "/css/workbench.css"]) {
+  for (const path of ["/workbench.html", "/workbench", "/js/workbench.js", "/js/workbench-data.js", "/css/workbench.css"]) {
     // Header names are case-insensitive; the existing M7.4 test hard-codes
     // exactly two literal "Cache-Control:" lines, so these narrow additions
     // use the equivalent lowercase spelling.
@@ -219,6 +219,69 @@ test("controller honours the textContent and token-safety contract", () => {
   assert.equal(/href\s*=\s*`[^`]*\$\{state\.token\}/.test(controller), false);
   assert.equal(/fetch\(`[^`]*\$\{state\.token\}/.test(controller), false);
   assert.match(controller, /AUTH_UNCONFIGURED_MESSAGE/);
+});
+
+test("orchestration generated text renders only for a genuine generated object", () => {
+  // Authoritative DTO: generated is an object when a provider replied, and
+  // `false` on unavailable/error paths. `generated: true` is a chat-only shape.
+  const payload = {
+    generated: {
+      by: "model", provider: "ninerouter", evidence_status: "unverified",
+      explanation: "Model-authored phrasing, not a measurement.",
+      clarifying_questions: ["Which variable?"],
+      tool_recommendations: [{ tool_id: "sequence-stats.profile", why: "descriptive statistics" }]
+    },
+    app_state: { plan: { status: "proposed" } }
+  };
+  const view = D.orchestrationGeneratedView(payload);
+  assert.ok(view);
+  assert.equal(view.label, "Generated text · unverified");
+  assert.equal(view.tone, "generated");
+  assert.match(view.lines.join(" "), /Model-authored phrasing, not a measurement/);
+  assert.match(view.lines.join(" "), /Which variable\?/);
+  assert.match(view.lines.join(" "), /sequence-stats\.profile/);
+
+  // A false flag means omit the section; never invent a reason for withholding.
+  assert.equal(D.orchestrationGeneratedView({ generated: false }), null);
+  assert.equal(D.orchestrationGeneratedView({ generated: true }), null);
+  assert.equal(D.orchestrationGeneratedView({}), null);
+  assert.equal(D.orchestrationGeneratedView({ generated: [] }), null);
+  assert.equal(controller.includes("withheld"), false);
+  assert.equal(controller.includes("body.generated === true"), false);
+  assert.match(controller, /D\.orchestrationGeneratedView\(body\)/);
+});
+
+test("plan timestamp and bounded concurrency helpers are deterministic", async () => {
+  assert.equal(D.planTimestamp({ created_at: "2026-01-01T00:00:00.000Z", generated_at: "2026-01-02T00:00:00.000Z" }), "2026-01-01T00:00:00.000Z");
+  assert.equal(D.planTimestamp({ generated_at: "2026-01-02T00:00:00.000Z" }), "2026-01-02T00:00:00.000Z");
+  assert.equal(D.planTimestamp({}), "not reported");
+
+  let inFlight = 0;
+  let peak = 0;
+  const results = await D.mapBounded([1, 2, 3, 4, 5, 6, 7], 4, async (value) => {
+    inFlight += 1;
+    peak = Math.max(peak, inFlight);
+    await Promise.resolve();
+    inFlight -= 1;
+    return value * 2;
+  });
+  assert.deepEqual(results, [2, 4, 6, 8, 10, 12, 14]);
+  assert.ok(peak <= 4, `peak concurrency ${peak} exceeds 4`);
+});
+
+test("tab ARIA, canonical URL, session gating and request hygiene are wired", () => {
+  for (const view of ["overview", "datasets", "analyses", "plans", "assistant", "results", "activity"]) {
+    assert.match(html, new RegExp(`id="wb-tab-${view}-tab"`));
+    assert.match(html, new RegExp(`aria-labelledby="wb-tab-${view}-tab"`));
+  }
+  assert.match(controller, /\["ArrowLeft", "ArrowRight", "Home", "End"\]/);
+  assert.match(controller, /location\.pathname\.replace\(\/\\\.html\$\/, ""\)/);
+  assert.match(controller, /const readyForApi = serverMode\(\) && state\.accessMode === "session"/);
+  assert.match(controller, /D\.mapBounded\(projects, 4,/);
+  assert.match(controller, /while \(list\.children\.length > 30\)/);
+  assert.match(controller, /\$\("wb-agent-token"\)\.value = "";/);
+  assert.match(controller, /\$\("wb-edit-form"\)\.hidden = true;/);
+  assert.match(css, /height: 44px; flex-basis: 44px/);
 });
 
 test("dark palette is workbench-scoped and AA-oriented", () => {

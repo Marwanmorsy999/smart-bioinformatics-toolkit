@@ -18,6 +18,9 @@
 /workbench.html
   cache-control: no-store
 
+/workbench
+  cache-control: no-store
+
 /js/workbench.js
   cache-control: no-store
 

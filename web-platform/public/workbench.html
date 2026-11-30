@@ -214,16 +214,16 @@
 
         <div class="wb-content">
           <nav id="wb-tabs" class="wb-tabs" role="tablist" aria-label="Project sections">
-            <button class="wb-tab active" type="button" role="tab" data-view="overview" aria-selected="true" aria-controls="wb-tab-overview">Overview</button>
-            <button class="wb-tab" type="button" role="tab" data-view="datasets" aria-selected="false" aria-controls="wb-tab-datasets">Datasets</button>
-            <button class="wb-tab" type="button" role="tab" data-view="analyses" aria-selected="false" aria-controls="wb-tab-analyses">Analyses</button>
-            <button class="wb-tab" type="button" role="tab" data-view="plans" aria-selected="false" aria-controls="wb-tab-plans">Plans</button>
-            <button class="wb-tab wb-tab-assistant" type="button" role="tab" data-view="assistant" aria-selected="false" aria-controls="wb-tab-assistant">Assistant</button>
-            <button class="wb-tab" type="button" role="tab" data-view="results" aria-selected="false" aria-controls="wb-tab-results">Results</button>
-            <button class="wb-tab" type="button" role="tab" data-view="activity" aria-selected="false" aria-controls="wb-tab-activity">Activity</button>
+            <button id="wb-tab-overview-tab" class="wb-tab active" type="button" role="tab" data-view="overview" aria-selected="true" aria-controls="wb-tab-overview">Overview</button>
+            <button id="wb-tab-datasets-tab" class="wb-tab" type="button" role="tab" data-view="datasets" aria-selected="false" aria-controls="wb-tab-datasets">Datasets</button>
+            <button id="wb-tab-analyses-tab" class="wb-tab" type="button" role="tab" data-view="analyses" aria-selected="false" aria-controls="wb-tab-analyses">Analyses</button>
+            <button id="wb-tab-plans-tab" class="wb-tab" type="button" role="tab" data-view="plans" aria-selected="false" aria-controls="wb-tab-plans">Plans</button>
+            <button id="wb-tab-assistant-tab" class="wb-tab wb-tab-assistant" type="button" role="tab" data-view="assistant" aria-selected="false" aria-controls="wb-tab-assistant">Assistant</button>
+            <button id="wb-tab-results-tab" class="wb-tab" type="button" role="tab" data-view="results" aria-selected="false" aria-controls="wb-tab-results">Results</button>
+            <button id="wb-tab-activity-tab" class="wb-tab" type="button" role="tab" data-view="activity" aria-selected="false" aria-controls="wb-tab-activity">Activity</button>
           </nav>
 
-          <section id="wb-tab-overview" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-overview">
+          <section id="wb-tab-overview" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-overview-tab">
             <h3>Project overview</h3>
             <p id="wb-overview-description"></p>
             <p id="wb-overview-counts" class="wb-mono"></p>
@@ -231,7 +231,7 @@
             <ul id="wb-overview-activity" class="wb-list"></ul>
           </section>
 
-          <section id="wb-tab-datasets" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-datasets" hidden>
+          <section id="wb-tab-datasets" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-datasets-tab" hidden>
             <h3>Dataset registry</h3>
             <p class="wb-note warn">Metadata only — no file bytes are stored here. A provider reference is not proof of durable storage.</p>
             <form id="wb-dataset-form" class="wb-form wb-inline-form">
@@ -276,7 +276,7 @@
             </div>
           </section>
 
-          <section id="wb-tab-analyses" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-analyses" hidden>
+          <section id="wb-tab-analyses" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-analyses-tab" hidden>
             <h3>Analyses (real run records)</h3>
             <details class="wb-details">
               <summary>State legend (11 states)</summary>
@@ -303,7 +303,7 @@
             </section>
           </section>
 
-          <section id="wb-tab-plans" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-plans" hidden>
+          <section id="wb-tab-plans" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-plans-tab" hidden>
             <h3>Analysis plan inspector</h3>
             <p class="wb-note">Enter a real <code>plan_…</code> identifier. The plan is read from the authenticated API; nothing is created, approved or submitted here.</p>
             <div class="wb-inline-form">
@@ -319,11 +319,11 @@
             </div>
           </section>
 
-          <section id="wb-tab-assistant" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-assistant" hidden>
+          <section id="wb-tab-assistant" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-assistant-tab" hidden>
             <div id="wb-assistant-tab-host"></div>
           </section>
 
-          <section id="wb-tab-results" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-results" hidden>
+          <section id="wb-tab-results" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-results-tab" hidden>
             <h3>Stored results</h3>
             <p class="wb-note">Scientific charts, sample exploration and exports remain in the Microbiome Results Studio; this workbench only routes to genuine stored results. A sample/demo result is always labelled as such.</p>
             <ul id="wb-results-list" class="wb-list"></ul>
@@ -335,7 +335,7 @@
             <p id="wb-results-note" class="wb-note"></p>
           </section>
 
-          <section id="wb-tab-activity" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-activity" hidden>
+          <section id="wb-tab-activity" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-activity-tab" hidden>
             <h3>Project activity</h3>
             <p id="wb-activity-meta" class="wb-mono"></p>
             <ul id="wb-activity-list" class="wb-list"></ul>
@@ -377,7 +377,7 @@
               <input id="wb-orch-question" type="text" maxlength="2000">
               <button id="wb-orch-run" class="wb-btn" type="button">Request structured plan</button>
               <div id="wb-orch-output" hidden></div>
-              <p class="wb-note">Approval is performed in the AI research workspace. This surface never submits, approves or grants consent.</p>
+              <p class="wb-note">Provenance: generated text is unverified; app facts come from server/catalog data; scientific evidence comes from stored results. Approval happens in the AI research workspace.</p>
             </div>
           </section>
         </aside>

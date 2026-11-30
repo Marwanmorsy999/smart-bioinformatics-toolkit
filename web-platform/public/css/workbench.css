@@ -324,7 +324,7 @@
 @media (max-width: 640px) {
   .wb-app .topbar { flex-wrap: wrap; padding: 8px 14px; gap: 8px; }
   .wb-app .brand { flex: 1 1 auto; }
-  .wb-app .nav-toggle { display: inline-flex; order: 2; margin-left: auto; }
+  .wb-app .nav-toggle { display: inline-flex; order: 2; margin-left: auto; width: 44px; height: 44px; flex-basis: 44px; }
   .wb-app .top-nav {
     display: none; order: 4; flex-basis: 100%; flex-wrap: wrap; gap: 2px;
     padding: 6px 0 2px; border-top: 1px solid var(--wb-line);

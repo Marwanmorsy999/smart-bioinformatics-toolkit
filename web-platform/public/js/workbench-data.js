@@ -350,3 +350,48 @@ export function stageSummary(stages) {
   return (Array.isArray(stages) ? stages : [])
     .map((stage) => `${stage.label}: ${stage.status}`).join(" · ");
 }
+
+/**
+ * Orchestration provenance decision. The authoritative
+ * /api/assistant/orchestration/reason DTO returns `generated` as an OBJECT when
+ * a real provider replied, and `generated: false` on unavailable/error paths.
+ * `generated: true` belongs to the chat endpoint and is not used here.
+ * Returns a display descriptor only for a genuine generated object; `false`
+ * means omit the section entirely, with no invented reason.
+ */
+export function orchestrationGeneratedView(payload) {
+  const generated = payload?.generated;
+  if (!generated || typeof generated !== "object" || Array.isArray(generated)) return null;
+  return {
+    label: "Generated text · unverified",
+    tone: "generated",
+    lines: [
+      generated.explanation ?? "",
+      `Clarifying questions: ${(Array.isArray(generated.clarifying_questions) ? generated.clarifying_questions : []).join(" ") || "none"}`,
+      `Tool recommendations: ${(Array.isArray(generated.tool_recommendations) ? generated.tool_recommendations : [])
+        .map((item) => `${item?.tool_id ?? "unknown"}: ${item?.why ?? ""}`).join("; ") || "none"}`
+    ].filter(Boolean)
+  };
+}
+
+/** Authoritative plan rows carry created_at; generated_at is a legacy alias. */
+export function planTimestamp(plan) {
+  return plan?.created_at ?? plan?.generated_at ?? "not reported";
+}
+
+/** Run at most `limit` async workers at once, preserving input order. */
+export async function mapBounded(items, limit, worker) {
+  const entries = Array.isArray(items) ? items : [];
+  const results = new Array(entries.length);
+  let cursor = 0;
+  async function next() {
+    while (cursor < entries.length) {
+      const index = cursor;
+      cursor += 1;
+      results[index] = await worker(entries[index], index);
+    }
+  }
+  const lanes = Math.max(1, Math.min(Number(limit) || 1, entries.length));
+  await Promise.all(Array.from({ length: lanes }, next));
+  return results;
+}

@@ -270,6 +270,8 @@ function wireAccess() {
       return;
     }
     const candidate = $("wb-agent-token").value.trim();
+    // Keep the secret only in this module's memory, never in the DOM field.
+    $("wb-agent-token").value = "";
     if (!candidate) { setStatus("Enter the existing operator token before enabling operator mode."); return; }
     state.token = candidate;
     state.accessMode = "operator";
@@ -334,7 +336,9 @@ async function loadProjects() {
   state.datasetsByProject = {};
   state.dataUnavailable = new Set();
   const projects = state.projects.slice(0, 40);
-  await Promise.all(projects.map(async (project) => {
+  // Bound concurrent detail fetches so a large roster cannot open dozens of
+  // requests at once. The data shown is unchanged.
+  await D.mapBounded(projects, 4, async (project) => {
     const id = D.resourceId(project);
     if (serverMode()) {
       const [datasetsResult, runsResult] = await Promise.all([
@@ -353,7 +357,7 @@ async function loadProjects() {
       state.datasetsByProject[id] = state.local.datasets.filter((item) => item.project_id === id);
       state.runsByProject[id] = state.local.runs.filter((item) => item.project_id === id);
     }
-  }));
+  });
 
   renderHome();
   if (state.currentProjectId) {
@@ -485,7 +489,9 @@ function showHome({ push = true } = {}) {
   state.currentProject = null;
   state.openRunId = null;
   renderHome();
-  if (push) history.pushState({}, "", "workbench.html");
+  // Workers assets serves the page at /workbench after a 307 from
+  // /workbench.html; keep history on the canonical, already-cached path.
+  if (push) history.pushState({}, "", window.location.pathname.replace(/\.html$/, ""));
 }
 
 function renderProject() {
@@ -796,7 +802,7 @@ async function inspectPlan() {
   add("Confidence", plan.confidence ?? "not reported");
   add("Status", plan.status ?? plan.plan_status ?? "not reported");
   add("Objective", plan.objective ?? plan.goal ?? "not reported");
-  add("Generated at", plan.generated_at ?? "not reported");
+  add("Recorded at", D.planTimestamp(plan));
   output.append(facts);
   const steps = Array.isArray(plan.steps) ? plan.steps : [];
   output.append(el("h4", "", `Steps (${steps.length})`));
@@ -881,6 +887,7 @@ function timeline(label, tone, lines) {
   item.append(el("span", `wb-provenance${tone ? ` ${tone}` : ""}`, label));
   for (const line of lines) item.append(el("p", "", line));
   list.append(item);
+  while (list.children.length > 30) list.firstElementChild.remove();
   list.scrollTop = list.scrollHeight;
 }
 
@@ -906,22 +913,37 @@ async function loadAssistant(projectId) {
   if (!projectId || state.assistantLoadedFor === projectId) return;
   state.assistantLoadedFor = projectId;
   $("wb-assistant-timeline").replaceChildren();
-  const [status, identity, context, orchestration] = await Promise.all([
-    apiRaw("/api/assistant/status"),
-    apiRaw("/api/assistant/identity"),
-    apiRaw(`/api/assistant/context?project=${encodeURIComponent(projectId)}`),
-    apiRaw("/api/assistant/orchestration/status")
-  ]);
+  // The deterministic endpoints require a verified human session. In local or
+  // operator mode a request would deterministically 400/503, so do not send it.
+  const readyForApi = serverMode() && state.accessMode === "session";
+  let status, identity, context, orchestration;
+  if (readyForApi) {
+    [status, identity, context, orchestration] = await Promise.all([
+      apiRaw("/api/assistant/status"),
+      apiRaw("/api/assistant/identity"),
+      apiRaw(`/api/assistant/context?project=${encodeURIComponent(projectId)}`),
+      apiRaw("/api/assistant/orchestration/status")
+    ]);
+  } else {
+    const unavailable = (message) => ({ ok: false, status: 0, error: message, body: null });
+    const message = "requires a verified researcher session; no request was sent";
+    status = unavailable(message);
+    identity = unavailable(message);
+    context = unavailable(message);
+    orchestration = unavailable(message);
+  }
   const a = state.assistant;
   a.status = status.body;
   a.identity = identity.body;
   a.context = context.body;
   a.provider = status.ok && status.body?.available === true;
   a.contextOk = context.ok;
-  a.human = state.accessMode === "session" && identity.ok && identity.body?.authenticated === true;
+  a.human = readyForApi && identity.ok && identity.body?.authenticated === true;
 
   const banner = $("wb-assistant-banner");
-  if (!status.ok && !context.ok) {
+  if (!readyForApi) {
+    banner.textContent = `Deterministic Q&A and structured orchestration require a verified researcher session (current mode: ${modeName()}). No assistant request was sent; nothing was generated.`;
+  } else if (!status.ok && !context.ok) {
     banner.textContent = `Assistant APIs are unavailable (status HTTP ${status.status}; context HTTP ${context.status}). Deterministic Q&A is disabled. Nothing was generated or simulated.`;
   } else if (!a.human) {
     const detail = identity.ok ? "a verified human session is required" : `identity check returned HTTP ${identity.status}: ${identity.error}`;
@@ -931,14 +953,16 @@ async function loadAssistant(projectId) {
   } else {
     banner.textContent = status.body?.notice || "No authorized model provider is configured. Deterministic question briefs only; nothing is generated.";
   }
-  setText("wb-orch-status", orchestration.ok
-    ? `Orchestration provider status: ${orchestration.body?.available === true ? "reported available" : (orchestration.body?.notice || "no authorized provider")}`
-    : `Orchestration status unavailable (HTTP ${orchestration.status}: ${orchestration.error}).`);
+  setText("wb-orch-status", !readyForApi
+    ? "Structured orchestration requires a verified researcher session; no provider status was requested."
+    : orchestration.ok
+      ? `Orchestration provider status: ${orchestration.body?.available === true ? "reported available" : (orchestration.body?.notice || "no authorized provider")}`
+      : `Orchestration status unavailable (HTTP ${orchestration.status}: ${orchestration.error}).`);
 
   if (context.ok) renderAssistantContext(context.body);
   else {
     renderAssistantContext(null);
-    timeline("Verified app facts · error", "error", [`Context request failed (HTTP ${context.status}: ${context.error}). No project facts were substituted.`]);
+    if (readyForApi) timeline("Verified app facts · error", "error", [`Context request failed (HTTP ${context.status}: ${context.error}). No project facts were substituted.`]);
   }
 
   const input = $("wb-assistant-input");
@@ -946,6 +970,16 @@ async function loadAssistant(projectId) {
   $("wb-assistant-ask").disabled = input.disabled;
   input.placeholder = input.disabled ? "Deterministic Q&A not authorized in this access mode" : "Ask about this project";
   $("wb-assistant-full").href = `research-assistant.html?project=${encodeURIComponent(projectId)}`;
+
+  const orchRun = $("wb-orch-run");
+  orchRun.disabled = !(a.human && a.contextOk);
+  const orchOutput = $("wb-orch-output");
+  orchOutput.replaceChildren();
+  orchOutput.hidden = !orchRun.disabled;
+  if (orchRun.disabled) {
+    orchOutput.append(el("p", "wb-note warn",
+      "Structured orchestration requires a verified researcher session and a loaded project context. No request was sent. Open the full research assistant with this project for the real availability state."));
+  }
 
   const suggestions = $("wb-assistant-suggestions");
   suggestions.replaceChildren();
@@ -1054,7 +1088,14 @@ async function interpretResult(runId) {
 }
 
 async function runOrchestration() {
-  if (!assistantReady()) return;
+  if (!assistantReady()) {
+    const output = $("wb-orch-output");
+    output.hidden = false;
+    output.replaceChildren();
+    output.append(el("p", "wb-note warn",
+      "Structured orchestration requires a verified researcher session and a loaded project context. No request was sent."));
+    return;
+  }
   const question = $("wb-orch-question").value.trim();
   if (!question) { setStatus("Enter a question for structured orchestration."); return; }
   timeline("Verified app facts · request", "", [`Structured question: ${question}`]);
@@ -1068,24 +1109,17 @@ async function runOrchestration() {
   }
   const body = result.body ?? {};
   const app = body.app_state ?? {};
-  const generated = body.generated && typeof body.generated === "object" ? body.generated : null;
-  const providerReported = state.assistant.provider && body.generated === true;
-  if (generated && providerReported) {
-    timeline("Generated text · unverified", "generated", [
-      generated.explanation ?? "",
-      `Clarifying questions: ${(generated.clarifying_questions ?? []).join(" ") || "none"}`,
-      `Tool recommendations: ${(generated.tool_recommendations ?? []).map((item) => `${item.tool_id}: ${item.why ?? ""}`).join("; ") || "none"}`
-    ].filter(Boolean));
-  }
+  // The DTO returns `generated` as an object only when a provider replied.
+  // Its text is genuinely model-authored, so it is shown under an unverified
+  // label and kept distinct from server facts. `generated: false` omits it.
+  const generatedView = D.orchestrationGeneratedView(body);
+  if (generatedView) timeline(generatedView.label, generatedView.tone, generatedView.lines);
   timeline("Verified app facts · server/catalog state", "", [
     `Plan status: ${app.plan?.status ?? "not reported"} · catalog ${app.catalog_version ?? "not reported"}`,
     `Context sources: ${(app.context_sources ?? []).join("; ") || "none reported"}`,
     `Catalog-checked steps: ${(app.plan?.steps ?? []).map((step) => `${step.tool_id} (${step.status ?? "unknown"})`).join("; ") || "none proposed"}`,
     body.notice ?? "Nothing was submitted, approved or executed."
   ].filter(Boolean));
-  if (generated && !providerReported) {
-    timeline("Generated text · withheld", "generated", ["A generated section was returned without a reported available provider, so its text is not displayed."]);
-  }
   setStatus(`Structured orchestration returned HTTP ${result.status}. Approval is performed in the AI research workspace.`);
 }
 
@@ -1171,6 +1205,7 @@ function wireControls() {
         safeSetItem(D.LOCAL_KEY, JSON.stringify(state.local));
       }
       await loadProjects();
+      $("wb-edit-form").hidden = true;
       setStatus("Project metadata saved.");
     } catch (error) { setStatus(`Save failed: ${error.message}`); }
   });
@@ -1193,6 +1228,19 @@ function wireControls() {
   for (const tab of document.querySelectorAll("#wb-tabs .wb-tab")) {
     tab.addEventListener("click", () => selectView(tab.dataset.view, { push: true }));
   }
+  $("wb-tabs").addEventListener("keydown", (event) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    const tabs = [...document.querySelectorAll("#wb-tabs .wb-tab")]
+      .filter((tab) => getComputedStyle(tab).display !== "none");
+    const current = tabs.indexOf(document.activeElement);
+    if (current < 0 || !tabs.length) return;
+    event.preventDefault();
+    const next = event.key === "Home" ? 0
+      : event.key === "End" ? tabs.length - 1
+        : (current + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+    tabs[next].focus();
+    tabs[next].click();
+  });
   $("wb-dataset-search").addEventListener("input", (event) => { state.datasetQuery = event.target.value; renderDatasets(); });
   $("wb-dataset-form").addEventListener("submit", registerDataset);
   $("wb-recovery-load").addEventListener("click", () => loadRecovery().catch((error) => setStatus(`Recovery failed: ${error.message}`)));
