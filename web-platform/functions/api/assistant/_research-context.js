@@ -22,9 +22,9 @@ export const PROVIDER_STATUS = Object.freeze({
 });
 
 export const RESEARCH_NOTICE = Object.freeze([
-  "Deterministic, project-aware research guidance only. No model provider is enabled, no text is AI-generated and nothing is executed by these endpoints.",
-  "Scientific values come only from the owner-scoped project DTOs and the genuine stored result endpoint; no measurement is inferred from a question.",
-  "AI chat remains unavailable; plans require the existing approval UI and external egress requires separate scoped consent."
+  "Project-aware research guidance; no scientific value is invented and nothing is executed by these endpoints.",
+  "Scientific values come only from owner-scoped project DTOs and genuine stored results; no measurement is inferred from a question.",
+  "Model-generated phrasing, when a provider is explicitly enabled, is unverified and is not scientific evidence, approval or consent; plans require the existing approval UI and external egress requires separate scoped consent."
 ].join(" "));
 
 export function isValidProjectId(value) {

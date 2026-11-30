@@ -1321,40 +1321,316 @@ async function interpretResult(runId) {
   setStatus(`Interpretation read from the genuine stored result ${runId}; nothing was executed.`);
 }
 
+let orchestrationInFlight = false;
+
 async function runOrchestration() {
+  if (orchestrationInFlight) return;
+  const output = $("wb-orch-output");
+  const runButton = $("wb-orch-run");
+  const followups = $("wb-orch-followups");
+  const orchStatus = $("wb-orch-status");
   if (!assistantReady()) {
-    const output = $("wb-orch-output");
     output.hidden = false;
     output.replaceChildren();
     output.append(el("p", "wb-note warn",
       "Structured orchestration requires a verified researcher session and a loaded project context. No request was sent."));
+    if (followups) followups.replaceChildren();
     return;
   }
   const question = $("wb-orch-question").value.trim();
   if (!question) { setStatus("Enter a question for structured orchestration."); return; }
-  timeline("Verified app facts · request", "", [`Structured question: ${question}`]);
-  const result = await apiRaw("/api/assistant/orchestration/reason", {
-    method: "POST", body: { question, project: state.currentProjectId }
-  });
-  if (!result.ok && !result.body?.app_state) {
-    timeline("Error", "error", [`Structured plan failed (HTTP ${result.status}: ${result.error}). No text was generated.`]);
-    setStatus(`Structured plan failed: HTTP ${result.status}: ${result.error}`);
-    return;
+
+  // ---- loading state (always restored in `finally`) --------------------
+  const wasDisabled = runButton.disabled;
+  const previousOrchStatus = orchStatus?.textContent ?? "";
+  orchestrationInFlight = true;
+  runButton.disabled = true;
+  output.setAttribute("aria-busy", "true");
+  output.hidden = false;
+  output.replaceChildren(el("p", "wb-note wb-orch-loading", "Requesting structured plan…"));
+  if (followups) followups.replaceChildren();
+  setStatus("Requesting structured plan…");
+  setText("wb-orch-status", "Requesting structured plan…");
+
+  try {
+    timeline("Verified app facts · request", "", [`Structured question: ${question}`]);
+    let result;
+    try {
+      result = await apiRaw("/api/assistant/orchestration/reason", {
+        method: "POST", body: { question, project: state.currentProjectId }
+      });
+    } catch (error) {
+      result = { ok: false, status: 0, error: `Request failed: ${error?.message ?? error}`, body: null };
+    }
+
+    // ---- honest error path: typed error + provider availability ---------
+    if (!result.ok && !result.body?.app_state) {
+      const body = result.body ?? {};
+      output.replaceChildren();
+      output.hidden = false;
+      const errorSection = document.createElement("section");
+      errorSection.className = "wb-orch-section wb-orch-error";
+      const heading = document.createElement("h5");
+      heading.textContent = "Structured plan failed";
+      errorSection.append(heading);
+      errorSection.append(el("p", "wb-note warn",
+        `Typed error: HTTP ${result.status ?? "?"}${body.type ? ` · ${body.type}` : ""}${body.reason ? ` · ${body.reason}` : ""}. ${result.error || body.error || "No detail returned."}`));
+      errorSection.append(el("p", "wb-note",
+        `Provider availability: ${body.available === true ? "reported available" : "not available"} · provider ${body.provider ?? "not reported"}. No model generated; no app facts were substituted; nothing was submitted, approved or executed.`));
+      output.append(errorSection);
+      timeline("Error", "error", [`Structured plan failed (HTTP ${result.status}: ${result.error}). No text was generated.`]);
+      setStatus(`Structured plan failed: HTTP ${result.status}: ${result.error}`);
+      return;
+    }
+
+    // ---- structured rendering (server facts vs model phrasing) ----------
+    const body = result.body ?? {};
+    const app = body.app_state ?? {};
+    // The DTO returns `generated` as an object only when a provider replied.
+    // Its text is genuinely model-authored, so it is shown under an unverified
+    // label and kept distinct from server facts. `generated: false` omits it.
+    const generatedView = D.orchestrationGeneratedView(body);
+    if (generatedView) timeline(generatedView.label, generatedView.tone, generatedView.lines);
+    renderOrchestration(output, body);
+    // 503 / unavailable-with-app_state: keep server/catalog timeline + app
+    // facts, render verified app facts + "no model generated", never invent.
+    timeline("Verified app facts · server/catalog state", "", [
+      `Plan status: ${app.plan?.status ?? "not reported"} · catalog ${app.catalog_version ?? "not reported"}`,
+      `Context sources: ${(app.context_sources ?? []).join("; ") || "none reported"}`,
+      `Catalog-checked steps: ${(app.plan?.steps ?? []).map((step) => `${step.tool_id} (${step.status ?? "unknown"})`).join("; ") || "none proposed"}`,
+      ...(!result.ok || !generatedView ? ["no model generated; verified app facts only"] : []),
+      body.notice ?? "Nothing was submitted, approved or executed."
+    ].filter(Boolean));
+    renderOrchestrationFollowUps(followups, body);
+    setStatus(`Structured orchestration returned HTTP ${result.status}. Approval is performed in the AI research workspace; nothing was submitted, approved or executed.`);
+  } finally {
+    // Always restore interactive state, even on error.
+    orchestrationInFlight = false;
+    runButton.disabled = wasDisabled;
+    output.setAttribute("aria-busy", "false");
+    setText("wb-orch-status", previousOrchStatus);
   }
-  const body = result.body ?? {};
-  const app = body.app_state ?? {};
-  // The DTO returns `generated` as an object only when a provider replied.
-  // Its text is genuinely model-authored, so it is shown under an unverified
-  // label and kept distinct from server facts. `generated: false` omits it.
+}
+
+// --------------------------------------------------- structured plan render
+// Pure DOM building: document.createElement + textContent + el()/setText only.
+// No HTML string injection. Model-authored text is always labelled unverified and is
+// never rendered as app facts, scientific evidence, approval or consent.
+
+function orchSection(parent, titleText, className = "") {
+  const section = document.createElement("section");
+  section.className = `wb-orch-section${className ? ` ${className}` : ""}`;
+  const heading = document.createElement("h5");
+  heading.textContent = titleText;
+  section.append(heading);
+  parent.append(section);
+  return section;
+}
+
+function orchBadge(className, text) {
+  return el("span", `wb-orch-badge ${className}`, text);
+}
+
+function scalarText(value) {
+  if (value === null) return "null";
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
+  return null; // only scalars are rendered; nothing nested is invented
+}
+
+function renderOrchestration(output, body) {
+  output.replaceChildren();
+  output.hidden = false;
+  const view = D.orchestrationPlanView(body);
   const generatedView = D.orchestrationGeneratedView(body);
-  if (generatedView) timeline(generatedView.label, generatedView.tone, generatedView.lines);
-  timeline("Verified app facts · server/catalog state", "", [
-    `Plan status: ${app.plan?.status ?? "not reported"} · catalog ${app.catalog_version ?? "not reported"}`,
-    `Context sources: ${(app.context_sources ?? []).join("; ") || "none reported"}`,
-    `Catalog-checked steps: ${(app.plan?.steps ?? []).map((step) => `${step.tool_id} (${step.status ?? "unknown"})`).join("; ") || "none proposed"}`,
-    body.notice ?? "Nothing was submitted, approved or executed."
-  ].filter(Boolean));
-  setStatus(`Structured orchestration returned HTTP ${result.status}. Approval is performed in the AI research workspace.`);
+  const generated = body?.generated && typeof body.generated === "object" && !Array.isArray(body.generated) ? body.generated : null;
+
+  // ---- header: provider availability + provenance ----------------------
+  const header = document.createElement("header");
+  header.className = "wb-orch-header";
+  const title = document.createElement("h5");
+  title.id = "wb-orch-header";
+  title.textContent = "Structured plan";
+  header.append(title);
+  const providerAvailable = body?.available === true;
+  header.append(el("p", "wb-orch-provider",
+    `Provider availability: ${providerAvailable ? "reported available" : "not available"} · provider ${generated?.provider ?? body?.provider ?? "not reported"}`));
+  const provenance = document.createElement("p");
+  provenance.className = "wb-orch-provenance";
+  provenance.textContent =
+    `provider ${generated?.provider ?? body?.provider ?? "not reported"} · ` +
+    `model ${generated?.model ?? "not reported"} · ` +
+    `generated_at ${generated?.generated_at ?? body?.generated_at ?? "not reported"}`;
+  header.append(provenance);
+  const badges = el("div", "wb-orch-badges");
+  badges.append(orchBadge("verified", "verified app facts"));
+  badges.append(orchBadge("generated", "model-generated · unverified"));
+  badges.append(orchBadge("unexecutable", "unexecutable proposal"));
+  if (generated?.test_double === true) badges.append(orchBadge("unexecutable", "test double"));
+  if (!generated) badges.append(orchBadge("rejected", "no model generated"));
+  header.append(badges);
+  output.append(header);
+  setText("wb-orch-header", "Structured plan");
+
+  // ---- model-generated explanation (unverified) ------------------------
+  const generatedSection = orchSection(output, "Model-generated explanation — unverified", "wb-orch-generated");
+  generatedSection.append(el("p", "wb-note",
+    "Model-generated phrasing only. NOT verified app facts, NOT scientific evidence, NOT approval or consent; nothing was submitted or executed."));
+  if (generatedView) {
+    generatedSection.append(orchBadge("generated", generatedView.label));
+    for (const line of generatedView.lines) generatedSection.append(el("p", "wb-orch-generated-line", line));
+    if (generatedView.test_double) generatedSection.append(el("p", "wb-note warn", `Test double: ${generatedView.test_double_label ?? "not a real AI model; offline fixture only"}`));
+    if (generatedView.evidence_status) generatedSection.append(el("p", "wb-note", `evidence_status: ${generatedView.evidence_status}`));
+  } else {
+    generatedSection.append(el("p", "wb-note warn", "no model generated; verified app facts only."));
+  }
+
+  // ---- verified app facts ----------------------------------------------
+  const factsSection = orchSection(output, "Verified app facts", "wb-orch-verified");
+  factsSection.append(orchBadge("verified", "server/catalog state"));
+  if (view) {
+    const facts = el("ul", "wb-orch-list");
+    const addFact = (label, value) => { const li = document.createElement("li"); li.textContent = `${label}: ${value}`; facts.append(li); };
+    addFact("plan status", view.plan_status ?? "not reported");
+    addFact("catalog version", view.catalog_version ?? "not reported");
+    addFact("context sources", view.context_sources.join("; ") || "none reported");
+    addFact("context chars", view.context_chars ?? "not reported");
+    addFact("context truncated", String(view.context_truncated));
+    addFact("question kind", view.question_kind ?? "not reported");
+    addFact("dataset", view.dataset_id ?? "none bound");
+    addFact("objective", view.objective ?? "not reported");
+    addFact("validation", view.validation
+      ? `valid=${view.validation.valid ?? "n/a"} model_response_received=${view.validation.model_response_received ?? "n/a"}`
+      : "not reported");
+    factsSection.append(facts);
+  } else {
+    factsSection.append(el("p", "wb-note warn", "No verified app_state returned; nothing was substituted."));
+  }
+
+  // ---- proposed analysis steps -----------------------------------------
+  const stepsSection = orchSection(output, "Proposed analysis steps", "wb-orch-steps");
+  stepsSection.append(el("p", "wb-note", "Every step is an unexecutable proposal; nothing is approved, submitted or executed."));
+  const steps = view?.steps ?? [];
+  if (!steps.length) {
+    stepsSection.append(el("p", "wb-note", "No catalog-checked steps proposed."));
+  }
+  for (const step of steps) {
+    const card = document.createElement("article");
+    card.className = "wb-orch-step";
+    const head = document.createElement("h6");
+    head.textContent = `${step.id ?? "step"} · ${step.tool_id ?? "unbound tool"}`;
+    card.append(head);
+    const chips = el("div", "wb-orch-badges");
+    chips.append(orchBadge("unexecutable", "unexecutable proposal"));
+    chips.append(orchBadge("verified", `status: ${step.status ?? "unknown"}`));
+    chips.append(orchBadge("verified", `catalog: ${step.catalog_availability ?? "unknown"}`));
+    chips.append(orchBadge("verified", `available: ${step.available === true}`));
+    chips.append(orchBadge("verified", `executable: false`));
+    if (step.external_egress === true || step.consent_required === true) chips.append(orchBadge("consent", "external egress · separate scoped consent required"));
+    chips.append(orchBadge("verified", `catalog_version: ${step.catalog_version ?? view?.catalog_version ?? "not reported"}`));
+    card.append(chips);
+    // params: scalars only
+    const params = step.params && typeof step.params === "object" && !Array.isArray(step.params) ? step.params : {};
+    const paramEntries = Object.entries(params).map(([key, value]) => [key, scalarText(value)]).filter(([, value]) => value !== null);
+    card.append(el("p", "wb-note", `params (scalar): ${paramEntries.map(([key, value]) => `${key}=${value}`).join(", ") || "none"}`));
+    const missing = Array.isArray(step.missing_prerequisites) ? step.missing_prerequisites : [];
+    card.append(el("p", "wb-note", `missing_prerequisites: ${missing.join("; ") || "none reported"}`));
+    const stepLimits = Array.isArray(step.limitations) ? step.limitations : [];
+    if (stepLimits.length) card.append(el("p", "wb-note", `limitations: ${stepLimits.join("; ")}`));
+    stepsSection.append(card);
+  }
+
+  // ---- tool explanation (catalog + model-authored why) -----------------
+  const toolSection = orchSection(output, "Tool explanation", "wb-orch-tools");
+  const toolFacts = el("ul", "wb-orch-list");
+  const seenTools = new Set();
+  for (const step of steps) {
+    if (!step.tool_id || seenTools.has(step.tool_id)) continue;
+    seenTools.add(step.tool_id);
+    const li = document.createElement("li");
+    li.textContent =
+      `${step.tool_id} · purpose (catalog): ${step.tool_purpose ?? "not reported"} · ` +
+      `limitations (catalog): ${(step.tool_limitations ?? []).join("; ") || (Array.isArray(step.limitations) ? step.limitations.join("; ") : "") || "none reported"}`;
+    toolFacts.append(li);
+  }
+  if (seenTools.size) toolSection.append(toolFacts);
+  else toolSection.append(el("p", "wb-note", "No catalog tool purpose available."));
+  // generated recommendations are model-authored phrasing
+  const whyList = el("ul", "wb-orch-list wb-orch-generated-why");
+  for (const rec of Array.isArray(generated?.tool_recommendations) ? generated.tool_recommendations : []) {
+    const li = document.createElement("li");
+    li.textContent = `model-authored why (unverified): ${rec?.tool_id ?? "unknown"}: ${rec?.why ?? ""}`;
+    whyList.append(li);
+  }
+  if (whyList.childElementCount) {
+    toolSection.append(el("p", "wb-note", "Generated tool_recommendations.why below is model-authored, not catalog fact."));
+    toolSection.append(whyList);
+  }
+
+  // ---- missing requirements --------------------------------------------
+  const missingSection = orchSection(output, "Missing requirements", "wb-orch-missing");
+  const missingList = el("ul", "wb-orch-list");
+  const addMissing = (text) => { const li = document.createElement("li"); li.textContent = text; missingList.append(li); };
+  for (const input of view?.required_inputs ?? []) addMissing(`required input: ${input}`);
+  for (const step of steps) for (const miss of (Array.isArray(step.missing_prerequisites) ? step.missing_prerequisites : [])) addMissing(`${step.tool_id ?? "step"}: ${miss}`);
+  for (const question of view?.clarifying_questions ?? []) addMissing(`clarifying question: ${question}`);
+  if (!missingList.childElementCount) addMissing("none reported; inputs are still verified before approval");
+  missingSection.append(missingList);
+
+  // ---- execution status -------------------------------------------------
+  const executionSection = orchSection(output, "Execution status", "wb-orch-execution");
+  const execution = view?.execution ?? {};
+  const execList = el("ul", "wb-orch-list");
+  const addExec = (text) => { const li = document.createElement("li"); li.textContent = text; execList.append(li); };
+  addExec(`submitted=false`);
+  addExec(`requires_approval=${execution.requires_approval === true}`);
+  addExec(`consent_required=${execution.consent_required === true}`);
+  addExec(`approval_via: ${execution.approval_via ?? "existing plan approval UI"}`);
+  executionSection.append(execList);
+  executionSection.append(el("p", "wb-note", execution.notice ?? body?.notice ?? "Nothing was submitted, approved or executed. Approval happens only through the existing plan approval UI; external egress needs separate, scoped consent. A model message is never approval or consent."));
+  executionSection.append(el("p", "wb-orch-approval", `Approval: ${execution.approval_via ?? "existing plan approval UI"}; a model message is never approval or consent.`));
+  executionSection.append(el("p", "wb-orch-approved-none", "Approved work: none"));
+  executionSection.append(el("p", "wb-orch-executed-none", "Executed work: none"));
+  executionSection.append(el("p", "wb-orch-submitted-none", "Submitted work: none"));
+
+  // ---- rejected by validation ------------------------------------------
+  const rejectedSection = orchSection(output, "Rejected by validation", "wb-orch-rejected");
+  const rejectedTools = view?.rejected_tools ?? [];
+  const rejectedParams = view?.rejected_params ?? [];
+  const rejectedSources = view?.rejected_sources ?? [];
+  const rejectedList = el("ul", "wb-orch-list");
+  for (const tool of rejectedTools) {
+    const li = document.createElement("li");
+    li.textContent = `rejected tool: ${tool?.tool_id ?? "unknown"} · ${tool?.reason ?? tool?.reason_code ?? "rejected"}`;
+    rejectedList.append(li);
+  }
+  for (const param of rejectedParams) {
+    const li = document.createElement("li");
+    li.textContent = `rejected param: ${param?.tool_id ?? "unknown"}.${param?.key ?? "?"} · ${param?.reason ?? "rejected"}`;
+    rejectedList.append(li);
+  }
+  for (const source of rejectedSources) {
+    const li = document.createElement("li");
+    li.textContent = `rejected source: ${source?.reason_code ?? source?.reason ?? "rejected"}`;
+    rejectedList.append(li);
+  }
+  if (!rejectedList.childElementCount) rejectedList.append(el("li", "", "none rejected"));
+  rejectedSection.append(orchBadge("rejected", `ungrounded observations: ${view?.ungrounded_observations_count ?? 0}`));
+  rejectedSection.append(rejectedList);
+}
+
+function renderOrchestrationFollowUps(container, body) {
+  if (!container) return;
+  container.replaceChildren();
+  const questions = D.orchestrationFollowUps(body, 6);
+  for (const question of questions) {
+    const button = el("button", "wb-btn small wb-orch-followup", question);
+    button.type = "button";
+    button.addEventListener("click", () => {
+      $("wb-orch-question").value = question;
+      runOrchestration().catch((error) => setStatus(`Orchestration failed: ${error.message}`));
+    });
+    container.append(button);
+  }
 }
 
 // ------------------------------------------------------------------ wiring

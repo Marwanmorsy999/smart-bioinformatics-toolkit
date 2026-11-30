@@ -359,19 +359,206 @@ export function stageSummary(stages) {
  * Returns a display descriptor only for a genuine generated object; `false`
  * means omit the section entirely, with no invented reason.
  */
+export const ORCHESTRATION_GENERATED_LABEL = "Generated text · unverified";
+
+function safeStrList(value, maxItems = 12, maxChars = 500) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item) => typeof item === "string" && item.trim())
+    .map((item) => item.trim().slice(0, maxChars))
+    .slice(0, maxItems);
+}
+
+function shallowObjectList(value, maxItems = 12) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item) => item && typeof item === "object" && !Array.isArray(item))
+    .map((item) => ({ ...item }))
+    .slice(0, maxItems);
+}
+
+function allowlistedObjects(value, allowed, maxItems = 12) {
+  if (!Array.isArray(value)) return [];
+  const keys = Array.isArray(allowed) ? allowed : [];
+  return value
+    .filter((item) => item && typeof item === "object" && !Array.isArray(item))
+    .map((item) => {
+      const out = {};
+      for (const key of keys) {
+        if (Object.prototype.hasOwnProperty.call(item, key)) out[key] = item[key];
+      }
+      return out;
+    })
+    .slice(0, maxItems);
+}
+
+function textOrNull(value, max = 500) {
+  return typeof value === "string" && value.trim() ? value.trim().slice(0, max) : null;
+}
+
 export function orchestrationGeneratedView(payload) {
   const generated = payload?.generated;
   if (!generated || typeof generated !== "object" || Array.isArray(generated)) return null;
+  // Provenance + model-authored fields are exposed verbatim (bounded) and
+  // NEVER upgraded into app facts, scientific evidence, approval or consent.
+  const by = textOrNull(generated.by, 80);
+  const provider = textOrNull(generated.provider, 120);
+  const model = textOrNull(generated.model, 200);
+  const generatedAt = textOrNull(generated.generated_at, 80);
+  const evidenceStatus = textOrNull(generated.evidence_status, 80);
+  const testDouble = generated.test_double === true;
+  // The display label is byte-identical; `generated.label` (e.g. a test-double
+  // label) is exposed separately as provenance, never replacing it.
+  const provenanceLabel = textOrNull(generated.label, 300) ?? ORCHESTRATION_GENERATED_LABEL;
   return {
-    label: "Generated text · unverified",
+    label: ORCHESTRATION_GENERATED_LABEL,
     tone: "generated",
     lines: [
       generated.explanation ?? "",
       `Clarifying questions: ${(Array.isArray(generated.clarifying_questions) ? generated.clarifying_questions : []).join(" ") || "none"}`,
       `Tool recommendations: ${(Array.isArray(generated.tool_recommendations) ? generated.tool_recommendations : [])
         .map((item) => `${item?.tool_id ?? "unknown"}: ${item?.why ?? ""}`).join("; ") || "none"}`
-    ].filter(Boolean)
+    ].filter(Boolean),
+    // Model-authored provenance + fields (all unverified).
+    by,
+    provider,
+    model,
+    generated_at: generatedAt,
+    evidence_status: evidenceStatus,
+    test_double: testDouble,
+    test_double_label: testDouble ? provenanceLabel : null,
+    proposed_steps: allowlistedObjects(generated.proposed_steps, ["tool_id", "rationale", "data_required", "params", "expected_outputs", "scientific_assumptions", "missing_prerequisites", "limitations"], 12),
+    required_inputs: safeStrList(generated.required_inputs, 12),
+    limitations: safeStrList(generated.limitations, 10),
+    expected_outputs: safeStrList(generated.expected_outputs, 10),
+    sources_evidence: allowlistedObjects(generated.sources_evidence, ["ref", "note"], 8),
+    dataset_observations: safeStrList(generated.dataset_observations, 8, 400),
+    provenance: {
+      by, provider, model, generated_at: generatedAt,
+      evidence_status: evidenceStatus, test_double: testDouble,
+      label: provenanceLabel
+    }
   };
+}
+
+// ------------------------------------------------- verified app_state view
+
+/**
+ * Pure structured view of `app_state` (server-verified app/catalog facts
+ * only). Returns null when `payload` carries no usable `app_state`. Nothing
+ * is invented: approved/executed/submitted are always false, execution status
+ * is mapped only from the server-set `execution` object, and model-authored
+ * text is never folded into this view.
+ */
+export function orchestrationPlanView(payload) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  const app = payload.app_state;
+  if (!app || typeof app !== "object" || Array.isArray(app)) return null;
+  const plan = app.plan && typeof app.plan === "object" && !Array.isArray(app.plan) ? app.plan : {};
+  const context = app.context && typeof app.context === "object" && !Array.isArray(app.context) ? app.context : null;
+  const validation = app.validation && typeof app.validation === "object" && !Array.isArray(app.validation) ? app.validation : null;
+
+  // Catalog facts keyed by advertised tool id; nothing is added.
+  const advertised = new Map();
+  const advertisedList = Array.isArray(context?.advertised_tools) ? context.advertised_tools : [];
+  for (const tool of advertisedList) {
+    if (tool && typeof tool === "object" && typeof tool.id === "string") advertised.set(tool.id, tool);
+  }
+
+  const rawSteps = Array.isArray(plan.steps) ? plan.steps : [];
+  const steps = rawSteps
+    .filter((step) => step && typeof step === "object" && !Array.isArray(step))
+    .map((step) => {
+      const tool = typeof step.tool_id === "string" ? advertised.get(step.tool_id) : null;
+      return {
+        ...step,
+        // Catalog scientific_purpose + limitations attached by id; never invented.
+        tool_purpose: typeof tool?.scientific_purpose === "string" ? tool.scientific_purpose : null,
+        tool_limitations: safeStrList(tool?.limitations ?? tool?.tool_limitations, 10, 300),
+        // Verified app-owned execution safety: proposals are never executable.
+        executable: false
+      };
+    });
+
+  const rawExecution = (app.execution && typeof app.execution === "object" && !Array.isArray(app.execution))
+    ? app.execution
+    : (plan.execution && typeof plan.execution === "object" && !Array.isArray(plan.execution) ? plan.execution : {});
+  const execution = {
+    submitted: false,
+    requires_approval: rawExecution.requires_approval === true,
+    consent_required: rawExecution.consent_required === true,
+    approval_via: textOrNull(rawExecution.approval_via, 200),
+    notice: textOrNull(rawExecution.notice, 800)
+  };
+
+  return {
+    kind: "verified_app_state",
+    available: payload.available === true,
+    context_sources: safeStrList(app.context_sources, 12, 200),
+    context_chars: Number.isFinite(app.context_chars) ? app.context_chars : null,
+    context_truncated: app.context_truncated === true,
+    catalog_version: textOrNull(app.catalog_version, 80),
+    context,
+    plan_status: textOrNull(plan.status, 80),
+    question_kind: textOrNull(plan.question_kind, 80),
+    association_blocked: plan.association_blocked === true,
+    explicit_identification: plan.explicit_identification === true,
+    dataset_id: textOrNull(plan.dataset_id, 120),
+    objective: textOrNull(plan.objective, 300),
+    steps,
+    tool_recommendations: shallowObjectList(plan.tool_recommendations, 12),
+    required_inputs: safeStrList(plan.required_inputs, 12),
+    clarifying_questions: safeStrList(plan.clarifying_questions, 8),
+    limitations: safeStrList(plan.limitations, 10),
+    expected_outputs: safeStrList(plan.expected_outputs, 10),
+    execution,
+    approved: false,
+    executed: false,
+    submitted: false,
+    validation,
+    rejected_tools: Array.isArray(validation?.rejected_tools) ? validation.rejected_tools.map((item) => (item && typeof item === "object" ? { ...item } : item)) : [],
+    rejected_params: Array.isArray(validation?.rejected_params) ? validation.rejected_params.map((item) => (item && typeof item === "object" ? { ...item } : item)) : [],
+    rejected_sources: Array.isArray(validation?.rejected_sources) ? validation.rejected_sources.map((item) => (item && typeof item === "object" ? { ...item } : item)) : [],
+    ungrounded_observations_count: Number.isFinite(validation?.ungrounded_observations_count) ? validation.ungrounded_observations_count : 0
+  };
+}
+
+// Deterministic, non-scientific fallbacks used only when nothing was returned.
+const ORCHESTRATION_FOLLOWUP_FALLBACKS = Object.freeze([
+  "What research objective should this plan address?",
+  "Which owned dataset or genuine stored result should be used?",
+  "Which registered tool should be considered, and why?",
+  "What required inputs are still missing before any approval?",
+  "What would you like clarified before requesting approval?"
+]);
+
+/**
+ * Pure, deduped follow-up question list drawn ONLY from server-validated or
+ * model-authored question strings already present in `payload`; never invents
+ * science. Order: generated.clarifying_questions, app plan
+ * clarifying_questions, app plan required_inputs; deterministic fallbacks are
+ * added only when nothing usable exists. Bounded to `max` entries.
+ */
+export function orchestrationFollowUps(payload, max = 6) {
+  const generated = payload?.generated;
+  const generatedQuestions = generated && typeof generated === "object" && !Array.isArray(generated)
+    ? safeStrList(generated.clarifying_questions, 8) : [];
+  const plan = payload?.app_state?.plan;
+  const planQuestions = safeStrList(plan?.clarifying_questions, 8);
+  const requiredInputs = safeStrList(plan?.required_inputs, 12);
+
+  const limit = Number.isFinite(max) ? Math.max(0, Math.floor(max)) : 6;
+  const seen = new Set();
+  const out = [];
+  const push = (value) => {
+    const clean = value.trim();
+    if (!clean || seen.has(clean)) return;
+    seen.add(clean);
+    out.push(clean);
+  };
+  for (const value of [...generatedQuestions, ...planQuestions, ...requiredInputs]) push(value);
+  if (!out.length) for (const value of ORCHESTRATION_FOLLOWUP_FALLBACKS) push(value);
+  return out.slice(0, limit);
 }
 
 /** Authoritative plan rows carry created_at; generated_at is a legacy alias. */

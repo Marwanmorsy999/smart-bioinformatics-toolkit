@@ -73,7 +73,7 @@ test("owner A can load its own project through DTOs only", async () => {
   assert.equal(result.context.datasets[0].validation_state, "passed");
   assert.equal(result.context.runs[0].state, "succeeded");
   assert.ok(result.context.generated_at);
-  assert.match(result.context.notice, /no model provider/i);
+  assert.match(result.context.notice, /nothing is executed/i);
 });
 
 test("no owner digest, secrets or dataset bytes are returned", async () => {

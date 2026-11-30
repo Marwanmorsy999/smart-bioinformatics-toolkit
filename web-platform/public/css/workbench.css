@@ -377,3 +377,95 @@
 @media (min-width: 1181px) {
   .wb-app .wb-tab-assistant { display: none; }
 }
+
+/* -------------------------------------------- M7.23 structured orchestration */
+/* `.wb-orch-*`: structured plan rendering. Verified app facts vs model-
+   generated phrasing are visually separated; nothing here implies approval,
+   scientific evidence or execution. No unrelated section is restyled. */
+.wb-app .wb-assistant-orch .wb-orch-section,
+.wb-app .wb-orch-section {
+  border: 1px solid var(--wb-line);
+  border-radius: 4px;
+  background: var(--wb-surface-2);
+  padding: 10px 12px;
+  margin: 10px 0 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wb-app .wb-orch-section > h5,
+.wb-app .wb-orch-step > h6 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--wb-accent);
+}
+.wb-app .wb-orch-header {
+  border: 1px solid var(--wb-line);
+  border-radius: 4px;
+  padding: 10px 12px;
+  margin: 10px 0 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wb-app .wb-orch-header > h5 { margin: 0 0 4px; font-size: 13px; }
+.wb-app .wb-orch-provider,
+.wb-app .wb-orch-provenance { font-size: 12px; color: var(--wb-muted); margin: 2px 0; }
+.wb-app .wb-orch-generated { border-left: 3px solid var(--wb-caution); }
+.wb-app .wb-orch-verified { border-left: 3px solid var(--wb-accent); }
+.wb-app .wb-orch-generated-line { font-size: 12px; margin: 3px 0; }
+.wb-app .wb-orch-list { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 4px; }
+.wb-app .wb-orch-list li { font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.wb-app .wb-orch-step {
+  border: 1px solid var(--wb-line-soft);
+  border-radius: 3px;
+  background: var(--wb-surface);
+  padding: 8px 10px;
+  margin: 8px 0 0;
+  min-width: 0;
+}
+.wb-app .wb-orch-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.wb-app .wb-orch-badge {
+  display: inline-block;
+  font: 700 10px var(--font-mono);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  border: 1px solid var(--wb-line);
+  border-radius: 3px;
+  padding: 1px 6px;
+  color: var(--wb-muted);
+  background: var(--wb-surface);
+}
+.wb-app .wb-orch-badge.verified { color: var(--wb-accent); border-color: var(--wb-accent); }
+.wb-app .wb-orch-badge.evidence { color: var(--wb-accent); border-color: var(--wb-accent); background: var(--wb-surface-2); }
+.wb-app .wb-orch-badge.generated { color: var(--wb-caution); border-color: var(--wb-caution); }
+.wb-app .wb-orch-badge.unexecutable { color: var(--wb-caution); border-color: var(--wb-caution); background: var(--wb-caution-bg); }
+.wb-app .wb-orch-badge.consent { color: var(--wb-danger); border-color: var(--wb-danger); }
+.wb-app .wb-orch-badge.rejected { color: var(--wb-danger); border-color: var(--wb-danger); }
+.wb-app .wb-orch-badge.executed { color: var(--wb-danger); border-color: var(--wb-danger); }
+.wb-app .wb-orch-approval,
+.wb-app .wb-orch-approved-none,
+.wb-app .wb-orch-executed-none,
+.wb-app .wb-orch-submitted-none { font-size: 12px; margin: 3px 0; }
+.wb-app .wb-orch-approved-none,
+.wb-app .wb-orch-executed-none,
+.wb-app .wb-orch-submitted-none { font-weight: 700; }
+.wb-app .wb-orch-rejected { border-left: 3px solid var(--wb-danger); }
+.wb-app .wb-orch-followups, .wb-app #wb-orch-followups { margin-top: 10px; }
+.wb-app .wb-orch-followup { text-align: left; }
+.wb-app .wb-orch-loading { color: var(--wb-muted); }
+
+@media (max-width: 560px) {
+  .wb-app .wb-assistant-orch { max-width: 100%; min-width: 0; overflow-x: hidden; }
+  .wb-app .wb-assistant-orch .wb-orch-section,
+  .wb-app .wb-orch-section,
+  .wb-app .wb-orch-header,
+  .wb-app .wb-orch-step { display: block; max-width: 100%; min-width: 0; padding: 8px; }
+  .wb-app .wb-orch-badges { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+  .wb-app .wb-orch-badge { display: block; width: 100%; box-sizing: border-box; }
+  .wb-app .wb-assistant-orch .wb-button-row { display: flex; flex-direction: column; align-items: stretch; }
+  .wb-app .wb-assistant-orch .wb-btn,
+  .wb-app .wb-orch-followup { width: 100%; min-height: 44px; }
+  .wb-app .wb-orch-followups, .wb-app #wb-orch-followups { flex-direction: column; align-items: stretch; }
+}
