@@ -294,3 +294,135 @@ test("dark palette is workbench-scoped and AA-oriented", () => {
   assert.match(css, /overflow-x: auto/);
   assert.equal(css.includes("linear-gradient"), false);
 });
+
+// -------------------------------------------------- M7.22C journey integration
+
+const JOURNEY_STEPS = {
+  steps: [
+    { id: "project", title: "Choose a project", state: "complete", why: "trace evidence",
+      what_you_need: "an owned project", next_action: "keep it selected", expected_result: "a bounded summary",
+      uses: "/api/workflow", api_hints: ["/api/workspace/projects"] },
+    { id: "dataset", title: "Register dataset metadata", state: "needs_input" },
+    { id: "question", title: "Ask a research question", state: "ready" },
+    { id: "review_approval", title: "Approve explicitly", state: "requires_approval", requires_approval: true },
+    { id: "execution", title: "Run an approved plan", state: "unavailable" },
+    { id: "results", title: "Verify results in Studio", state: "verify_with_studio" }
+  ]
+};
+
+test("workflowStageViews maps DTO steps to honest, bounded researcher views", () => {
+  const views = D.workflowStageViews(JOURNEY_STEPS);
+  assert.deepEqual(views.map((view) => view.stateLabel), [
+    "complete", "needs input", "ready", "needs approval", "unavailable", "verify in Studio"
+  ]);
+  assert.equal(views[0].id, "project");
+  assert.equal(views[0].title, "Choose a project");
+  const detailText = views[0].detail.map((line) => `${line.label}: ${line.text}`).join(" ");
+  assert.match(detailText, /trace evidence/);
+  assert.match(detailText, /an owned project/);
+  assert.match(detailText, /keep it selected/);
+  assert.match(detailText, /a bounded summary/);
+  // Internal API terminology is never part of researcher-facing detail.
+  assert.equal(detailText.includes("/api/"), false);
+  assert.equal(views[3].requiresApproval, true);
+  assert.equal(D.workflowChipTone("complete"), "good");
+  assert.equal(D.workflowChipTone("needs_input"), "warn");
+  assert.equal(D.workflowChipTone("unavailable"), "bad");
+  assert.equal(D.workflowChipTone("unknown_state"), "");
+
+  for (const empty of [null, undefined, {}, { steps: "nope" }, { steps: [null, 3, []] }]) {
+    assert.deepEqual(D.workflowStageViews(empty), []);
+  }
+});
+
+test("withProjectParam appends or replaces project without losing other state", () => {
+  const id = "proj_0000000000000001";
+  assert.equal(D.withProjectParam("ai.html", id), `ai.html?project=${id}`);
+  assert.equal(D.withProjectParam("microbiome-studio.html?run_id=job_a8817e35d7534d98", id),
+    `microbiome-studio.html?run_id=job_a8817e35d7534d98&project=${id}`);
+  assert.equal(D.withProjectParam("history.html?project=proj_old&view=analyses", id),
+    `history.html?project=${id}&view=analyses`);
+  assert.equal(D.withProjectParam("workspace.html?view=x#anchor", id),
+    `workspace.html?view=x&project=${id}#anchor`);
+  assert.equal(D.withProjectParam("ai.html", ""), "ai.html");
+  assert.equal(D.withProjectParam("ai.html?run_id=job_a8817e35d7534d98", null),
+    "ai.html?run_id=job_a8817e35d7534d98");
+  assert.equal(D.withProjectParam("ai.html", "  "), "ai.html");
+});
+
+test("workflowResultsTarget returns the DTO link and never substitutes the demo", () => {
+  const owned = {
+    results: {
+      studio_url: "microbiome-studio.html?run_id=job_1111111111111111",
+      public_demo_run_id: "job_a8817e35d7534d98", note: "verify in Studio"
+    },
+    runs: [{ id: "job_1111111111111111" }]
+  };
+  assert.equal(D.workflowResultsTarget(owned), owned.results.studio_url);
+  // An owned run was requested: a demo link must be rejected, not substituted.
+  assert.equal(D.workflowResultsTarget({
+    ...owned, results: { ...owned.results, studio_url: "microbiome-studio.html?run_id=job_a8817e35d7534d98" }
+  }), null);
+  for (const bad of [{}, { results: {} },
+    { results: { studio_url: "javascript:alert(1)" } },
+    { results: { studio_url: "microbiome-studio.html?run_id=run_0000000000000001" } },
+    { results: { studio_url: "microbiome-studio.html?run_id=job_XYZ" } }]) {
+    assert.equal(D.workflowResultsTarget(bad), null);
+  }
+});
+
+test("workflow hints are validated context, never authorization", () => {
+  assert.deepEqual(D.parseWorkflowHints(
+    "?project=proj_0000000000000001&dataset=ds_aaaaaaaaaaaaaaaa&run=job_bbbbbbbbbbbbbbbb"),
+    { dataset: "ds_aaaaaaaaaaaaaaaa", run: "job_bbbbbbbbbbbbbbbb" });
+  assert.deepEqual(D.parseWorkflowHints("?dataset=../secret&run=javascript:alert(1)"),
+    { dataset: null, run: null });
+  assert.deepEqual(D.parseWorkflowHints("not a query"), { dataset: null, run: null });
+});
+
+test("journeyNotes de-duplicates and bounds DTO caveats", () => {
+  const notes = D.journeyNotes({
+    limitations: ["No bytes stored.", "No bytes stored.", "No statistical test was run."],
+    notice: ["No bytes stored.", "Nothing was submitted."]
+  }, 3);
+  assert.deepEqual(notes, ["No bytes stored.", "No statistical test was run.", "Nothing was submitted."]);
+  assert.deepEqual(D.journeyNotes({}), []);
+  assert.equal(D.journeyNotes({ limitations: ["x".repeat(3000)] })[0].length, 700);
+});
+
+test("/api/workflow is the primary, same-origin journey source", () => {
+  assert.match(controller, /apiRaw\(`\/api\/workflow\?\$\{params\.toString\(\)\}`\)/);
+  assert.match(controller, /credentials: "same-origin"/);
+  assert.match(controller, /if \(state\.accessMode === "operator" && state\.token\) headers\["X-Agent-Token"\] = state\.token/);
+  assert.match(controller, /const generation = \+\+state\.workflowRequestId/);
+  assert.match(controller, /if \(generation !== state\.workflowRequestId\) return D\.WORKFLOW_REQUEST_STALE/);
+  assert.match(controller, /D\.parseWorkflowHints\(window\.location\.search\)/);
+  assert.match(controller, /renderJourney\(dto\)/);
+  // Internal API terminology is never written to the DOM.
+  for (const internal of ["api_hints", "endpoint_hint", "consent_endpoint"]) {
+    assert.equal(controller.includes(internal), false, `${internal} leaked into the controller`);
+  }
+  assert.equal(controller.includes("innerHTML"), false);
+});
+
+test("workbench shell exposes the Research journey panel and provenance disclosure", () => {
+  for (const id of ["wb-journey", "wb-journey-status", "wb-journey-steps", "wb-journey-ai",
+    "wb-journey-execution", "wb-journey-providers", "wb-journey-approval", "wb-journey-results",
+    "wb-journey-limitations", "wb-journey-provenance", "wb-journey-provenance-text"]) {
+    assert.match(html, new RegExp(`id="${id}"`), `missing #${id}`);
+  }
+  assert.match(html, /Research journey/);
+  assert.match(html, /<details id="wb-journey-provenance" class="wb-details">/);
+  assert.match(css, /\.wb-app \.wb-journey-step/);
+  assert.match(css, /\.wb-app \.wb-journey-step-head/);
+});
+
+test("every outbound navigation link propagates the active project", () => {
+  for (const target of ["workspace.html", "research-assistant.html", "ai.html", "history.html", "microbiome-studio.html"]) {
+    assert.match(html, new RegExp(`data-wb-project-link="${target.replace(/\./g, "\\.")}"`));
+  }
+  assert.match(controller, /D\.withProjectParam\(link\.dataset\.wbProjectLink, id\)/);
+  assert.match(controller, /D\.withProjectParam\(target, state\.currentProjectId\)/);
+  assert.match(controller, /D\.withProjectParam\("research-assistant\.html", state\.currentProjectId\)/);
+  assert.match(controller, /D\.withProjectParam\("ai\.html", id\)/);
+});

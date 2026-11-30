@@ -65,6 +65,7 @@ const state = {
   authUnconfigured: false,
   local: D.emptyLocalState(),
   projects: [],
+  projectCounts: {},
   runsByProject: {},
   datasetsByProject: {},
   dataUnavailable: new Set(),
@@ -72,6 +73,11 @@ const state = {
   currentProject: null,
   datasets: [],
   runs: [],
+  // GET /api/workflow is the primary journey source in server mode. A failed
+  // fetch clears these; no other project, sample or invented value is used.
+  workflow: null,
+  workflowError: null,
+  workflowRequestId: 0,
   demo: null,
   isDemoProject: false,
   view: "overview",
@@ -103,6 +109,29 @@ function setText(id, value) { const node = $(id); if (node) node.textContent = S
 function safeGetItem(key) { try { return localStorage.getItem(key); } catch { return null; } }
 function safeSetItem(key, value) { try { localStorage.setItem(key, value); } catch { /* memory only */ } }
 function safeRemoveItem(key) { try { localStorage.removeItem(key); } catch { /* nothing stored */ } }
+
+/**
+ * Invalidate every in-flight workflow response and drop any context that could
+ * belong to a previous project or account. The generation counter is bumped
+ * BEFORE a reload so a late response from the old context is always discarded.
+ */
+function invalidateWorkflowState({ clearRoster = true } = {}) {
+  state.workflowRequestId += 1;
+  state.workflow = null;
+  state.workflowError = null;
+  state.currentProjectId = null;
+  state.currentProject = null;
+  state.datasets = [];
+  state.runs = [];
+  state.assistantLoadedFor = null;
+  if (clearRoster) {
+    state.projects = [];
+    state.projectCounts = {};
+    state.runsByProject = {};
+    state.datasetsByProject = {};
+    state.dataUnavailable = new Set();
+  }
+}
 
 function updateModeUi() {
   const identity = state.session?.email || state.session?.userId || "identity not reported";
@@ -152,26 +181,82 @@ async function api(path, options = {}) {
   return result.body;
 }
 
+/**
+ * The authoritative journey read. Same-origin credentials and the in-memory
+ * operator token are supplied by apiRaw(); dataset/run are context hints only
+ * and never grant access. A failed or stale response clears all project context.
+ */
+async function loadWorkflow(projectId, { dataset = null, run = null } = {}) {
+  const generation = ++state.workflowRequestId;
+  if (!serverMode()) return null;
+  if (!projectId) {
+    state.workflow = null;
+    state.workflowError = "No project was selected.";
+    return null;
+  }
+  const params = new URLSearchParams();
+  params.set("project", projectId);
+  if (dataset) params.set("dataset", dataset);
+  if (run) params.set("run", run);
+  // Fetch resilience: a transport error becomes an honest failed result.
+  const result = await apiRaw(`/api/workflow?${params.toString()}`)
+    .catch(() => ({ ok: false, status: 0, error: "request failed", body: null }));
+  // A stale response is NOT a genuine failure: it must never tear down the
+  // newer project's view, set an error, or overwrite a newer status message.
+  if (generation !== state.workflowRequestId) return D.WORKFLOW_REQUEST_STALE;
+
+  if (!result.ok || !result.body || typeof result.body !== "object" || !result.body.project) {
+    state.workflow = null;
+    state.workflowError = result.error || "the workflow endpoint returned no project context";
+    state.currentProject = null;
+    state.datasets = [];
+    state.runs = [];
+    state.assistantLoadedFor = null;
+    setStatus(`Workflow context could not be loaded (HTTP ${result.status}: ${state.workflowError}). No other project, local sample or invented value was substituted.`);
+    return null;
+  }
+
+  const dto = result.body;
+  state.workflow = dto;
+  state.workflowError = null;
+  state.currentProject = dto.project;
+  state.projects = Array.isArray(dto.projects) ? dto.projects : [];
+  state.projectCounts = {};
+  for (const project of state.projects) {
+    const id = D.resourceId(project);
+    state.projectCounts[id] = { datasets: project.dataset_count ?? 0, runs: project.run_count ?? 0 };
+  }
+  state.datasets = Array.isArray(dto.datasets) ? dto.datasets : [];
+  state.runs = Array.isArray(dto.runs) ? dto.runs : [];
+  state.datasetsByProject[projectId] = state.datasets;
+  state.runsByProject[projectId] = state.runs;
+  return dto;
+}
+
 async function recheckAfterUnauthorized() {
   if (state.accessMode === "session") {
     let observed;
     try { observed = await getSession(); } catch { observed = { state: "error" }; }
     if (observed.state !== "signed-in") {
+      invalidateWorkflowState();
       state.session = null;
       state.accessMode = "local";
       state.token = "";
       $("wb-agent-token").value = "";
       state.authUnconfigured = observed.state === "unconfigured";
       updateModeUi();
+      showHome({ push: false });
       setStatus(observed.state === "unconfigured"
         ? `${AUTH_UNCONFIGURED_MESSAGE}. Returned to the local browser session.`
         : "The server session is no longer valid (signed out or expired). Returned to the local browser session.");
     }
   } else if (state.accessMode === "operator") {
+    invalidateWorkflowState();
     state.token = "";
     $("wb-agent-token").value = "";
     state.accessMode = "local";
     updateModeUi();
+    showHome({ push: false });
     setStatus("The operator token was rejected by the server. Returned to the local browser session.");
   }
 }
@@ -183,10 +268,16 @@ async function applySession(observed, message) {
     setStatus(message ?? "No server-verified session was returned.");
     return false;
   }
+  // Keep the deep link only as an id to re-authorize under the new account;
+  // all previously rendered context is invalidated before the reload.
+  const linkedProjectId = state.currentProjectId;
+  invalidateWorkflowState();
+  state.currentProjectId = linkedProjectId;
   state.session = observed.session;
   state.accessMode = chooseAccessMode({ session: state.session, operatorToken: state.token, localOnly: isFileMode() });
   state.authUnconfigured = false;
   updateModeUi();
+  renderJourney(null);
   try {
     await loadProjects();
     setStatus(message ?? `Signed in as ${state.session.email || state.session.userId}; server-verified session.`);
@@ -198,13 +289,11 @@ async function applySession(observed, message) {
 }
 
 async function finishSignOut(message) {
+  invalidateWorkflowState();
   state.session = null;
   state.accessMode = "local";
   state.token = "";
   $("wb-agent-token").value = "";
-  state.currentProjectId = null;
-  state.currentProject = null;
-  state.assistantLoadedFor = null;
   showHome({ push: true });
   updateModeUi();
   setStatus(message);
@@ -273,13 +362,18 @@ function wireAccess() {
     // Keep the secret only in this module's memory, never in the DOM field.
     $("wb-agent-token").value = "";
     if (!candidate) { setStatus("Enter the existing operator token before enabling operator mode."); return; }
+    const linkedProjectId = state.currentProjectId;
+    invalidateWorkflowState();
+    state.currentProjectId = linkedProjectId;
     state.token = candidate;
     state.accessMode = "operator";
     updateModeUi();
+    renderJourney(null);
     try {
       await loadProjects();
       setStatus("Operator mode enabled. The token is in memory only; it is not a visitor login.");
     } catch (error) {
+      invalidateWorkflowState();
       state.token = "";
       $("wb-agent-token").value = "";
       state.accessMode = "local";
@@ -297,62 +391,56 @@ function wireAccess() {
       } catch (error) { reportFailedSignOut(null, error); }
       return;
     }
+    invalidateWorkflowState();
     state.token = "";
     $("wb-agent-token").value = "";
     state.accessMode = "local";
-    state.currentProjectId = null;
-    state.currentProject = null;
-    state.assistantLoadedFor = null;
     updateModeUi();
     showHome({ push: true });
-    try { await loadProjects(); } catch (error) { setStatus(`Local load failed: ${error.message}`); }
     setStatus("Returned to local browser session; the operator token was cleared from memory.");
   });
 
   $("wb-local-clear").addEventListener("click", () => {
     safeRemoveItem(D.LOCAL_KEY);
     state.local = D.emptyLocalState();
-    state.currentProjectId = null;
-    state.currentProject = null;
-    state.assistantLoadedFor = null;
+    invalidateWorkflowState();
     showHome({ push: true });
-    loadProjects().catch((error) => setStatus(`Local load failed: ${error.message}`));
     setStatus("Cleared local sample/session metadata. No server data was touched.");
   });
 }
 
 // ------------------------------------------------------------------ projects
 
-async function loadProjects() {
+async function loadProjects({ silent = false } = {}) {
+  state.projects = [];
+  state.projectCounts = {};
+  state.runsByProject = {};
+  state.datasetsByProject = {};
+  state.dataUnavailable = new Set();
   if (serverMode()) {
-    const body = await api("/api/workspace/projects");
-    state.projects = Array.isArray(body?.projects) ? body.projects : [];
+    // One composition read supplies the roster AND its counts. No per-project
+    // /datasets or /runs fan-out is needed (or permitted) in server mode.
+    const roster = await api("/api/workflow");
+    state.projects = Array.isArray(roster?.projects) ? roster.projects : [];
+    for (const project of state.projects) {
+      const id = D.resourceId(project);
+      state.projectCounts[id] = { datasets: project.dataset_count ?? 0, runs: project.run_count ?? 0 };
+    }
   } else {
     state.projects = [...state.local.projects].sort((a, b) =>
       String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
   }
 
-  state.runsByProject = {};
-  state.datasetsByProject = {};
-  state.dataUnavailable = new Set();
   const projects = state.projects.slice(0, 40);
-  // Bound concurrent detail fetches so a large roster cannot open dozens of
-  // requests at once. The data shown is unchanged.
+  // Keep bounded processing for the local metadata path and for deriving the
+  // DTO-facing arrays. No per-project network read happens in server mode.
   await D.mapBounded(projects, 4, async (project) => {
     const id = D.resourceId(project);
     if (serverMode()) {
-      const [datasetsResult, runsResult] = await Promise.all([
-        apiRaw(`/api/workspace/projects/${encodeURIComponent(id)}/datasets`),
-        apiRaw(`/api/workspace/projects/${encodeURIComponent(id)}/runs`)
-      ]);
-      if (datasetsResult.ok && runsResult.ok) {
-        state.datasetsByProject[id] = datasetsResult.body?.datasets ?? [];
-        state.runsByProject[id] = runsResult.body?.runs ?? [];
-      } else {
-        state.dataUnavailable.add(id);
-        state.datasetsByProject[id] = [];
-        state.runsByProject[id] = [];
-      }
+      // The summary reports counts, not attention flags or timestamps. Leave
+      // these arrays empty so no status or activity value is invented.
+      state.datasetsByProject[id] = [];
+      state.runsByProject[id] = [];
     } else {
       state.datasetsByProject[id] = state.local.datasets.filter((item) => item.project_id === id);
       state.runsByProject[id] = state.local.runs.filter((item) => item.project_id === id);
@@ -367,10 +455,12 @@ async function loadProjects() {
     } else {
       state.currentProjectId = null;
       showHome({ push: false });
-      setStatus("The project referenced in the URL was not found in the current access mode.");
+      if (!silent) setStatus("The project referenced in the URL was not found in the current access mode.");
     }
   }
-  if (!state.currentProjectId) setStatus(`${state.projects.length} project(s) available in ${modeName()} mode.`);
+  if (!silent && !state.currentProjectId && !state.workflowError) {
+    setStatus(`${state.projects.length} project(s) available in ${modeName()} mode.`);
+  }
 }
 
 function renderHome() {
@@ -380,7 +470,9 @@ function renderHome() {
   if (visible.length === 0) {
     list.append(el("div", "wb-empty", state.projects.length === 0
       ? "No projects yet. Create a real project above or open the clearly labelled sample. Nothing has been invented."
-      : "No projects match the current search or filter."));
+      : serverMode() && state.filter === "attention"
+        ? "Needs-attention flags are not reported by the workflow summary; no value was invented."
+        : "No projects match the current search or filter."));
   }
   const recentId = D.mostRecentlyActive(state.projects, state.runsByProject, state.datasetsByProject);
   for (const project of visible) {
@@ -396,10 +488,11 @@ function renderHome() {
     main.append(el("p", "wb-project-objective", project.scientific_objective || "No scientific objective recorded."));
     const meta = el("p", "wb-project-meta");
     const unknown = state.dataUnavailable.has(id);
-    meta.append(el("span", "", `Dataset records: ${unknown ? "unavailable" : datasets.length}`));
-    meta.append(el("span", "", `Analyses: ${unknown ? "unavailable" : runs.length}`));
-    meta.append(el("span", "", `Needs attention: ${unknown ? "unavailable" : D.attentionCount(runs)}`));
-    meta.append(el("span", "", `Last activity: ${D.lastActivity(project, runs, datasets) ?? "not recorded"}`));
+    const counts = state.projectCounts[id] ?? null;
+    meta.append(el("span", "", `Dataset records: ${serverMode() ? (counts?.datasets ?? "not reported") : (unknown ? "unavailable" : datasets.length)}`));
+    meta.append(el("span", "", `Analyses: ${serverMode() ? (counts?.runs ?? "not reported") : (unknown ? "unavailable" : runs.length)}`));
+    meta.append(el("span", "", `Needs attention: ${serverMode() ? "not reported" : (unknown ? "unavailable" : D.attentionCount(runs))}`));
+    meta.append(el("span", "", `Last activity: ${serverMode() ? "not reported" : (D.lastActivity(project, runs, datasets) ?? "not recorded")}`));
     main.append(meta);
     card.append(main);
 
@@ -407,7 +500,9 @@ function renderHome() {
     aside.append(el("span", "wb-chip-static" + (D.isSample(project) ? " sample" : ""),
       D.isSample(project) ? D.SAMPLE_LABEL : String(project.status ?? "active")));
     if (recentId === id) aside.append(el("span", "wb-chip-static good", "recently active"));
-    if (D.attentionCount(runs) > 0) aside.append(el("span", "wb-chip-static warn", `${D.attentionCount(runs)} need attention`));
+    if (!serverMode() && D.attentionCount(runs) > 0) {
+      aside.append(el("span", "wb-chip-static warn", `${D.attentionCount(runs)} need attention`));
+    }
     aside.append(el("button", "wb-btn small", "Open project"));
     aside.lastElementChild.type = "button";
     aside.lastElementChild.addEventListener("click", () => openProject(id).catch((error) => setStatus(`Open failed: ${error.message}`)));
@@ -416,12 +511,18 @@ function renderHome() {
   }
 
   const allRuns = Object.values(state.runsByProject).flat();
-  setText("wb-summary-datasets", Object.values(state.datasetsByProject).reduce((sum, items) => sum + items.length, 0));
-  setText("wb-summary-analyses", D.completedCount(allRuns));
-  setText("wb-summary-attention", D.attentionCount(allRuns));
+  const counts = Object.values(state.projectCounts);
+  setText("wb-summary-datasets", serverMode()
+    ? counts.reduce((sum, item) => sum + (item.datasets ?? 0), 0)
+    : Object.values(state.datasetsByProject).reduce((sum, items) => sum + items.length, 0));
+  // Label says "Run records"; never imply completion. Total runs in both modes.
+  setText("wb-summary-analyses", serverMode()
+    ? counts.reduce((sum, item) => sum + (item.runs ?? 0), 0)
+    : allRuns.length);
+  setText("wb-summary-attention", serverMode() ? "not reported" : D.attentionCount(allRuns));
   setText("wb-recent-label", recentId
     ? `Recently active: ${state.projects.find((p) => D.resourceId(p) === recentId)?.name ?? recentId}`
-    : "No project activity recorded.");
+    : serverMode() ? "Last activity is not reported by the workflow summary." : "No project activity recorded.");
 }
 
 async function getDemo() {
@@ -443,23 +544,39 @@ async function openProject(id, { push = true, view = null } = {}) {
   let project;
   let datasets;
   let runs;
+  let dto = null;
+  // A fresh open invalidates any in-flight DTO before the new request starts.
+  invalidateWorkflowState({ clearRoster: false });
   state.isDemoProject = false;
   if (id === DEMO_ID) {
+    // The labelled sample keeps its existing, fixed read-only behaviour.
     const demo = await getDemo();
     project = demo.project;
     datasets = demo.datasets ?? [];
     runs = demo.runs ?? [];
     state.isDemoProject = true;
   } else if (serverMode()) {
-    const encoded = encodeURIComponent(id);
-    const [projectBody, datasetBody, runBody] = await Promise.all([
-      api(`/api/workspace/projects/${encoded}`),
-      api(`/api/workspace/projects/${encoded}/datasets`),
-      api(`/api/workspace/projects/${encoded}/runs`)
-    ]);
-    project = projectBody.project;
-    datasets = datasetBody.datasets ?? [];
-    runs = runBody.runs ?? [];
+    // dataset/run are context hints only and never authorize the read.
+    const hints = D.parseWorkflowHints(window.location.search);
+    const pending = loadWorkflow(id, hints);
+    // loadWorkflow() bumps the generation synchronously; capture it before
+    // awaiting so a superseding open/transition can be detected reliably.
+    const myGeneration = state.workflowRequestId;
+    const outcome = await pending;
+    // Stale response (a newer open/transition/sign-out won): render nothing.
+    // Crucially, do NOT call showHome() or overwrite the newer status here.
+    if (state.workflowRequestId !== myGeneration) return false;
+    if (outcome === D.WORKFLOW_REQUEST_STALE || (outcome && outcome.stale === true)) return false;
+    dto = outcome;
+    if (!dto) {
+      const message = state.workflowError ?? "workflow context unavailable";
+      showHome({ push: false });
+      setStatus(`Workflow unavailable: ${message}. No other project, local sample or invented value was substituted.`);
+      return false;
+    }
+    project = state.currentProject;
+    datasets = state.datasets;
+    runs = state.runs;
   } else {
     project = state.local.projects.find((item) => D.resourceId(item) === id) ?? null;
     datasets = state.local.datasets.filter((item) => item.project_id === id);
@@ -467,6 +584,8 @@ async function openProject(id, { push = true, view = null } = {}) {
   }
   if (!project) { setStatus("Project not found."); return false; }
 
+  // Assistant context must be reloaded whenever the project id changes.
+  if (state.assistantLoadedFor !== id) state.assistantLoadedFor = null;
   state.currentProjectId = id;
   state.currentProject = project;
   state.datasets = datasets;
@@ -475,6 +594,8 @@ async function openProject(id, { push = true, view = null } = {}) {
   $("wb-home").hidden = true;
   $("wb-project").hidden = false;
   renderProject();
+  renderJourney(dto);
+  wireOutboundProjectLinks();
   selectView(view ?? state.view ?? "overview", { push: false });
   if (push) history.pushState({}, "", D.buildWorkbenchUrl(id, state.view));
   if (state.isDemoProject) setStatus(`${D.SAMPLE_LABEL}: opened fixed precomputed data. No analysis was executed.`);
@@ -484,14 +605,27 @@ async function openProject(id, { push = true, view = null } = {}) {
 }
 
 function showHome({ push = true } = {}) {
+  invalidateWorkflowState();
+  state.isDemoProject = false;
+  state.openRunId = null;
+  renderJourney(null);
   $("wb-project").hidden = true;
   $("wb-home").hidden = false;
-  state.currentProject = null;
-  state.openRunId = null;
   renderHome();
+  wireOutboundProjectLinks();
   // Workers assets serves the page at /workbench after a 307 from
   // /workbench.html; keep history on the canonical, already-cached path.
   if (push) history.pushState({}, "", window.location.pathname.replace(/\.html$/, ""));
+  // Rebuild the roster that was just cleared, without overwriting a status.
+  loadProjects({ silent: true }).catch((error) => setStatus(`Roster reload failed: ${error.message}`));
+}
+
+/** Propagate the active project to every link that leaves this page. */
+function wireOutboundProjectLinks() {
+  const id = state.currentProjectId;
+  for (const link of document.querySelectorAll("[data-wb-project-link]")) {
+    link.href = D.withProjectParam(link.dataset.wbProjectLink, id);
+  }
 }
 
 function renderProject() {
@@ -569,18 +703,103 @@ function renderProject() {
   renderActivity();
   renderPlanLinks();
   const full = $("wb-assistant-full");
-  full.href = `research-assistant.html?project=${encodeURIComponent(state.currentProjectId)}`;
+  full.href = D.withProjectParam("research-assistant.html", state.currentProjectId);
 }
 
 function renderPlanLinks() {
   const target = $("wb-plan-links");
   target.replaceChildren();
-  const id = encodeURIComponent(state.currentProjectId ?? "");
+  const id = state.currentProjectId ?? "";
   const ai = el("a", "", "Create or approve a plan in the AI research workspace");
-  ai.href = `ai.html?project=${id}`;
+  ai.href = D.withProjectParam("ai.html", id);
   const assistant = el("a", "", "Propose a structured plan in the research assistant");
-  assistant.href = `research-assistant.html?project=${id}`;
+  assistant.href = D.withProjectParam("research-assistant.html", id);
   target.append(ai, document.createTextNode(" · "), assistant);
+}
+
+/**
+ * Researcher-facing journey panel. Every value comes from the DTO; internal
+ * API terminology is never displayed and no control submits a job.
+ */
+function renderJourney(dto) {
+  const stepsHost = $("wb-journey-steps");
+  if (!stepsHost) return;
+  stepsHost.replaceChildren();
+  for (const id of ["wb-journey-limitations", "wb-journey-approval-links", "wb-journey-results-links"]) {
+    $(id).replaceChildren();
+  }
+
+  if (!dto) {
+    setText("wb-journey-status", state.workflowError
+      ? `Research journey unavailable: ${state.workflowError}. No other project's context is shown.`
+      : serverMode()
+        ? "Open an owned project to load its research journey from the server workflow summary."
+        : "The authoritative research journey requires a server-verified session or operator token; this local mode shows metadata only.");
+    for (const id of ["wb-journey-ai", "wb-journey-execution", "wb-journey-approval"]) {
+      setText(id, "Not reported for this context.");
+    }
+    setText("wb-journey-providers", "");
+    setText("wb-journey-results", "No verified result reference is reported for this context.");
+    setText("wb-journey-provenance-text", "No workflow summary is loaded.");
+    return;
+  }
+
+  setText("wb-journey-status", `Journey loaded from the read-only server workflow summary · version ${dto.workflow_version ?? "not reported"} · generated ${dto.generated_at ?? "not reported"}.`);
+  for (const view of D.workflowStageViews(dto)) {
+    const item = el("li", "wb-journey-step");
+    item.dataset.step = view.id;
+    const head = el("div", "wb-journey-step-head");
+    head.append(el("strong", "", view.title));
+    head.append(el("span", `wb-chip-static${view.tone ? ` ${view.tone}` : ""}`, view.stateLabel));
+    if (view.requiresApproval) head.append(el("span", "wb-chip-static warn", "explicit action"));
+    item.append(head);
+    for (const line of view.detail) item.append(el("p", "", `${line.label}: ${line.text}`));
+    stepsHost.append(item);
+  }
+  if (!stepsHost.childElementCount) {
+    stepsHost.append(el("li", "wb-journey-step", "No journey steps were reported for this project."));
+  }
+
+  const ai = dto.ai ?? {};
+  setText("wb-journey-ai", ai.available === true
+    ? "A model provider is reported as available by the existing status endpoint. This journey generates no model text."
+    : `Model generation is unavailable${ai.reason ? ` (${D.researcherText(ai.reason, 120)})` : ""}. ${D.researcherText(ai.notice, 700)}`.trim());
+
+  const execution = dto.execution ?? {};
+  const providers = Array.isArray(execution.providers) ? execution.providers : [];
+  const enabledCount = providers.filter((entry) => entry?.enabled === true).length;
+  const reason = D.researcherText(String(execution.reason ?? "").replace(/_/g, " "), 120);
+  setText("wb-journey-providers", `Providers reported: ${providers.length}; enabled: ${enabledCount}. Provider availability is not verified by this read-only journey.`);
+  setText("wb-journey-execution", `${execution.available === true
+    ? "Execution is reported as available."
+    : enabledCount === 0
+      ? "No execution provider is enabled — review provider configuration."
+      : "Provider flags are enabled, but credentials and dependencies are not verified here."}${reason ? ` Reported reason: ${reason}.` : ""} ${D.researcherText(execution.notice, 700)}`.trim());
+
+  const approval = dto.approval ?? {};
+  setText("wb-journey-approval", `${approval.requires_explicit_action === true
+    ? "Explicit human approval is required."
+    : "No explicit-approval requirement was reported."} ${D.researcherText(approval.notice, 700)}`.trim());
+  const approvalLink = el("a", "wb-btn small", "Create or approve a plan in the AI research workspace");
+  approvalLink.href = D.withProjectParam("ai.html", state.currentProjectId);
+  $("wb-journey-approval-links").append(approvalLink);
+
+  const results = dto.results ?? {};
+  setText("wb-journey-results", `${results.state ? `State: ${String(results.state).replace(/_/g, " ").slice(0, 80)}. ` : ""}${D.researcherText(results.note, 700)}`.trim());
+  const target = D.workflowResultsTarget(dto);
+  if (target) {
+    const link = el("a", "wb-btn small", "Verify stored result in Studio");
+    link.href = D.withProjectParam(target, state.currentProjectId);
+    $("wb-journey-results-links").append(link);
+  } else {
+    $("wb-journey-results-links").append(el("span", "wb-note", "No verified Studio link was reported."));
+  }
+
+  const notes = $("wb-journey-limitations");
+  for (const note of D.journeyNotes(dto)) notes.append(el("li", "", note));
+  if (!notes.childElementCount) notes.append(el("li", "", "No caveats were reported for this project."));
+
+  setText("wb-journey-provenance-text", `Workflow version ${dto.workflow_version ?? "not reported"}; generated at ${dto.generated_at ?? "not reported"}; execution mode ${dto.execution_mode ?? "not reported"}; access ${dto.access ?? "not reported"}. All values come from the read-only server summary.`);
 }
 
 function selectView(view, { push = true } = {}) {
@@ -830,6 +1049,21 @@ async function inspectPlan() {
 function renderResults() {
   const list = $("wb-results-list");
   list.replaceChildren();
+  // In server mode the DTO's results object is authoritative. It never
+  // substitutes the labelled public demo for an owned private run.
+  const target = D.workflowResultsTarget(state.workflow);
+  if (target) {
+    const params = new URLSearchParams(target.slice(target.indexOf("?") + 1));
+    const runId = params.get("run_id") ?? "unknown run";
+    const isDemo = runId === state.workflow?.results?.public_demo_run_id;
+    const item = el("li");
+    item.append(document.createTextNode(`${isDemo ? "Labelled public demonstration run — not a new result for your project. " : "Stored run from this project. "}${runId} · stored result to verify in Studio`));
+    const link = el("a", "", "Open in Microbiome Results Studio");
+    link.href = D.withProjectParam(target, state.currentProjectId);
+    item.append(document.createTextNode(" · "), link);
+    list.append(item);
+    return;
+  }
   const succeeded = state.runs.filter((run) => run.state === "succeeded");
   if (!succeeded.length) {
     list.append(el("li", "", "No succeeded run exists in this project; there is no stored result to open."));
@@ -841,7 +1075,7 @@ function renderResults() {
     item.append(document.createTextNode(`${D.isSample(run) ? `${D.SAMPLE_LABEL} — ` : ""}${id} · ${run.workflow_id ?? "workflow not recorded"}`));
     if (D.isStudioRunId(id)) {
       const link = el("a", "", "Open in Microbiome Results Studio");
-      link.href = `microbiome-studio.html?run_id=${encodeURIComponent(id)}`;
+      link.href = D.withProjectParam(`microbiome-studio.html?run_id=${encodeURIComponent(id)}`, state.currentProjectId);
       item.append(document.createTextNode(" · "), link);
       item.append(document.createTextNode(" (genuine stored result reference)"));
     } else {
@@ -859,7 +1093,7 @@ function openResultFromInput() {
     return;
   }
   note.textContent = `Opening the Results Studio for ${id}. Charts and exports remain in that page.`;
-  window.location.href = `microbiome-studio.html?run_id=${encodeURIComponent(id)}`;
+  window.location.href = D.withProjectParam(`microbiome-studio.html?run_id=${encodeURIComponent(id)}`, state.currentProjectId);
 }
 
 function renderActivity() {
@@ -969,7 +1203,7 @@ async function loadAssistant(projectId) {
   input.disabled = !(a.human && a.contextOk);
   $("wb-assistant-ask").disabled = input.disabled;
   input.placeholder = input.disabled ? "Deterministic Q&A not authorized in this access mode" : "Ask about this project";
-  $("wb-assistant-full").href = `research-assistant.html?project=${encodeURIComponent(projectId)}`;
+  $("wb-assistant-full").href = D.withProjectParam("research-assistant.html", projectId);
 
   const orchRun = $("wb-orch-run");
   orchRun.disabled = !(a.human && a.contextOk);
@@ -1269,6 +1503,7 @@ async function startup() {
   wireControls();
   updateModeUi();
   placeAssistant();
+  renderJourney(null);
   if (isFileMode()) {
     await loadProjects();
     setStatus("Local file mode: no server session lookup is possible; using the local browser session.");
@@ -1279,6 +1514,13 @@ async function startup() {
   try { observed = await getSession(); } catch (error) { observed = { state: "error", message: error.message }; }
   if (observed.state === "signed-in") {
     await applySession(observed, `Restored server-verified session for ${observed.session.email || observed.session.userId}.`);
+    // Explicit, neutral feedback for an unusable deep link; never reveal
+    // whether a foreign/invalid project exists.
+    if (link.hadProjectParam && !state.currentProjectId) {
+      setStatus(link.projectId
+        ? "The project referenced in the URL was not found or is not available to you. No project was opened."
+        : "The project reference in the URL was invalid; no project was opened.");
+    }
     return;
   }
   await loadProjects();

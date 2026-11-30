@@ -379,6 +379,167 @@ export function planTimestamp(plan) {
   return plan?.created_at ?? plan?.generated_at ?? "not reported";
 }
 
+// ------------------------------------------------------- workflow journey DTO
+// Pure views over GET /api/workflow. These helpers only shape server-reported
+// fields for display; they never invent a state, a result, a provider or a
+// route. Internal API terminology (api_hints, uses, endpoint_hint) is never
+// returned here as researcher-facing text.
+
+export const WORKFLOW_STEP_LABELS = Object.freeze({
+  complete: "complete",
+  ready: "ready",
+  needs_input: "needs input",
+  requires_approval: "needs approval",
+  unavailable: "unavailable",
+  verify_with_studio: "verify in Studio"
+});
+
+const HINT_DATASET_PATTERN = /^ds_[0-9a-f]{16}$/;
+const HINT_RUN_PATTERN = /^(?:job|run)_[0-9a-f]{16}$/;
+// The backend DTO quotes real routes inside otherwise human-facing sentences.
+// Strip every route-like /api/… substring before any DTO text reaches the DOM.
+const API_ROUTE_PATTERN = /\/api\/[A-Za-z0-9_\-.\/?=&%:#]+/g;
+
+function boundText(value, max = 800) {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+/** Bounded researcher-facing text with internal API routes removed. */
+export function researcherText(value, max = 800) {
+  const clean = boundText(value, max);
+  if (!clean) return "";
+  return clean.replace(API_ROUTE_PATTERN, "the existing tool").replace(/\s{2,}/g, " ").trim();
+}
+
+/** Sentinel: an in-flight response arrived after its generation was replaced. */
+export const WORKFLOW_REQUEST_STALE = Object.freeze({ stale: true });
+
+/** Pure decision for a workflow response; stale always wins over ok/failed. */
+export function workflowLoadDecision({ generation, currentGeneration, ok }) {
+  if (generation !== currentGeneration) return "stale";
+  return ok === true ? "ready" : "failed";
+}
+
+function stepStateLabel(state) {
+  const raw = boundText(state, 60);
+  if (!raw) return "not reported";
+  return WORKFLOW_STEP_LABELS[raw] ?? raw.replace(/_/g, " ").toLowerCase();
+}
+
+/** Chip tone derived from the authoritative step state, never from a guess. */
+export function workflowChipTone(state) {
+  const value = String(state ?? "");
+  if (value === "complete" || value === "succeeded") return "good";
+  if (["ready", "needs_input", "requires_approval", "verify_with_studio", "awaiting_approval"].includes(value)) return "warn";
+  if (["unavailable", "failed", "cancelled"].includes(value)) return "bad";
+  return "";
+}
+
+/**
+ * Map the DTO's step array into bounded, human-readable rows. `detail` carries
+ * only the researcher-facing fields; internal API hints are deliberately not
+ * copied. Missing or malformed DTOs yield an empty array.
+ */
+export function workflowStageViews(dto) {
+  const steps = Array.isArray(dto?.steps) ? dto.steps.slice(0, 20) : [];
+  const views = [];
+  for (const step of steps) {
+    if (!step || typeof step !== "object" || Array.isArray(step)) continue;
+    const state = typeof step.state === "string" ? step.state : "";
+    const detail = [];
+    const add = (label, value) => {
+      const clean = researcherText(value);
+      if (clean) detail.push({ label, text: clean });
+    };
+    add("Why", step.why);
+    add("What you need", step.what_you_need);
+    add("Next action", step.next_action);
+    add("Expected result", step.expected_result);
+    views.push({
+      id: boundText(step.id, 80) || "step",
+      title: researcherText(step.title, 200) || "Journey step",
+      state,
+      stateLabel: stepStateLabel(state),
+      tone: workflowChipTone(state),
+      available: step.available === true,
+      requiresApproval: step.requires_approval === true,
+      detail
+    });
+  }
+  return views;
+}
+
+/** Append or replace `project` without losing an existing query or fragment. */
+export function withProjectParam(url, projectId) {
+  const raw = typeof url === "string" ? url : "";
+  const id = typeof projectId === "string" ? projectId.trim() : "";
+  if (!id) return raw;
+  const hashIndex = raw.indexOf("#");
+  const hash = hashIndex >= 0 ? raw.slice(hashIndex) : "";
+  const base = hashIndex >= 0 ? raw.slice(0, hashIndex) : raw;
+  const queryIndex = base.indexOf("?");
+  const path = queryIndex >= 0 ? base.slice(0, queryIndex) : base;
+  const query = queryIndex >= 0 ? base.slice(queryIndex + 1) : "";
+  let params;
+  try { params = new URLSearchParams(query); } catch { params = new URLSearchParams(); }
+  params.set("project", id);
+  return `${path}?${params.toString()}${hash}`;
+}
+
+/**
+ * The one studio target reported by the DTO. Never substitutes a public demo
+ * id when the DTO reports owned runs, and returns null rather than a made-up
+ * link when no valid studio reference was supplied.
+ */
+export function workflowResultsTarget(dto) {
+  const url = boundText(dto?.results?.studio_url, 500);
+  if (!url) return null;
+  const split = url.indexOf("?");
+  const path = split >= 0 ? url.slice(0, split) : url;
+  if (!path.endsWith("microbiome-studio.html")) return null;
+  // Only a same-origin relative reference; reject any scheme, protocol-relative
+  // URL or backslash trick so a Studio link can never leak `project` off-origin.
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(path) || path.startsWith("//") || path.includes("\\")) return null;
+  let runId = "";
+  try { runId = new URLSearchParams(split >= 0 ? url.slice(split + 1) : "").get("run_id") ?? ""; } catch { return null; }
+  if (!STUDIO_RUN_ID_PATTERN.test(runId)) return null;
+  const demoId = boundText(dto?.results?.public_demo_run_id, 80);
+  const ownedIds = (Array.isArray(dto?.runs) ? dto.runs : [])
+    .map((run) => boundText(run?.id, 80)).filter(Boolean);
+  if (ownedIds.length > 0 && runId === demoId && !ownedIds.includes(runId)) return null;
+  return url;
+}
+
+/** Optional context hints are never authorization; malformed hints are dropped. */
+export function parseWorkflowHints(search = "") {
+  let params;
+  try { params = new URLSearchParams(search); } catch { return { dataset: null, run: null }; }
+  const dataset = params.get("dataset") ?? "";
+  const run = params.get("run") ?? "";
+  return {
+    dataset: HINT_DATASET_PATTERN.test(dataset) ? dataset : null,
+    run: HINT_RUN_PATTERN.test(run) ? run : null
+  };
+}
+
+/** Bounded, de-duplicated caveats from the DTO's limitations and notice arrays. */
+export function journeyNotes(dto, limit = 14) {
+  const seen = new Set();
+  const result = [];
+  const values = [
+    ...(Array.isArray(dto?.limitations) ? dto.limitations : []),
+    ...(Array.isArray(dto?.notice) ? dto.notice : [])
+  ];
+  for (const value of values) {
+    const clean = researcherText(value, 700);
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    result.push(clean);
+    if (result.length >= limit) break;
+  }
+  return result;
+}
+
 /** Run at most `limit` async workers at once, preserving input order. */
 export async function mapBounded(items, limit, worker) {
   const entries = Array.isArray(items) ? items : [];

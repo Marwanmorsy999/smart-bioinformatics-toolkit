@@ -1,0 +1,1982 @@
+{
+  "generated_at": "2026-11-30T22:32:19.242Z",
+  "runtime_started": {
+    "worker": true,
+    "shim": true,
+    "migrations": 16,
+    "seeded": true
+  },
+  "runtime_state_dir": "D:/DevCache/Temp/m722c-e2e-state-fix2-1796077851",
+  "totals": {
+    "assertions": 253,
+    "pass": 253,
+    "fail": 0
+  },
+  "scenarios": [
+    {
+      "id": "S01",
+      "title": "Workbench #wb-auth-* sign-up => genuine server-verified session",
+      "assertions": 8,
+      "failed": 0,
+      "duration_ms": 2099
+    },
+    {
+      "id": "SHOT-home",
+      "title": "Research Home screenshots (3 viewports)",
+      "assertions": 9,
+      "failed": 0,
+      "duration_ms": 1777
+    },
+    {
+      "id": "S02",
+      "title": "create and open an owner-scoped project through Workbench UI",
+      "assertions": 5,
+      "failed": 0,
+      "duration_ms": 896
+    },
+    {
+      "id": "SHOT-workspace",
+      "title": "Project workspace + journey panel screenshots (3 viewports)",
+      "assertions": 18,
+      "failed": 0,
+      "duration_ms": 2617
+    },
+    {
+      "id": "S03",
+      "title": "register dataset via real API; validation state never upgraded",
+      "assertions": 17,
+      "failed": 0,
+      "duration_ms": 1420
+    },
+    {
+      "id": "S04",
+      "title": "Assistant submits real deterministic question brief",
+      "assertions": 12,
+      "failed": 0,
+      "duration_ms": 898
+    },
+    {
+      "id": "SHOT-assistant",
+      "title": "Assistant screenshots (3 viewports)",
+      "assertions": 9,
+      "failed": 0,
+      "duration_ms": 2994
+    },
+    {
+      "id": "S05",
+      "title": "review deterministic recommendation (no provider generation)",
+      "assertions": 12,
+      "failed": 0,
+      "duration_ms": 923
+    },
+    {
+      "id": "S06",
+      "title": "structured plan fields; association distinct from identification",
+      "assertions": 22,
+      "failed": 0,
+      "duration_ms": 267
+    },
+    {
+      "id": "S07",
+      "title": "approval/consent displayed; no job auto-created",
+      "assertions": 14,
+      "failed": 0,
+      "duration_ms": 872
+    },
+    {
+      "id": "S08",
+      "title": "execution honestly unavailable (all providers disabled)",
+      "assertions": 8,
+      "failed": 0,
+      "duration_ms": 64
+    },
+    {
+      "id": "S09",
+      "title": "genuine Moving Pictures result verified in Studio",
+      "assertions": 31,
+      "failed": 0,
+      "duration_ms": 1307
+    },
+    {
+      "id": "SHOT-studio",
+      "title": "Results Studio screenshots (3 viewports)",
+      "assertions": 9,
+      "failed": 0,
+      "duration_ms": 6592
+    },
+    {
+      "id": "S10",
+      "title": "real feature-table.tsv download verified",
+      "assertions": 10,
+      "failed": 0,
+      "duration_ms": 1898
+    },
+    {
+      "id": "S11",
+      "title": "return, refresh, deep link preserved, /api/workflow re-fetched",
+      "assertions": 23,
+      "failed": 0,
+      "duration_ms": 4651
+    },
+    {
+      "id": "E01",
+      "title": "invalid project id => neutral error, no context leak",
+      "assertions": 6,
+      "failed": 0,
+      "duration_ms": 315
+    },
+    {
+      "id": "E02",
+      "title": "private-run authorization: denied, demo NOT substituted",
+      "assertions": 7,
+      "failed": 0,
+      "duration_ms": 276
+    },
+    {
+      "id": "E03",
+      "title": "unavailable providers: actionable + honest (no fake progress)",
+      "assertions": 4,
+      "failed": 0,
+      "duration_ms": 564
+    },
+    {
+      "id": "E04",
+      "title": "empty dataset project => honest empty state",
+      "assertions": 7,
+      "failed": 0,
+      "duration_ms": 876
+    },
+    {
+      "id": "E05",
+      "title": "cross-user project access (second researcher) => cannot see A's project",
+      "assertions": 12,
+      "failed": 0,
+      "duration_ms": 1739
+    },
+    {
+      "id": "S12",
+      "title": "sign-out clears cookie; protected endpoints denied",
+      "assertions": 7,
+      "failed": 0,
+      "duration_ms": 759
+    }
+  ],
+  "findings": [
+    {
+      "name": "S01.anonymous_banner",
+      "pass": true
+    },
+    {
+      "name": "S01.mode_label",
+      "pass": true,
+      "detail": "Current mode: server-verified researcher session (m722c-a-mx3udork7ce465e5@example.test; cookie only)."
+    },
+    {
+      "name": "S01.get_session_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S01.session_email",
+      "pass": true,
+      "detail": "server session payload contains the signed-in email"
+    },
+    {
+      "name": "S01.roster_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S01.roster_is_array",
+      "pass": true,
+      "detail": "projects=0"
+    },
+    {
+      "name": "S01.home_from_real_data",
+      "pass": true,
+      "detail": "cards=0 roster=0"
+    },
+    {
+      "name": "S01.home_empty_state_honest",
+      "pass": true,
+      "detail": "fresh account shows the honest empty roster, never invented projects"
+    },
+    {
+      "name": "01-home-desktop: cards_match_real_roster",
+      "pass": true,
+      "detail": 0
+    },
+    {
+      "name": "01-home-desktop: home_visible",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "01-home-desktop: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "01-home-tablet: cards_match_real_roster",
+      "pass": true,
+      "detail": 0
+    },
+    {
+      "name": "01-home-tablet: home_visible",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "01-home-tablet: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 980x900"
+    },
+    {
+      "name": "01-home-mobile: cards_match_real_roster",
+      "pass": true,
+      "detail": 0
+    },
+    {
+      "name": "01-home-mobile: home_visible",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "01-home-mobile: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 390x844"
+    },
+    {
+      "name": "S02.project_public_id",
+      "pass": true,
+      "detail": "proj_0e3abc389637cec9"
+    },
+    {
+      "name": "S02.project_name_rendered",
+      "pass": true,
+      "detail": "expected \"M7.22C journal mx3udork7ce465e5\" | actual \"M7.22C journal mx3udork7ce465e5\""
+    },
+    {
+      "name": "S02.runs_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S02.owner_project_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S02.owner_project_id",
+      "pass": true,
+      "detail": "expected \"proj_0e3abc389637cec9\" | actual \"proj_0e3abc389637cec9\""
+    },
+    {
+      "name": "02-workspace-desktop: project_id",
+      "pass": true,
+      "detail": "proj_0e3abc389637cec9"
+    },
+    {
+      "name": "02-workspace-desktop: journey_loaded",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "02-workspace-desktop: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "03-journey-desktop: journey_version",
+      "pass": true,
+      "detail": "1.0.0-m7.22b"
+    },
+    {
+      "name": "03-journey-desktop: step_count",
+      "pass": true,
+      "detail": 8
+    },
+    {
+      "name": "03-journey-desktop: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "02-workspace-tablet: project_id",
+      "pass": true,
+      "detail": "proj_0e3abc389637cec9"
+    },
+    {
+      "name": "02-workspace-tablet: journey_loaded",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "02-workspace-tablet: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 980x900"
+    },
+    {
+      "name": "03-journey-tablet: journey_version",
+      "pass": true,
+      "detail": "1.0.0-m7.22b"
+    },
+    {
+      "name": "03-journey-tablet: step_count",
+      "pass": true,
+      "detail": 8
+    },
+    {
+      "name": "03-journey-tablet: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 980x900"
+    },
+    {
+      "name": "02-workspace-mobile: project_id",
+      "pass": true,
+      "detail": "proj_0e3abc389637cec9"
+    },
+    {
+      "name": "02-workspace-mobile: journey_loaded",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "02-workspace-mobile: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 390x844"
+    },
+    {
+      "name": "03-journey-mobile: journey_version",
+      "pass": true,
+      "detail": "1.0.0-m7.22b"
+    },
+    {
+      "name": "03-journey-mobile: step_count",
+      "pass": true,
+      "detail": 8
+    },
+    {
+      "name": "03-journey-mobile: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 390x844"
+    },
+    {
+      "name": "S03.ui_validation_warn",
+      "pass": true,
+      "detail": "m722c-panel-mx3udork7ce465e5.fastq.gz\tfastq\t4321 bytes\tnot recorded\twarn\tmetadata-import\tnone"
+    },
+    {
+      "name": "S03.ui_not_upgraded",
+      "pass": true,
+      "detail": "m722c-panel-mx3udork7ce465e5.fastq.gz\tfastq\t4321 bytes\tnot recorded\twarn\tmetadata-import\tnone"
+    },
+    {
+      "name": "S03.status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S03.validation_state_is_stored_warn",
+      "pass": true,
+      "detail": "expected \"warn\" | actual \"warn\""
+    },
+    {
+      "name": "S03.availability",
+      "pass": true,
+      "detail": "expected \"metadata_only\" | actual \"metadata_only\""
+    },
+    {
+      "name": "S03.storage_policy",
+      "pass": true,
+      "detail": "expected \"metadata-only\" | actual \"metadata-only\""
+    },
+    {
+      "name": "S03.size_bytes",
+      "pass": true,
+      "detail": "expected 4321 | actual 4321"
+    },
+    {
+      "name": "S03.dataset_public_id",
+      "pass": true,
+      "detail": "ds_2ac21af78a3954fb"
+    },
+    {
+      "name": "S03.draft_run_created",
+      "pass": true,
+      "detail": "201 {\"run\":{\"id\":\"run_1cefe224c160cfe7\",\"project_id\":\"proj_0e3abc389637cec9\",\"workflow_id\":\"16s-rrna-identification\",\"workflow_name\":\"Profile and identify 16S rRNA "
+    },
+    {
+      "name": "S03.draft_run_id",
+      "pass": true,
+      "detail": "run_1cefe224c160cfe7"
+    },
+    {
+      "name": "S03.draft_is_draft",
+      "pass": true,
+      "detail": "expected \"draft\" | actual \"draft\""
+    },
+    {
+      "name": "S03.no_sha256_in_dto",
+      "pass": true,
+      "detail": "SHA-256 not present in workflow DTO"
+    },
+    {
+      "name": "S03.no_storage_ref_in_dto",
+      "pass": true,
+      "detail": "no storage reference or sequence bytes"
+    },
+    {
+      "name": "04-dataset-dto: validation_state",
+      "pass": true,
+      "detail": "warn"
+    },
+    {
+      "name": "04-dataset-dto: availability",
+      "pass": true,
+      "detail": "metadata_only"
+    },
+    {
+      "name": "04-dataset-dto: sha256_absent",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "04-dataset-dto: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "S04.ui_question_kind",
+      "pass": true,
+      "detail": "VERIFIED APP FACTS · REQUEST\n\nQuestion: Which taxa are associated with body site in this project?\n\nVERIFIED APP FACTS · DETERMINISTIC BRIEF\n\nQuestion kind: taxa_association\n\nIntent: Investigate which taxa are associated with a researcher-defined variable\n\nEvid"
+    },
+    {
+      "name": "S04.ui_missing_information",
+      "pass": true
+    },
+    {
+      "name": "S04.ui_clarifying_questions",
+      "pass": true
+    },
+    {
+      "name": "S04.status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S04.question_kind",
+      "pass": true,
+      "detail": "expected \"taxa_association\" | actual \"taxa_association\""
+    },
+    {
+      "name": "S04.deterministic",
+      "pass": true,
+      "detail": "expected true | actual true"
+    },
+    {
+      "name": "S04.missing_information",
+      "pass": true,
+      "detail": "[\"Per-feature abundance and phenotype labels are not exposed by the project context; a genuine stored result and a defined outcome are required.\"]"
+    },
+    {
+      "name": "S04.clarifying_questions",
+      "pass": true,
+      "detail": "[\"Which taxa or features and which outcome or variable should be associated, and from which stored result?\"]"
+    },
+    {
+      "name": "S04.project_evidence",
+      "pass": true
+    },
+    {
+      "name": "05-question-brief: question_kind",
+      "pass": true,
+      "detail": "taxa_association"
+    },
+    {
+      "name": "05-question-brief: missing_information",
+      "pass": true,
+      "detail": 1
+    },
+    {
+      "name": "05-question-brief: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "06-assistant-desktop: assistant_enabled",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "06-assistant-desktop: project_context",
+      "pass": true,
+      "detail": "M7.22C journal mx3udork7ce465e5"
+    },
+    {
+      "name": "06-assistant-desktop: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "06-assistant-tablet: assistant_enabled",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "06-assistant-tablet: project_context",
+      "pass": true,
+      "detail": "M7.22C journal mx3udork7ce465e5"
+    },
+    {
+      "name": "06-assistant-tablet: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 980x900"
+    },
+    {
+      "name": "06-assistant-mobile: assistant_enabled",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "06-assistant-mobile: project_context",
+      "pass": true,
+      "detail": "M7.22C journal mx3udork7ce465e5"
+    },
+    {
+      "name": "06-assistant-mobile: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 390x844"
+    },
+    {
+      "name": "S05.reason_status",
+      "pass": true,
+      "detail": "expected 503 | actual 503"
+    },
+    {
+      "name": "S05.available",
+      "pass": true,
+      "detail": "expected false | actual false"
+    },
+    {
+      "name": "S05.generated",
+      "pass": true,
+      "detail": "expected false | actual false"
+    },
+    {
+      "name": "S05.generated_section_null",
+      "pass": true,
+      "detail": "expected null | actual null"
+    },
+    {
+      "name": "S05.app_state",
+      "pass": true
+    },
+    {
+      "name": "S05.orchestration_header",
+      "pass": true,
+      "detail": "assistant_provider_unavailable"
+    },
+    {
+      "name": "S05.notice_no_generation",
+      "pass": true,
+      "detail": "Structured deterministic guidance only. No model was contacted and no text was generated."
+    },
+    {
+      "name": "S05.ui_no_model_text",
+      "pass": true,
+      "detail": "Verified app facts · requestStructured question: Which taxa are associated with body site in this project?Verified app facts · server/catalog statePlan status: blocked · catalog 1.0.0-m7.4Context sour"
+    },
+    {
+      "name": "S05.ui_server_state_label",
+      "pass": true,
+      "detail": "Verified app facts · requestStructured question: Which taxa are associated with body site in this project?Verified app facts · server/catalog statePlan status: blocked · catalog 1.0.0-m7.4Context sources: /api/assistant/context; /api/tools/catalogCatalog-checked steps: none proposedStructured deterministic guidance only. No model was contacted and no text was generated."
+    },
+    {
+      "name": "07-recommendation: generated",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "07-recommendation: available",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "07-recommendation: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "S06.association_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S06.association_status_field",
+      "pass": true,
+      "detail": "expected \"blocked\" | actual \"blocked\""
+    },
+    {
+      "name": "S06.plan_field_objective",
+      "pass": true,
+      "detail": "Proposed approach for: Which taxa are associated with body site in this project?"
+    },
+    {
+      "name": "S06.plan_field_required_inputs",
+      "pass": true,
+      "detail": "[\"dataset:ds_2ac21af78a3954fb\",\"per-feature abundance table (features x samples)\",\"sample metadata\"]"
+    },
+    {
+      "name": "S06.plan_field_method_alternatives",
+      "pass": true,
+      "detail": "[{\"method\":\"Proposal only: compositional-aware differential abundance or correlation analysis; no matching tool is registered here\",\"difference\":\"A taxa-association question needs a per-feature abundance table, sample metadata and a defined group/explanatory variable. BLAST/taxonomy identification cannot answer it, and no finding is implied.\",\"when_to_use\":\"Use only as a method proposal after a real abundance table and metadata are supplied and an approved tool is available.\",\"catalog_check\":{\"checked_entries\":20,\"matching_tool_ids\":[],\"note\":\"No association, differential-abundance or statistical-test tool exists in the real catalog; nothing was invented or executed.\"}}]"
+    },
+    {
+      "name": "S06.plan_field_expected_outputs",
+      "pass": true,
+      "detail": "[\"proposed per-feature effect estimates with uncertainty, if a real analysis is later approved\",\"explicit definition of the grouping/explanatory variable and any adjustment method\",\"quality control and multiple-testing summary produced by a genuine tool, not by this planner\"]"
+    },
+    {
+      "name": "S06.plan_field_preconditions",
+      "pass": true,
+      "detail": "[\"The project and any bound dataset must be owned by the requesting principal.\",\"Every step requires explicit approval through the existing plan approval UI.\",\"External egress requires separate, scoped, short-lived consent; this endpoint grants none.\"]"
+    },
+    {
+      "name": "S06.plan_field_limitations",
+      "pass": true,
+      "detail": "[\"Deterministic, project-aware research guidance only. No model provider is enabled, no text is AI-generated and nothing is executed by these endpoints. Scientific values come only from the owner-scoped project DTOs and the genuine stored result endpoint; no measurement is inferred from a question. AI chat remains unavailable; plans require the existing approval UI and external egress requires separate scoped consent.\",\"This planner produced a proposal only. Nothing was submitted, approved or executed; approval happens through the existing plan approval UI and external egress needs separate scoped consent.\",\"No association, differential-abundance or statistical-test tool is registered; no analysis was run and no finding exists.\"]"
+    },
+    {
+      "name": "S06.association_submitted",
+      "pass": true,
+      "detail": "expected false | actual false"
+    },
+    {
+      "name": "S06.no_blastn_step",
+      "pass": true
+    },
+    {
+      "name": "S06.no_blastn_alternative",
+      "pass": true
+    },
+    {
+      "name": "S06.association_note",
+      "pass": true
+    },
+    {
+      "name": "S06.identification_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S06.blast_step_present",
+      "pass": true,
+      "detail": "[\"ncbi.blastn\"]"
+    },
+    {
+      "name": "S06.blast_consent_required",
+      "pass": true,
+      "detail": "expected true | actual true"
+    },
+    {
+      "name": "S06.blast_external_egress",
+      "pass": true,
+      "detail": "expected true | actual true"
+    },
+    {
+      "name": "S06.identification_submitted",
+      "pass": true,
+      "detail": "expected false | actual false"
+    },
+    {
+      "name": "S06.kinds_distinct",
+      "pass": true,
+      "detail": "association=blocked identification=proposed"
+    },
+    {
+      "name": "08-plan: association_status",
+      "pass": true,
+      "detail": "blocked"
+    },
+    {
+      "name": "08-plan: blast_consent_required",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "08-plan: nothing_submitted",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "08-plan: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "S07.ui_explicit_approval",
+      "pass": true,
+      "detail": "Explicit human approval is required. Assistant and orchestration plans are proposals only (submitted:false) and cannot be approved directly. To obtain an executable plan you must supply real input data through the existi"
+    },
+    {
+      "name": "S07.dto_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S07.approval_requires_explicit_action",
+      "pass": true,
+      "detail": "expected true | actual true"
+    },
+    {
+      "name": "S07.review_step_state",
+      "pass": true,
+      "detail": "expected \"requires_approval\" | actual \"requires_approval\""
+    },
+    {
+      "name": "S07.review_step_requires_approval",
+      "pass": true,
+      "detail": "expected true | actual true"
+    },
+    {
+      "name": "S07.step_order",
+      "pass": true,
+      "detail": "expected [\"project\",\"dataset\",\"question\",\"plan\",\"review_approval\",\"execution\",\"results\",\"recovery\"] | actual [\"project\",\"dataset\",\"question\",\"plan\",\"review_approval\",\"execution\",\"results\",\"recovery\"]"
+    },
+    {
+      "name": "S07.plan_not_submitted",
+      "pass": true,
+      "detail": "expected false | actual false"
+    },
+    {
+      "name": "S07.reason_no_submission",
+      "pass": true
+    },
+    {
+      "name": "S07.run_count_unchanged",
+      "pass": true,
+      "detail": "expected 1 | actual 1"
+    },
+    {
+      "name": "S07.no_succeeded_run",
+      "pass": true
+    },
+    {
+      "name": "S07.no_job_submissions",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "S07.consent_denied_status",
+      "pass": true,
+      "detail": "expected 403 | actual 403"
+    },
+    {
+      "name": "S07.consent_denied_header",
+      "pass": true,
+      "detail": "expected \"consent_denied\" | actual \"consent_denied\""
+    },
+    {
+      "name": "S07.consent_not_granted",
+      "pass": true
+    },
+    {
+      "name": "S08.ui_no_provider",
+      "pass": true,
+      "detail": "No execution provider is enabled — review provider configuration. Reported reason: no enabled execution provider. No execution provider flag is enabled (checked: galaxy, smartsbio, ninerouter). No job is submitted, queued or run here; this endpoint reports no "
+    },
+    {
+      "name": "S08.ui_enabled_zero",
+      "pass": true,
+      "detail": "Providers reported: 3; enabled: 0. Provider availability is not verified by this read-only journey."
+    },
+    {
+      "name": "S08.ui_no_progress",
+      "pass": true
+    },
+    {
+      "name": "S08.execution_available",
+      "pass": true,
+      "detail": "expected false | actual false"
+    },
+    {
+      "name": "S08.execution_reason",
+      "pass": true,
+      "detail": "no_enabled_execution_provider"
+    },
+    {
+      "name": "S08.providers_all_disabled",
+      "pass": true,
+      "detail": "expected true | actual true"
+    },
+    {
+      "name": "S08.no_job_submitted_notice",
+      "pass": true,
+      "detail": "No execution provider flag is enabled (checked: galaxy, smartsbio, ninerouter). No job is submitted, queued or run here; this endpoint reports no progress and n"
+    },
+    {
+      "name": "S08.no_succeeded_run",
+      "pass": true,
+      "detail": "expected false | actual false"
+    },
+    {
+      "name": "S09.runline_run_id",
+      "pass": true,
+      "detail": "job_a8817e35d7534d98 · status succeeded · public dataset · 34 samples · execution real"
+    },
+    {
+      "name": "S09.runline_succeeded",
+      "pass": true,
+      "detail": "job_a8817e35d7534d98 · status succeeded · public dataset · 34 samples · execution real"
+    },
+    {
+      "name": "S09.runline_public_dataset",
+      "pass": true,
+      "detail": "job_a8817e35d7534d98 · status succeeded · public dataset · 34 samples · execution real"
+    },
+    {
+      "name": "S09.runline_execution_real",
+      "pass": true,
+      "detail": "job_a8817e35d7534d98 · status succeeded · public dataset · 34 samples · execution real"
+    },
+    {
+      "name": "S09.samples_34",
+      "pass": true,
+      "detail": "Showing 34 of 34 samples."
+    },
+    {
+      "name": "S09.assignments_702",
+      "pass": true,
+      "detail": "702 assignment(s) found; showing first 500 (display limit 500)."
+    },
+    {
+      "name": "S09.integrity_passed_ui",
+      "pass": true,
+      "detail": "Plan: plan_c3a2d99e94d498c4\nExecution mode: real\n9 of 11 recorded steps succeeded\n6 tool artifacts retrieved\nIntegrity: passed"
+    },
+    {
+      "name": "S09.pcoa_pc1_ui",
+      "pass": true,
+      "detail": "-0.51-0.34-0.29-0.16-0.080.010.130.190.350.36PC1 (50.61% of variance)PC2 (34.49% of variance)L1S105 · PC1 -0.507929 · PC2 -0.136663L1S105L1S140 · PC1 -0.506553 "
+    },
+    {
+      "name": "S09.pcoa_pc2_ui",
+      "pass": true,
+      "detail": "-0.51-0.34-0.29-0.16-0.080.010.130.190.350.36PC1 (50.61% of variance)PC2 (34.49% of variance)L1S105 · PC1 -0.507929 · PC2 -0.136663L1S105L1S140 · PC1 -0.506553 "
+    },
+    {
+      "name": "S09.pcoa_pc3_ui",
+      "pass": true,
+      "detail": "Variance explained: PC1 50.61% · PC2 34.49% · PC3 14.90%. Principal coordinates are axes that preserve pairwise distances; they are not groups or clusters, and no separation or significance is claimed. Basis: Deterministic PCoA computed from the actual retrieved Bray-Curtis distance matrix; no significance or group-separation claim is made.."
+    },
+    {
+      "name": "S09.evidence_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S09.evidence_header",
+      "pass": true,
+      "detail": "expected \"genuine-readonly-snapshot\" | actual \"genuine-readonly-snapshot\""
+    },
+    {
+      "name": "S09.run_id",
+      "pass": true,
+      "detail": "expected \"job_a8817e35d7534d98\" | actual \"job_a8817e35d7534d98\""
+    },
+    {
+      "name": "S09.status_field",
+      "pass": true,
+      "detail": "expected \"succeeded\" | actual \"succeeded\""
+    },
+    {
+      "name": "S09.execution_mode",
+      "pass": true,
+      "detail": "expected \"real\" | actual \"real\""
+    },
+    {
+      "name": "S09.samples",
+      "pass": true,
+      "detail": "expected 34 | actual 34"
+    },
+    {
+      "name": "S09.features",
+      "pass": true,
+      "detail": "expected 702 | actual 702"
+    },
+    {
+      "name": "S09.reads",
+      "pass": true,
+      "detail": "expected 134820 | actual 134820"
+    },
+    {
+      "name": "S09.beta_metric",
+      "pass": true,
+      "detail": "expected \"bray_curtis\" | actual \"bray_curtis\""
+    },
+    {
+      "name": "S09.pc1",
+      "pass": true,
+      "detail": "expected 0.506088 | actual 0.506088"
+    },
+    {
+      "name": "S09.pc2",
+      "pass": true,
+      "detail": "expected 0.344931 | actual 0.344931"
+    },
+    {
+      "name": "S09.pc3",
+      "pass": true,
+      "detail": "expected 0.148981 | actual 0.148981"
+    },
+    {
+      "name": "S09.integrity_valid",
+      "pass": true,
+      "detail": "expected true | actual true"
+    },
+    {
+      "name": "S09.input_mode",
+      "pass": true,
+      "detail": "expected \"public\" | actual \"public\""
+    },
+    {
+      "name": "S09.no_external_requests",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "S09.no_page_errors",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "S09.no_new_job_submitted",
+      "pass": true,
+      "detail": "{\"job_submissions\":[],\"plan_proposals\":[\"POST /api/assistant/plans\",\"POST /api/assistant/plans\",\"POST /api/providers/consent\"]}"
+    },
+    {
+      "name": "09-genuine-result: samples",
+      "pass": true,
+      "detail": 34
+    },
+    {
+      "name": "09-genuine-result: beta_metric",
+      "pass": true,
+      "detail": "bray_curtis"
+    },
+    {
+      "name": "09-genuine-result: integrity_valid",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "09-genuine-result: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "10-studio-desktop: run_id",
+      "pass": true,
+      "detail": "job_a8817e35d7534d98"
+    },
+    {
+      "name": "10-studio-desktop: samples",
+      "pass": true,
+      "detail": "Showing 34 of 34 samples."
+    },
+    {
+      "name": "10-studio-desktop: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "10-studio-tablet: run_id",
+      "pass": true,
+      "detail": "job_a8817e35d7534d98"
+    },
+    {
+      "name": "10-studio-tablet: samples",
+      "pass": true,
+      "detail": "Showing 34 of 34 samples."
+    },
+    {
+      "name": "10-studio-tablet: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 980x900"
+    },
+    {
+      "name": "10-studio-mobile: run_id",
+      "pass": true,
+      "detail": "job_a8817e35d7534d98"
+    },
+    {
+      "name": "10-studio-mobile: samples",
+      "pass": true,
+      "detail": "Showing 34 of 34 samples."
+    },
+    {
+      "name": "10-studio-mobile: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 390x844"
+    },
+    {
+      "name": "S10.download_occurred",
+      "pass": true,
+      "detail": "{\"filename\":\"feature-table.tsv\"}"
+    },
+    {
+      "name": "S10.filename",
+      "pass": true,
+      "detail": "expected \"feature-table.tsv\" | actual \"feature-table.tsv\""
+    },
+    {
+      "name": "S10.byte_count",
+      "pass": true,
+      "detail": "expected 72865 | actual 72865"
+    },
+    {
+      "name": "S10.sha256",
+      "pass": true,
+      "detail": "expected \"ba92b7020d63f5679c43c79832f9c6a2c244faed2b4ef824fdec746b06c0f697\" | actual \"ba92b7020d63f5679c43c79832f9c6a2c244faed2b4ef824fdec746b06c0f697\""
+    },
+    {
+      "name": "S10.first_line_header",
+      "pass": true,
+      "detail": "#OTU ID\tL1S105\tL1S140\tL1S208\tL1S257\tL1S281\tL1S57\tL1S76\tL1S8\tL2S155\tL2S175\tL2S204\tL2S222\tL2S240\tL2S309\tL2S357\tL2S382\tL3S2"
+    },
+    {
+      "name": "S10.first_line_columns",
+      "pass": true,
+      "detail": "expected 35 | actual 35"
+    },
+    {
+      "name": "11-download: filename",
+      "pass": true,
+      "detail": "feature-table.tsv"
+    },
+    {
+      "name": "11-download: bytes",
+      "pass": true,
+      "detail": 72865
+    },
+    {
+      "name": "11-download: sha256",
+      "pass": true,
+      "detail": "ba92b7020d63f5679c43c79832f9c6a2c244faed2b4ef824fdec746b06c0f697"
+    },
+    {
+      "name": "11-download: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "S11.deep_link_project",
+      "pass": true,
+      "detail": "expected \"proj_0e3abc389637cec9\" | actual \"proj_0e3abc389637cec9\""
+    },
+    {
+      "name": "S11.deep_link_view",
+      "pass": true,
+      "detail": "expected \"assistant\" | actual \"assistant\""
+    },
+    {
+      "name": "S11.workflow_refetched",
+      "pass": true,
+      "detail": "before=15 after=17"
+    },
+    {
+      "name": "S11.same_origin_credentials",
+      "pass": true,
+      "detail": "[{\"at\":\"2026-11-30T22:32:09.180Z\",\"method\":\"GET\",\"path\":\"/api/workflow\",\"query\":\"?project=proj_0e3abc389637cec9\",\"origin\":\"http://127.0.0.1:8767\",\"sameOrigin\":true,\"cookieNames\":[\"better-auth.session_token\"],\"hasCredentials\":true,\"hasAgentToken\":false,\"relevantHeaderKeys\":[\"cookie\"]},{\"at\":\"2026-11-30T22:32:10.950Z\",\"method\":\"GET\",\"path\":\"/api/workflow\",\"query\":\"?project=proj_0e3abc389637cec9\",\"origin\":\"http://127.0.0.1:8767\",\"sameOrigin\":true,\"cookieNames\":[\"better-auth.session_token\"],\"hasCredentials\":true,\"hasAgentToken\":false,\"relevantHeaderKeys\":[\"cookie\"]}]"
+    },
+    {
+      "name": "S11.cookie_sent",
+      "pass": true,
+      "detail": "[\"better-auth.session_token\"]"
+    },
+    {
+      "name": "S11.no_operator_token",
+      "pass": true,
+      "detail": "false"
+    },
+    {
+      "name": "S11.same_origin",
+      "pass": true,
+      "detail": "{\"origin\":\"http://127.0.0.1:8767\",\"page\":\"http://127.0.0.1:8767/workbench?project=proj_0e3abc389637cec9&view=assistant\"}"
+    },
+    {
+      "name": "S11.workflow_200",
+      "pass": true,
+      "detail": "[{\"at\":\"2026-11-30T22:32:09.234Z\",\"status\":200,\"path\":\"/api/workflow\",\"query\":\"?project=proj_0e3abc389637cec9\"},{\"at\":\"2026-11-30T22:32:10.950Z\",\"status\":200,\"path\":\"/api/workflow\",\"query\":\"\"},{\"at\":\"2026-11-30T22:32:11.048Z\",\"status\":200,\"path\":\"/api/workflow\",\"query\":\"?project=proj_0e3abc389637cec9\"}]"
+    },
+    {
+      "name": "S11.owner_project_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S11.owner_project_id",
+      "pass": true,
+      "detail": "expected \"proj_0e3abc389637cec9\" | actual \"proj_0e3abc389637cec9\""
+    },
+    {
+      "name": "S11.owner_datasets_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S11.owner_dataset_present",
+      "pass": true
+    },
+    {
+      "name": "S11.owner_runs_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S11.owner_run_present",
+      "pass": true
+    },
+    {
+      "name": "S11.report_honestly_absent",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "S11.recovery_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S11.recovery_header",
+      "pass": true,
+      "detail": "expected \"genuine-readonly-snapshot\" | actual \"genuine-readonly-snapshot\""
+    },
+    {
+      "name": "S11.recovery_run_id",
+      "pass": true,
+      "detail": "expected \"job_a8817e35d7534d98\" | actual \"job_a8817e35d7534d98\""
+    },
+    {
+      "name": "S11.recovery_execution_mode",
+      "pass": true,
+      "detail": "expected \"real\" | actual \"real\""
+    },
+    {
+      "name": "12-recovery: deep_link_project",
+      "pass": true,
+      "detail": "proj_0e3abc389637cec9"
+    },
+    {
+      "name": "12-recovery: workflow_refetched",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "12-recovery: same_origin_credentials",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "12-recovery: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "E01.status_neutral",
+      "pass": true,
+      "detail": "400"
+    },
+    {
+      "name": "E01.no_project_leak",
+      "pass": true,
+      "detail": "{\"error\":\"project must be a valid proj_<16 hex> id.\",\"execution_mode\":\"real\"}"
+    },
+    {
+      "name": "E01.no_email_leak",
+      "pass": true
+    },
+    {
+      "name": "E01.ui_neutral",
+      "pass": true,
+      "detail": "status="
+    },
+    {
+      "name": "E01.ui_no_context",
+      "pass": true
+    },
+    {
+      "name": "E01.project_section_hidden",
+      "pass": true
+    },
+    {
+      "name": "E02.http_denied",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "E02.http_no_demo_substitution",
+      "pass": true,
+      "detail": "{\"error\":\"Not found.\",\"code\":\"not_found\"}"
+    },
+    {
+      "name": "E02.two_owners",
+      "pass": true,
+      "detail": "usr_wqt6NpE9Ajqz29ugxmNLE6O44FgYvwQo vs usr_hHxCzyYaZv22QPTCqR7aDN1woiQ7Tqg2"
+    },
+    {
+      "name": "E02.owner_allowed",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "E02.foreign_denied",
+      "pass": true,
+      "detail": "expected 403 | actual 403"
+    },
+    {
+      "name": "E02.denial_code",
+      "pass": true,
+      "detail": "expected \"no_access\" | actual \"no_access\""
+    },
+    {
+      "name": "E02.demo_still_available",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "E03.unavailable_state_reported",
+      "pass": true,
+      "detail": "400"
+    },
+    {
+      "name": "E03.actionable_text",
+      "pass": true,
+      "detail": "No execution provider is enabled — review provider configuration. Reported reason: no enabled execution provider. No execution provider flag is enabled (checked: galaxy, smartsbio, ninerouter). No job is submitted, queued or run here; this endpoint reports no "
+    },
+    {
+      "name": "E03.no_percent",
+      "pass": true
+    },
+    {
+      "name": "E03.next_action_link",
+      "pass": true,
+      "detail": "1"
+    },
+    {
+      "name": "E04.create_status",
+      "pass": true,
+      "detail": "201"
+    },
+    {
+      "name": "E04.honest_empty_datasets",
+      "pass": true,
+      "detail": "No dataset metadata registered in this project."
+    },
+    {
+      "name": "E04.dto_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "E04.dto_datasets_empty",
+      "pass": true,
+      "detail": "expected 0 | actual 0"
+    },
+    {
+      "name": "13-empty-state: empty_datasets_ui",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "13-empty-state: dataset_count_dto",
+      "pass": true,
+      "detail": 0
+    },
+    {
+      "name": "13-empty-state: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "E05.workflow_denied",
+      "pass": true,
+      "detail": "expected 404 | actual 404"
+    },
+    {
+      "name": "E05.no_id_leak",
+      "pass": true,
+      "detail": "{\"error\":\"Project not found.\",\"execution_mode\":\"real\"}"
+    },
+    {
+      "name": "E05.no_name_leak",
+      "pass": true
+    },
+    {
+      "name": "E05.direct_denied",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "E05.ui_no_foreign_project",
+      "pass": true,
+      "detail": "status="
+    },
+    {
+      "name": "E05.project_section_hidden",
+      "pass": true
+    },
+    {
+      "name": "E05.server_session_still_valid",
+      "pass": true,
+      "detail": "200 {\"session\":{\"expiresAt\":\"2026-12-07T22:32:15.964Z\",\"token\":\"ZJwpsBSu9wYXfEs88ZW0lZHTWTh0TOWK\",\"createdAt\":\"2026-11-30T22:32:15.964Z\",\"updatedAt\":\"2026-11-30T22:32:15.964Z\",\"ipAddress\":\"127.0.0.1\",\"userAgent\":\"Mozilla/5.0 (Windows NT 10.0; W"
+    },
+    {
+      "name": "E05.ui_identity_is_B",
+      "pass": true,
+      "detail": "Signed in as m722c-b-mx3udork7ce465e5@example.test; server-verified (expires 2026-12-07T22:32:15.964Z)."
+    },
+    {
+      "name": "E05.no_external_requests_B",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "14-cross-user: workflow_status",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "name": "14-cross-user: foreign_id_absent",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "14-cross-user: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "S12.session_after_signout",
+      "pass": true,
+      "detail": "expected null | actual null"
+    },
+    {
+      "name": "S12.workflow_after_signout",
+      "pass": true,
+      "detail": "expected 401 | actual 401"
+    },
+    {
+      "name": "S12.question_after_signout",
+      "pass": true,
+      "detail": "expected 401 | actual 401"
+    },
+    {
+      "name": "S12.no_verified_label",
+      "pass": true
+    },
+    {
+      "name": "15-signed-out: session_after_signout",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "15-signed-out: workflow_after_signout",
+      "pass": true,
+      "detail": 401
+    },
+    {
+      "name": "15-signed-out: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "GLOBAL.no_external_requests_A",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "GLOBAL.no_page_errors_A",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "GLOBAL.no_failed_requests_A",
+      "pass": true,
+      "detail": "[]"
+    }
+  ],
+  "screenshots": [
+    {
+      "label": "01-home-desktop",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\01-home-desktop.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "element": null,
+      "note": "Research Home at desktop"
+    },
+    {
+      "label": "01-home-tablet",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\01-home-tablet.png",
+      "viewport": {
+        "width": 980,
+        "height": 900
+      },
+      "element": null,
+      "note": "Research Home at tablet"
+    },
+    {
+      "label": "01-home-mobile",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\01-home-mobile.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "element": null,
+      "note": "Research Home at mobile"
+    },
+    {
+      "label": "02-workspace-desktop",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\02-workspace-desktop.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "element": null,
+      "note": "Project workspace at desktop"
+    },
+    {
+      "label": "03-journey-desktop",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\03-journey-desktop.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "element": "#wb-journey",
+      "note": "Research journey panel at desktop"
+    },
+    {
+      "label": "02-workspace-tablet",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\02-workspace-tablet.png",
+      "viewport": {
+        "width": 980,
+        "height": 900
+      },
+      "element": null,
+      "note": "Project workspace at tablet"
+    },
+    {
+      "label": "03-journey-tablet",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\03-journey-tablet.png",
+      "viewport": {
+        "width": 980,
+        "height": 900
+      },
+      "element": "#wb-journey",
+      "note": "Research journey panel at tablet"
+    },
+    {
+      "label": "02-workspace-mobile",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\02-workspace-mobile.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "element": null,
+      "note": "Project workspace at mobile"
+    },
+    {
+      "label": "03-journey-mobile",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\03-journey-mobile.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "element": "#wb-journey",
+      "note": "Research journey panel at mobile"
+    },
+    {
+      "label": "04-dataset-dto",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\04-dataset-dto.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "element": null,
+      "note": "M7.22C dataset validation state (real workflow DTO)"
+    },
+    {
+      "label": "05-question-brief",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\05-question-brief.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "element": null,
+      "note": "M7.22C deterministic question brief"
+    },
+    {
+      "label": "06-assistant-desktop",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\06-assistant-desktop.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "element": null,
+      "note": "Research assistant at desktop"
+    },
+    {
+      "label": "06-assistant-tablet",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\06-assistant-tablet.png",
+      "viewport": {
+        "width": 980,
+        "height": 900
+      },
+      "element": null,
+      "note": "Research assistant at tablet"
+    },
+    {
+      "label": "06-assistant-mobile",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\06-assistant-mobile.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "element": null,
+      "note": "Research assistant at mobile"
+    },
+    {
+      "label": "07-recommendation",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\07-recommendation.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "element": null,
+      "note": "M7.22C reviewed recommendation (provider disabled)"
+    },
+    {
+      "label": "08-plan",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\08-plan.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "element": null,
+      "note": "M7.22C structured analysis plan + question-kind split"
+    },
+    {
+      "label": "09-genuine-result",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\09-genuine-result.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "element": null,
+      "note": "M7.22C genuine stored result values"
+    },
+    {
+      "label": "10-studio-desktop",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\10-studio-desktop.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "element": null,
+      "note": "Microbiome Results Studio at desktop"
+    },
+    {
+      "label": "10-studio-tablet",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\10-studio-tablet.png",
+      "viewport": {
+        "width": 980,
+        "height": 900
+      },
+      "element": null,
+      "note": "Microbiome Results Studio at tablet"
+    },
+    {
+      "label": "10-studio-mobile",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\10-studio-mobile.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "element": null,
+      "note": "Microbiome Results Studio at mobile"
+    },
+    {
+      "label": "11-download",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\11-download.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "element": null,
+      "note": "M7.22C real browser download verification"
+    },
+    {
+      "label": "12-recovery",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\12-recovery.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "element": null,
+      "note": "M7.22C post-refresh recovery (owner-scoped)"
+    },
+    {
+      "label": "13-empty-state",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\13-empty-state.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "element": null,
+      "note": "M7.22C empty dataset project (honest state)"
+    },
+    {
+      "label": "14-cross-user",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\14-cross-user.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "element": null,
+      "note": "M7.22C cross-user boundary (second verified researcher)"
+    },
+    {
+      "label": "15-signed-out",
+      "file": "D:\\DevCache\\Temp\\m722c-integration\\evidence-m7-22c\\15-signed-out.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "element": null,
+      "note": "Real server sign-out; protected API calls fail afterwards"
+    }
+  ],
+  "session_proof": {
+    "email": "m722c-a-mx3udork7ce465e5@example.test",
+    "session_status": 200,
+    "mode_label": "Current mode: server-verified researcher session (m722c-a-mx3udork7ce465e5@example.test; cookie only).",
+    "session_user_id": "yzWzlOu6N7oxztXyogurvIYBpsAceN0j",
+    "workflow_requests": [
+      {
+        "at": "2026-11-30T22:31:48.538Z",
+        "method": "GET",
+        "path": "/api/workflow",
+        "query": "?project=proj_0e3abc389637cec9",
+        "origin": "http://127.0.0.1:8767",
+        "sameOrigin": true,
+        "cookieNames": [
+          "better-auth.session_token"
+        ],
+        "hasCredentials": true,
+        "hasAgentToken": false,
+        "relevantHeaderKeys": [
+          "cookie"
+        ]
+      },
+      {
+        "at": "2026-11-30T22:31:49.270Z",
+        "method": "GET",
+        "path": "/api/workflow",
+        "query": "?project=proj_0e3abc389637cec9",
+        "origin": "http://127.0.0.1:8767",
+        "sameOrigin": true,
+        "cookieNames": [
+          "better-auth.session_token"
+        ],
+        "hasCredentials": true,
+        "hasAgentToken": false,
+        "relevantHeaderKeys": [
+          "cookie"
+        ]
+      },
+      {
+        "at": "2026-11-30T22:31:50.396Z",
+        "method": "GET",
+        "path": "/api/workflow",
+        "query": "?project=proj_0e3abc389637cec9",
+        "origin": "http://127.0.0.1:8767",
+        "sameOrigin": true,
+        "cookieNames": [
+          "better-auth.session_token"
+        ],
+        "hasCredentials": true,
+        "hasAgentToken": false,
+        "relevantHeaderKeys": [
+          "cookie"
+        ]
+      },
+      {
+        "at": "2026-11-30T22:31:51.148Z",
+        "method": "GET",
+        "path": "/api/workflow",
+        "query": "?project=proj_0e3abc389637cec9",
+        "origin": "http://127.0.0.1:8767",
+        "sameOrigin": true,
+        "cookieNames": [
+          "better-auth.session_token"
+        ],
+        "hasCredentials": true,
+        "hasAgentToken": false,
+        "relevantHeaderKeys": [
+          "cookie"
+        ]
+      },
+      {
+        "at": "2026-11-30T22:31:51.941Z",
+        "method": "GET",
+        "path": "/api/workflow",
+        "query": "?project=proj_0e3abc389637cec9",
+        "origin": "http://127.0.0.1:8767",
+        "sameOrigin": true,
+        "cookieNames": [
+          "better-auth.session_token"
+        ],
+        "hasCredentials": true,
+        "hasAgentToken": false,
+        "relevantHeaderKeys": [
+          "cookie"
+        ]
+      },
+      {
+        "at": "2026-11-30T22:31:52.314Z",
+        "method": "GET",
+        "path": "/api/workflow",
+        "query": "?project=proj_0e3abc389637cec9",
+        "origin": "http://127.0.0.1:8767",
+        "sameOrigin": true,
+        "cookieNames": [
+          "better-auth.session_token"
+        ],
+        "hasCredentials": true,
+        "hasAgentToken": false,
+        "relevantHeaderKeys": [
+          "cookie"
+        ]
+      },
+      {
+        "at": "2026-11-30T22:31:52.393Z",
+        "method": "GET",
+        "path": "/api/workflow",
+        "query": "?project=proj_0e3abc389637cec9",
+        "origin": "http://127.0.0.1:8767",
+        "sameOrigin": true,
+        "cookieNames": [
+          "better-auth.session_token"
+        ],
+        "hasCredentials": true,
+        "hasAgentToken": false,
+        "relevantHeaderKeys": [
+          "cookie"
+        ]
+      },
+      {
+        "at": "2026-11-30T22:31:53.271Z",
+        "method": "GET",
+        "path": "/api/workflow",
+        "query": "?project=proj_0e3abc389637cec9",
+        "origin": "http://127.0.0.1:8767",
+        "sameOrigin": true,
+        "cookieNames": [
+          "better-auth.session_token"
+        ],
+        "hasCredentials": true,
+        "hasAgentToken": false,
+        "relevantHeaderKeys": [
+          "cookie"
+        ]
+      },
+      {
+        "at": "2026-11-30T22:31:54.334Z",
+        "method": "GET",
+        "path": "/api/workflow",
+        "query": "?project=proj_0e3abc389637cec9",
+        "origin": "http://127.0.0.1:8767",
+        "sameOrigin": true,
+        "cookieNames": [
+          "better-auth.session_token"
+        ],
+        "hasCredentials": true,
+        "hasAgentToken": false,
+        "relevantHeaderKeys": [
+          "cookie"
+        ]
+      },
+      {
+        "at": "2026-11-30T22:31:55.159Z",
+        "method": "GET",
+        "path": "/api/workflow",
+        "query": "?project=proj_0e3abc389637cec9",
+        "origin": "http://127.0.0.1:8767",
+        "sameOrigin": true,
+        "cookieNames": [
+          "better-auth.session_token"
+        ],
+        "hasCredentials": true,
+        "hasAgentToken": false,
+        "relevantHeaderKeys": [
+          "cookie"
+        ]
+      },
+      {
+        "at": "2026-11-30T22:31:56.365Z",
+        "method": "GET",
+        "path": "/api/workflow",
+        "query": "?project=proj_0e3abc389637cec9",
+        "origin": "http://127.0.0.1:8767",
+        "sameOrigin": true,
+        "cookieNames": [
+          "better-auth.session_token"
+        ],
+        "hasCredentials": true,
+        "hasAgentToken": false,
+        "relevantHeaderKeys": [
+          "cookie"
+        ]
+      },
+      {
+        "at": "2026-11-30T22:31:57.264Z",
+        "method": "GET",
+        "path": "/api/workflow",
+        "query": "?project=proj_0e3abc389637cec9",
+        "origin": "http://127.0.0.1:8767",
+        "sameOrigin": true,
+        "cookieNames": [
+          "better-auth.session_token"
+        ],
+        "hasCredentials": true,
+        "hasAgentToken": false,
+        "relevantHeaderKeys": [
+          "cookie"
+        ]
+      },
+      {
+        "at": "2026-11-30T22:31:58.546Z",
+        "method": "GET",
+        "path": "/api/workflow",
+        "query": "?project=proj_0e3abc389637cec9",
+        "origin": "http://127.0.0.1:8767",
+        "sameOrigin": true,
+        "cookieNames": [
+          "better-auth.session_token"
+        ],
+        "hasCredentials": true,
+        "hasAgentToken": false,
+        "relevantHeaderKeys": [
+          "cookie"
+        ]
+      },
+      {
+        "at": "2026-11-30T22:31:58.617Z",
+        "method": "GET",
+        "path": "/api/workflow",
+        "query": "?project=proj_0e3abc389637cec9",
+        "origin": "http://127.0.0.1:8767",
+        "sameOrigin": true,
+        "cookieNames": [
+          "better-auth.session_token"
+        ],
+        "hasCredentials": true,
+        "hasAgentToken": false,
+        "relevantHeaderKeys": [
+          "cookie"
+        ]
+      },
+      {
+        "at": "2026-11-30T22:31:58.856Z",
+        "method": "GET",
+        "path": "/api/workflow",
+        "query": "?project=proj_0e3abc389637cec9",
+        "origin": "http://127.0.0.1:8767",
+        "sameOrigin": true,
+        "cookieNames": [
+          "better-auth.session_token"
+        ],
+        "hasCredentials": true,
+        "hasAgentToken": false,
+        "relevantHeaderKeys": [
+          "cookie"
+        ]
+      },
+      {
+        "at": "2026-11-30T22:32:09.180Z",
+        "method": "GET",
+        "path": "/api/workflow",
+        "query": "?project=proj_0e3abc389637cec9",
+        "origin": "http://127.0.0.1:8767",
+        "sameOrigin": true,
+        "cookieNames": [
+          "better-auth.session_token"
+        ],
+        "hasCredentials": true,
+        "hasAgentToken": false,
+        "relevantHeaderKeys": [
+          "cookie"
+        ]
+      },
+      {
+        "at": "2026-11-30T22:32:10.950Z",
+        "method": "GET",
+        "path": "/api/workflow",
+        "query": "?project=proj_0e3abc389637cec9",
+        "origin": "http://127.0.0.1:8767",
+        "sameOrigin": true,
+        "cookieNames": [
+          "better-auth.session_token"
+        ],
+        "hasCredentials": true,
+        "hasAgentToken": false,
+        "relevantHeaderKeys": [
+          "cookie"
+        ]
+      }
+    ]
+  },
+  "genuine_values": {
+    "expected": {
+      "run_id": "job_a8817e35d7534d98",
+      "samples": 34,
+      "features": 702,
+      "reads": 134820,
+      "beta_metric": "bray_curtis",
+      "PC1": 0.506088,
+      "PC2": 0.344931,
+      "PC3": 0.148981,
+      "integrity_valid": true
+    },
+    "observed": {
+      "run_id": "job_a8817e35d7534d98",
+      "samples": 34,
+      "features": 702,
+      "reads": 134820,
+      "beta_metric": "bray_curtis",
+      "PC1": 0.506088,
+      "PC2": 0.344931,
+      "PC3": 0.148981,
+      "integrity_valid": true,
+      "evidence_header": "genuine-readonly-snapshot"
+    }
+  },
+  "download": {
+    "filename": "feature-table.tsv",
+    "bytes": 72865,
+    "sha256": "ba92b7020d63f5679c43c79832f9c6a2c244faed2b4ef824fdec746b06c0f697",
+    "first_line": "#OTU ID\tL1S105\tL1S140\tL1S208\tL1S257\tL1S281\tL1S57\tL1S76\tL1S8\tL2S155\tL2S175\tL2S204\tL2S222\tL2S240\tL2S309\tL2S357\tL2S382\tL3S242\tL3S294\tL3S313\tL3S341\tL3S360\tL3S378\tL4S112\tL4S137\tL4S63\tL5S104\tL5S155\tL5S174\tL5S203\tL5S222\tL5S240\tL6S20\tL6S68\tL6S93",
+    "first_line_columns": 35,
+    "saved_to": "D:\\DevCache\\Temp\\m722c-feature-table-mx3udork7ce465e5.tsv"
+  },
+  "limitations": [
+    "The QA evidence shim serves the genuine read-only Moving Pictures snapshot for the demo run id; no new scientific job was submitted.",
+    "The private-run owner/foreign-owner 403 is verified with the real recovery handler over a fake D1 fixture (same technique as M7.22B); the live HTTP check uses an unowned run id and expects 404.",
+    "Report access for the freshly created draft run is honestly absent (no report exists); no report was fabricated.",
+    "Screenshots were captured in the same authenticated browser context after the continuous journey assertions, re-navigating to the same deep links for each viewport."
+  ],
+  "failed_findings": []
+}

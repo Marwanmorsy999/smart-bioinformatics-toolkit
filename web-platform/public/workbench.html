@@ -25,13 +25,13 @@
     <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
       <a href="index.html#tools">Tools</a>
       <a class="active" href="workbench.html" aria-current="location">Research workbench</a>
-      <a href="workspace.html">Research workspace</a>
-      <a href="research-assistant.html">Research assistant</a>
-      <a href="ai.html">AI workspace</a>
-      <a href="microbiome-studio.html">Results studio</a>
-      <a href="history.html">Research history</a>
+      <a href="workspace.html" data-wb-project-link="workspace.html">Research workspace</a>
+      <a href="research-assistant.html" data-wb-project-link="research-assistant.html">Research assistant</a>
+      <a href="ai.html" data-wb-project-link="ai.html">AI workspace</a>
+      <a href="microbiome-studio.html" data-wb-project-link="microbiome-studio.html">Results studio</a>
+      <a href="history.html" data-wb-project-link="history.html">Research history</a>
     </nav>
-    <a class="nav-start-action" href="workspace.html" tabindex="-1">Open workspace</a>
+    <a class="nav-start-action" href="workspace.html" data-wb-project-link="workspace.html" tabindex="-1">Open workspace</a>
     <span id="wb-access-badge" class="local-badge unavailable">
       <span class="status-dot" aria-hidden="true"></span><span id="wb-access-badge-text">Checking access…</span>
     </span>
@@ -116,16 +116,17 @@
           <section class="wb-rail-panel">
             <h2>Portfolio at a glance</h2>
             <p>Dataset records: <strong id="wb-summary-datasets">—</strong></p>
-            <p>Completed analyses: <strong id="wb-summary-analyses">—</strong></p>
+            <p>Run records: <strong id="wb-summary-analyses">—</strong></p>
             <p>Needs attention: <strong id="wb-summary-attention">—</strong></p>
             <p class="wb-note" id="wb-recent-label">No project activity recorded.</p>
           </section>
           <nav class="wb-rail-links" aria-label="Related tools">
             <h2>Related tools</h2>
-            <a href="workspace.html">Research workspace</a>
-            <a href="research-assistant.html">Research assistant</a>
-            <a href="ai.html">AI research workspace</a>
-            <a href="history.html">Research history</a>
+            <a href="workspace.html" data-wb-project-link="workspace.html">Research workspace</a>
+            <a href="research-assistant.html" data-wb-project-link="research-assistant.html">Research assistant</a>
+            <a href="ai.html" data-wb-project-link="ai.html">AI research workspace</a>
+            <a href="microbiome-studio.html" data-wb-project-link="microbiome-studio.html">Results studio</a>
+            <a href="history.html" data-wb-project-link="history.html">Research history</a>
           </nav>
           <section class="wb-rail-panel">
             <h2>Sample data</h2>
@@ -193,6 +194,41 @@
         <p class="wb-note">Each step is derived from recorded project data. An unfinished stage is never shown as complete.</p>
       </section>
 
+      <section id="wb-journey" class="wb-journey wb-panel" aria-labelledby="wb-journey-title">
+        <h3 id="wb-journey-title">Research journey</h3>
+        <p id="wb-journey-status" class="wb-note" role="status"></p>
+        <ol id="wb-journey-steps" class="wb-journey-steps"></ol>
+        <div class="wb-journey-regions">
+          <section class="wb-journey-region" aria-labelledby="wb-journey-ai-title">
+            <h4 id="wb-journey-ai-title">Research assistant</h4>
+            <p id="wb-journey-ai" class="wb-note"></p>
+          </section>
+          <section class="wb-journey-region" aria-labelledby="wb-journey-execution-title">
+            <h4 id="wb-journey-execution-title">Execution</h4>
+            <p id="wb-journey-execution" class="wb-note"></p>
+            <p id="wb-journey-providers" class="wb-note"></p>
+          </section>
+          <section class="wb-journey-region" aria-labelledby="wb-journey-approval-title">
+            <h4 id="wb-journey-approval-title">Approval</h4>
+            <p id="wb-journey-approval" class="wb-note"></p>
+            <p id="wb-journey-approval-links" class="wb-button-row"></p>
+          </section>
+          <section class="wb-journey-region" aria-labelledby="wb-journey-results-title">
+            <h4 id="wb-journey-results-title">Results</h4>
+            <p id="wb-journey-results" class="wb-note"></p>
+            <p id="wb-journey-results-links" class="wb-button-row"></p>
+          </section>
+        </div>
+        <section class="wb-journey-region" aria-labelledby="wb-journey-limitations-title">
+          <h4 id="wb-journey-limitations-title">Scientific caveats</h4>
+          <ul id="wb-journey-limitations" class="wb-list compact"></ul>
+        </section>
+        <details id="wb-journey-provenance" class="wb-details">
+          <summary>Technical provenance (collapsed)</summary>
+          <p id="wb-journey-provenance-text" class="wb-note"></p>
+        </details>
+      </section>
+
       <div class="wb-project-layout">
         <aside class="wb-rail" aria-label="Project rail">
           <section class="wb-rail-panel">
@@ -205,10 +241,11 @@
           </section>
           <nav class="wb-rail-links" aria-label="Related tools">
             <h2>Related tools</h2>
-            <a href="workspace.html">Research workspace</a>
-            <a href="research-assistant.html">Full research assistant</a>
-            <a href="ai.html">AI research workspace</a>
-            <a href="history.html">Research history</a>
+            <a href="workspace.html" data-wb-project-link="workspace.html">Research workspace</a>
+            <a href="research-assistant.html" data-wb-project-link="research-assistant.html">Full research assistant</a>
+            <a href="ai.html" data-wb-project-link="ai.html">AI research workspace</a>
+            <a href="microbiome-studio.html" data-wb-project-link="microbiome-studio.html">Results studio</a>
+            <a href="history.html" data-wb-project-link="history.html">Research history</a>
           </nav>
         </aside>
 
@@ -297,7 +334,7 @@
               <div class="wb-button-row">
                 <a id="wb-recovery-link" class="wb-btn" href="#">Recovery record (authenticated JSON)</a>
                 <button id="wb-recovery-load" class="wb-btn" type="button">Load recovery response</button>
-                <a class="wb-btn" href="history.html">Research history</a>
+                <a class="wb-btn" href="history.html" data-wb-project-link="history.html">Research history</a>
               </div>
               <pre id="wb-recovery-output" class="wb-json" hidden></pre>
             </section>

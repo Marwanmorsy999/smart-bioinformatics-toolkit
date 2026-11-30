@@ -227,6 +227,30 @@
 .wb-app .wb-progress-step[data-status="in progress"] span, .wb-app .wb-progress-step[data-status="awaiting approval"] span, .wb-app .wb-progress-step[data-status="ready"] span { color: var(--wb-caution); }
 .wb-app .wb-progress-step[data-status="unavailable"] span { color: var(--wb-faint); }
 
+/* Research journey: the DTO-backed view of the same project. No new palette,
+   no progress bars, no percentages; state is shown only as a small chip. */
+.wb-journey { margin-bottom: 16px; }
+.wb-app .wb-journey h3 { font-size: 14px; color: var(--wb-accent); }
+.wb-app .wb-journey h4 { font-size: 12px; color: var(--wb-accent); }
+.wb-app .wb-journey-status { margin: 0 0 10px; }
+.wb-app .wb-journey-steps {
+  list-style: none; margin: 0 0 12px; padding: 0; display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px;
+}
+.wb-app .wb-journey-step {
+  min-width: 0; padding: 9px 10px; background: var(--wb-surface-2);
+  border: 1px solid var(--wb-line); border-radius: 3px;
+}
+.wb-app .wb-journey-step-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 5px; }
+.wb-app .wb-journey-step-head strong { font-size: 12px; color: var(--wb-ink); }
+.wb-app .wb-journey-step p { margin: 4px 0; font-size: 11px; line-height: 1.5; color: var(--wb-muted); overflow-wrap: anywhere; }
+.wb-app .wb-journey-regions { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 0 0 10px; }
+.wb-app .wb-journey-region { min-width: 0; border-top: 1px solid var(--wb-line-soft); padding-top: 8px; }
+.wb-app .wb-journey-region .wb-note { overflow-wrap: anywhere; }
+.wb-app .wb-journey-region .wb-button-row { margin: 4px 0; }
+.wb-app .wb-journey .wb-list li { font-size: 11px; }
+.wb-app .wb-journey .wb-details summary { min-height: 36px; }
+
 .wb-project-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr) 368px; gap: 16px; align-items: start; }
 .wb-content { min-width: 0; }
 .wb-app .wb-kv { display: grid; grid-template-columns: minmax(110px, 34%) minmax(0, 1fr); gap: 6px 12px; margin: 0; font-size: 12px; }
