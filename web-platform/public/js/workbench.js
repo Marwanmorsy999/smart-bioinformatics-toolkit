@@ -1,0 +1,1249 @@
+// M7.22A research workbench controller.
+//
+// Access precedence mirrors workspace.js and reuses auth-session.js unchanged:
+//   1. server-verified human session (HttpOnly cookie, same-origin fetch);
+//   2. operator X-Agent-Token (memory only, never localStorage/URL/link);
+//   3. local browser session (m74_workspace_local_v1 metadata only).
+// Every value from an API is written with textContent. This page never invents
+// a run, a plan, a provider, a dataset byte or a result.
+
+import {
+  AUTH_UNCONFIGURED_MESSAGE, chooseAccessMode, getSession, signIn, signOut, signUp
+} from "./auth-session.js";
+import * as D from "./workbench-data.js";
+
+const $ = (id) => document.getElementById(id);
+
+const DEMO_ID = "proj_0000000000000000";
+const LOCAL_DEMO = Object.freeze({
+  is_demo: true, sample: true, execution_mode: "precomputed", disclaimer: D.SAMPLE_DISCLAIMER,
+  project: Object.freeze({
+    is_demo: true, sample: true, execution_mode: "precomputed", disclaimer: D.SAMPLE_DISCLAIMER,
+    id: DEMO_ID, name: "Sample: 16S isolate panel",
+    description: "Illustrative project used only to demonstrate workbench layout.",
+    scientific_objective: "Demonstrate how a 16S objective is displayed beside its runs.",
+    status: "active", created_at: "2026-11-26T00:00:00.000Z", updated_at: "2026-11-26T00:00:00.000Z",
+    dataset_count: 2, run_count: 2
+  }),
+  datasets: Object.freeze([
+    Object.freeze({ is_demo: true, sample: true, id: "ds_0000000000000001", project_id: DEMO_ID,
+      filename: "sample_panel.fasta", sha256: "d34db33fd34db33fd34db33fd34db33fd34db33fd34db33fd34db33fd34db33f",
+      size_bytes: 1234, file_format: "fasta", source: "sample-fixture", validation_state: "passed",
+      provider_history_ref: null, storage_ref: "metadata-only://none" }),
+    Object.freeze({ is_demo: true, sample: true, id: "ds_0000000000000002", project_id: DEMO_ID,
+      filename: "sample_tree_reference.fasta", sha256: "a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4",
+      size_bytes: 512, file_format: "fasta", source: "sample-fixture", validation_state: "passed",
+      provider_history_ref: "sample-history-ref-only", storage_ref: "metadata-only://provider-history" })
+  ]),
+  runs: Object.freeze([
+    Object.freeze({ is_demo: true, sample: true, id: "run_0000000000000001", project_id: DEMO_ID,
+      workflow_id: "16s-rrna-identification", workflow_version: "1.0.0", state: "succeeded",
+      objective: "Sample objective: identify the isolate panel.",
+      created_at: "2026-11-26T00:00:00.000Z", completed_at: "2026-11-26T00:00:01.000Z",
+      input_datasets: ["ds_0000000000000001"], execution_provider: "sample-fixture",
+      execution_mode: "precomputed", validation_status: "passed" }),
+    Object.freeze({ is_demo: true, sample: true, id: "run_0000000000000002", project_id: DEMO_ID,
+      workflow_id: "msa-phylogenetics", workflow_version: "1.0.0", state: "planned",
+      objective: "Sample objective: align and build a tree (NOT executed).",
+      created_at: "2026-11-26T00:00:02.000Z", completed_at: null,
+      input_datasets: ["ds_0000000000000002"], execution_provider: null,
+      execution_mode: "precomputed", validation_status: "pending" })
+  ])
+});
+
+const SUGGESTED_QUESTIONS = Object.freeze([
+  "Is this dataset suitable for 16S analysis?",
+  "What is missing before a group comparison can be planned?",
+  "Which taxa are associated with the recorded variables, and what is missing?",
+  "What should be checked before interpreting a stored result?"
+]);
+
+const state = {
+  token: "",
+  accessMode: "local",
+  session: null,
+  authUnconfigured: false,
+  local: D.emptyLocalState(),
+  projects: [],
+  runsByProject: {},
+  datasetsByProject: {},
+  dataUnavailable: new Set(),
+  currentProjectId: null,
+  currentProject: null,
+  datasets: [],
+  runs: [],
+  demo: null,
+  isDemoProject: false,
+  view: "overview",
+  filter: "all",
+  query: "",
+  datasetQuery: "",
+  openRunId: null,
+  assistantLoadedFor: null,
+  assistant: { human: false, provider: false, contextOk: false, status: null, identity: null, context: null }
+};
+
+const desktopAssistant = window.matchMedia("(min-width: 1181px)");
+
+function serverMode() { return state.accessMode !== "local"; }
+function modeName() {
+  return state.accessMode === "session" ? "server-verified session"
+    : state.accessMode === "operator" ? "operator" : "local";
+}
+function isFileMode() { return window.location.protocol === "file:"; }
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+function setStatus(message) { $("wb-status").textContent = String(message ?? ""); }
+function setText(id, value) { const node = $(id); if (node) node.textContent = String(value ?? ""); }
+function safeGetItem(key) { try { return localStorage.getItem(key); } catch { return null; } }
+function safeSetItem(key, value) { try { localStorage.setItem(key, value); } catch { /* memory only */ } }
+function safeRemoveItem(key) { try { localStorage.removeItem(key); } catch { /* nothing stored */ } }
+
+function updateModeUi() {
+  const identity = state.session?.email || state.session?.userId || "identity not reported";
+  setText("wb-mode-label", state.accessMode === "session"
+    ? `Current mode: server-verified researcher session (${identity}; cookie only).`
+    : state.accessMode === "operator"
+      ? "Current mode: operator API (token in memory only; not a visitor login)."
+      : "Current mode: local browser session (metadata only; no server ownership).");
+  setText("wb-session-identity", state.accessMode === "session"
+    ? `Signed in as ${identity}; server-verified${state.session?.expiresAt ? ` (expires ${state.session.expiresAt})` : ""}.`
+    : "Not signed in. Local browser session or operator token only; no server-verified researcher identity.");
+  setText("wb-access-badge-text", modeName());
+  $("wb-access-badge").classList.toggle("unavailable", state.accessMode !== "session");
+  const signout = $("wb-auth-signout");
+  signout.hidden = state.accessMode !== "session";
+  $("wb-operator-enable").disabled = state.accessMode === "session";
+  $("wb-operator-disable").textContent = state.accessMode === "session"
+    ? "Sign out and return to local session" : "Return to local session";
+  $("wb-auth-unconfigured").hidden = !state.authUnconfigured;
+}
+
+// ---------------------------------------------------------------- API layer
+
+async function apiRaw(path, options = {}) {
+  const headers = { Accept: "application/json", ...(options.headers ?? {}) };
+  if (state.accessMode === "operator" && state.token) headers["X-Agent-Token"] = state.token;
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  let response;
+  try {
+    response = await fetch(path, {
+      method: options.method ?? "GET", credentials: "same-origin", headers,
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {})
+    });
+  } catch (error) {
+    return { ok: false, status: 0, error: `Request failed: ${error.message}`, body: null };
+  }
+  let body = null;
+  try { body = await response.json(); } catch { body = null; }
+  const error = body?.error ?? body?.message ?? `HTTP ${response.status}`;
+  if (!response.ok && response.status === 401) await recheckAfterUnauthorized();
+  return { ok: response.ok === true, status: response.status, error: String(error), body };
+}
+
+async function api(path, options = {}) {
+  const result = await apiRaw(path, options);
+  if (!result.ok) throw new Error(result.error);
+  return result.body;
+}
+
+async function recheckAfterUnauthorized() {
+  if (state.accessMode === "session") {
+    let observed;
+    try { observed = await getSession(); } catch { observed = { state: "error" }; }
+    if (observed.state !== "signed-in") {
+      state.session = null;
+      state.accessMode = "local";
+      state.token = "";
+      $("wb-agent-token").value = "";
+      state.authUnconfigured = observed.state === "unconfigured";
+      updateModeUi();
+      setStatus(observed.state === "unconfigured"
+        ? `${AUTH_UNCONFIGURED_MESSAGE}. Returned to the local browser session.`
+        : "The server session is no longer valid (signed out or expired). Returned to the local browser session.");
+    }
+  } else if (state.accessMode === "operator") {
+    state.token = "";
+    $("wb-agent-token").value = "";
+    state.accessMode = "local";
+    updateModeUi();
+    setStatus("The operator token was rejected by the server. Returned to the local browser session.");
+  }
+}
+
+// ----------------------------------------------------------- access actions
+
+async function applySession(observed, message) {
+  if (observed?.state !== "signed-in" || !observed.session) {
+    setStatus(message ?? "No server-verified session was returned.");
+    return false;
+  }
+  state.session = observed.session;
+  state.accessMode = chooseAccessMode({ session: state.session, operatorToken: state.token, localOnly: isFileMode() });
+  state.authUnconfigured = false;
+  updateModeUi();
+  try {
+    await loadProjects();
+    setStatus(message ?? `Signed in as ${state.session.email || state.session.userId}; server-verified session.`);
+  } catch (error) {
+    await recheckAfterUnauthorized();
+    setStatus(`Session API call failed: ${error.message}`);
+  }
+  return true;
+}
+
+async function finishSignOut(message) {
+  state.session = null;
+  state.accessMode = "local";
+  state.token = "";
+  $("wb-agent-token").value = "";
+  state.currentProjectId = null;
+  state.currentProject = null;
+  state.assistantLoadedFor = null;
+  showHome({ push: true });
+  updateModeUi();
+  setStatus(message);
+}
+
+function reportFailedSignOut(observed, error) {
+  const detail = error?.message ?? observed?.message ?? "session still verified";
+  setStatus(`Sign out did not complete (${detail}); the researcher session remains active.`);
+}
+
+function wireAccess() {
+  $("wb-auth-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const email = $("wb-auth-email").value.trim();
+    const password = $("wb-auth-password").value;
+    if (!email || password.length < 8) {
+      setStatus("Enter an email and a password of at least 8 characters.");
+      return;
+    }
+    try {
+      const observed = await signUp({ email, password, name: $("wb-auth-name").value });
+      if (!observed.ok) {
+        if (observed.state === "unconfigured") {
+          state.authUnconfigured = true;
+          updateModeUi();
+          setStatus(`${AUTH_UNCONFIGURED_MESSAGE}. The local browser session remains available.`);
+        } else setStatus(`Account creation failed: ${observed.message}`);
+        return;
+      }
+      await applySession(observed, `Account created for ${observed.session?.email || "researcher"}; server-verified. No email was sent.`);
+    } catch (error) { setStatus(`Account creation failed: ${error.message}`); }
+  });
+
+  $("wb-auth-signin").addEventListener("click", async () => {
+    const email = $("wb-auth-email").value.trim();
+    const password = $("wb-auth-password").value;
+    if (!email || !password) { setStatus("Enter your email and password to sign in."); return; }
+    try {
+      const observed = await signIn({ email, password });
+      if (!observed.ok) {
+        if (observed.state === "unconfigured") {
+          state.authUnconfigured = true;
+          updateModeUi();
+          setStatus(`${AUTH_UNCONFIGURED_MESSAGE}. The local browser session remains available.`);
+        } else setStatus(`Sign in failed: ${observed.message}`);
+        return;
+      }
+      await applySession(observed, `Signed in as ${observed.session?.email || "researcher"}; server-verified session.`);
+    } catch (error) { setStatus(`Sign in failed: ${error.message}`); }
+  });
+
+  $("wb-auth-signout").addEventListener("click", async () => {
+    try {
+      const observed = await signOut();
+      if (!observed.ok || observed.state !== "signed-out") { reportFailedSignOut(observed); return; }
+      await finishSignOut("Signed out. The server cleared the cookie; returned to the local browser session.");
+    } catch (error) { reportFailedSignOut(null, error); }
+  });
+
+  $("wb-operator-enable").addEventListener("click", async () => {
+    if (state.accessMode === "session") {
+      setStatus("A verified researcher session is active and takes precedence; operator access is disabled.");
+      return;
+    }
+    const candidate = $("wb-agent-token").value.trim();
+    if (!candidate) { setStatus("Enter the existing operator token before enabling operator mode."); return; }
+    state.token = candidate;
+    state.accessMode = "operator";
+    updateModeUi();
+    try {
+      await loadProjects();
+      setStatus("Operator mode enabled. The token is in memory only; it is not a visitor login.");
+    } catch (error) {
+      state.token = "";
+      $("wb-agent-token").value = "";
+      state.accessMode = "local";
+      updateModeUi();
+      setStatus(`Operator mode failed: ${error.message}`);
+    }
+  });
+
+  $("wb-operator-disable").addEventListener("click", async () => {
+    if (state.accessMode === "session") {
+      try {
+        const observed = await signOut();
+        if (!observed.ok || observed.state !== "signed-out") { reportFailedSignOut(observed); return; }
+        await finishSignOut("Signed out through the access panel; the server cookie is cleared. Returned to local.");
+      } catch (error) { reportFailedSignOut(null, error); }
+      return;
+    }
+    state.token = "";
+    $("wb-agent-token").value = "";
+    state.accessMode = "local";
+    state.currentProjectId = null;
+    state.currentProject = null;
+    state.assistantLoadedFor = null;
+    updateModeUi();
+    showHome({ push: true });
+    try { await loadProjects(); } catch (error) { setStatus(`Local load failed: ${error.message}`); }
+    setStatus("Returned to local browser session; the operator token was cleared from memory.");
+  });
+
+  $("wb-local-clear").addEventListener("click", () => {
+    safeRemoveItem(D.LOCAL_KEY);
+    state.local = D.emptyLocalState();
+    state.currentProjectId = null;
+    state.currentProject = null;
+    state.assistantLoadedFor = null;
+    showHome({ push: true });
+    loadProjects().catch((error) => setStatus(`Local load failed: ${error.message}`));
+    setStatus("Cleared local sample/session metadata. No server data was touched.");
+  });
+}
+
+// ------------------------------------------------------------------ projects
+
+async function loadProjects() {
+  if (serverMode()) {
+    const body = await api("/api/workspace/projects");
+    state.projects = Array.isArray(body?.projects) ? body.projects : [];
+  } else {
+    state.projects = [...state.local.projects].sort((a, b) =>
+      String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
+  }
+
+  state.runsByProject = {};
+  state.datasetsByProject = {};
+  state.dataUnavailable = new Set();
+  const projects = state.projects.slice(0, 40);
+  await Promise.all(projects.map(async (project) => {
+    const id = D.resourceId(project);
+    if (serverMode()) {
+      const [datasetsResult, runsResult] = await Promise.all([
+        apiRaw(`/api/workspace/projects/${encodeURIComponent(id)}/datasets`),
+        apiRaw(`/api/workspace/projects/${encodeURIComponent(id)}/runs`)
+      ]);
+      if (datasetsResult.ok && runsResult.ok) {
+        state.datasetsByProject[id] = datasetsResult.body?.datasets ?? [];
+        state.runsByProject[id] = runsResult.body?.runs ?? [];
+      } else {
+        state.dataUnavailable.add(id);
+        state.datasetsByProject[id] = [];
+        state.runsByProject[id] = [];
+      }
+    } else {
+      state.datasetsByProject[id] = state.local.datasets.filter((item) => item.project_id === id);
+      state.runsByProject[id] = state.local.runs.filter((item) => item.project_id === id);
+    }
+  }));
+
+  renderHome();
+  if (state.currentProjectId) {
+    const found = state.projects.some((project) => D.resourceId(project) === state.currentProjectId);
+    if (found || state.currentProjectId === DEMO_ID) {
+      await openProject(state.currentProjectId, { push: false });
+    } else {
+      state.currentProjectId = null;
+      showHome({ push: false });
+      setStatus("The project referenced in the URL was not found in the current access mode.");
+    }
+  }
+  if (!state.currentProjectId) setStatus(`${state.projects.length} project(s) available in ${modeName()} mode.`);
+}
+
+function renderHome() {
+  const visible = D.filterProjects(state.projects, state.runsByProject, { query: state.query, filter: state.filter });
+  const list = $("wb-project-list");
+  list.replaceChildren();
+  if (visible.length === 0) {
+    list.append(el("div", "wb-empty", state.projects.length === 0
+      ? "No projects yet. Create a real project above or open the clearly labelled sample. Nothing has been invented."
+      : "No projects match the current search or filter."));
+  }
+  const recentId = D.mostRecentlyActive(state.projects, state.runsByProject, state.datasetsByProject);
+  for (const project of visible) {
+    const id = D.resourceId(project);
+    const runs = state.runsByProject[id] ?? [];
+    const datasets = state.datasetsByProject[id] ?? [];
+    const card = el("article", `wb-project-card${recentId === id ? " recent" : ""}`);
+    const main = el("div");
+    const title = el("button", "wb-project-title", project.name ?? "Untitled project");
+    title.type = "button";
+    title.addEventListener("click", () => openProject(id).catch((error) => setStatus(`Open failed: ${error.message}`)));
+    main.append(title);
+    main.append(el("p", "wb-project-objective", project.scientific_objective || "No scientific objective recorded."));
+    const meta = el("p", "wb-project-meta");
+    const unknown = state.dataUnavailable.has(id);
+    meta.append(el("span", "", `Dataset records: ${unknown ? "unavailable" : datasets.length}`));
+    meta.append(el("span", "", `Analyses: ${unknown ? "unavailable" : runs.length}`));
+    meta.append(el("span", "", `Needs attention: ${unknown ? "unavailable" : D.attentionCount(runs)}`));
+    meta.append(el("span", "", `Last activity: ${D.lastActivity(project, runs, datasets) ?? "not recorded"}`));
+    main.append(meta);
+    card.append(main);
+
+    const aside = el("div", "wb-project-actions-cell");
+    aside.append(el("span", "wb-chip-static" + (D.isSample(project) ? " sample" : ""),
+      D.isSample(project) ? D.SAMPLE_LABEL : String(project.status ?? "active")));
+    if (recentId === id) aside.append(el("span", "wb-chip-static good", "recently active"));
+    if (D.attentionCount(runs) > 0) aside.append(el("span", "wb-chip-static warn", `${D.attentionCount(runs)} need attention`));
+    aside.append(el("button", "wb-btn small", "Open project"));
+    aside.lastElementChild.type = "button";
+    aside.lastElementChild.addEventListener("click", () => openProject(id).catch((error) => setStatus(`Open failed: ${error.message}`)));
+    card.append(aside);
+    list.append(card);
+  }
+
+  const allRuns = Object.values(state.runsByProject).flat();
+  setText("wb-summary-datasets", Object.values(state.datasetsByProject).reduce((sum, items) => sum + items.length, 0));
+  setText("wb-summary-analyses", D.completedCount(allRuns));
+  setText("wb-summary-attention", D.attentionCount(allRuns));
+  setText("wb-recent-label", recentId
+    ? `Recently active: ${state.projects.find((p) => D.resourceId(p) === recentId)?.name ?? recentId}`
+    : "No project activity recorded.");
+}
+
+async function getDemo() {
+  if (state.demo) return state.demo;
+  if (serverMode()) state.demo = await api("/api/workspace/demo");
+  else state.demo = LOCAL_DEMO;
+  return state.demo;
+}
+
+async function openSample() {
+  try {
+    const demo = await getDemo();
+    setStatus(`${D.SAMPLE_LABEL}: ${demo.disclaimer ?? D.SAMPLE_DISCLAIMER}`);
+    await openProject(D.resourceId(demo.project ?? demo));
+  } catch (error) { setStatus(`Sample could not be loaded: ${error.message}`); }
+}
+
+async function openProject(id, { push = true, view = null } = {}) {
+  let project;
+  let datasets;
+  let runs;
+  state.isDemoProject = false;
+  if (id === DEMO_ID) {
+    const demo = await getDemo();
+    project = demo.project;
+    datasets = demo.datasets ?? [];
+    runs = demo.runs ?? [];
+    state.isDemoProject = true;
+  } else if (serverMode()) {
+    const encoded = encodeURIComponent(id);
+    const [projectBody, datasetBody, runBody] = await Promise.all([
+      api(`/api/workspace/projects/${encoded}`),
+      api(`/api/workspace/projects/${encoded}/datasets`),
+      api(`/api/workspace/projects/${encoded}/runs`)
+    ]);
+    project = projectBody.project;
+    datasets = datasetBody.datasets ?? [];
+    runs = runBody.runs ?? [];
+  } else {
+    project = state.local.projects.find((item) => D.resourceId(item) === id) ?? null;
+    datasets = state.local.datasets.filter((item) => item.project_id === id);
+    runs = state.local.runs.filter((item) => item.project_id === id);
+  }
+  if (!project) { setStatus("Project not found."); return false; }
+
+  state.currentProjectId = id;
+  state.currentProject = project;
+  state.datasets = datasets;
+  state.runs = runs;
+  state.openRunId = null;
+  $("wb-home").hidden = true;
+  $("wb-project").hidden = false;
+  renderProject();
+  selectView(view ?? state.view ?? "overview", { push: false });
+  if (push) history.pushState({}, "", D.buildWorkbenchUrl(id, state.view));
+  if (state.isDemoProject) setStatus(`${D.SAMPLE_LABEL}: opened fixed precomputed data. No analysis was executed.`);
+  else if (state.dataUnavailable.has(id)) setStatus("Project opened, but its dataset/run lists could not be loaded in this access mode; counts are shown as unavailable.");
+  loadAssistant(id);
+  return true;
+}
+
+function showHome({ push = true } = {}) {
+  $("wb-project").hidden = true;
+  $("wb-home").hidden = false;
+  state.currentProject = null;
+  state.openRunId = null;
+  renderHome();
+  if (push) history.pushState({}, "", "workbench.html");
+}
+
+function renderProject() {
+  const project = state.currentProject;
+  if (!project) return;
+  const name = project.name ?? "Untitled project";
+  setText("wb-view-kind", state.isDemoProject ? `${D.SAMPLE_LABEL} · project workspace` : "Project workspace");
+  setText("wb-view-name", name);
+  setText("wb-view-objective", project.scientific_objective || "No scientific objective recorded.");
+  setText("wb-view-description", project.description || "No description recorded.");
+  setText("wb-view-meta", `id ${D.resourceId(project)} · status ${project.status ?? "active"} · created ${project.created_at ?? "not recorded"} · updated ${project.updated_at ?? "not recorded"}`);
+  const statusChip = $("wb-view-status");
+  statusChip.className = "wb-chip-static" + (D.isSample(project) ? " sample" : (project.status === "archived" ? " warn" : " good"));
+  statusChip.textContent = D.isSample(project) ? D.SAMPLE_LABEL : String(project.status ?? "active");
+
+  $("wb-edit-name").value = project.name ?? "";
+  $("wb-edit-objective").value = project.scientific_objective ?? "";
+  $("wb-edit-description").value = project.description ?? "";
+  $("wb-edit-status").value = project.status ?? "active";
+  const locked = state.isDemoProject;
+  $("wb-edit-toggle").disabled = locked;
+  $("wb-ds-register").disabled = locked;
+  for (const id of ["wb-ds-filename", "wb-ds-size", "wb-ds-sha256", "wb-ds-format", "wb-ds-source", "wb-ds-validation", "wb-ds-provider-ref"]) $(id).disabled = locked;
+
+  const progress = $("wb-progress-list");
+  progress.replaceChildren();
+  for (const stage of D.workflowStages({ project, datasets: state.datasets, runs: state.runs })) {
+    const item = el("li", "wb-progress-step");
+    item.dataset.status = stage.status;
+    item.append(el("strong", "", stage.label), el("span", "", stage.status), el("span", "", stage.detail));
+    progress.append(item);
+  }
+
+  const rail = $("wb-rail-projects");
+  rail.replaceChildren();
+  for (const candidate of state.projects) {
+    const id = D.resourceId(candidate);
+    const button = el("button", "wb-btn small", candidate.name ?? id);
+    button.type = "button";
+    button.disabled = id === state.currentProjectId;
+    button.addEventListener("click", () => openProject(id).catch((error) => setStatus(`Open failed: ${error.message}`)));
+    rail.append(button);
+  }
+  if (state.isDemoProject) {
+    const button = el("button", "wb-btn small", "Sample project");
+    button.type = "button";
+    button.disabled = true;
+    rail.append(button);
+  }
+
+  const facts = $("wb-rail-facts");
+  facts.replaceChildren();
+  const addFact = (label, value) => { facts.append(el("dt", "", label), el("dd", "", value)); };
+  addFact("Dataset records", String(state.datasets.length));
+  addFact("Run records", String(state.runs.length));
+  addFact("Completed", String(D.completedCount(state.runs)));
+  addFact("Needs attention", String(D.attentionCount(state.runs)));
+  addFact("Last activity", D.lastActivity(project, state.runs, state.datasets) ?? "not recorded");
+  if (state.isDemoProject) addFact("Label", D.SAMPLE_LABEL);
+
+  setText("wb-overview-description", project.description || "No description recorded.");
+  setText("wb-overview-counts", `${state.datasets.length} dataset record(s) · ${state.runs.length} run record(s) · ${D.completedCount(state.runs)} succeeded · ${D.attentionCount(state.runs)} need attention`);
+  const overviewActivity = $("wb-overview-activity");
+  overviewActivity.replaceChildren();
+  if (!state.runs.length) overviewActivity.append(el("li", "", "No run activity recorded for this project."));
+  else {
+    for (const run of [...state.runs].sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")))) {
+      overviewActivity.append(el("li", D.isAttentionRun(run) ? "attention" : "",
+        `${run.created_at ?? "no date"} · ${D.resourceId(run)} · ${run.state ?? "unknown"} · ${run.workflow_id ?? "unknown workflow"}`));
+    }
+  }
+  renderRuns();
+  renderDatasets();
+  renderResults();
+  renderActivity();
+  renderPlanLinks();
+  const full = $("wb-assistant-full");
+  full.href = `research-assistant.html?project=${encodeURIComponent(state.currentProjectId)}`;
+}
+
+function renderPlanLinks() {
+  const target = $("wb-plan-links");
+  target.replaceChildren();
+  const id = encodeURIComponent(state.currentProjectId ?? "");
+  const ai = el("a", "", "Create or approve a plan in the AI research workspace");
+  ai.href = `ai.html?project=${id}`;
+  const assistant = el("a", "", "Propose a structured plan in the research assistant");
+  assistant.href = `research-assistant.html?project=${id}`;
+  target.append(ai, document.createTextNode(" · "), assistant);
+}
+
+function selectView(view, { push = true } = {}) {
+  const allowed = D.WORKSPACE_VIEWS;
+  let selected = allowed.includes(view) ? view : "overview";
+  if (desktopAssistant.matches && selected === "assistant") selected = "overview";
+  state.view = selected;
+  for (const tab of document.querySelectorAll("#wb-tabs .wb-tab")) {
+    const active = tab.dataset.view === selected;
+    tab.classList.toggle("active", active);
+    tab.setAttribute("aria-selected", String(active));
+  }
+  for (const panel of document.querySelectorAll(".wb-tabpanel")) {
+    panel.hidden = panel.id !== `wb-tab-${selected}`;
+  }
+  placeAssistant();
+  if (push && state.currentProjectId) {
+    history.pushState({}, "", D.buildWorkbenchUrl(state.currentProjectId, selected));
+  }
+}
+
+function placeAssistant() {
+  const node = $("wb-assistant");
+  const host = desktopAssistant.matches ? $("wb-assistant-pane") : $("wb-assistant-tab-host");
+  if (node.parentElement !== host) host.replaceChildren(node);
+}
+
+// ------------------------------------------------------------------ datasets
+
+function renderDatasets() {
+  const body = $("wb-datasets-body");
+  body.replaceChildren();
+  const needle = state.datasetQuery.trim().toLowerCase();
+  const datasets = state.datasets.filter((dataset) => {
+    if (!needle) return true;
+    return [dataset.filename, dataset.file_format, dataset.validation_state, dataset.source]
+      .filter((value) => typeof value === "string").join(" ").toLowerCase().includes(needle);
+  });
+  if (!datasets.length) {
+    const row = el("tr");
+    const cell = el("td", "", state.datasets.length ? "No datasets match this filter." : "No dataset metadata registered in this project.");
+    cell.colSpan = 7;
+    row.append(cell);
+    body.append(row);
+    return;
+  }
+  for (const dataset of datasets) {
+    const row = el("tr");
+    row.append(
+      el("td", "", dataset.filename ?? "unnamed"),
+      el("td", "", dataset.file_format ?? "unspecified"),
+      el("td", "", `${dataset.size_bytes ?? 0} bytes`),
+      el("td", "wb-mono", D.shortSha(dataset.sha256)),
+      el("td", "", dataset.validation_state ?? dataset.validation ?? "unvalidated"),
+      el("td", "", dataset.source ?? "not recorded"),
+      el("td", "", dataset.provider_history_ref ?? "none")
+    );
+    body.append(row);
+  }
+}
+
+async function registerDataset(event) {
+  event.preventDefault();
+  if (!state.currentProjectId) return;
+  if (state.isDemoProject) { setStatus(`${D.SAMPLE_LABEL} data cannot be changed.`); return; }
+  const payload = {
+    filename: $("wb-ds-filename").value.trim(),
+    size_bytes: Number($("wb-ds-size").value),
+    sha256: $("wb-ds-sha256").value.trim().toLowerCase(),
+    file_format: $("wb-ds-format").value.trim() || "fasta",
+    source: $("wb-ds-source").value.trim(),
+    validation_state: $("wb-ds-validation").value,
+    provider_history_ref: $("wb-ds-provider-ref").value.trim()
+  };
+  const checked = D.validateDatasetCreate(payload);
+  if (checked.error) { setStatus(checked.error); return; }
+  try {
+    if (serverMode()) {
+      const result = await api(`/api/workspace/projects/${encodeURIComponent(state.currentProjectId)}/datasets`, {
+        method: "POST", body: payload
+      });
+      if (!result) throw new Error("Dataset registration returned no response.");
+    } else {
+      const updated = D.createLocalDataset(state.local, state.currentProjectId, payload);
+      if (updated.error) throw new Error(updated.error);
+      state.local = updated.state;
+      safeSetItem(D.LOCAL_KEY, JSON.stringify(state.local));
+    }
+    $("wb-dataset-form").reset();
+    await openProject(state.currentProjectId, { push: false });
+    setStatus("Dataset metadata registered. No file bytes were stored.");
+  } catch (error) { setStatus(`Dataset registration failed: ${error.message}`); }
+}
+
+// ------------------------------------------------------------------- analyses
+
+function stateChip(value) {
+  const chip = el("span", "wb-chip-static");
+  if (value === "succeeded") chip.classList.add("good");
+  else if (D.ATTENTION_STATES.includes(value)) chip.classList.add("warn");
+  else if (value === "failed") chip.classList.add("bad");
+  chip.textContent = String(value ?? "unknown");
+  return chip;
+}
+
+function renderRuns() {
+  const body = $("wb-runs-body");
+  body.replaceChildren();
+  const runs = [...state.runs].sort((a, b) =>
+    String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
+  if (!runs.length) {
+    const row = el("tr");
+    const cell = el("td", "", "No run records exist for this project. Nothing was executed by this page.");
+    cell.colSpan = 6;
+    row.append(cell);
+    body.append(row);
+    return;
+  }
+  for (const run of runs) {
+    const row = el("tr", D.isAttentionRun(run) ? "needs-attention" : "");
+    row.append(el("td", "wb-mono", D.resourceId(run)), el("td", "", run.workflow_name ?? run.workflow_id ?? "unknown"));
+    const stateCell = el("td");
+    stateCell.append(stateChip(run.state));
+    row.append(stateCell);
+    row.append(el("td", "", run.created_at ?? "not recorded"));
+    row.append(el("td", "", D.isAttentionRun(run) ? "needs attention" : "—"));
+    const detailCell = el("td");
+    const button = el("button", "wb-btn small wb-row-btn", "View detail");
+    button.type = "button";
+    button.addEventListener("click", () => openRunDetail(D.resourceId(run)).catch((error) => setStatus(`Run detail failed: ${error.message}`)));
+    detailCell.append(button);
+    row.append(detailCell);
+    body.append(row);
+  }
+}
+
+async function openRunDetail(id) {
+  let run;
+  if (state.isDemoProject) run = state.runs.find((item) => D.resourceId(item) === id) ?? null;
+  else if (serverMode()) run = (await api(`/api/workspace/runs/${encodeURIComponent(id)}`))?.run ?? null;
+  else run = state.local.runs.find((item) => D.resourceId(item) === id) ?? null;
+  if (!run) { setStatus("Run not found."); return; }
+  state.openRunId = id;
+  renderRunDetail(run);
+}
+
+function renderRunDetail(run) {
+  const target = $("wb-run-fields");
+  target.replaceChildren();
+  const add = (label, value) => { target.append(el("dt", "", label), el("dd", "", value ?? "not available")); };
+  const provenance = run.provenance ?? null;
+  add("Run identifier", D.resourceId(run));
+  add("Workflow", `${run.workflow_id ?? "unknown"} · version ${run.workflow_version ?? "not recorded"}`);
+  add("Scientific objective", run.objective ?? "not recorded");
+  add("Input datasets", (run.input_datasets ?? run.input_refs ?? []).map((datasetId) => {
+    const found = state.datasets.find((item) => D.resourceId(item) === datasetId);
+    return found?.filename ?? datasetId;
+  }).join(", ") || "not available");
+  add("Parameters", JSON.stringify(run.params ?? {}));
+  add("Authoritative state", run.state ?? "unknown");
+  add("Derived stages", JSON.stringify(D.workflowStages({
+    project: state.currentProject, datasets: state.datasets, runs: [run]
+  }).map((stage) => `${stage.label}: ${stage.status}`)));
+  add("Execution", `mode ${run.execution_mode ?? "not recorded"}; provider ${run.execution_provider ?? "not recorded"}`);
+  add("Artifact retrieval", provenance?.artifact_retrieval_state ?? "not available");
+  add("Validation", run.validation?.status ?? run.validation_status ?? "not available");
+  add("Tool versions", (provenance?.tools ?? []).length
+    ? provenance.tools.map((tool) => `${tool.name ?? "unknown"} ${tool.version ?? "unknown"}`).join("; ") : "not available");
+  add("Output artifacts", (run.artifact_refs ?? run.artifacts ?? []).length
+    ? (run.artifact_refs ?? run.artifacts).map((artifact) =>
+      typeof artifact === "string" ? artifact : (artifact.name ?? artifact.artifact_ref ?? JSON.stringify(artifact))).join("; ") : "not available");
+  add("Provenance", provenance
+    ? `workflow ${provenance.workflow_id ?? "not recorded"}@${provenance.workflow_version ?? "not recorded"}; input ${provenance.input_sha256 ?? "not recorded"}; output hashes ${(provenance.output_hashes ?? []).length}` : "not available");
+  add("Report access", run.report_available ? `${run.report_access ?? "authenticated API"} (authenticated API only)` : "not available");
+  if (D.isSample(run)) add("Sample labeling", `${D.SAMPLE_LABEL} — precomputed, never a newly executed analysis`);
+
+  const id = D.resourceId(run);
+  const link = $("wb-recovery-link");
+  link.href = `/api/ai/runs/${encodeURIComponent(id)}/recovery`;
+  link.textContent = "Recovery record (authenticated JSON)";
+  link.title = "Read-only authenticated JSON. The API may reject a reference that is not a job_ id; its real response is shown by the load button.";
+  $("wb-recovery-output").hidden = true;
+  $("wb-recovery-output").textContent = "";
+  $("wb-run-detail").hidden = false;
+}
+
+async function loadRecovery() {
+  const id = state.openRunId;
+  const output = $("wb-recovery-output");
+  if (!id) { setStatus("Open a run detail before loading a recovery record."); return; }
+  const result = await apiRaw(`/api/ai/runs/${encodeURIComponent(id)}/recovery`);
+  output.hidden = false;
+  output.textContent = `HTTP ${result.status}\n${JSON.stringify(result.body ?? { error: result.error }, null, 2)}`;
+  setStatus(`Recovery API returned HTTP ${result.status}; the response above is the real server output.`);
+}
+
+// --------------------------------------------------------------- plan inspector
+
+async function inspectPlan() {
+  const id = $("wb-plan-id").value.trim();
+  const output = $("wb-plan-output");
+  output.replaceChildren();
+  output.hidden = false;
+  if (!D.PLAN_ID_PATTERN.test(id)) {
+    output.append(el("p", "wb-note warn", "Enter a valid plan identifier beginning with plan_. No request was made."));
+    return;
+  }
+  const result = await apiRaw(`/api/ai/plans/${encodeURIComponent(id)}`);
+  if (!result.ok) {
+    output.append(el("p", "wb-note warn", `HTTP ${result.status}: ${result.error}`));
+    setStatus(`Plan inspection failed: HTTP ${result.status}: ${result.error}`);
+    return;
+  }
+  const plan = result.body ?? {};
+  output.append(el("h4", "", `Plan ${D.resourceId(plan) ?? id}`));
+  const facts = el("dl", "wb-kv");
+  const add = (label, value) => { facts.append(el("dt", "", label), el("dd", "", value ?? "not available")); };
+  add("Intent", plan.intent ?? plan.workflow_type ?? plan.domain ?? "not reported");
+  add("Confidence", plan.confidence ?? "not reported");
+  add("Status", plan.status ?? plan.plan_status ?? "not reported");
+  add("Objective", plan.objective ?? plan.goal ?? "not reported");
+  add("Generated at", plan.generated_at ?? "not reported");
+  output.append(facts);
+  const steps = Array.isArray(plan.steps) ? plan.steps : [];
+  output.append(el("h4", "", `Steps (${steps.length})`));
+  const stepList = el("ul", "wb-list compact");
+  for (const step of steps) {
+    stepList.append(el("li", "", typeof step === "string" ? step
+      : `${step.id ?? ""} ${step.tool_id ?? "no tool id"} — ${step.why ?? step.rationale ?? "no rationale recorded"}`));
+  }
+  if (!steps.length) stepList.append(el("li", "", "No steps are recorded in this plan."));
+  output.append(stepList);
+  const questions = Array.isArray(plan.clarifying_questions) ? plan.clarifying_questions : [];
+  if (questions.length) {
+    output.append(el("h4", "", "Clarifying questions"));
+    const questionList = el("ul", "wb-list compact");
+    for (const question of questions) questionList.append(el("li", "", String(question)));
+    output.append(questionList);
+  }
+  const limitations = Array.isArray(plan.limitations) ? plan.limitations : [];
+  if (limitations.length) output.append(el("p", "wb-note", limitations.slice(0, 6).join(" ")));
+  setStatus(`Plan ${id} read from the authenticated API. Nothing was submitted or approved.`);
+}
+
+// --------------------------------------------------------------------- results
+
+function renderResults() {
+  const list = $("wb-results-list");
+  list.replaceChildren();
+  const succeeded = state.runs.filter((run) => run.state === "succeeded");
+  if (!succeeded.length) {
+    list.append(el("li", "", "No succeeded run exists in this project; there is no stored result to open."));
+    return;
+  }
+  for (const run of succeeded) {
+    const id = D.resourceId(run);
+    const item = el("li", D.isSample(run) ? "sample" : "");
+    item.append(document.createTextNode(`${D.isSample(run) ? `${D.SAMPLE_LABEL} — ` : ""}${id} · ${run.workflow_id ?? "workflow not recorded"}`));
+    if (D.isStudioRunId(id)) {
+      const link = el("a", "", "Open in Microbiome Results Studio");
+      link.href = `microbiome-studio.html?run_id=${encodeURIComponent(id)}`;
+      item.append(document.createTextNode(" · "), link);
+      item.append(document.createTextNode(" (genuine stored result reference)"));
+    } else {
+      item.append(document.createTextNode(" · no studio-compatible result reference (expected job_<16 hex>); the studio was not opened."));
+    }
+    list.append(item);
+  }
+}
+
+function openResultFromInput() {
+  const id = $("wb-results-run-input").value.trim();
+  const note = $("wb-results-note");
+  if (!D.isStudioRunId(id)) {
+    note.textContent = "Invalid result reference. Enter a job_ id followed by 16 lowercase hexadecimal characters; no navigation occurred and no demo result was substituted.";
+    return;
+  }
+  note.textContent = `Opening the Results Studio for ${id}. Charts and exports remain in that page.`;
+  window.location.href = `microbiome-studio.html?run_id=${encodeURIComponent(id)}`;
+}
+
+function renderActivity() {
+  const list = $("wb-activity-list");
+  list.replaceChildren();
+  const project = state.currentProject;
+  setText("wb-activity-meta", project
+    ? `created ${project.created_at ?? "not recorded"} · updated ${project.updated_at ?? "not recorded"} · ${state.runs.length} run record(s)`
+    : "no project open");
+  const entries = [...state.runs].sort((a, b) =>
+    String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
+  if (!entries.length) { list.append(el("li", "", "No run activity recorded for this project.")); return; }
+  for (const run of entries) {
+    const item = el("li", D.isAttentionRun(run) ? "attention" : (D.isSample(run) ? "sample" : ""));
+    item.textContent = `${run.created_at ?? "no date"} · ${D.resourceId(run)} · ${run.state ?? "unknown"} · ${run.workflow_id ?? "unknown workflow"}${D.isAttentionRun(run) ? " · needs attention" : ""}${D.isSample(run) ? ` · ${D.SAMPLE_LABEL}` : ""}`;
+    list.append(item);
+  }
+}
+
+// ------------------------------------------------------------------ assistant
+
+function timeline(label, tone, lines) {
+  const list = $("wb-assistant-timeline");
+  const item = el("li");
+  item.append(el("span", `wb-provenance${tone ? ` ${tone}` : ""}`, label));
+  for (const line of lines) item.append(el("p", "", line));
+  list.append(item);
+  list.scrollTop = list.scrollHeight;
+}
+
+function renderAssistantContext(context) {
+  const project = context?.project ?? state.currentProject ?? {};
+  setText("wb-ctx-name", project.name ?? "No context loaded.");
+  setText("wb-ctx-meta", `access ${context?.access ?? "not available"} · dataset records ${context?.datasets?.length ?? "not available"} · runs ${context?.runs?.length ?? "not available"} · provider ${context?.provider?.available === true ? "reported available" : "not available"}`);
+  const datasets = $("wb-ctx-datasets");
+  const runs = $("wb-ctx-runs");
+  datasets.replaceChildren();
+  runs.replaceChildren();
+  for (const dataset of (context?.datasets ?? []).slice(0, 8)) {
+    datasets.append(el("li", "", `${dataset.id ?? "unknown"} · ${dataset.filename ?? "unnamed"} · ${dataset.validation_state ?? "unvalidated"}`));
+  }
+  if (!datasets.childElementCount) datasets.append(el("li", "", "No verified dataset facts returned."));
+  for (const run of (context?.runs ?? []).slice(0, 8)) {
+    runs.append(el("li", "", `${run.id ?? "unknown"} · ${run.state ?? "unknown"} · ${run.workflow_id ?? "unknown"}`));
+  }
+  if (!runs.childElementCount) runs.append(el("li", "", "No verified run facts returned."));
+}
+
+async function loadAssistant(projectId) {
+  if (!projectId || state.assistantLoadedFor === projectId) return;
+  state.assistantLoadedFor = projectId;
+  $("wb-assistant-timeline").replaceChildren();
+  const [status, identity, context, orchestration] = await Promise.all([
+    apiRaw("/api/assistant/status"),
+    apiRaw("/api/assistant/identity"),
+    apiRaw(`/api/assistant/context?project=${encodeURIComponent(projectId)}`),
+    apiRaw("/api/assistant/orchestration/status")
+  ]);
+  const a = state.assistant;
+  a.status = status.body;
+  a.identity = identity.body;
+  a.context = context.body;
+  a.provider = status.ok && status.body?.available === true;
+  a.contextOk = context.ok;
+  a.human = state.accessMode === "session" && identity.ok && identity.body?.authenticated === true;
+
+  const banner = $("wb-assistant-banner");
+  if (!status.ok && !context.ok) {
+    banner.textContent = `Assistant APIs are unavailable (status HTTP ${status.status}; context HTTP ${context.status}). Deterministic Q&A is disabled. Nothing was generated or simulated.`;
+  } else if (!a.human) {
+    const detail = identity.ok ? "a verified human session is required" : `identity check returned HTTP ${identity.status}: ${identity.error}`;
+    banner.textContent = `Deterministic Q&A is disabled: ${detail}. Open the full research assistant with this project for the real availability state.`;
+  } else if (a.provider) {
+    banner.textContent = "A real model provider is reported as available. Any generated text is unverified phrasing, not a measurement.";
+  } else {
+    banner.textContent = status.body?.notice || "No authorized model provider is configured. Deterministic question briefs only; nothing is generated.";
+  }
+  setText("wb-orch-status", orchestration.ok
+    ? `Orchestration provider status: ${orchestration.body?.available === true ? "reported available" : (orchestration.body?.notice || "no authorized provider")}`
+    : `Orchestration status unavailable (HTTP ${orchestration.status}: ${orchestration.error}).`);
+
+  if (context.ok) renderAssistantContext(context.body);
+  else {
+    renderAssistantContext(null);
+    timeline("Verified app facts · error", "error", [`Context request failed (HTTP ${context.status}: ${context.error}). No project facts were substituted.`]);
+  }
+
+  const input = $("wb-assistant-input");
+  input.disabled = !(a.human && a.contextOk);
+  $("wb-assistant-ask").disabled = input.disabled;
+  input.placeholder = input.disabled ? "Deterministic Q&A not authorized in this access mode" : "Ask about this project";
+  $("wb-assistant-full").href = `research-assistant.html?project=${encodeURIComponent(projectId)}`;
+
+  const suggestions = $("wb-assistant-suggestions");
+  suggestions.replaceChildren();
+  const actions = SUGGESTED_QUESTIONS.concat(["Request a structured plan proposal"]);
+  for (const question of actions) {
+    const button = el("button", "wb-btn small", question);
+    button.type = "button";
+    button.addEventListener("click", () => question.startsWith("Request a structured") ? draftPlan() : askQuestion(question));
+    suggestions.append(button);
+  }
+  const succeeded = state.runs.find((run) => D.isStudioRunId(D.resourceId(run)) && run.state === "succeeded");
+  if (succeeded) {
+    const button = el("button", "wb-btn small", "Interpret a stored result");
+    button.type = "button";
+    button.addEventListener("click", () => interpretResult(D.resourceId(succeeded)));
+    suggestions.append(button);
+  }
+}
+
+function assistantReady() {
+  if (!state.assistant.human || !state.assistant.contextOk || !state.currentProjectId) {
+    setStatus("Deterministic Q&A requires a verified human session and a loaded project context. Open the full research assistant for the real availability state.");
+    return false;
+  }
+  return true;
+}
+
+async function askQuestion(question) {
+  if (!assistantReady()) return;
+  timeline("Verified app facts · request", "", [`Question: ${question}`]);
+  const result = await apiRaw("/api/assistant/questions", {
+    method: "POST", body: { question, project: state.currentProjectId }
+  });
+  if (!result.ok) {
+    timeline("Error", "error", [`Question brief failed (HTTP ${result.status}: ${result.error}). No brief was invented.`]);
+    setStatus(`Question brief failed: HTTP ${result.status}: ${result.error}`);
+    return;
+  }
+  const body = result.body ?? {};
+  const evidence = [...(body.evidence?.from_project ?? []), ...(body.evidence?.from_dataset ?? [])]
+    .slice(0, 8).map((entry) => `${entry.field}: ${entry.value}`);
+  timeline("Verified app facts · deterministic brief", "", [
+    `Question kind: ${body.question_kind ?? "unknown"}`,
+    `Intent: ${(body.wants ?? []).join("; ") || "not reported"}`,
+    `Evidence: ${evidence.join("; ") || "none returned"}`,
+    `Missing: ${(body.missing_information ?? []).slice(0, 5).join("; ") || "none reported"}`,
+    `Clarifying questions: ${(body.clarifying_questions ?? []).join(" ") || "none returned"}`,
+    body.epistemic_note ?? ""
+  ].filter(Boolean));
+  setStatus("Deterministic question brief received from the existing assistant API.");
+}
+
+async function draftPlan() {
+  if (!assistantReady()) return;
+  const question = $("wb-assistant-input").value.trim()
+    || "What method is appropriate for this project, and what is missing?";
+  timeline("Verified app facts · request", "", [`Plan question: ${question}`]);
+  const result = await apiRaw("/api/assistant/plans", {
+    method: "POST", body: { question, project: state.currentProjectId }
+  });
+  if (!result.ok) {
+    timeline("Error", "error", [`Plan proposal failed (HTTP ${result.status}: ${result.error}). No plan was invented.`]);
+    setStatus(`Plan proposal failed: HTTP ${result.status}: ${result.error}`);
+    return;
+  }
+  const body = result.body ?? {};
+  const steps = (body.steps ?? []).slice(0, 6).map((step) =>
+    `${step.tool_id ?? "unbound step"} — availability ${step.availability ?? "unknown"}; ${step.why ?? "no rationale"}`);
+  const tools = (body.method_alternatives ?? []).slice(0, 4).map((item) => `${item.method}: ${item.difference ?? ""}`);
+  timeline("Verified app facts · unsubmitted plan proposal", "", [
+    `Status: ${body.status ?? body.plan_status ?? "not reported"}; submitted: ${body.execution?.submitted ?? "not reported"}; approval required: ${body.execution?.requires_approval ?? "not reported"}`,
+    `Proposed steps: ${steps.join("; ") || "none proposed"}`,
+    `Tool recommendations: ${tools.join("; ") || "none returned"}`,
+    `Clarifying questions: ${(body.clarifying_questions ?? []).slice(0, 6).join(" ") || "none returned"}`,
+    body.execution?.note ?? ""
+  ].filter(Boolean));
+  setStatus("Plan proposal received. Approval is performed in the AI research workspace; nothing was submitted.");
+}
+
+async function interpretResult(runId) {
+  if (!assistantReady()) return;
+  if (!D.isStudioRunId(runId)) {
+    setStatus("Stored-result interpretation needs a job_ result reference; nothing was requested.");
+    return;
+  }
+  timeline("Scientific evidence · request", "", [`Stored run: ${runId}`]);
+  const result = await apiRaw("/api/assistant/interpret", { method: "POST", body: { run_id: runId } });
+  if (!result.ok) {
+    timeline("Error", "error", [`Interpretation failed (HTTP ${result.status}: ${result.error}). No scientific fields were substituted.`]);
+    setStatus(`Interpretation failed: HTTP ${result.status}: ${result.error}`);
+    return;
+  }
+  const body = result.body ?? {};
+  if (body.status === "not_available") {
+    timeline("Scientific evidence · unavailable", "", [body.answer_scope ?? "No stored result available."]);
+    return;
+  }
+  timeline("Scientific evidence · stored result", "", [
+    body.answer_scope ?? "",
+    `Observations: ${(body.observations ?? []).slice(0, 4).join("; ") || "none returned"}`,
+    `Reported statistical findings: ${(body.statistical_findings ?? []).map((item) => `${item.label}: ${item.value}`).join("; ") || "none reported; no test was run by this page"}`,
+    `Evidence present: ${(body.evidence ?? []).slice(0, 6).map((entry) => `${entry.field}: ${entry.value}`).join("; ") || "none returned"}`,
+    `Limitations: ${(body.limitations ?? []).slice(0, 4).join("; ") || "none returned"}`
+  ].filter(Boolean));
+  setStatus(`Interpretation read from the genuine stored result ${runId}; nothing was executed.`);
+}
+
+async function runOrchestration() {
+  if (!assistantReady()) return;
+  const question = $("wb-orch-question").value.trim();
+  if (!question) { setStatus("Enter a question for structured orchestration."); return; }
+  timeline("Verified app facts · request", "", [`Structured question: ${question}`]);
+  const result = await apiRaw("/api/assistant/orchestration/reason", {
+    method: "POST", body: { question, project: state.currentProjectId }
+  });
+  if (!result.ok && !result.body?.app_state) {
+    timeline("Error", "error", [`Structured plan failed (HTTP ${result.status}: ${result.error}). No text was generated.`]);
+    setStatus(`Structured plan failed: HTTP ${result.status}: ${result.error}`);
+    return;
+  }
+  const body = result.body ?? {};
+  const app = body.app_state ?? {};
+  const generated = body.generated && typeof body.generated === "object" ? body.generated : null;
+  const providerReported = state.assistant.provider && body.generated === true;
+  if (generated && providerReported) {
+    timeline("Generated text · unverified", "generated", [
+      generated.explanation ?? "",
+      `Clarifying questions: ${(generated.clarifying_questions ?? []).join(" ") || "none"}`,
+      `Tool recommendations: ${(generated.tool_recommendations ?? []).map((item) => `${item.tool_id}: ${item.why ?? ""}`).join("; ") || "none"}`
+    ].filter(Boolean));
+  }
+  timeline("Verified app facts · server/catalog state", "", [
+    `Plan status: ${app.plan?.status ?? "not reported"} · catalog ${app.catalog_version ?? "not reported"}`,
+    `Context sources: ${(app.context_sources ?? []).join("; ") || "none reported"}`,
+    `Catalog-checked steps: ${(app.plan?.steps ?? []).map((step) => `${step.tool_id} (${step.status ?? "unknown"})`).join("; ") || "none proposed"}`,
+    body.notice ?? "Nothing was submitted, approved or executed."
+  ].filter(Boolean));
+  if (generated && !providerReported) {
+    timeline("Generated text · withheld", "generated", ["A generated section was returned without a reported available provider, so its text is not displayed."]);
+  }
+  setStatus(`Structured orchestration returned HTTP ${result.status}. Approval is performed in the AI research workspace.`);
+}
+
+// ------------------------------------------------------------------ wiring
+
+function wireControls() {
+  wireAccess();
+  $("wb-new-project").addEventListener("click", () => {
+    const form = $("wb-project-form");
+    form.hidden = !form.hidden;
+    if (!form.hidden) $("wb-project-name").focus();
+  });
+  $("wb-project-cancel").addEventListener("click", () => { $("wb-project-form").hidden = true; });
+  $("wb-project-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const payload = {
+      name: $("wb-project-name").value.trim(),
+      description: $("wb-project-description").value,
+      scientific_objective: $("wb-project-objective").value,
+      status: $("wb-project-status").value
+    };
+    const checked = D.validateProjectCreate(payload);
+    if (checked.error) { setStatus(checked.error); return; }
+    try {
+      let id;
+      if (serverMode()) {
+        const body = await api("/api/workspace/projects", { method: "POST", body: payload });
+        id = D.resourceId(body?.project ?? {});
+      } else {
+        const created = D.createLocalProject(state.local, payload);
+        if (created.error) throw new Error(created.error);
+        state.local = created.state;
+        safeSetItem(D.LOCAL_KEY, JSON.stringify(state.local));
+        id = D.resourceId(created.project);
+      }
+      $("wb-project-form").reset();
+      $("wb-project-form").hidden = true;
+      await loadProjects();
+      setStatus("Project created. No analysis was executed.");
+      if (id && id !== "unknown") await openProject(id);
+    } catch (error) { setStatus(`Create failed: ${error.message}`); }
+  });
+
+  for (const button of document.querySelectorAll("[data-open-sample]")) {
+    button.addEventListener("click", () => openSample().catch((error) => setStatus(`Sample failed: ${error.message}`)));
+  }
+  $("wb-open-sample").addEventListener("click", () => openSample().catch((error) => setStatus(`Sample failed: ${error.message}`)));
+
+  $("wb-project-search").addEventListener("input", (event) => { state.query = event.target.value; renderHome(); });
+  for (const chip of document.querySelectorAll("#wb-filterbar [data-filter], .wb-chips [data-filter]")) {
+    chip.addEventListener("click", () => {
+      state.filter = chip.dataset.filter;
+      for (const other of document.querySelectorAll(".wb-chips [data-filter]")) {
+        const active = other === chip;
+        other.classList.toggle("active", active);
+        other.setAttribute("aria-pressed", String(active));
+      }
+      renderHome();
+    });
+  }
+
+  $("wb-back").addEventListener("click", () => showHome({ push: true }));
+  $("wb-edit-toggle").addEventListener("click", () => { $("wb-edit-form").hidden = !$("wb-edit-form").hidden; });
+  $("wb-edit-cancel").addEventListener("click", () => { $("wb-edit-form").hidden = true; });
+  $("wb-edit-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!state.currentProjectId || state.isDemoProject) return;
+    const patch = {
+      name: $("wb-edit-name").value.trim(),
+      description: $("wb-edit-description").value,
+      scientific_objective: $("wb-edit-objective").value,
+      status: $("wb-edit-status").value
+    };
+    const checked = D.validateProjectPatch(patch);
+    if (checked.error) { setStatus(checked.error); return; }
+    try {
+      if (serverMode()) {
+        await api(`/api/workspace/projects/${encodeURIComponent(state.currentProjectId)}`, { method: "PATCH", body: patch });
+      } else {
+        const updated = D.patchLocalProject(state.local, state.currentProjectId, patch);
+        if (updated.error) throw new Error(updated.error);
+        state.local = updated.state;
+        safeSetItem(D.LOCAL_KEY, JSON.stringify(state.local));
+      }
+      await loadProjects();
+      setStatus("Project metadata saved.");
+    } catch (error) { setStatus(`Save failed: ${error.message}`); }
+  });
+  $("wb-archive").addEventListener("click", async () => {
+    if (!state.currentProjectId || state.isDemoProject) return;
+    try {
+      if (serverMode()) {
+        await api(`/api/workspace/projects/${encodeURIComponent(state.currentProjectId)}/archive`, { method: "POST" });
+      } else {
+        const updated = D.patchLocalProject(state.local, state.currentProjectId, { status: "archived" });
+        if (updated.error) throw new Error(updated.error);
+        state.local = updated.state;
+        safeSetItem(D.LOCAL_KEY, JSON.stringify(state.local));
+      }
+      await loadProjects();
+      setStatus("Project archived. Its metadata and history remain readable.");
+    } catch (error) { setStatus(`Archive failed: ${error.message}`); }
+  });
+
+  for (const tab of document.querySelectorAll("#wb-tabs .wb-tab")) {
+    tab.addEventListener("click", () => selectView(tab.dataset.view, { push: true }));
+  }
+  $("wb-dataset-search").addEventListener("input", (event) => { state.datasetQuery = event.target.value; renderDatasets(); });
+  $("wb-dataset-form").addEventListener("submit", registerDataset);
+  $("wb-recovery-load").addEventListener("click", () => loadRecovery().catch((error) => setStatus(`Recovery failed: ${error.message}`)));
+  $("wb-plan-inspect").addEventListener("click", () => inspectPlan().catch((error) => setStatus(`Plan inspection failed: ${error.message}`)));
+  $("wb-results-open").addEventListener("click", openResultFromInput);
+  $("wb-assistant-ask").addEventListener("click", () => {
+    const question = $("wb-assistant-input").value.trim();
+    if (!question) { setStatus("Enter a question first."); return; }
+    askQuestion(question).catch((error) => setStatus(`Question failed: ${error.message}`));
+  });
+  $("wb-orch-run").addEventListener("click", () => runOrchestration().catch((error) => setStatus(`Orchestration failed: ${error.message}`)));
+
+  desktopAssistant.addEventListener?.("change", placeAssistant);
+  window.addEventListener("popstate", () => {
+    const link = D.parseWorkbenchUrl(window.location.search);
+    if (link.projectId) openProject(link.projectId, { push: false, view: link.view }).catch((error) => setStatus(`Navigation failed: ${error.message}`));
+    else showHome({ push: false });
+  });
+}
+
+async function startup() {
+  state.local = D.normalizeLocalState(safeGetItem(D.LOCAL_KEY));
+  const link = D.parseWorkbenchUrl(window.location.search);
+  state.currentProjectId = link.projectId;
+  state.view = link.view;
+  wireControls();
+  updateModeUi();
+  placeAssistant();
+  if (isFileMode()) {
+    await loadProjects();
+    setStatus("Local file mode: no server session lookup is possible; using the local browser session.");
+    if (link.hadProjectParam && !link.projectId) setStatus("The project reference in the URL was invalid; no project was opened.");
+    return;
+  }
+  let observed;
+  try { observed = await getSession(); } catch (error) { observed = { state: "error", message: error.message }; }
+  if (observed.state === "signed-in") {
+    await applySession(observed, `Restored server-verified session for ${observed.session.email || observed.session.userId}.`);
+    return;
+  }
+  await loadProjects();
+  if (observed.state === "unconfigured") {
+    state.authUnconfigured = true;
+    updateModeUi();
+    setStatus(`${AUTH_UNCONFIGURED_MESSAGE}. Keeping the local browser session.`);
+  } else if (observed.state === "error") {
+    setStatus(`Session check failed (${observed.message ?? "unknown error"}); keeping the local browser session.`);
+  } else {
+    setStatus("No server session: using the local browser session. Researcher access is available above.");
+  }
+  if (link.hadProjectParam && !link.projectId) setStatus("The project reference in the URL was invalid; no project was opened.");
+}
+
+startup().catch((error) => setStatus(`Startup failed: ${error.message}`));

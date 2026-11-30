@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Smart Bioinformatics research workbench: a project-centric environment for dataset metadata, real run records, analysis plans, assistant context and genuine stored results. Nothing is executed by this page.">
+  <meta name="theme-color" content="#0d1519">
+  <title>Research workbench — Smart Bioinformatics AI</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/workbench.css">
+</head>
+<body class="wb-app">
+  <a class="skip-link" href="#wb-main">Skip to main content</a>
+
+  <header class="topbar app-header">
+    <a class="brand" href="index.html" aria-label="Smart Bioinformatics AI home">
+      <span class="wb-brand-mark" aria-hidden="true">S</span>
+      <span class="wb-brand-text">Smart Bioinformatics <strong>AI</strong><small>Research workbench</small></span>
+    </a>
+    <button class="nav-toggle" type="button" aria-label="Open navigation" aria-controls="primary-nav" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
+      <a href="index.html#tools">Tools</a>
+      <a class="active" href="workbench.html" aria-current="location">Research workbench</a>
+      <a href="workspace.html">Research workspace</a>
+      <a href="research-assistant.html">Research assistant</a>
+      <a href="ai.html">AI workspace</a>
+      <a href="microbiome-studio.html">Results studio</a>
+      <a href="history.html">Research history</a>
+    </nav>
+    <a class="nav-start-action" href="workspace.html" tabindex="-1">Open workspace</a>
+    <span id="wb-access-badge" class="local-badge unavailable">
+      <span class="status-dot" aria-hidden="true"></span><span id="wb-access-badge-text">Checking access…</span>
+    </span>
+  </header>
+
+  <main id="wb-main" class="wb-main" tabindex="-1">
+    <p id="wb-status" class="wb-status" role="status" aria-live="polite"></p>
+
+    <details id="wb-access" class="wb-access">
+      <summary><span class="wb-access-label">Access</span> <span id="wb-mode-label">Checking for a server session…</span></summary>
+      <div class="wb-access-body">
+        <div class="wb-access-col">
+          <p id="wb-auth-unconfigured" class="wb-note warn" hidden>Authentication is not configured for this deployment</p>
+          <p id="wb-session-identity" class="wb-note" role="status">Checking for a server session…</p>
+          <form id="wb-auth-form" class="wb-form">
+            <label for="wb-auth-email">Email</label>
+            <input id="wb-auth-email" type="email" required autocomplete="username">
+            <label for="wb-auth-name">Display name (new accounts; optional)</label>
+            <input id="wb-auth-name" type="text" maxlength="100" autocomplete="name">
+            <label for="wb-auth-password">Password</label>
+            <input id="wb-auth-password" type="password" required minlength="8" autocomplete="current-password" spellcheck="false">
+            <div class="wb-button-row">
+              <button id="wb-auth-signup" class="wb-btn" type="submit">Create account</button>
+              <button id="wb-auth-signin" class="wb-btn" type="button">Sign in</button>
+              <button id="wb-auth-signout" class="wb-btn" type="button" hidden>Sign out</button>
+            </div>
+          </form>
+        </div>
+        <div class="wb-access-col">
+          <details id="wb-operator-details">
+            <summary>Operator access (optional, collapsed)</summary>
+            <p class="wb-note">The existing <code>X-Agent-Token</code> operator identity is held in this page's memory only — never in localStorage, a URL or a link. It is not a visitor login, and a verified researcher session always takes precedence.</p>
+            <label for="wb-agent-token">Operator token</label>
+            <input id="wb-agent-token" type="password" autocomplete="off" spellcheck="false">
+            <div class="wb-button-row">
+              <button id="wb-operator-enable" class="wb-btn" type="button">Use operator API</button>
+              <button id="wb-operator-disable" class="wb-btn" type="button">Return to local session</button>
+            </div>
+          </details>
+          <p><button id="wb-local-clear" class="wb-btn quiet" type="button">Clear local metadata</button></p>
+          <p class="wb-note">Local metadata uses the same <code>m74_workspace_local_v1</code> key as the Research workspace; projects created there appear here.</p>
+        </div>
+      </div>
+    </details>
+
+    <!-- --------------------------------------------------------------- home -->
+    <section id="wb-home" aria-labelledby="wb-home-title">
+      <header class="wb-page-head">
+        <div>
+          <p class="wb-eyebrow">Project-centric research environment</p>
+          <h1 id="wb-home-title">Research workbench</h1>
+          <p class="wb-lede">One place to inspect a project's question, registered datasets, real run history, plans, guidance and stored results. This page records metadata only — it never executes a scientific tool.</p>
+        </div>
+        <div class="wb-button-row">
+          <button id="wb-new-project" class="wb-btn primary" type="button">New research project</button>
+          <button id="wb-open-sample" class="wb-btn" type="button">Open sample (SAMPLE / PRECOMPUTED)</button>
+        </div>
+      </header>
+
+      <form id="wb-project-form" class="wb-panel wb-create-form" hidden>
+        <h2>Create a research project</h2>
+        <label for="wb-project-name">Project name <span class="wb-req">required</span></label>
+        <input id="wb-project-name" type="text" required maxlength="200">
+        <label for="wb-project-objective">Scientific objective</label>
+        <textarea id="wb-project-objective" rows="2" maxlength="2000"></textarea>
+        <label for="wb-project-description">Description</label>
+        <textarea id="wb-project-description" rows="2" maxlength="2000"></textarea>
+        <label for="wb-project-status">Status</label>
+        <select id="wb-project-status">
+          <option value="active" selected>active</option>
+          <option value="archived">archived</option>
+        </select>
+        <div class="wb-button-row">
+          <button id="wb-project-create" class="wb-btn primary" type="submit">Create project</button>
+          <button id="wb-project-cancel" class="wb-btn quiet" type="button">Cancel</button>
+        </div>
+        <p class="wb-note">Creating a project records metadata only. No analysis is executed.</p>
+      </form>
+
+      <div class="wb-home-layout">
+        <aside class="wb-rail" aria-label="Portfolio summary and related tools">
+          <section class="wb-rail-panel">
+            <h2>Portfolio at a glance</h2>
+            <p>Dataset records: <strong id="wb-summary-datasets">—</strong></p>
+            <p>Completed analyses: <strong id="wb-summary-analyses">—</strong></p>
+            <p>Needs attention: <strong id="wb-summary-attention">—</strong></p>
+            <p class="wb-note" id="wb-recent-label">No project activity recorded.</p>
+          </section>
+          <nav class="wb-rail-links" aria-label="Related tools">
+            <h2>Related tools</h2>
+            <a href="workspace.html">Research workspace</a>
+            <a href="research-assistant.html">Research assistant</a>
+            <a href="ai.html">AI research workspace</a>
+            <a href="history.html">Research history</a>
+          </nav>
+          <section class="wb-rail-panel">
+            <h2>Sample data</h2>
+            <p class="wb-note">The sample project is fixed, precomputed data labelled SAMPLE / PRECOMPUTED. Opening it never executes an analysis.</p>
+            <button class="wb-btn small" type="button" data-open-sample>Open sample</button>
+          </section>
+        </aside>
+
+        <div class="wb-home-main">
+          <div class="wb-filterbar">
+            <label class="sr-only" for="wb-project-search">Search projects</label>
+            <input id="wb-project-search" type="search" placeholder="Search by name or objective" autocomplete="off">
+            <div class="wb-chips" role="group" aria-label="Filter projects">
+              <button class="wb-chip active" type="button" data-filter="all" aria-pressed="true">All</button>
+              <button class="wb-chip" type="button" data-filter="active" aria-pressed="false">Active</button>
+              <button class="wb-chip" type="button" data-filter="archived" aria-pressed="false">Archived</button>
+              <button class="wb-chip" type="button" data-filter="attention" aria-pressed="false">Needs attention</button>
+            </div>
+          </div>
+          <div id="wb-project-list" class="wb-project-list" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------------------ project -->
+    <section id="wb-project" aria-labelledby="wb-view-name" hidden>
+      <header class="wb-project-head">
+        <div>
+          <p class="wb-eyebrow" id="wb-view-kind">Project workspace</p>
+          <h2 id="wb-view-name"></h2>
+          <p id="wb-view-status" class="wb-status-chip"></p>
+          <p id="wb-view-objective"></p>
+          <p id="wb-view-description" class="wb-note"></p>
+          <p id="wb-view-meta" class="wb-mono"></p>
+        </div>
+        <div class="wb-button-row">
+          <button id="wb-back" class="wb-btn" type="button">Back to projects</button>
+          <button id="wb-edit-toggle" class="wb-btn" type="button">Edit details</button>
+        </div>
+      </header>
+
+      <form id="wb-edit-form" class="wb-panel wb-edit-form" hidden>
+        <h3>Edit project details</h3>
+        <label for="wb-edit-name">Project name <span class="wb-req">required</span></label>
+        <input id="wb-edit-name" type="text" required maxlength="200">
+        <label for="wb-edit-objective">Scientific objective</label>
+        <textarea id="wb-edit-objective" rows="2" maxlength="2000"></textarea>
+        <label for="wb-edit-description">Description</label>
+        <textarea id="wb-edit-description" rows="2" maxlength="2000"></textarea>
+        <label for="wb-edit-status">Status</label>
+        <select id="wb-edit-status">
+          <option value="active">active</option>
+          <option value="archived">archived</option>
+        </select>
+        <div class="wb-button-row">
+          <button id="wb-edit-save" class="wb-btn primary" type="submit">Save details</button>
+          <button id="wb-edit-cancel" class="wb-btn quiet" type="button">Cancel</button>
+          <button id="wb-archive" class="wb-btn" type="button">Archive project</button>
+        </div>
+      </form>
+
+      <section class="wb-progress" aria-labelledby="wb-progress-title">
+        <h3 id="wb-progress-title">Workflow progression</h3>
+        <ol id="wb-progress-list" class="wb-progress-list"></ol>
+        <p class="wb-note">Each step is derived from recorded project data. An unfinished stage is never shown as complete.</p>
+      </section>
+
+      <div class="wb-project-layout">
+        <aside class="wb-rail" aria-label="Project rail">
+          <section class="wb-rail-panel">
+            <h2>Projects</h2>
+            <div id="wb-rail-projects"></div>
+          </section>
+          <section class="wb-rail-panel">
+            <h2>Project facts</h2>
+            <dl id="wb-rail-facts" class="wb-kv"></dl>
+          </section>
+          <nav class="wb-rail-links" aria-label="Related tools">
+            <h2>Related tools</h2>
+            <a href="workspace.html">Research workspace</a>
+            <a href="research-assistant.html">Full research assistant</a>
+            <a href="ai.html">AI research workspace</a>
+            <a href="history.html">Research history</a>
+          </nav>
+        </aside>
+
+        <div class="wb-content">
+          <nav id="wb-tabs" class="wb-tabs" role="tablist" aria-label="Project sections">
+            <button class="wb-tab active" type="button" role="tab" data-view="overview" aria-selected="true" aria-controls="wb-tab-overview">Overview</button>
+            <button class="wb-tab" type="button" role="tab" data-view="datasets" aria-selected="false" aria-controls="wb-tab-datasets">Datasets</button>
+            <button class="wb-tab" type="button" role="tab" data-view="analyses" aria-selected="false" aria-controls="wb-tab-analyses">Analyses</button>
+            <button class="wb-tab" type="button" role="tab" data-view="plans" aria-selected="false" aria-controls="wb-tab-plans">Plans</button>
+            <button class="wb-tab wb-tab-assistant" type="button" role="tab" data-view="assistant" aria-selected="false" aria-controls="wb-tab-assistant">Assistant</button>
+            <button class="wb-tab" type="button" role="tab" data-view="results" aria-selected="false" aria-controls="wb-tab-results">Results</button>
+            <button class="wb-tab" type="button" role="tab" data-view="activity" aria-selected="false" aria-controls="wb-tab-activity">Activity</button>
+          </nav>
+
+          <section id="wb-tab-overview" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-overview">
+            <h3>Project overview</h3>
+            <p id="wb-overview-description"></p>
+            <p id="wb-overview-counts" class="wb-mono"></p>
+            <h4>Recent run activity</h4>
+            <ul id="wb-overview-activity" class="wb-list"></ul>
+          </section>
+
+          <section id="wb-tab-datasets" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-datasets" hidden>
+            <h3>Dataset registry</h3>
+            <p class="wb-note warn">Metadata only — no file bytes are stored here. A provider reference is not proof of durable storage.</p>
+            <form id="wb-dataset-form" class="wb-form wb-inline-form">
+              <label for="wb-ds-filename">Filename</label>
+              <input id="wb-ds-filename" type="text" required maxlength="200">
+              <label for="wb-ds-size">Size (bytes)</label>
+              <input id="wb-ds-size" type="number" min="0" max="1000000000000" step="1" value="0" required>
+              <label for="wb-ds-sha256">SHA-256 (64 hex characters)</label>
+              <input id="wb-ds-sha256" type="text" required minlength="64" maxlength="64" pattern="[0-9a-fA-F]{64}" spellcheck="false">
+              <label for="wb-ds-format">Format</label>
+              <input id="wb-ds-format" type="text" maxlength="50" value="fasta">
+              <label for="wb-ds-source">Source</label>
+              <input id="wb-ds-source" type="text" maxlength="300">
+              <label for="wb-ds-validation">Validation state</label>
+              <select id="wb-ds-validation">
+                <option value="unvalidated" selected>unvalidated</option>
+                <option value="pending">pending</option>
+                <option value="passed">passed</option>
+                <option value="warn">warn</option>
+                <option value="failed">failed</option>
+              </select>
+              <label for="wb-ds-provider-ref">Provider history reference (reference, not a URL)</label>
+              <input id="wb-ds-provider-ref" type="text" maxlength="300">
+              <div class="wb-button-row">
+                <button id="wb-ds-register" class="wb-btn primary" type="submit">Register dataset metadata</button>
+              </div>
+            </form>
+            <div class="wb-table-tools">
+              <label class="sr-only" for="wb-dataset-search">Search datasets</label>
+              <input id="wb-dataset-search" type="search" placeholder="Filter by filename, format or validation" autocomplete="off">
+              <span class="wb-scroll-hint">Scroll table horizontally →</span>
+            </div>
+            <div class="wb-table-scroll">
+              <table class="wb-table">
+                <thead><tr>
+                  <th scope="col">Filename</th><th scope="col">Format</th><th scope="col">Size</th>
+                  <th scope="col">SHA-256</th><th scope="col">Validation</th><th scope="col">Source</th>
+                  <th scope="col">Provider ref</th>
+                </tr></thead>
+                <tbody id="wb-datasets-body"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section id="wb-tab-analyses" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-analyses" hidden>
+            <h3>Analyses (real run records)</h3>
+            <details class="wb-details">
+              <summary>State legend (11 states)</summary>
+              <p class="wb-mono">draft · planned · awaiting_approval · queued · running · execution_completed · artifact_retrieval · validation · succeeded · failed · cancelled</p>
+            </details>
+            <div class="wb-table-scroll">
+              <table class="wb-table">
+                <thead><tr>
+                  <th scope="col">Run</th><th scope="col">Workflow</th><th scope="col">State</th>
+                  <th scope="col">Created</th><th scope="col">Attention</th><th scope="col">Detail</th>
+                </tr></thead>
+                <tbody id="wb-runs-body"></tbody>
+              </table>
+            </div>
+            <section id="wb-run-detail" class="wb-panel" aria-labelledby="wb-run-detail-title" hidden>
+              <h4 id="wb-run-detail-title">Run detail</h4>
+              <dl id="wb-run-fields" class="wb-kv"></dl>
+              <div class="wb-button-row">
+                <a id="wb-recovery-link" class="wb-btn" href="#">Recovery record (authenticated JSON)</a>
+                <button id="wb-recovery-load" class="wb-btn" type="button">Load recovery response</button>
+                <a class="wb-btn" href="history.html">Research history</a>
+              </div>
+              <pre id="wb-recovery-output" class="wb-json" hidden></pre>
+            </section>
+          </section>
+
+          <section id="wb-tab-plans" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-plans" hidden>
+            <h3>Analysis plan inspector</h3>
+            <p class="wb-note">Enter a real <code>plan_…</code> identifier. The plan is read from the authenticated API; nothing is created, approved or submitted here.</p>
+            <div class="wb-inline-form">
+              <label for="wb-plan-id">Plan identifier</label>
+              <input id="wb-plan-id" type="text" maxlength="120" spellcheck="false" placeholder="plan_…">
+              <button id="wb-plan-inspect" class="wb-btn primary" type="button">Inspect plan</button>
+            </div>
+            <div id="wb-plan-output" class="wb-panel" hidden></div>
+            <div class="wb-panel">
+              <h4>Create or approve a plan elsewhere</h4>
+              <p id="wb-plan-links"></p>
+              <p class="wb-note">Approval is performed in the AI research workspace. Plan proposals are created by the research assistant; this inspector only reads a stored plan.</p>
+            </div>
+          </section>
+
+          <section id="wb-tab-assistant" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-assistant" hidden>
+            <div id="wb-assistant-tab-host"></div>
+          </section>
+
+          <section id="wb-tab-results" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-results" hidden>
+            <h3>Stored results</h3>
+            <p class="wb-note">Scientific charts, sample exploration and exports remain in the Microbiome Results Studio; this workbench only routes to genuine stored results. A sample/demo result is always labelled as such.</p>
+            <ul id="wb-results-list" class="wb-list"></ul>
+            <div class="wb-inline-form">
+              <label for="wb-results-run-input">Known result id (<code>job_…</code>)</label>
+              <input id="wb-results-run-input" type="text" maxlength="100" spellcheck="false" placeholder="job_…">
+              <button id="wb-results-open" class="wb-btn" type="button">Open in Results Studio</button>
+            </div>
+            <p id="wb-results-note" class="wb-note"></p>
+          </section>
+
+          <section id="wb-tab-activity" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-activity" hidden>
+            <h3>Project activity</h3>
+            <p id="wb-activity-meta" class="wb-mono"></p>
+            <ul id="wb-activity-list" class="wb-list"></ul>
+            <p class="wb-note">Recovery records are read-only authenticated JSON from the existing API; a failed or denied request is reported as returned.</p>
+          </section>
+        </div>
+
+        <aside id="wb-assistant-pane" class="wb-assistant-pane" aria-label="Context-aware research assistant">
+          <section id="wb-assistant" class="wb-assistant" aria-labelledby="wb-assistant-title">
+            <header class="wb-assistant-head">
+              <div>
+                <p class="wb-eyebrow">Context-aware surface</p>
+                <h3 id="wb-assistant-title">Research assistant</h3>
+              </div>
+              <a id="wb-assistant-full" class="wb-btn small" href="research-assistant.html">Open full assistant</a>
+            </header>
+            <p id="wb-assistant-banner" class="wb-note warn" role="status"></p>
+            <div class="wb-assistant-context">
+              <h4>Verified app facts</h4>
+              <p id="wb-ctx-name">No context loaded.</p>
+              <p id="wb-ctx-meta" class="wb-mono"></p>
+              <ul id="wb-ctx-datasets" class="wb-list compact"></ul>
+              <ul id="wb-ctx-runs" class="wb-list compact"></ul>
+            </div>
+            <div class="wb-assistant-questions" aria-labelledby="wb-assistant-questions-title">
+              <h4 id="wb-assistant-questions-title">Suggested questions</h4>
+              <div id="wb-assistant-suggestions" class="wb-button-row wrap"></div>
+            </div>
+            <div class="wb-inline-form">
+              <label for="wb-assistant-input">Question</label>
+              <input id="wb-assistant-input" type="text" maxlength="2000" placeholder="Ask about this project" disabled>
+              <button id="wb-assistant-ask" class="wb-btn primary" type="button" disabled>Ask (deterministic)</button>
+            </div>
+            <ol id="wb-assistant-timeline" class="wb-timeline" aria-live="polite"></ol>
+            <div class="wb-assistant-orch">
+              <h4>Structured orchestration</h4>
+              <p id="wb-orch-status" class="wb-note">Checking provider status…</p>
+              <label for="wb-orch-question">Question for structured plan</label>
+              <input id="wb-orch-question" type="text" maxlength="2000">
+              <button id="wb-orch-run" class="wb-btn" type="button">Request structured plan</button>
+              <div id="wb-orch-output" hidden></div>
+              <p class="wb-note">Approval is performed in the AI research workspace. This surface never submits, approves or grants consent.</p>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer app-footer wb-footer">
+    <p>Smart Bioinformatics AI — research-use software. Metadata and deterministic guidance only; no tool is executed by this page. Results require independent scientific interpretation. <a href="research-use.html">Research-use statement</a>.</p>
+  </footer>
+
+  <script src="js/nav.js"></script>
+  <script type="module" src="js/workbench.js"></script>
+</body>
+</html>

@@ -12,3 +12,17 @@
 
 /js/workspace.js
   Cache-Control: no-store
+
+# M7.22A workbench UI: the page and its controller/helpers must not be cached.
+# Narrow paths only; the global security policy above is unchanged.
+/workbench.html
+  cache-control: no-store
+
+/js/workbench.js
+  cache-control: no-store
+
+/js/workbench-data.js
+  cache-control: no-store
+
+/css/workbench.css
+  cache-control: no-store
