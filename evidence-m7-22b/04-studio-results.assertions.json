@@ -1,0 +1,53 @@
+{
+  "label": "04-studio-results",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "note": "Genuine M7.14.3 stored result served by the labelled QA evidence shim",
+  "captured_at": "2026-11-30T01:28:26.577Z",
+  "assertions": [
+    {
+      "name": "run_id",
+      "expected": "job_a8817e35d7534d98",
+      "actual": "job_a8817e35d7534d98",
+      "pass": true
+    },
+    {
+      "name": "status",
+      "expected": "succeeded",
+      "actual": "succeeded",
+      "pass": true
+    },
+    {
+      "name": "execution_mode",
+      "expected": "real",
+      "actual": "real",
+      "pass": true
+    },
+    {
+      "name": "samples",
+      "expected": 34,
+      "actual": "Showing 34 of 34 samples.",
+      "pass": true
+    },
+    {
+      "name": "ASVs",
+      "expected": 702,
+      "actual": "702 assignment(s) found; showing first 500 (display limit 500).",
+      "pass": true
+    },
+    {
+      "name": "PC1_variance_fraction",
+      "expected": 0.506088,
+      "actual": 0.506088,
+      "pass": true
+    },
+    {
+      "name": "no_horizontal_overflow",
+      "expected": "<= 1px",
+      "actual": "0px at 1440x900",
+      "pass": true
+    }
+  ]
+}

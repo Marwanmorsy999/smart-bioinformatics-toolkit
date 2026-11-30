@@ -80,6 +80,8 @@ import { onRequest as onWorkspaceRun } from "./functions/api/workspace/runs/[id]
 import { onRequest as onWorkspaceRunProvenance } from "./functions/api/workspace/runs/[id]/provenance.js";
 import { onRequest as onWorkspaceRunReport } from "./functions/api/workspace/runs/[id]/report.js";
 import { onRequest as onWorkspaceDemo } from "./functions/api/workspace/demo.js";
+// M7.22b: thin, read-only workflow journey composition (additive static route).
+import { onRequest as onWorkflow } from "./functions/api/workflow/index.js";
 import { onStatus as onAssistantStatus, onChat as onAssistantChat } from "./functions/api/assistant/index.js";
 // M7.18 research assistant (additive). Legacy assistant routes and handlers
 // above are unchanged; these deterministic endpoints are new keys only.
@@ -180,6 +182,7 @@ export const handlers = {
   workspaceRunProvenance: onWorkspaceRunProvenance,
   workspaceRunReport: onWorkspaceRunReport,
   workspaceDemo: onWorkspaceDemo,
+  workflow: onWorkflow,
   assistantStatus: onAssistantStatus,
   assistantChat: onAssistantChat,
   researchContext: onResearchContext,
@@ -230,6 +233,8 @@ export const ROUTES = [
   { key: "workspaceRun", re: /^\/api\/workspace\/runs\/([^/]+)\/?$/, names: ["id"] },
   { key: "workspaceWorkflows", re: /^\/api\/workspace\/workflows\/?$/, names: [] },
   { key: "workspaceDemo", re: /^\/api\/workspace\/demo\/?$/, names: [] },
+  // M7.22b: static route before the catch-all patterns; no API path falls through.
+  { key: "workflow", re: /^\/api\/workflow\/?$/, names: [] },
   { key: "workspace", re: /^\/api\/workspace(?:\/.*)?$/, names: [] },
   // Galaxy artifact routes. These static/specific paths MUST precede the
   // dynamic /api/providers/:id routes so "galaxy" is never captured as a

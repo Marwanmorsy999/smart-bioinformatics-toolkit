@@ -1,0 +1,1194 @@
+{
+  "generated_at": "2026-11-30T01:28:34.452Z",
+  "runtime_started": {
+    "worker": true,
+    "shim": true,
+    "migrations": 16,
+    "seeded": true
+  },
+  "totals": {
+    "assertions": 219,
+    "pass": 219,
+    "fail": 0
+  },
+  "scenarios": [
+    {
+      "id": "S01",
+      "title": "real sign-up + session cookie + post-sign-out denial",
+      "assertions": 6,
+      "failed": 0,
+      "duration_ms": 2501
+    },
+    {
+      "id": "S02",
+      "title": "owner-scoped project creation + localStorage cleared + reopen",
+      "assertions": 13,
+      "failed": 0,
+      "duration_ms": 2020
+    },
+    {
+      "id": "S03",
+      "title": "dataset validation_state copied verbatim; metadata_only",
+      "assertions": 13,
+      "failed": 0,
+      "duration_ms": 381
+    },
+    {
+      "id": "S04",
+      "title": "question brief with real project evidence",
+      "assertions": 7,
+      "failed": 0,
+      "duration_ms": 267
+    },
+    {
+      "id": "S05",
+      "title": "provider-disabled typed 503 with deterministic plan, no generated text",
+      "assertions": 18,
+      "failed": 0,
+      "duration_ms": 284
+    },
+    {
+      "id": "S06",
+      "title": "association blocked; identification BLAST consent-gated",
+      "assertions": 12,
+      "failed": 0,
+      "duration_ms": 111
+    },
+    {
+      "id": "S07",
+      "title": "approval and consent boundaries; no job created",
+      "assertions": 12,
+      "failed": 0,
+      "duration_ms": 505
+    },
+    {
+      "id": "S08",
+      "title": "execution unavailable with real reason; no fake progress",
+      "assertions": 9,
+      "failed": 0,
+      "duration_ms": 71
+    },
+    {
+      "id": "S09",
+      "title": "genuine demo result in Studio (34/702/134820/PC1 0.506)",
+      "assertions": 30,
+      "failed": 0,
+      "duration_ms": 2786
+    },
+    {
+      "id": "S10",
+      "title": "real feature-table.tsv export: bytes + SHA-256",
+      "assertions": 8,
+      "failed": 0,
+      "duration_ms": 1799
+    },
+    {
+      "id": "S11",
+      "title": "interpretation grounded in genuine stored fields",
+      "assertions": 12,
+      "failed": 0,
+      "duration_ms": 481
+    },
+    {
+      "id": "S12",
+      "title": "recovery evidence + owner gate + workspace run history",
+      "assertions": 23,
+      "failed": 0,
+      "duration_ms": 458
+    },
+    {
+      "id": "S13",
+      "title": "workflow DTO: 8 ordered steps, owner-scoped, honest",
+      "assertions": 35,
+      "failed": 0,
+      "duration_ms": 523
+    },
+    {
+      "id": "S14",
+      "title": "cross-owner boundary: neutral 404 for B",
+      "assertions": 10,
+      "failed": 0,
+      "duration_ms": 1894
+    },
+    {
+      "id": "S15",
+      "title": "sign-out clears cookie; protected endpoints fail",
+      "assertions": 8,
+      "failed": 0,
+      "duration_ms": 916
+    }
+  ],
+  "findings": [
+    {
+      "name": "S01.anonymous_banner",
+      "pass": true
+    },
+    {
+      "name": "S01.session_label",
+      "pass": true,
+      "detail": "Current mode: server-verified researcher session (m722b-a-mx2l92f3898323fe@example.test; cookie only, no operator token)."
+    },
+    {
+      "name": "S01.get_session_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S01.session_email",
+      "pass": true,
+      "detail": "server session payload contains the signed-in email"
+    },
+    {
+      "name": "S01.workflow_with_session",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S01.workflow_access",
+      "pass": true,
+      "detail": "expected \"human_session\" | actual \"human_session\""
+    },
+    {
+      "name": "S02.project_public_id",
+      "pass": true,
+      "detail": "proj_298fd53942397237"
+    },
+    {
+      "name": "S02.datasets_api_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S02.dataset_public_id",
+      "pass": true,
+      "detail": "ds_6f3db9642d755a99"
+    },
+    {
+      "name": "S02.run_public_id",
+      "pass": true,
+      "detail": "run_be89901cfa6b5c46"
+    },
+    {
+      "name": "S02.draft_run_visible",
+      "pass": true
+    },
+    {
+      "name": "02-workspace-project: project_id",
+      "pass": true,
+      "detail": "proj_298fd53942397237"
+    },
+    {
+      "name": "02-workspace-project: dataset_filename_visible",
+      "pass": true,
+      "detail": "m722b-panel-mx2l92f3898323fe.fastq.gz"
+    },
+    {
+      "name": "02-workspace-project: draft_run_visible",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "02-workspace-project: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "S02.dataset_after_localstorage_clear",
+      "pass": true
+    },
+    {
+      "name": "S02.run_after_localstorage_clear",
+      "pass": true
+    },
+    {
+      "name": "S02.reopen_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S02.reopen_project_id",
+      "pass": true,
+      "detail": "expected \"proj_298fd53942397237\" | actual \"proj_298fd53942397237\""
+    },
+    {
+      "name": "S03.status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S03.validation_state_is_stored_warn",
+      "pass": true,
+      "detail": "expected \"warn\" | actual \"warn\""
+    },
+    {
+      "name": "S03.availability",
+      "pass": true,
+      "detail": "expected \"metadata_only\" | actual \"metadata_only\""
+    },
+    {
+      "name": "S03.storage_policy",
+      "pass": true,
+      "detail": "expected \"metadata-only\" | actual \"metadata-only\""
+    },
+    {
+      "name": "S03.filename",
+      "pass": true,
+      "detail": "expected \"m722b-panel-mx2l92f3898323fe.fastq.gz\" | actual \"m722b-panel-mx2l92f3898323fe.fastq.gz\""
+    },
+    {
+      "name": "S03.size_bytes",
+      "pass": true,
+      "detail": "expected 4321 | actual 4321"
+    },
+    {
+      "name": "S03.no_sha256_in_dto",
+      "pass": true,
+      "detail": "SHA-256 not present in workflow DTO"
+    },
+    {
+      "name": "S03.no_storage_ref_in_dto",
+      "pass": true,
+      "detail": "no storage reference or sequence bytes"
+    },
+    {
+      "name": "03-workflow-dto: validation_state",
+      "pass": true,
+      "detail": "warn"
+    },
+    {
+      "name": "03-workflow-dto: availability",
+      "pass": true,
+      "detail": "metadata_only"
+    },
+    {
+      "name": "03-workflow-dto: size_bytes",
+      "pass": true,
+      "detail": 4321
+    },
+    {
+      "name": "03-workflow-dto: sha_256_absent",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "03-workflow-dto: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "S04.status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S04.question_kind",
+      "pass": true,
+      "detail": "expected \"taxa_association\" | actual \"taxa_association\""
+    },
+    {
+      "name": "S04.deterministic",
+      "pass": true,
+      "detail": "expected true | actual true"
+    },
+    {
+      "name": "S04.evidence_project_id",
+      "pass": true,
+      "detail": "[{\"field\":\"project.id\",\"value\":\"proj_298fd53942397237\",\"source\":\"owner-scoped project context\"},{\"field\":\"project.name\",\"value\":\"M7.22B journey mx2l92f3898323fe\",\"source\":\"owner-scoped project context\"},{\"field\":\"project.description\",\"value\":\"Real owner-scoped workflow acceptance\",\"source\":\"owner-scoped project context\"}]"
+    },
+    {
+      "name": "S04.evidence_project_name",
+      "pass": true
+    },
+    {
+      "name": "S04.evidence_source_owner_scoped",
+      "pass": true
+    },
+    {
+      "name": "S04.missing_information",
+      "pass": true
+    },
+    {
+      "name": "S05.reason_status_503",
+      "pass": true,
+      "detail": "expected 503 | actual 503"
+    },
+    {
+      "name": "S05.reason_type",
+      "pass": true,
+      "detail": "expected true | actual true"
+    },
+    {
+      "name": "S05.reason_available_false",
+      "pass": true,
+      "detail": "expected false | actual false"
+    },
+    {
+      "name": "S05.reason_generated_false",
+      "pass": true,
+      "detail": "expected false | actual false"
+    },
+    {
+      "name": "S05.reason_generated_section_null",
+      "pass": true,
+      "detail": "expected null | actual null"
+    },
+    {
+      "name": "S05.app_state_present",
+      "pass": true
+    },
+    {
+      "name": "S05.no_model_text",
+      "pass": true
+    },
+    {
+      "name": "S05.orchestration_error_header",
+      "pass": true,
+      "detail": "assistant_provider_unavailable"
+    },
+    {
+      "name": "S05.plan_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S05.plan_deterministic",
+      "pass": true,
+      "detail": "expected true | actual true"
+    },
+    {
+      "name": "S05.plan_submitted_false",
+      "pass": true,
+      "detail": "expected false | actual false"
+    },
+    {
+      "name": "S05.plan_requires_approval",
+      "pass": true,
+      "detail": "expected true | actual true"
+    },
+    {
+      "name": "S05.plan_alternatives",
+      "pass": true
+    },
+    {
+      "name": "S05.plan_has_no_generated_true",
+      "pass": true
+    },
+    {
+      "name": "05-plan-orchestration: reason_status",
+      "pass": true,
+      "detail": 503
+    },
+    {
+      "name": "05-plan-orchestration: reason_generated",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "05-plan-orchestration: plan_submitted",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "05-plan-orchestration: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "S06.association_status_blocked",
+      "pass": true,
+      "detail": "expected \"blocked\" | actual \"blocked\""
+    },
+    {
+      "name": "S06.association_kind",
+      "pass": true,
+      "detail": "expected \"taxa_association\" | actual \"taxa_association\""
+    },
+    {
+      "name": "S06.no_blastn_step",
+      "pass": true
+    },
+    {
+      "name": "S06.no_blastn_alternative",
+      "pass": true
+    },
+    {
+      "name": "S06.association_requires_inputs",
+      "pass": true
+    },
+    {
+      "name": "S06.association_submitted_false",
+      "pass": true,
+      "detail": "expected false | actual false"
+    },
+    {
+      "name": "S06.identification_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S06.blast_step_present",
+      "pass": true,
+      "detail": "[\"ncbi.blastn\"]"
+    },
+    {
+      "name": "S06.blast_consent_required",
+      "pass": true,
+      "detail": "expected true | actual true"
+    },
+    {
+      "name": "S06.blast_external_egress",
+      "pass": true,
+      "detail": "expected true | actual true"
+    },
+    {
+      "name": "S06.identification_submitted_false",
+      "pass": true,
+      "detail": "expected false | actual false"
+    },
+    {
+      "name": "S06.identification_consent_required",
+      "pass": true,
+      "detail": "expected true | actual true"
+    },
+    {
+      "name": "S07.approval_explicit_action",
+      "pass": true,
+      "detail": "expected true | actual true"
+    },
+    {
+      "name": "S07.review_step_state",
+      "pass": true,
+      "detail": "expected \"requires_approval\" | actual \"requires_approval\""
+    },
+    {
+      "name": "S07.review_step_requires_approval",
+      "pass": true,
+      "detail": "expected true | actual true"
+    },
+    {
+      "name": "S07.proposal_not_submitted",
+      "pass": true,
+      "detail": "expected false | actual false"
+    },
+    {
+      "name": "S07.reason_no_submission",
+      "pass": true,
+      "detail": "Structured deterministic guidance only. No model was contacted and no text was generated."
+    },
+    {
+      "name": "S07.run_count_unchanged",
+      "pass": true,
+      "detail": "expected 1 | actual 1"
+    },
+    {
+      "name": "S07.no_succeeded_run_created",
+      "pass": true
+    },
+    {
+      "name": "S07.consent_denied_status",
+      "pass": true,
+      "detail": "expected 403 | actual 403"
+    },
+    {
+      "name": "S07.consent_denied_header",
+      "pass": true,
+      "detail": "expected \"consent_denied\" | actual \"consent_denied\""
+    },
+    {
+      "name": "S07.consent_not_granted",
+      "pass": true,
+      "detail": "{\"error\":\"Explicit granted=true is required; denial is the default.\",\"execution_mode\":\"real\"}"
+    },
+    {
+      "name": "S07.consent_requires_human",
+      "pass": true,
+      "detail": "expected 401 | actual 401"
+    },
+    {
+      "name": "S07.consent_no_grant_anonymous",
+      "pass": true
+    },
+    {
+      "name": "S08.execution_available",
+      "pass": true,
+      "detail": "expected false | actual false"
+    },
+    {
+      "name": "S08.execution_reason",
+      "pass": true,
+      "detail": "no_enabled_execution_provider"
+    },
+    {
+      "name": "S08.execution_step_state",
+      "pass": true,
+      "detail": "expected \"unavailable\" | actual \"unavailable\""
+    },
+    {
+      "name": "S08.execution_step_available",
+      "pass": true,
+      "detail": "expected false | actual false"
+    },
+    {
+      "name": "S08.providers_all_disabled",
+      "pass": true,
+      "detail": "expected true | actual true"
+    },
+    {
+      "name": "S08.no_job_submitted_notice",
+      "pass": true,
+      "detail": "No execution provider flag is enabled (checked: galaxy, smartsbio, ninerouter). No job is submitted, queued or run here; this endpoint reports no progress and n"
+    },
+    {
+      "name": "S08.no_progress_notice",
+      "pass": true
+    },
+    {
+      "name": "S08.no_progress_value",
+      "pass": true
+    },
+    {
+      "name": "S08.no_completed_run",
+      "pass": true,
+      "detail": "expected false | actual false"
+    },
+    {
+      "name": "S09.runline_run_id",
+      "pass": true,
+      "detail": "job_a8817e35d7534d98 · status succeeded · public dataset · 34 samples · execution real"
+    },
+    {
+      "name": "S09.runline_succeeded",
+      "pass": true,
+      "detail": "job_a8817e35d7534d98 · status succeeded · public dataset · 34 samples · execution real"
+    },
+    {
+      "name": "S09.runline_execution_real",
+      "pass": true,
+      "detail": "job_a8817e35d7534d98 · status succeeded · public dataset · 34 samples · execution real"
+    },
+    {
+      "name": "S09.public_demo_labelled",
+      "pass": true,
+      "detail": "job_a8817e35d7534d98 · status succeeded · public dataset · 34 samples · execution real"
+    },
+    {
+      "name": "S09.samples_34",
+      "pass": true,
+      "detail": "Showing 34 of 34 samples."
+    },
+    {
+      "name": "S09.assignments_702",
+      "pass": true,
+      "detail": "702 assignment(s) found; showing first 500 (display limit 500)."
+    },
+    {
+      "name": "S09.pcoa_pc1_0506",
+      "pass": true,
+      "detail": "-0.51-0.34-0.29-0.16-0.080.010.130.190.350.36PC1 (50.61% of variance)PC2 (34.49% of variance)L1S105 · PC1 -0.507929 · PC"
+    },
+    {
+      "name": "S09.pcoa_first_coordinate",
+      "pass": true
+    },
+    {
+      "name": "S09.evidence_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S09.evidence_header",
+      "pass": true,
+      "detail": "expected \"genuine-readonly-snapshot\" | actual \"genuine-readonly-snapshot\""
+    },
+    {
+      "name": "S09.evidence_run_id",
+      "pass": true,
+      "detail": "expected \"job_a8817e35d7534d98\" | actual \"job_a8817e35d7534d98\""
+    },
+    {
+      "name": "S09.evidence_status_field",
+      "pass": true,
+      "detail": "expected \"succeeded\" | actual \"succeeded\""
+    },
+    {
+      "name": "S09.evidence_execution_mode",
+      "pass": true,
+      "detail": "expected \"real\" | actual \"real\""
+    },
+    {
+      "name": "S09.evidence_samples",
+      "pass": true,
+      "detail": "expected 34 | actual 34"
+    },
+    {
+      "name": "S09.evidence_features",
+      "pass": true,
+      "detail": "expected 702 | actual 702"
+    },
+    {
+      "name": "S09.evidence_reads",
+      "pass": true,
+      "detail": "expected 134820 | actual 134820"
+    },
+    {
+      "name": "S09.evidence_pc1_fraction",
+      "pass": true,
+      "detail": "0.506088"
+    },
+    {
+      "name": "S09.public_demo_mode",
+      "pass": true,
+      "detail": "expected \"public\" | actual \"public\""
+    },
+    {
+      "name": "S09.public_demo_labelled_in_ui",
+      "pass": true,
+      "detail": "job_a8817e35d7534d98 · status succeeded · public dataset · 34 samples · execution real"
+    },
+    {
+      "name": "S09.no_external_requests",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "S09.no_page_errors",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "04-studio-results: run_id",
+      "pass": true,
+      "detail": "job_a8817e35d7534d98"
+    },
+    {
+      "name": "04-studio-results: status",
+      "pass": true,
+      "detail": "succeeded"
+    },
+    {
+      "name": "04-studio-results: execution_mode",
+      "pass": true,
+      "detail": "real"
+    },
+    {
+      "name": "04-studio-results: samples",
+      "pass": true,
+      "detail": "Showing 34 of 34 samples."
+    },
+    {
+      "name": "04-studio-results: ASVs",
+      "pass": true,
+      "detail": "702 assignment(s) found; showing first 500 (display limit 500)."
+    },
+    {
+      "name": "04-studio-results: PC1_variance_fraction",
+      "pass": true,
+      "detail": 0.506088
+    },
+    {
+      "name": "04-studio-results: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "11-studio-mobile: mobile_genuine_samples",
+      "pass": true,
+      "detail": "Showing 34 of 34 samples."
+    },
+    {
+      "name": "11-studio-mobile: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 390x844"
+    },
+    {
+      "name": "S10.byte_count",
+      "pass": true,
+      "detail": "expected 72865 | actual 72865"
+    },
+    {
+      "name": "S10.sha256",
+      "pass": true,
+      "detail": "expected \"ba92b7020d63f5679c43c79832f9c6a2c244faed2b4ef824fdec746b06c0f697\" | actual \"ba92b7020d63f5679c43c79832f9c6a2c244faed2b4ef824fdec746b06c0f697\""
+    },
+    {
+      "name": "S10.ui_verdict_matches",
+      "pass": true,
+      "detail": "feature-table.tsv: downloaded. Local SHA-256 ba92b7020d63f5679c43c79832f9c6a2c244faed2b4ef824fdec746b06c0f697. MATCHES the checksum recorded in the same result payload. This is a LOCAL checksum calcul"
+    },
+    {
+      "name": "05-studio-exports: export_name",
+      "pass": true,
+      "detail": "feature-table.tsv"
+    },
+    {
+      "name": "05-studio-exports: byte_count",
+      "pass": true,
+      "detail": 72865
+    },
+    {
+      "name": "05-studio-exports: sha256",
+      "pass": true,
+      "detail": "ba92b7020d63f5679c43c79832f9c6a2c244faed2b4ef824fdec746b06c0f697"
+    },
+    {
+      "name": "05-studio-exports: ui_verdict",
+      "pass": true,
+      "detail": "feature-table.tsv: downloaded. Local SHA-256 ba92b7020d63f5679c43c79832f9c6a2c244faed2b4ef824fdec746b06c0f697. MATCHES t"
+    },
+    {
+      "name": "05-studio-exports: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "S11.status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S11.run_id",
+      "pass": true,
+      "detail": "expected \"job_a8817e35d7534d98\" | actual \"job_a8817e35d7534d98\""
+    },
+    {
+      "name": "S11.status_field",
+      "pass": true,
+      "detail": "expected \"succeeded\" | actual \"succeeded\""
+    },
+    {
+      "name": "S11.evidence_asv.sample_count",
+      "pass": true,
+      "detail": "[{\"field\":\"asv.sample_count\",\"value\":34,\"source\":\"genuine stored microbiome result.asv\"}]"
+    },
+    {
+      "name": "S11.evidence_asv.feature_count",
+      "pass": true,
+      "detail": "[{\"field\":\"asv.feature_count\",\"value\":702,\"source\":\"genuine stored microbiome result.asv\"}]"
+    },
+    {
+      "name": "S11.evidence_asv.total_assignable_reads",
+      "pass": true,
+      "detail": "[{\"field\":\"asv.total_assignable_reads\",\"value\":134820,\"source\":\"genuine stored microbiome result.asv\"}]"
+    },
+    {
+      "name": "S11.no_statistical_findings",
+      "pass": true,
+      "detail": "expected 0 | actual 0"
+    },
+    {
+      "name": "S11.no_invented_significance",
+      "pass": true,
+      "detail": "no p-value or significance claim from the deterministic reader"
+    },
+    {
+      "name": "S11.honest_answer_scope",
+      "pass": true,
+      "detail": "Stored artifact only (run_id job_a8817e35d7534d98, status succeeded). Descriptive reading of fields actually present; no new execution, no significance test was reported, no group comparison and no ta"
+    },
+    {
+      "name": "07-interpretation: evidence_count",
+      "pass": true,
+      "detail": 30
+    },
+    {
+      "name": "07-interpretation: statistical_findings",
+      "pass": true,
+      "detail": 0
+    },
+    {
+      "name": "07-interpretation: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "S12.shim_recovery_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S12.shim_evidence_header",
+      "pass": true,
+      "detail": "expected \"genuine-readonly-snapshot\" | actual \"genuine-readonly-snapshot\""
+    },
+    {
+      "name": "S12.recovery_run_id",
+      "pass": true,
+      "detail": "expected \"job_a8817e35d7534d98\" | actual \"job_a8817e35d7534d98\""
+    },
+    {
+      "name": "S12.recovery_execution_mode",
+      "pass": true,
+      "detail": "expected \"real\" | actual \"real\""
+    },
+    {
+      "name": "S12.recovery_plan_type",
+      "pass": true,
+      "detail": "expected \"microbiome\" | actual \"microbiome\""
+    },
+    {
+      "name": "S12.recovery_jobs",
+      "pass": true
+    },
+    {
+      "name": "S12.recovery_artifacts",
+      "pass": true
+    },
+    {
+      "name": "S12.shim_omits_evidence_only",
+      "pass": true,
+      "detail": "documented shim limitation; product-handler field asserted in-process"
+    },
+    {
+      "name": "S12.history_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S12.history_has_run",
+      "pass": true,
+      "detail": "[\"run_be89901cfa6b5c46\"]"
+    },
+    {
+      "name": "S12.fake_d1_tables",
+      "pass": true
+    },
+    {
+      "name": "S12.two_distinct_owners",
+      "pass": true,
+      "detail": "usr_YeO7nMTzRixERI2JZKSkDAzfkHYFMoqa vs usr_kmXnwmUX0erD6oqVqcb0NyBtC8tzxOy3"
+    },
+    {
+      "name": "S12.handler_status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S12.handler_evidence_only",
+      "pass": true,
+      "detail": "expected true | actual true"
+    },
+    {
+      "name": "S12.handler_recovery_basis",
+      "pass": true,
+      "detail": "expected \"original_stored_ai_run_record\" | actual \"original_stored_ai_run_record\""
+    },
+    {
+      "name": "S12.owner_can_recover",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S12.foreign_owner_denied",
+      "pass": true,
+      "detail": "expected 403 | actual 403"
+    },
+    {
+      "name": "S12.foreign_denial_code",
+      "pass": true,
+      "detail": "expected \"no_access\" | actual \"no_access\""
+    },
+    {
+      "name": "06-recovery: recovery_run_id",
+      "pass": true,
+      "detail": "job_a8817e35d7534d98"
+    },
+    {
+      "name": "06-recovery: execution_mode",
+      "pass": true,
+      "detail": "real"
+    },
+    {
+      "name": "06-recovery: product_handler_evidence_only",
+      "pass": true,
+      "detail": true
+    },
+    {
+      "name": "06-recovery: foreign_owner_status",
+      "pass": true,
+      "detail": 403
+    },
+    {
+      "name": "06-recovery: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "S13.status",
+      "pass": true,
+      "detail": "expected 200 | actual 200"
+    },
+    {
+      "name": "S13.version",
+      "pass": true,
+      "detail": "expected \"1.0.0-m7.22b\" | actual \"1.0.0-m7.22b\""
+    },
+    {
+      "name": "S13.access",
+      "pass": true,
+      "detail": "expected \"human_session\" | actual \"human_session\""
+    },
+    {
+      "name": "S13.step_count",
+      "pass": true,
+      "detail": "expected 8 | actual 8"
+    },
+    {
+      "name": "S13.step_order",
+      "pass": true,
+      "detail": "expected [\"project\",\"dataset\",\"question\",\"plan\",\"review_approval\",\"execution\",\"results\",\"recovery\"] | actual [\"project\",\"dataset\",\"question\",\"plan\",\"review_approval\",\"execution\",\"results\",\"recovery\"]"
+    },
+    {
+      "name": "S13.project_state",
+      "pass": true,
+      "detail": "expected \"complete\" | actual \"complete\""
+    },
+    {
+      "name": "S13.dataset_state",
+      "pass": true,
+      "detail": "expected \"ready\" | actual \"ready\""
+    },
+    {
+      "name": "S13.question_state",
+      "pass": true,
+      "detail": "expected \"ready\" | actual \"ready\""
+    },
+    {
+      "name": "S13.plan_state",
+      "pass": true,
+      "detail": "expected \"ready\" | actual \"ready\""
+    },
+    {
+      "name": "S13.approval_state",
+      "pass": true,
+      "detail": "expected \"requires_approval\" | actual \"requires_approval\""
+    },
+    {
+      "name": "S13.execution_state",
+      "pass": true,
+      "detail": "expected \"unavailable\" | actual \"unavailable\""
+    },
+    {
+      "name": "S13.results_state",
+      "pass": true,
+      "detail": "expected \"verify_with_studio\" | actual \"verify_with_studio\""
+    },
+    {
+      "name": "S13.recovery_state",
+      "pass": true,
+      "detail": "expected \"ready\" | actual \"ready\""
+    },
+    {
+      "name": "S13.ai_generated",
+      "pass": true,
+      "detail": "expected false | actual false"
+    },
+    {
+      "name": "S13.execution_available",
+      "pass": true,
+      "detail": "expected false | actual false"
+    },
+    {
+      "name": "S13.results_state_field",
+      "pass": true,
+      "detail": "expected \"verify_with_studio\" | actual \"verify_with_studio\""
+    },
+    {
+      "name": "S13.requires_explicit_action",
+      "pass": true,
+      "detail": "expected true | actual true"
+    },
+    {
+      "name": "S13.studio_url_hint",
+      "pass": true,
+      "detail": "microbiome-studio.html?run_id=run_be89901cfa6b5c46"
+    },
+    {
+      "name": "S13.no_secrets",
+      "pass": true,
+      "detail": "no owner id, email, storage reference or sequence bytes"
+    },
+    {
+      "name": "S13.no_hash_leak",
+      "pass": true
+    },
+    {
+      "name": "S13.no_generated_section",
+      "pass": true,
+      "detail": "expected false | actual false"
+    },
+    {
+      "name": "01-workflow-dto: workflow_version",
+      "pass": true,
+      "detail": "1.0.0-m7.22b"
+    },
+    {
+      "name": "01-workflow-dto: steps",
+      "pass": true,
+      "detail": "project,dataset,question,plan,review_approval,execution,results,recovery"
+    },
+    {
+      "name": "01-workflow-dto: ai.generated",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "01-workflow-dto: execution.available",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "01-workflow-dto: results.state",
+      "pass": true,
+      "detail": "verify_with_studio"
+    },
+    {
+      "name": "01-workflow-dto: sha256_absent",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "01-workflow-dto: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "10-workflow-dto-mobile: workflow_version",
+      "pass": true,
+      "detail": "1.0.0-m7.22b"
+    },
+    {
+      "name": "10-workflow-dto-mobile: steps",
+      "pass": true,
+      "detail": "project,dataset,question,plan,review_approval,execution,results,recovery"
+    },
+    {
+      "name": "10-workflow-dto-mobile: ai.generated",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "10-workflow-dto-mobile: execution.available",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "10-workflow-dto-mobile: results.state",
+      "pass": true,
+      "detail": "verify_with_studio"
+    },
+    {
+      "name": "10-workflow-dto-mobile: sha256_absent",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "10-workflow-dto-mobile: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 390x844"
+    },
+    {
+      "name": "S14.project_denied",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "S14.project_no_body",
+      "pass": true,
+      "detail": "expected undefined | actual undefined"
+    },
+    {
+      "name": "S14.workflow_denied",
+      "pass": true,
+      "detail": "expected 404 | actual 404"
+    },
+    {
+      "name": "S14.no_project_id_leak",
+      "pass": true,
+      "detail": "404 body contains no foreign id"
+    },
+    {
+      "name": "S14.denial_message",
+      "pass": true,
+      "detail": "expected true | actual true"
+    },
+    {
+      "name": "S14.only_expected_4xx",
+      "pass": true,
+      "detail": "[\"404 http://127.0.0.1:8747/api/workspace/projects/proj_298fd53942397237\",\"404 http://127.0.0.1:8747/api/workflow?project=proj_298fd53942397237\"]"
+    },
+    {
+      "name": "S14.no_external_requests_B",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "08-cross-owner: workflow_status",
+      "pass": true,
+      "detail": 404
+    },
+    {
+      "name": "08-cross-owner: project_id_absent",
+      "pass": true,
+      "detail": false
+    },
+    {
+      "name": "08-cross-owner: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "S15.session_after_signout",
+      "pass": true,
+      "detail": "expected null | actual null"
+    },
+    {
+      "name": "S15.workflow_after_signout",
+      "pass": true,
+      "detail": "expected 401 | actual 401"
+    },
+    {
+      "name": "S15.question_after_signout",
+      "pass": true,
+      "detail": "expected 401 | actual 401"
+    },
+    {
+      "name": "S15.no_session_identity",
+      "pass": true
+    },
+    {
+      "name": "09-signed-out: session_after_signout",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "09-signed-out: workflow_after_signout",
+      "pass": true,
+      "detail": 401
+    },
+    {
+      "name": "09-signed-out: question_after_signout",
+      "pass": true,
+      "detail": 401
+    },
+    {
+      "name": "09-signed-out: no_horizontal_overflow",
+      "pass": true,
+      "detail": "0px at 1440x900"
+    },
+    {
+      "name": "GLOBAL.no_external_requests_A",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "GLOBAL.no_page_errors_A",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "GLOBAL.no_failed_requests_A",
+      "pass": true,
+      "detail": "[]"
+    }
+  ]
+}
