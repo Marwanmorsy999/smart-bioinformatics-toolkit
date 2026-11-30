@@ -1,0 +1,35 @@
+{
+  "label": "09-signed-out",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "note": "Real server sign-out; protected API calls fail afterwards",
+  "captured_at": "2026-11-30T01:28:33.127Z",
+  "assertions": [
+    {
+      "name": "session_after_signout",
+      "expected": null,
+      "actual": null,
+      "pass": true
+    },
+    {
+      "name": "workflow_after_signout",
+      "expected": 401,
+      "actual": 401,
+      "pass": true
+    },
+    {
+      "name": "question_after_signout",
+      "expected": 401,
+      "actual": 401,
+      "pass": true
+    },
+    {
+      "name": "no_horizontal_overflow",
+      "expected": "<= 1px",
+      "actual": "0px at 1440x900",
+      "pass": true
+    }
+  ]
+}
