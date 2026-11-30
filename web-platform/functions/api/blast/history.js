@@ -1,6 +1,16 @@
 // GET /api/blast/history - recent submissions, never including query sequences.
 
-import { errorResponse, HISTORY_LIMIT, isMock, jsonResponse, listRecent, preflightResponse } from "./_lib.js";
+import {
+  errorResponse,
+  HISTORY_LIMIT,
+  isMock,
+  jsonResponse,
+  listRecent,
+  preflightResponse,
+  SQL as BLAST_SQL
+} from "./_lib.js";
+import { getDb } from "../ai/_lib.js";
+import { authenticateBlast } from "./ownership.js";
 
 export async function onRequest(context) {
   const { request, env } = context;
@@ -8,17 +18,24 @@ export async function onRequest(context) {
   if (request.method !== "GET") {
     return errorResponse("Method not allowed. Use GET.", 405, request, { Allow: "GET, OPTIONS" });
   }
-  return handleHistory(request, env);
+  const gate = await authenticateBlast(request, env);
+  if (gate.response) return gate.response;
+  return handleHistory(request, env, { owner: gate.principal.owner });
 }
 
-export async function handleHistory(request, env, { limit = HISTORY_LIMIT } = {}) {
-  const db = env && env.BLAST_DB;
+export async function handleHistory(request, env, { limit = HISTORY_LIMIT, owner = null } = {}) {
+  const db = getDb(env);
   if (!db) return errorResponse("BLAST database binding is unavailable.", 503, request);
   const parsedLimit = Number(limit);
   const safeLimit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), HISTORY_LIMIT) : HISTORY_LIMIT;
   let rows;
   try {
-    rows = await listRecent(db, safeLimit);
+    // The owner predicate is evaluated by D1 before ORDER/LIMIT, so a caller
+    // only ever sees its own submissions. Direct-call tests without an owner
+    // keep the legacy unscoped list.
+    rows = owner !== null && owner !== undefined
+      ? (await db.prepare(BLAST_SQL.selectRecentForOwner).bind(owner, safeLimit).all()).results ?? []
+      : await listRecent(db, safeLimit);
   } catch {
     return errorResponse("BLAST database is unavailable.", 503, request);
   }

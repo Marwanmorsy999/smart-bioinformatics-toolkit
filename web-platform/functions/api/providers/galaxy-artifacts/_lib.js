@@ -51,7 +51,8 @@ async function authoritativeArtifactOwner(db, row) {
   if (!db || !row?.dataset_id) return null;
   let dataset;
   try {
-    dataset = await getRow(db, SQL.getDataset, [row.dataset_id]);
+    // Metadata-only: only owner/project_id are needed to resolve authority.
+    dataset = await getRow(db, SQL.getDatasetOwnership, [row.dataset_id]);
   } catch {
     return null;
   }

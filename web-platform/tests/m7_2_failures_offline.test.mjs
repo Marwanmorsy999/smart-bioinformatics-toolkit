@@ -200,7 +200,7 @@ function createM7FakeD1(seed = {}) {
           if (sql === SQL_LIST_HEARTBEATS) {
             return { success: true, results: [...state.heartbeats.values()].map((row) => ({ ...row })) };
           }
-          if (sql === PROVIDER_SQL.getDatasetByPublicId) {
+          if ((sql === PROVIDER_SQL.getDatasetByPublicId || sql === PROVIDER_SQL.getDatasetOwnership)) {
             const ds = { public_id: DATASET, owner: state.humanOwner ?? OWNER, sha256: DS_SHA, project_id: null };
             return { success: true, results: stmt.values[0] === DATASET ? [ds] : [] };
           }

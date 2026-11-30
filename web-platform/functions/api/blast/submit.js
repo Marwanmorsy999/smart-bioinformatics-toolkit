@@ -33,6 +33,8 @@ import {
   validateFasta,
   validateProgram
 } from "./_lib.js";
+import { getDb } from "../ai/_lib.js";
+import { requireBlastHuman } from "./ownership.js";
 
 const MAX_BODY_CHARS = 64 * 1024;
 
@@ -42,10 +44,15 @@ export async function onRequest(context) {
   if (request.method !== "POST") {
     return errorResponse("Method not allowed. Use POST.", 405, request, { Allow: "POST, OPTIONS" });
   }
-  return handleSubmit(request, env);
+  const gate = await requireBlastHuman(request, env);
+  if (gate.response) return gate.response;
+  return handleSubmit(request, env, { principal: gate.principal });
 }
 
-export async function handleSubmit(request, env, { now = Date.now() } = {}) {
+export async function handleSubmit(request, env, { now = Date.now(), principal = null } = {}) {
+  // Only a server-verified principal can own a submission. Legacy direct-call
+  // tests pass no principal and keep their NULL-owner behaviour.
+  const owner = principal?.owner ?? null;
   const raw = await request.text();
   if (raw.length > MAX_BODY_CHARS) return errorResponse("Request body is too large.", 413, request);
 
@@ -70,7 +77,7 @@ export async function handleSubmit(request, env, { now = Date.now() } = {}) {
   const programCheck = validateProgram(payload.program);
   if (!programCheck.valid) return errorResponse(programCheck.error, 400, request);
 
-  const db = env && env.BLAST_DB;
+  const db = getDb(env);
   if (!db) return errorResponse("BLAST database binding is unavailable.", 503, request);
 
   const inputHash = await hashInput(fasta);
@@ -87,6 +94,11 @@ export async function handleSubmit(request, env, { now = Date.now() } = {}) {
       existing = await getRequest(db, payload.rid);
     } catch {
       return errorResponse("BLAST database is unavailable.", 503, request);
+    }
+    if (principal && (existing?.owner ?? null) !== owner) {
+      // A RID belonging to another principal must look exactly like an unknown
+      // RID: never disclose that it exists or whose it is.
+      return jsonResponse({ error: "Not found.", code: "not_found" }, 404, request);
     }
     if (!existing || existing.input_hash !== inputHash) {
       return errorResponse("The request ID does not match this FASTA.", 409, request);
@@ -127,6 +139,7 @@ export async function handleSubmit(request, env, { now = Date.now() } = {}) {
     inputHash,
     database: payload.database,
     program: payload.program,
+    owner,
     now
   });
   if (!consent.valid) return consentErrorResponse(consent.code, request);
@@ -141,6 +154,7 @@ export async function handleSubmit(request, env, { now = Date.now() } = {}) {
       inputHash,
       database: payload.database,
       program: payload.program,
+      owner,
       now
     });
     if (!claimed) return consentErrorResponse("consent_used", request);
@@ -269,7 +283,8 @@ export async function handleSubmit(request, env, { now = Date.now() } = {}) {
     created_at: createdAt,
     last_checked_at: null,
     input_hash: inputHash,
-    result_tsv: null
+    result_tsv: null,
+    owner
   };
   try {
     await insertRequest(db, row); // upsert: a repeat of the same FASTA resets that RID

@@ -53,10 +53,10 @@ export async function onRequest(context) {
   // per-request consent gate inside handleApprove.
   const access = await authorizePlanAccess(request, env, params?.id);
   if (access.response) return access.response;
-  return handleApprove(request, env, params?.id, context);
+  return handleApprove(request, env, params?.id, context, { owner: access.owner });
 }
 
-export async function handleApprove(request, env, planId, { now = Date.now(), idFactory } = {}) {
+export async function handleApprove(request, env, planId, { now = Date.now(), idFactory, owner = null } = {}) {
   const { payload, error } = await readJsonBody(request);
   if (error) return errorResponse(error, 400, request);
 
@@ -216,7 +216,8 @@ export async function handleApprove(request, env, planId, { now = Date.now(), id
             program,
             granted: true,
             ttlSeconds: DEFAULT_CONSENT_TTL_SECONDS,
-            now
+            now,
+            owner
           });
           const expiresAt = new Date(now + DEFAULT_CONSENT_TTL_SECONDS * 1000).toISOString();
           blastConsent = { token, input_hash: inputHash, database, program, expires_at: expiresAt };

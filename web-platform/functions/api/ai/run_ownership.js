@@ -84,7 +84,7 @@ async function addDatasetOwner(db, datasetId, owners) {
   if (typeof datasetId !== "string" || !DATASET_ID.test(datasetId)) return;
   let row;
   try {
-    row = await getRow(db, SQL.getDataset, [datasetId]);
+    row = await getRow(db, SQL.getDatasetOwnership, [datasetId]);
   } catch {
     return;
   }

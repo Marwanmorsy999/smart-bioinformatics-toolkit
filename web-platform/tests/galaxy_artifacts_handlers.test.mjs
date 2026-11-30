@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { createFetch, handlers } from "../worker.js";
 import { attachHumanSession } from "./helpers/human-session.js";
 import { PROVIDER_SQL } from "../functions/api/providers/_lib.js";
+import { SQL } from "../functions/api/ai/_lib.js";
 import {
   GALAXY_ARTIFACT_SQL, GALAXY_ARTIFACT_SQL_META, GALAXY_ARTIFACT_COLUMNS,
   MAX_UPLOAD_BYTES
@@ -41,6 +42,8 @@ const META = {
   // The real UPDATE also checks granted = 1; the fake special-cases it in run().
   [PROVIDER_SQL.consumeConsent]: { op: "update", table: "provider_consents", where: ["public_id"], assignments: { granted: 0, used_at: 0 } },
   [PROVIDER_SQL.getDatasetByPublicId]: { op: "select", table: "datasets", where: ["public_id"] },
+  [PROVIDER_SQL.getDatasetOwnership]: { op: "select", table: "datasets", where: ["public_id"] },
+  [SQL.getDatasetOwnership]: { op: "select", table: "datasets", where: ["public_id"] },
   [PROVIDER_SQL.getProjectByPublicId]: { op: "select", table: "projects", where: ["public_id"] }
 };
 

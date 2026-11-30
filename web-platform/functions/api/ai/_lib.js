@@ -27,6 +27,10 @@ const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 export const SQL = {
   insertDataset: "INSERT INTO datasets (public_id, project_id, filename, sha256, size_bytes, mime, storage_ref, fasta_text, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
   getDataset: "SELECT * FROM datasets WHERE public_id = ?",
+  // M7.21.3: metadata-only owner resolution. Callers need ONLY owner/project_id
+  // (approve.js still uses getDataset because it hashes fasta_text). Never use
+  // this statement as a substitute for a full dataset body read.
+  getDatasetOwnership: "SELECT public_id, owner, project_id FROM datasets WHERE public_id = ?",
   insertRequest: "INSERT INTO ai_requests (public_id, project_id, dataset_id, raw_text, inferred_intent, confidence, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
   insertPlan: "INSERT INTO plans (public_id, request_id, version, plan_json, created_at) VALUES (?, ?, ?, ?, ?)",
   getPlan: "SELECT * FROM plans WHERE public_id = ?",
@@ -110,9 +114,15 @@ export const SQL = {
   getProjectOwnerById: "SELECT public_id, owner FROM projects WHERE public_id = ?"
 };
 
+// Shared with providers/_lib.js without importing that module (it imports this
+// one): the fake D1 metadata table must know the narrow provider statement too.
+export const PROVIDER_DATASET_OWNERSHIP_SQL = "SELECT public_id, owner, project_id, sha256 FROM datasets WHERE public_id = ?";
+
 export const SQL_META = {
   [SQL.insertDataset]: { op: "insert", table: "datasets", columns: ["public_id", "project_id", "filename", "sha256", "size_bytes", "mime", "storage_ref", "fasta_text", "created_at"] },
   [SQL.getDataset]: { op: "select", table: "datasets", where: ["public_id"] },
+  [SQL.getDatasetOwnership]: { op: "select", table: "datasets", where: ["public_id"] },
+  [PROVIDER_DATASET_OWNERSHIP_SQL]: { op: "select", table: "datasets", where: ["public_id"] },
   [SQL.insertRequest]: { op: "insert", table: "ai_requests", columns: ["public_id", "project_id", "dataset_id", "raw_text", "inferred_intent", "confidence", "created_at"] },
   [SQL.insertPlan]: { op: "insert", table: "plans", columns: ["public_id", "request_id", "version", "plan_json", "created_at"] },
   [SQL.getPlan]: { op: "select", table: "plans", where: ["public_id"] },

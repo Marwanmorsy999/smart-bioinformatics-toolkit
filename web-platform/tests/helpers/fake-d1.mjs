@@ -17,8 +17,8 @@ export function createFakeD1(initialRows = []) {
         async run() {
           state.calls.push({ sql, kind: "run", values: [...statement.values] });
           if (sql === SQL.insert) {
-            const [rid, status, created_at, last_checked_at, input_hash, result_tsv] = statement.values;
-            const row = { rid, status, created_at, last_checked_at, input_hash, result_tsv };
+            const [rid, status, created_at, last_checked_at, input_hash, result_tsv, owner] = statement.values;
+            const row = { rid, status, created_at, last_checked_at, input_hash, result_tsv, owner: owner ?? null };
             const index = state.rows.findIndex((existing) => existing.rid === rid);
             if (index >= 0) state.rows[index] = row;
             else state.rows.push(row);
@@ -43,8 +43,8 @@ export function createFakeD1(initialRows = []) {
             return { success: true, meta: { changes: row ? 1 : 0 } };
           }
           if (sql === SQL.insertConsent) {
-            const [token, input_hash, database, program, granted, expires_at, created_at, used_at] = statement.values;
-            const row = { token, input_hash, database, program, granted, expires_at, created_at, used_at };
+            const [token, input_hash, database, program, granted, expires_at, created_at, used_at, owner] = statement.values;
+            const row = { token, input_hash, database, program, granted, expires_at, created_at, used_at, owner: owner ?? null };
             const index = state.consents.findIndex((existing) => existing.token === token);
             if (index >= 0) state.consents[index] = row;
             else state.consents.push(row);
@@ -65,8 +65,8 @@ export function createFakeD1(initialRows = []) {
             return { success: true, meta: { changes: row ? 1 : 0 } };
           }
           if (sql === SQL.claimConsent) {
-            // [used_at, now_iso, token, input_hash, database, program]
-            const [used_at, nowIso, token, input_hash, database, program] = statement.values;
+            // [used_at, now_iso, token, input_hash, database, program, owner]
+            const [used_at, nowIso, token, input_hash, database, program, owner] = statement.values;
             const row = state.consents.find((existing) => (
               existing.token === token
               && !existing.used_at
@@ -74,6 +74,7 @@ export function createFakeD1(initialRows = []) {
               && existing.input_hash === input_hash
               && existing.database === database
               && existing.program === program
+              && (existing.owner ?? null) === (owner ?? null)
               && Date.parse(existing.expires_at) > Date.parse(nowIso)
             ));
             if (row) row.used_at = used_at;
@@ -90,9 +91,20 @@ export function createFakeD1(initialRows = []) {
               results: state.rows.filter((row) => row.rid === rid).map((row) => ({ ...row }))
             };
           }
-          if (sql === SQL.selectRecent) {
-            const [limit] = statement.values;
+          if (sql === SQL.selectOwnershipByRid) {
+            const [rid] = statement.values;
+            return {
+              success: true,
+              results: state.rows.filter((row) => row.rid === rid)
+                .map((row) => ({ rid: row.rid, owner: row.owner ?? null }))
+            };
+          }
+          if (sql === SQL.selectRecent || sql === SQL.selectRecentForOwner) {
+            const values = statement.values;
+            const owner = sql === SQL.selectRecentForOwner ? values[0] : null;
+            const limit = values[values.length - 1];
             const rows = [...state.rows]
+              .filter((row) => sql === SQL.selectRecent || (row.owner ?? null) === (owner ?? null))
               .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
               .slice(0, limit)
               .map((row) => ({ rid: row.rid, status: row.status, created_at: row.created_at }));
@@ -158,7 +170,8 @@ export const VALID_PAYLOAD = {
 export async function withConsent(payload = VALID_PAYLOAD, db, {
   now = Date.now(),
   ttlSeconds,
-  granted = true
+  granted = true,
+  owner = null
 } = {}) {
   const fasta = payload.fasta ?? payload.sequence ?? payload.query;
   const inputHash = await hashInput(fasta);
@@ -168,7 +181,8 @@ export async function withConsent(payload = VALID_PAYLOAD, db, {
     program: payload.program,
     granted,
     ttlSeconds,
-    now
+    now,
+    owner
   });
   return { ...payload, consent_token: consentToken };
 }

@@ -29,16 +29,21 @@ const RID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 // SQL is centralised so the D1 mock in tests can assert exactly what runs.
 export const SQL = {
   selectByRid: "SELECT rid, status, created_at, last_checked_at, input_hash, result_tsv FROM blast_requests WHERE rid = ?",
+  // M7.21.3: metadata-only ownership projection used by the HTTP gate BEFORE
+  // any stored result (result_tsv) is read. It never discloses a sequence.
+  selectOwnershipByRid: "SELECT rid, owner FROM blast_requests WHERE rid = ?",
   selectRecent: "SELECT rid, status, created_at FROM blast_requests ORDER BY created_at DESC LIMIT ?",
-  insert: "INSERT INTO blast_requests (rid, status, created_at, last_checked_at, input_hash, result_tsv) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(rid) DO UPDATE SET status = excluded.status, created_at = excluded.created_at, last_checked_at = excluded.last_checked_at, input_hash = excluded.input_hash, result_tsv = excluded.result_tsv",
+  selectRecentForOwner: "SELECT rid, status, created_at FROM blast_requests WHERE owner = ? ORDER BY created_at DESC LIMIT ?",
+  insert: "INSERT INTO blast_requests (rid, status, created_at, last_checked_at, input_hash, result_tsv, owner) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(rid) DO UPDATE SET status = excluded.status, created_at = excluded.created_at, last_checked_at = excluded.last_checked_at, input_hash = excluded.input_hash, result_tsv = excluded.result_tsv, owner = excluded.owner",
   updateStatus: "UPDATE blast_requests SET status = ?, last_checked_at = ? WHERE rid = ?",
   cacheResults: "UPDATE blast_requests SET result_tsv = ?, status = 'complete' WHERE rid = ?",
-  selectConsentByToken: "SELECT token, input_hash, database, program, granted, expires_at, created_at, used_at FROM blast_consents WHERE token = ?",
-  insertConsent: "INSERT INTO blast_consents (token, input_hash, database, program, granted, expires_at, created_at, used_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  selectConsentByToken: "SELECT token, input_hash, database, program, granted, expires_at, created_at, used_at, owner FROM blast_consents WHERE token = ?",
+  insertConsent: "INSERT INTO blast_consents (token, input_hash, database, program, granted, expires_at, created_at, used_at, owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
   // Atomic single-use claim. The binding order is [used_at, now_iso, token,
-  // input_hash, database, program] so every eligibility predicate lives in the
-  // same statement that flips used_at; a second claimant sees zero rows changed.
-  claimConsent: "UPDATE blast_consents SET used_at = ? WHERE expires_at > ? AND token = ? AND used_at IS NULL AND granted = 1 AND input_hash = ? AND database = ? AND program = ?",
+  // input_hash, database, program, owner] so every eligibility predicate lives
+  // in the same statement that flips used_at; a second claimant sees zero rows
+  // changed. The owner predicate makes a consent non-transferable.
+  claimConsent: "UPDATE blast_consents SET used_at = ? WHERE expires_at > ? AND token = ? AND used_at IS NULL AND granted = 1 AND input_hash = ? AND database = ? AND program = ? AND owner = ?",
   // Append-only audit of the actual egress, using the 0002 audit_events schema.
   insertBlastAudit: "INSERT INTO audit_events (public_id, actor, action, target, detail_json, timestamp) VALUES (?, ?, ?, ?, ?, ?)",
   updateBlastAudit: "UPDATE audit_events SET detail_json = ? WHERE public_id = ?",
@@ -167,6 +172,7 @@ export const BLAST_CONSENT_ERRORS = Object.freeze({
   consent_used: "The consent token has already been used.",
   consent_expired: "The consent token has expired.",
   consent_mismatch: "The consent token does not match the submitted FASTA, database or program.",
+  consent_owner_mismatch: "The consent token does not belong to the authenticated principal.",
   consent_unavailable: "Consent could not be verified."
 });
 
@@ -205,7 +211,8 @@ export async function issueBlastConsent(db, {
   program,
   granted = true,
   ttlSeconds = DEFAULT_CONSENT_TTL_SECONDS,
-  now = Date.now()
+  now = Date.now(),
+  owner = null
 } = {}) {
   if (!db) throw new Error("D1 binding is unavailable for consent issuance.");
   const numericTtl = Number(ttlSeconds);
@@ -221,17 +228,21 @@ export async function issueBlastConsent(db, {
     granted ? 1 : 0,
     expiresAt,
     createdAt,
-    null
+    null,
+    owner ?? null
   ).run();
   return token;
 }
 
 // Fail-closed resolution: any unknown, denied, expired, consumed or mismatched
-// token yields a typed code; the caller maps it to a 403 response.
+// token yields a typed code; the caller maps it to a 403 response. When a
+// principal is supplied, its owner must match the stored consent owner: legacy
+// (NULL-owner) tokens and another principal's token never authorise egress.
 export async function resolveBlastConsent(db, token, {
   inputHash,
   database,
   program,
+  owner,
   now = Date.now()
 } = {}) {
   if (!db) return { valid: false, code: "consent_unavailable", row: null };
@@ -244,6 +255,9 @@ export async function resolveBlastConsent(db, token, {
     return { valid: false, code: "consent_unavailable", row: null };
   }
   if (!row) return { valid: false, code: "consent_invalid", row: null };
+  if (owner !== undefined && owner !== null && (row.owner ?? null) !== owner) {
+    return { valid: false, code: "consent_owner_mismatch", row };
+  }
   if (row.granted !== 1 && row.granted !== true) return { valid: false, code: "consent_not_granted", row };
   if (row.used_at) return { valid: false, code: "consent_used", row };
   const expiresAt = Date.parse(row.expires_at);
@@ -254,15 +268,18 @@ export async function resolveBlastConsent(db, token, {
   return { valid: true, code: null, row };
 }
 
-// Atomic single-use claim. Expiry, grant, hash, database, program and the
-// unused predicate are all enforced by the same UPDATE, so concurrent callers
-// cannot both claim one token. A failed claim returns false and the caller must
-// fail closed; a successful claim is never released, even if egress fails.
+// Atomic single-use claim. Expiry, grant, hash, database, program, owner and
+// the unused predicate are all enforced by the same UPDATE, so concurrent
+// callers cannot both claim one token. A failed claim returns false and the
+// caller must fail closed; a successful claim is never released, even if egress
+// fails. The owner predicate makes a consent non-transferable; a NULL owner
+// matches nothing in real D1, so legacy NULL-owner tokens fail closed.
 export async function consumeBlastConsent(db, {
   token,
   inputHash,
   database,
   program,
+  owner = null,
   now = Date.now()
 } = {}) {
   if (!db || typeof token !== "string") return false;
@@ -273,7 +290,8 @@ export async function consumeBlastConsent(db, {
     token,
     String(inputHash ?? ""),
     String(database ?? ""),
-    String(program ?? "")
+    String(program ?? ""),
+    owner ?? null
   ).run();
   return (result?.meta?.changes ?? 0) === 1;
 }
@@ -1348,7 +1366,8 @@ export async function insertRequest(db, row) {
     row.created_at,
     row.last_checked_at ?? null,
     row.input_hash,
-    row.result_tsv ?? null
+    row.result_tsv ?? null,
+    row.owner ?? null
   ).run();
 }
 

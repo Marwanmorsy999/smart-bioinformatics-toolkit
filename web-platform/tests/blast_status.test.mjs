@@ -3,6 +3,15 @@ import assert from "node:assert/strict";
 import { handleSubmit } from "../functions/api/blast/submit.js";
 import { handleStatus, onRequest } from "../functions/api/blast/status/[rid].js";
 import { createFakeD1, makeGetRequest, makePostRequest, mockEnv, VALID_PAYLOAD, withConsent } from "./helpers/fake-d1.mjs";
+import { humanHeaders, humanSession } from "./helpers/human-session.js";
+
+// Adapt a legacy direct-call fixture to the owner-scoped HTTP gate.
+async function authorizedEnv(db, state, env) {
+  const scoped = { ...env, AI_DB: db };
+  const session = await humanSession(scoped, { label: "blast-status-onrequest" });
+  for (const row of state.rows) row.owner = session.owner;
+  return { env: scoped, headers: humanHeaders(session) };
+}
 
 const T0 = Date.parse("2026-11-24T12:00:00.000Z");
 
@@ -56,26 +65,31 @@ test("unknown and malformed request IDs are rejected", async () => {
 });
 
 test("onRequest reads params.rid and enforces the method", async () => {
-  const { rid, env } = await queuedRid();
-  const ok = await onRequest({ request: statusRequest(rid), env, params: { rid } });
+  const { rid, db, state, env } = await queuedRid();
+  const auth = await authorizedEnv(db, state, env);
+  const ok = await onRequest({ request: new Request(`https://blast.example.test/api/blast/status/${rid}`,
+    { headers: auth.headers }), env: auth.env, params: { rid } });
   assert.equal(ok.status, 200);
   const wrong = await onRequest({
-    request: new Request(`https://blast.example.test/api/blast/status/${rid}`, { method: "POST" }),
-    env,
+    request: new Request(`https://blast.example.test/api/blast/status/${rid}`,
+      { method: "POST", headers: auth.headers }),
+    env: auth.env,
     params: { rid }
   });
   assert.equal(wrong.status, 405);
   const options = await onRequest({
     request: new Request(`https://blast.example.test/api/blast/status/${rid}`, { method: "OPTIONS" }),
-    env,
+    env: auth.env,
     params: { rid }
   });
   assert.equal(options.status, 204);
 });
 
 test("status falls back to the URL path when params are absent", async () => {
-  const { rid, env } = await queuedRid();
-  const response = await onRequest({ request: statusRequest(rid), env });
+  const { rid, db, state, env } = await queuedRid();
+  const auth = await authorizedEnv(db, state, env);
+  const response = await onRequest({ request: new Request(`https://blast.example.test/api/blast/status/${rid}`,
+    { headers: auth.headers }), env: auth.env });
   assert.equal(response.status, 200);
   assert.equal((await response.json()).status, "complete");
 });

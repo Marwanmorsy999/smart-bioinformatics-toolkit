@@ -184,7 +184,7 @@ function createM7FakeD1(seed = {}) {
             const row = state.consents.get(stmt.values[0]);
             return { success: true, results: row ? [{ ...row }] : [] };
           }
-          if (sql === PROVIDER_SQL.getDatasetByPublicId) {
+          if ((sql === PROVIDER_SQL.getDatasetByPublicId || sql === PROVIDER_SQL.getDatasetOwnership)) {
             const row = ensure("datasets").find((entry) => entry.public_id === stmt.values[0]);
             return { success: true, results: row ? [{ ...row }] : [] };
           }

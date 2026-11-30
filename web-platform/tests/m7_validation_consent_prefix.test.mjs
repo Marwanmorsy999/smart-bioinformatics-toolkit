@@ -31,7 +31,7 @@ function createDb() {
           throw new Error(`Unexpected SQL: ${sql}`);
         },
         async all() {
-            if (sql === PROVIDER_SQL.getDatasetByPublicId) return { success: true, results: [{ public_id: DATASET, owner: ownerRef.value, sha256: DS_SHA, project_id: null }] };
+            if ((sql === PROVIDER_SQL.getDatasetByPublicId || sql === PROVIDER_SQL.getDatasetOwnership)) return { success: true, results: [{ public_id: DATASET, owner: ownerRef.value, sha256: DS_SHA, project_id: null }] };
             if (sql === PROVIDER_SQL.getProjectByPublicId) return { success: true, results: [] };
             throw new Error(`Unexpected SQL: ${sql}`);
           }

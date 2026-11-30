@@ -88,6 +88,7 @@ const META = {
   [PROVIDER_SQL.updateProviderJob]: { op: "update", table: "provider_jobs", where: ["public_id"],
     assignments: { status: 0, finished_at: 1, detail_json: 2 } },
   [PROVIDER_SQL.getDatasetByPublicId]: { op: "select", table: "datasets", where: ["public_id"] },
+  [PROVIDER_SQL.getDatasetOwnership]: { op: "select", table: "datasets", where: ["public_id"] },
   [PROVIDER_SQL.getProjectByPublicId]: { op: "select", table: "projects", where: ["public_id"] },
   [PROVIDER_SQL.getConsentRecord]: { op: "select", table: "provider_consents", where: ["public_id"] }
 };
@@ -603,7 +604,7 @@ test("11 phylo run anonymous: 401 with zero adapter discovery, fetch and private
   assert.equal(response.status, 401);
   assert.equal(f.records.length, 0);
   assert.equal(f.state.calls.slice(sentinelsBefore)
-    .filter((call) => call.sql === SQL.getDataset || call.sql === SQL.insertDataset).length, 0);
+    .filter((call) => call.sql === SQL.getDataset || call.sql === SQL.getDatasetOwnership || call.sql === SQL.insertDataset).length, 0);
   assertNoSentinel(await bodyText(response), "anonymous phylo");
 });
 

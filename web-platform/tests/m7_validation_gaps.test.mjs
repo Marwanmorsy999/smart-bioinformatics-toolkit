@@ -92,7 +92,7 @@ function createProviderDb(seed = {}) {
             const row = state.consents.get(stmt.values[0]);
             return { success: true, results: row ? [{ ...row }] : [] };
           }
-          if (sql === PROVIDER_SQL.getDatasetByPublicId) {
+          if ((sql === PROVIDER_SQL.getDatasetByPublicId || sql === PROVIDER_SQL.getDatasetOwnership)) {
             const ds = { public_id: DATASET, owner: state.datasetOwner, sha256: DS_SHA, project_id: null };
             return { success: true, results: stmt.values[0] === DATASET ? [ds] : [] };
           }

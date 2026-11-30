@@ -6,7 +6,7 @@
 import {
   jsonResponse, errorResponse, preflightResponse, methodError, requireMethod,
   readJsonBody, getDb, insertRow, listRows, getRow, makeId, audit, nowIso,
-  agentTokenError, safeString, isPublicId
+  agentTokenError, safeString, isPublicId, PROVIDER_DATASET_OWNERSHIP_SQL
 } from "../ai/_lib.js";
 import {
   authErrorResponse, isAuthUnconfigured, operatorOwner, requireHumanPrincipal, requirePrincipal
@@ -44,6 +44,10 @@ export const PROVIDER_SQL = {
   // M7.15 ownership + consent binding + artifact quota. Additive columns come
   // from migration 0015; existing rows keep NULL and simply match nothing.
   getDatasetByPublicId: "SELECT * FROM datasets WHERE public_id = ?",
+  // M7.21.3 authoritative-owner reads must not pull the stored FASTA. sha256 is
+  // included because callers bind it into dataset/provider consent records;
+  // fasta_text/storage_ref/content/sequence are deliberately excluded.
+  getDatasetOwnership: PROVIDER_DATASET_OWNERSHIP_SQL,
   getProjectByPublicId: "SELECT * FROM projects WHERE public_id = ?",
   countOwnerStoredArtifacts: "SELECT COUNT(*) AS n FROM provider_artifacts WHERE owner = ? AND status = 'stored'",
   sumOwnerStoredArtifactBytes: "SELECT COALESCE(SUM(bytes), 0) AS n FROM provider_artifacts WHERE owner = ? AND status = 'stored'",
@@ -288,7 +292,7 @@ export async function verifyOwnedDataset(db, datasetId, owner) {
   if (!db) return { dataset: null, error: "D1 binding is unavailable." };
   let dataset;
   try {
-    dataset = await getRow(db, PROVIDER_SQL.getDatasetByPublicId, [datasetId]);
+    dataset = await getRow(db, PROVIDER_SQL.getDatasetOwnership, [datasetId]);
   } catch {
     return { dataset: null, error: "Dataset store is unavailable." };
   }

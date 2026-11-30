@@ -95,7 +95,7 @@ function makeDb(seed = {}) {
             const row = state.consents.get(v[0]);
             return { success: true, results: row ? [{ ...row }] : [] };
           }
-          if (sql === PROVIDER_SQL.getDatasetByPublicId) {
+          if ((sql === PROVIDER_SQL.getDatasetByPublicId || sql === PROVIDER_SQL.getDatasetOwnership)) {
             const row = state.datasets.get(v[0]);
             return { success: true, results: row ? [{ ...row }] : [] };
           }

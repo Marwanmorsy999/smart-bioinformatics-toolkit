@@ -19,6 +19,8 @@ import {
   QBLAST_TERMINAL_STATES,
   updateStatus
 } from "../_lib.js";
+import { getDb } from "../../ai/_lib.js";
+import { authorizeBlastRequest } from "../ownership.js";
 
 function ridFromUrl(url, segment) {
   try {
@@ -58,6 +60,8 @@ export async function onRequest(context) {
     return errorResponse("Method not allowed. Use GET.", 405, request, { Allow: "GET, OPTIONS" });
   }
   const rid = context.params?.rid ?? ridFromUrl(request.url, "status");
+  const gate = await authorizeBlastRequest(request, env, rid);
+  if (gate.response) return gate.response;
   return handleStatus(rid, request, env);
 }
 
@@ -65,7 +69,7 @@ export async function handleStatus(rid, request, env, { now = Date.now(), fetchI
   const safeRid = typeof rid === "string" ? rid.trim() : "";
   if (!isValidRid(safeRid)) return errorResponse("Invalid request ID.", 400, request);
 
-  const db = env && env.BLAST_DB;
+  const db = getDb(env);
   if (!db) return errorResponse("BLAST database binding is unavailable.", 503, request);
 
   let row;
