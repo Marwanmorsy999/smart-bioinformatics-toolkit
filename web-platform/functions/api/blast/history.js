@@ -9,6 +9,8 @@ import {
   preflightResponse,
   SQL as BLAST_SQL
 } from "./_lib.js";
+// Production defines only BLAST_DB; AI_DB is a test-only alias for the app
+// tables, so getDb(env) falls back to BLAST_DB. Never swap the binding order.
 import { getDb } from "../ai/_lib.js";
 import { authenticateBlast } from "./ownership.js";
 

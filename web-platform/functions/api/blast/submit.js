@@ -31,12 +31,20 @@ import {
   throttledResponse,
   validateDatabase,
   validateFasta,
-  validateProgram
+  validateProgram,
+  SQL as BLAST_SQL
 } from "./_lib.js";
-import { getDb } from "../ai/_lib.js";
+// Production defines only BLAST_DB; AI_DB is a test-only alias for the app
+// tables, so getDb(env) falls back to BLAST_DB. Never swap the binding order.
+import { getDb, getRow } from "../ai/_lib.js";
 import { requireBlastHuman } from "./ownership.js";
 
 const MAX_BODY_CHARS = 64 * 1024;
+
+// Neutral failure: an unknown RID and a foreign RID are indistinguishable.
+function notFound(request) {
+  return jsonResponse({ error: "Not found.", code: "not_found" }, 404, request);
+}
 
 export async function onRequest(context) {
   const { request, env } = context;
@@ -83,22 +91,41 @@ export async function handleSubmit(request, env, { now = Date.now(), principal =
   const inputHash = await hashInput(fasta);
   const mock = isMock(env);
 
+  // MOCK RIDs are deterministic from the FASTA hash. Before consent is even
+  // resolved (so a rejected caller's single-use token stays unused), refuse to
+  // reuse a RID that already belongs to another principal. This prevents an
+  // identical-FASTA resubmission from stealing a job or its cached result.
+  if (mock && principal) {
+    let prospective;
+    try {
+      prospective = await getRow(db, BLAST_SQL.selectOwnershipByRid, [mockRid(inputHash)]);
+    } catch {
+      return errorResponse("BLAST database is unavailable.", 503, request);
+    }
+    if (prospective && (prospective.owner ?? null) !== owner) return notFound(request);
+  }
+
   // Resume-by-RID is a read-only path. When a browser refresh repeats a submit
   // with a RID it already holds, return that job without another egress and
   // without consuming the (still unused) consent token. The RID is untrusted:
-  // it is only honoured when the stored input hash matches this FASTA.
+  // identity is checked with a METADATA-only projection BEFORE the full row
+  // (which includes result_tsv) is read, and the hash must still match.
   if (payload.rid !== undefined && payload.rid !== null && payload.rid !== "") {
     if (!isValidRid(payload.rid)) return errorResponse("Invalid request ID.", 400, request);
+    if (principal) {
+      let stored;
+      try {
+        stored = await getRow(db, BLAST_SQL.selectOwnershipByRid, [payload.rid]);
+      } catch {
+        return errorResponse("BLAST database is unavailable.", 503, request);
+      }
+      if (!stored || (stored.owner ?? null) !== owner) return notFound(request);
+    }
     let existing;
     try {
       existing = await getRequest(db, payload.rid);
     } catch {
       return errorResponse("BLAST database is unavailable.", 503, request);
-    }
-    if (principal && (existing?.owner ?? null) !== owner) {
-      // A RID belonging to another principal must look exactly like an unknown
-      // RID: never disclose that it exists or whose it is.
-      return jsonResponse({ error: "Not found.", code: "not_found" }, 404, request);
     }
     if (!existing || existing.input_hash !== inputHash) {
       return errorResponse("The request ID does not match this FASTA.", 409, request);
@@ -286,8 +313,20 @@ export async function handleSubmit(request, env, { now = Date.now(), principal =
     result_tsv: null,
     owner
   };
+  // Last-line defence for provider-issued RIDs (unknown until after egress):
+  // re-resolve ownership immediately before the write. Ownership itself is
+  // immutable in the upsert; a foreign row is never modified or overwritten.
+  if (principal && rid) {
+    let stored;
+    try {
+      stored = await getRow(db, BLAST_SQL.selectOwnershipByRid, [rid]);
+    } catch {
+      return errorResponse("BLAST database is unavailable.", 503, request);
+    }
+    if (stored && (stored.owner ?? null) !== owner) return notFound(request);
+  }
   try {
-    await insertRequest(db, row); // upsert: a repeat of the same FASTA resets that RID
+    await insertRequest(db, row); // upsert: a repeat of the same FASTA resets state, never owner
   } catch {
     return errorResponse("Could not store the BLAST request.", 500, request);
   }

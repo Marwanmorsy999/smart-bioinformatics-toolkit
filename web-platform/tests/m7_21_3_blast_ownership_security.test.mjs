@@ -103,9 +103,11 @@ function createM7213D1(initialTables = {}) {
           if (meta.op === "insert" || meta.op === "upsert") {
             const row = {};
             meta.columns.forEach((column, index) => { row[column] = statement.values[index] ?? null; });
-            const key = meta.op === "upsert" ? "rid" : (row.public_id ?? row.token);
+            const key = meta.op === "upsert" ? "rid" : (meta.columns.includes("token") ? "token" : "public_id");
             const index = rows.findIndex((existing) => existing[key] === row[key]);
-            if (index >= 0) rows[index] = row; else rows.push(row);
+            // Mirror the real upsert: ownership is immutable once written.
+            if (index >= 0) rows[index] = meta.op === "upsert" ? { ...row, owner: rows[index].owner ?? null } : row;
+            else rows.push(row);
             return { success: true, meta: { changes: 1 } };
           }
           if (meta.op === "update") {
@@ -202,6 +204,23 @@ async function withFetchGuard(fn) {
   };
   try {
     return await fn(records);
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+
+/** Labelled OFFLINE CMD=Put stub for the real-mode RID-collision regression. */
+async function withOfflinePutStub(rid, fn) {
+  const original = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (...args) => {
+    calls.push(String(args[0]));
+    return new Response(`QBlastInfoBegin\nRID = ${rid}\nRTOE = 10\nQBlastInfoEnd`, {
+      status: 200, headers: { "Content-Type": "text/html" }
+    });
+  };
+  try {
+    return await fn(calls);
   } finally {
     globalThis.fetch = original;
   }
@@ -459,17 +478,17 @@ test("M7213 8 operator token on a human-owned row is denied", async () => {
 });
 
 test("M7213 9 wrong operator scope and invalid operator token are denied", async () => {
-  await withFetchGuard(async () => {
+  await withFetchGuard(async (outbound) => {
     const f = await m7213Setup();
     const wrongScope = await m7213WorkerFetch(m7213Request(
       `/api/blast/results/${M7213_RID_OP2}?format=json`, { headers: m7213Operator() }), f.env, {});
     await m7213AssertDenied(wrongScope, { status: 403, code: "no_access", state: f.state,
-      label: "wrong operator scope" });
+      label: "wrong operator scope", outbound });
     const resultReadsBefore = m7213CallsFor(f.state, BLAST_SQL.selectByRid).length;
     const invalid = await m7213WorkerFetch(m7213Request(
       `/api/blast/status/${M7213_RID_OP}`, { headers: m7213BadOperator() }), f.env, {});
     await m7213AssertDenied(invalid, { status: 401, code: "sign_in_required", state: f.state,
-      label: "invalid operator token", resultReadsBefore });
+      label: "invalid operator token", outbound, resultReadsBefore });
   });
 });
 
@@ -546,10 +565,101 @@ test("M7213 14 resume-by-RID is owner-scoped and cannot resume another user's jo
       rid: M7213_RID_A };
     const denied = await m7213Submit(f, f.sessionB, body);
     await m7213AssertDenied(denied, { status: 404, code: "not_found", label: "cross-owner resume", outbound });
+    // The full row (including result_tsv) must not be read before authorization.
+    const gateIndex = m7213IndexOf(f.state, BLAST_SQL.selectOwnershipByRid);
+    const fullIndex = m7213IndexOf(f.state, BLAST_SQL.selectByRid);
+    assert.ok(gateIndex >= 0, "resume must resolve ownership first");
+    assert.ok(fullIndex === -1 || fullIndex > gateIndex,
+      "cross-owner resume must not read result_tsv before the owner check");
     const allowed = await m7213Submit(f, f.sessionA, body);
     assert.equal(allowed.status, 200, await m7213BodyText(allowed));
     assert.equal((await allowed.json()).resumed, true);
   });
+});
+
+test("M7213 14b identical-FASTA MOCK resubmission cannot steal a RID or its cached result", async () => {
+  await withFetchGuard(async (outbound) => {
+    const f = await m7213Setup();
+    const hash = await hashInput(M7213_FASTA_C);
+    const consentB = await issueBlastConsent(f.db, {
+      inputHash: hash, database: ALLOWED_DATABASE, program: ALLOWED_PROGRAM,
+      owner: f.sessionB.owner, now: Date.now()
+    });
+    const first = await m7213Submit(f, f.sessionA, {
+      fasta: M7213_FASTA_C, database: ALLOWED_DATABASE, program: ALLOWED_PROGRAM,
+      consent_token: f.consentA
+    });
+    assert.equal(first.status, 200, await m7213BodyText(first));
+    const { rid } = await first.json();
+    const row = f.state.tables.blast_requests.find((item) => item.rid === rid);
+    assert.equal(row.owner, f.sessionA.owner);
+
+    // A caches a labelled private result body on that deterministic RID.
+    row.status = "complete";
+    row.result_tsv = `# M7213 cached\nqseqid\tsacc\t${M7213_SENTINEL.result}\t100\t100\t1\t100\t100\t1e-20\t200\t100\n`;
+    const readByA = async () => m7213WorkerFetch(
+      m7213Request(`/api/blast/results/${rid}?format=json&cached=1`, { headers: m7213Human(f.sessionA) }),
+      f.env, {});
+    const cached = await readByA();
+    assert.equal(cached.status, 200);
+    assert.equal((await cached.text()).includes(M7213_SENTINEL.result), true);
+
+    const beforeCalls = f.state.calls.length;
+    const second = await m7213Submit(f, f.sessionB, {
+      fasta: M7213_FASTA_C, database: ALLOWED_DATABASE, program: ALLOWED_PROGRAM,
+      consent_token: consentB
+    });
+    await m7213AssertDenied(second, { status: 404, code: "not_found",
+      label: "identical FASTA takeover", outbound });
+    const writes = f.state.calls.slice(beforeCalls).filter((call) => call.kind === "run");
+    assert.equal(writes.length, 0, "a refused resubmission must not write D1");
+    assert.equal(row.owner, f.sessionA.owner, "RID ownership must stay immutable");
+    assert.equal(row.result_tsv.includes(M7213_SENTINEL.result), true, "cached body must survive");
+    assert.equal(f.state.tables.blast_consents.find((item) => item.token === consentB).used_at, null,
+      "B's consent must not be burned by a pre-check refusal");
+
+    const stillA = await readByA();
+    assert.equal(stillA.status, 200);
+    assert.equal((await stillA.text()).includes(M7213_SENTINEL.result), true);
+    const resultReadsBefore = m7213CallsFor(f.state, BLAST_SQL.selectByRid).length;
+    const stolen = await m7213WorkerFetch(
+      m7213Request(`/api/blast/results/${rid}?format=json&cached=1`, { headers: m7213Human(f.sessionB) }),
+      f.env, {});
+    await m7213AssertDenied(stolen, { status: 403, code: "no_access", state: f.state,
+      label: "cross-owner cached result after takeover attempt", outbound, resultReadsBefore });
+  });
+});
+
+test("M7213 14c real-mode provider RID collision is refused immediately before INSERT", async () => {
+  const f = await m7213Setup();
+  const foreign = f.state.tables.blast_requests.find((row) => row.rid === M7213_RID_B);
+  foreign.status = "complete";
+  foreign.result_tsv = `# M7213 foreign\nqseqid\tsacc\t${M7213_SENTINEL.result}\t100\t100\t1\t100\t100\t1e-20\t200\t100\n`;
+  const ownerBefore = foreign.owner;
+  const bodyBefore = foreign.result_tsv;
+  const insertsBefore = m7213CallsFor(f.state, BLAST_SQL.insert).length;
+
+  await withOfflinePutStub(M7213_RID_B, async (calls) => {
+    // handleSubmit is called directly so the labelled OFFLINE stub, not MOCK,
+    // supplies the provider-issued (foreign-owned) RID.
+    const response = await handleSubmit(m7213Request("/api/blast/submit", {
+      method: "POST",
+      body: { fasta: M7213_FASTA_C, database: ALLOWED_DATABASE, program: ALLOWED_PROGRAM,
+        consent_token: f.consentA }
+    }), { ...f.env, MOCK_NCBI: "0" }, {
+      now: Date.now(),
+      principal: { kind: "human", owner: f.sessionA.owner, userId: f.sessionA.userId }
+    });
+    assert.equal(response.status, 404, await m7213BodyText(response));
+    assert.equal((await response.json()).code, "not_found");
+    assert.equal(calls.length, 1, "exactly one labelled OFFLINE CMD=Put call");
+    assert.equal(String(calls[0]).includes(BLAST_API_URL), true);
+    assert.equal(String(calls[0]).includes("CMD=Put"), true);
+  });
+
+  assert.equal(m7213CallsFor(f.state, BLAST_SQL.insert).length, insertsBefore, "no INSERT after refusal");
+  assert.equal(foreign.owner, ownerBefore, "foreign owner unchanged");
+  assert.equal(foreign.result_tsv, bodyBefore, "foreign cached body unchanged");
 });
 
 // ===========================================================================

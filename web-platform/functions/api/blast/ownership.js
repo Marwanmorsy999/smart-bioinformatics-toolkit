@@ -12,6 +12,8 @@ import {
   requireHumanPrincipal,
   requirePrincipal
 } from "../auth/_lib.js";
+// Production defines only BLAST_DB; AI_DB is a test-only alias for the app
+// tables, so getDb(env) falls back to BLAST_DB. Never swap the binding order.
 import { getDb, getRow } from "../ai/_lib.js";
 import { errorResponse, isValidRid, jsonResponse, SQL as BLAST_SQL } from "./_lib.js";
 

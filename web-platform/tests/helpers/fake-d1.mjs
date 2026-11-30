@@ -20,7 +20,8 @@ export function createFakeD1(initialRows = []) {
             const [rid, status, created_at, last_checked_at, input_hash, result_tsv, owner] = statement.values;
             const row = { rid, status, created_at, last_checked_at, input_hash, result_tsv, owner: owner ?? null };
             const index = state.rows.findIndex((existing) => existing.rid === rid);
-            if (index >= 0) state.rows[index] = row;
+            // Mirror the real upsert: ownership is immutable once written.
+            if (index >= 0) state.rows[index] = { ...row, owner: state.rows[index].owner ?? null };
             else state.rows.push(row);
             return { success: true, meta: { changes: 1 } };
           }

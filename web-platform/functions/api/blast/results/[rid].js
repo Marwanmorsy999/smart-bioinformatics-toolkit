@@ -32,6 +32,8 @@ import {
   recordBlastRetrieval,
   textResponse
 } from "../_lib.js";
+// Production defines only BLAST_DB; AI_DB is a test-only alias for the app
+// tables, so getDb(env) falls back to BLAST_DB. Never swap the binding order.
 import { getDb } from "../../ai/_lib.js";
 import { authorizeBlastRequest } from "../ownership.js";
 import { isJson2Report, parseBlastJson2, toDerivedTabular } from "../json2.js";

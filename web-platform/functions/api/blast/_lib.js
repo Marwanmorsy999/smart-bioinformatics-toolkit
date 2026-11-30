@@ -34,7 +34,9 @@ export const SQL = {
   selectOwnershipByRid: "SELECT rid, owner FROM blast_requests WHERE rid = ?",
   selectRecent: "SELECT rid, status, created_at FROM blast_requests ORDER BY created_at DESC LIMIT ?",
   selectRecentForOwner: "SELECT rid, status, created_at FROM blast_requests WHERE owner = ? ORDER BY created_at DESC LIMIT ?",
-  insert: "INSERT INTO blast_requests (rid, status, created_at, last_checked_at, input_hash, result_tsv, owner) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(rid) DO UPDATE SET status = excluded.status, created_at = excluded.created_at, last_checked_at = excluded.last_checked_at, input_hash = excluded.input_hash, result_tsv = excluded.result_tsv, owner = excluded.owner",
+  // Ownership is IMMUTABLE: the upsert deliberately does not assign
+  // owner = excluded.owner, so a later submit can never steal an existing RID.
+  insert: "INSERT INTO blast_requests (rid, status, created_at, last_checked_at, input_hash, result_tsv, owner) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(rid) DO UPDATE SET status = excluded.status, created_at = excluded.created_at, last_checked_at = excluded.last_checked_at, input_hash = excluded.input_hash, result_tsv = excluded.result_tsv",
   updateStatus: "UPDATE blast_requests SET status = ?, last_checked_at = ? WHERE rid = ?",
   cacheResults: "UPDATE blast_requests SET result_tsv = ?, status = 'complete' WHERE rid = ?",
   selectConsentByToken: "SELECT token, input_hash, database, program, granted, expires_at, created_at, used_at, owner FROM blast_consents WHERE token = ?",
