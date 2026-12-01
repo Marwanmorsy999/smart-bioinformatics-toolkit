@@ -662,6 +662,46 @@ export async function onOrchestrationStatus(context) {
   return jsonResponse(await client.status(), 200, request);
 }
 
+function toStringArray(value) {
+  if (Array.isArray(value)) return value;
+  if (typeof value === "string" && value.trim()) return [value.trim()];
+  if (value === null || value === undefined) return [];
+  return value; // leave other types for strict validation to reject
+}
+
+function coerceOrchestrationArrays(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+  const out = { ...raw };
+  for (const key of ["clarifying_questions", "dataset_observations", "required_inputs",
+    "limitations", "expected_outputs"]) {
+    if (Object.prototype.hasOwnProperty.call(out, key)) out[key] = toStringArray(out[key]);
+  }
+  if (Array.isArray(out.proposed_steps)) {
+    out.proposed_steps = out.proposed_steps.map((step) => {
+      if (!step || typeof step !== "object" || Array.isArray(step)) return step;
+      const s = { ...step };
+      for (const key of ["expected_outputs", "scientific_assumptions",
+        "missing_prerequisites", "limitations"]) {
+        if (Object.prototype.hasOwnProperty.call(s, key)) s[key] = toStringArray(s[key]);
+      }
+      return s;
+    });
+  }
+  if (Array.isArray(out.tool_recommendations)) {
+    out.tool_recommendations = out.tool_recommendations.map((item) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return item;
+      return { ...item };
+    });
+  }
+  if (Array.isArray(out.sources_evidence)) {
+    out.sources_evidence = out.sources_evidence.map((item) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return item;
+      return { ...item };
+    });
+  }
+  return out;
+}
+
 // --------------------------------------------------------------- POST /reason
 
 export async function onOrchestrationReason(context) {
@@ -777,7 +817,13 @@ export async function onOrchestrationReason(context) {
     });
   }
 
-  const checked = validateOrchestrationResponse(outcome.raw);
+  // Defensive coercion: some real providers return string values where the
+  // contract requires arrays (e.g. a single limitation as a string). Coerce a
+  // scalar string into a one-element array so the model's phrasing is not
+  // silently dropped, while every value still has to pass strict validation.
+  // This is parsing normalization, not a fallback or fabrication.
+  const coerced = coerceOrchestrationArrays(outcome.raw);
+  const checked = validateOrchestrationResponse(coerced);
   if (!checked.valid) {
     return typedError({
       error: {

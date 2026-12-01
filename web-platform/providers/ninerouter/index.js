@@ -60,6 +60,30 @@ const MAX_MESSAGES = 20;
 const MAX_MESSAGE_CONTENT = 12000;
 const MAX_TOOL_DEFINITIONS = 32;
 
+// Extract a JSON object from model text that may be wrapped in markdown code
+// fences or preceded by prose. Returns the parsed object or throws. No value
+// is invented: only text already present in the model output is parsed.
+function parseJsonObject(text) {
+  const raw = String(text ?? "").trim();
+  if (!raw) throw new SyntaxError("empty response body");
+  // Fast path: pure JSON.
+  try { return JSON.parse(raw); } catch { /* try fenced extraction below */ }
+  // Fenced code block: ```json ... ``` or ``` ... ```
+  const fence = raw.match(/```(?:json|JSON)?\s*([\s\S]*?)```/);
+  if (fence && fence[1]) {
+    const candidate = fence[1].trim();
+    try { return JSON.parse(candidate); } catch { /* fall through */ }
+  }
+  // Last resort: first balanced {...} object in the text.
+  const start = raw.indexOf("{");
+  const end = raw.lastIndexOf("}");
+  if (start !== -1 && end > start) {
+    const candidate = raw.slice(start, end + 1);
+    try { return JSON.parse(candidate); } catch { /* fall through to throw */ }
+  }
+  throw new SyntaxError("no parseable JSON object in response");
+}
+
 // Server-controlled output-token bound. `max_tokens` is computed once in
 // createAdapter from env NINEROUTER_MAX_TOKENS ONLY; it can never be set from
 // a request or browser body, is always sent (never omitted), and applies to
@@ -731,7 +755,14 @@ export function createAdapter(env = {}, deps = {}) {
           output = await streamChat(payload, ctx);
         } else {
           output = await chat(payload, ctx);
-          if (isPlan && output.text) output.structured = JSON.parse(output.text);
+          if (isPlan && output.text) {
+            // Models frequently wrap JSON in markdown code fences despite the
+            // JSON-mode request. Strip a single fenced block (or any leading
+            // prose) before parsing; the result still has to pass the platform's
+            // strict structured-response validation. This is parsing, not a
+            // fallback: a non-JSON body still throws and fails closed.
+            output.structured = parseJsonObject(output.text);
+          }
         }
         const jobId = makeId(ctx, "router");
         const finalResult = result(payload, jobId, JOB_STATUS.SUCCEEDED, output, { submitted_at: submittedAt, ctx });
