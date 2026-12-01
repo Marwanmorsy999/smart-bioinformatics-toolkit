@@ -75,6 +75,10 @@ jobs:
       - name: Deploy existing staging Worker (never production)
         working-directory: web-platform
         run: npx wrangler@4.170.0 deploy --env staging --keep-vars --message "GitHub $GITHUB_SHA"
+      - name: Verify deployed application
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev/ -o "$RUNNER_TEMP/staging-index.html"
+          grep -q 'Smart Bioinformatics AI' "$RUNNER_TEMP/staging-index.html"
       - name: Record actual staging deployment
         working-directory: web-platform
         run: |
