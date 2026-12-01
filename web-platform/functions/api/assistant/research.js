@@ -90,7 +90,7 @@ const ASSOCIATION_SIGNALS = Object.freeze([
 ]);
 // Unambiguous identification wording. "species"/"organism" are deliberately
 // NOT enough: association questions routinely mention taxa or species.
-const EXPLICIT_IDENTIFICATION_PATTERN = /(?=.*\b(sequence|sequences|fasta|nucleotide|dna|rna|16s|rrna|accession|alignment|blast|blastn|homolog|homology|similarity)\b)(?=.*\b(homolog|homology|identify|identification|blastn|blast|similarity)\b)/i;
+export const EXPLICIT_IDENTIFICATION_PATTERN = /(?=.*\b(sequence|sequences|fasta|nucleotide|dna|rna|16s|rrna|accession|alignment|blast|blastn|homolog|homology|similarity)\b)(?=.*\b(homolog|homology|identify|identification|blastn|blast|similarity)\b)/i;
 
 // Association wording is detected directly from the question, independently
 // of the scored keyword classifier. This makes the planner fail closed even
@@ -706,6 +706,22 @@ function interpretStoredResult(result, question, access) {
   } else {
     unavailable.push(available("pcoa.variance_explained", "No ordination variance value is present in the stored result."));
   }
+  const pcoaCoordinates = Array.isArray(pcoa.coordinates) ? pcoa.coordinates : [];
+  for (const [index, coordinate] of pcoaCoordinates.slice(0, 3).entries()) {
+    push(`pcoa.coordinates[${index}].sample_id`, coordinate?.sample_id, `${stored}.pcoa`);
+    if (coordinate?.values && typeof coordinate.values === "object") {
+      for (const axis of ["PC1", "PC2", "PC3"]) {
+        if (Number.isFinite(coordinate.values[axis])) {
+          push(`pcoa.coordinates[${index}].${axis}`, coordinate.values[axis], `${stored}.pcoa.coordinates`);
+        }
+      }
+    }
+  }
+  if (pcoaCoordinates.length) {
+    observations.push(`Stored PCoA coordinates are present for ${pcoaCoordinates.length} sample(s); ordination positions are descriptive.`);
+  } else {
+    unavailable.push(available("pcoa.coordinates", "No PCoA coordinates are present in the stored result."));
+  }
 
   const byFeature = result.taxonomy?.by_feature && typeof result.taxonomy.by_feature === "object"
     ? result.taxonomy.by_feature : {};
@@ -720,6 +736,12 @@ function interpretStoredResult(result, question, access) {
   }
   if (!taxonomyKeys.length) {
     unavailable.push(available("taxonomy.by_feature", "No taxonomy assignments are present in the stored result."));
+  }
+  if (typeof result.taxonomy?.basis === "string" && result.taxonomy.basis.trim()) {
+    push("taxonomy.basis", result.taxonomy.basis, `${stored}.taxonomy`);
+  }
+  if (Array.isArray(result.provenance)) {
+    push("provenance.step_count", result.provenance.length, `${stored}.provenance`);
   }
 
   if (typeof result.integrity?.valid === "boolean") {
@@ -768,8 +790,8 @@ function interpretStoredResult(result, question, access) {
     run_id: String(result.run_id ?? ""),
     status,
     access: access === "public_demo" ? "public_demo" : "private_owner",
-    evidence: cap(evidence, 40),
-    observations: cap(observations, 12),
+    evidence: cap(evidence, 80),
+    observations: cap(observations, 20),
     statistical_findings: statisticalFindings,
     interpretations: cap(interpretations, 10),
     hypotheses: [],

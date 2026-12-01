@@ -124,6 +124,8 @@ function invalidateWorkflowState({ clearRoster = true } = {}) {
   state.datasets = [];
   state.runs = [];
   state.assistantLoadedFor = null;
+  const assistantTimeline = document.getElementById("wb-assistant-timeline");
+  if (assistantTimeline) assistantTimeline.replaceChildren();
   if (clearRoster) {
     state.projects = [];
     state.projectCounts = {};
@@ -1356,8 +1358,10 @@ async function runOrchestration() {
     timeline("Verified app facts · request", "", [`Structured question: ${question}`]);
     let result;
     try {
+      const body = { question, project: state.currentProjectId };
+      if (typeof state.openRunId === "string" && D.isStudioRunId(state.openRunId)) body.result_run = state.openRunId;
       result = await apiRaw("/api/assistant/orchestration/reason", {
-        method: "POST", body: { question, project: state.currentProjectId }
+        method: "POST", body
       });
     } catch (error) {
       result = { ok: false, status: 0, error: `Request failed: ${error?.message ?? error}`, body: null };
@@ -1471,8 +1475,42 @@ function renderOrchestration(output, body) {
   output.append(header);
   setText("wb-orch-header", "Structured plan");
 
-  // ---- model-generated explanation (unverified) ------------------------
-  const generatedSection = orchSection(output, "Model-generated explanation — unverified", "wb-orch-generated");
+  // ---- evidence considered (compact, expandable) -----------------------
+  const evidenceSection = orchSection(output, "Evidence considered", "wb-orch-evidence");
+  const evidenceDetails = document.createElement("details");
+  evidenceDetails.className = "wb-orch-evidence-details";
+  const evidenceSummary = document.createElement("summary");
+  evidenceSummary.textContent = "Evidence considered (expand)";
+  evidenceDetails.append(evidenceSummary);
+  const evidenceList = el("ul", "wb-orch-list wb-orch-evidence-list");
+  const contextObs = Array.isArray(view?.context?.result_observations) ? view.context.result_observations : [];
+  for (const item of contextObs) {
+    const li = document.createElement("li");
+    li.textContent = `verified evidence: ${item}`;
+    evidenceList.append(li);
+  }
+  const generatedObs = Array.isArray(generated?.dataset_observations) ? generated.dataset_observations : [];
+  for (const item of generatedObs) {
+    const li = document.createElement("li");
+    li.textContent = `model-noted observation (unverified): ${item}`;
+    evidenceList.append(li);
+  }
+  const generatedSources = Array.isArray(generated?.sources_evidence) ? generated.sources_evidence : [];
+  for (const item of generatedSources) {
+    const li = document.createElement("li");
+    li.textContent = `source (model-cited, unverified): ${item?.ref ?? "unknown"}${item?.note ? ` — ${item.note}` : ""}`;
+    evidenceList.append(li);
+  }
+  if (!evidenceList.childElementCount) {
+    const li = document.createElement("li");
+    li.textContent = "No evidence observations returned; nothing was invented.";
+    evidenceList.append(li);
+  }
+  evidenceDetails.append(evidenceList);
+  evidenceSection.append(evidenceDetails);
+
+  // ---- scientific interpretation (AI-generated, unverified) ------------
+  const generatedSection = orchSection(output, "Scientific interpretation (AI-generated, unverified)", "wb-orch-generated");
   generatedSection.append(el("p", "wb-note",
     "Model-generated phrasing only. NOT verified app facts, NOT scientific evidence, NOT approval or consent; nothing was submitted or executed."));
   if (generatedView) {
@@ -1484,8 +1522,8 @@ function renderOrchestration(output, body) {
     generatedSection.append(el("p", "wb-note warn", "no model generated; verified app facts only."));
   }
 
-  // ---- verified app facts ----------------------------------------------
-  const factsSection = orchSection(output, "Verified app facts", "wb-orch-verified");
+  // ---- what the data shows (verified app facts) ------------------------
+  const factsSection = orchSection(output, "What the data shows (verified app facts)", "wb-orch-verified");
   factsSection.append(orchBadge("verified", "server/catalog state"));
   if (view) {
     const facts = el("ul", "wb-orch-list");
@@ -1566,8 +1604,8 @@ function renderOrchestration(output, body) {
     toolSection.append(whyList);
   }
 
-  // ---- missing requirements --------------------------------------------
-  const missingSection = orchSection(output, "Missing requirements", "wb-orch-missing");
+  // ---- missing information ---------------------------------------------
+  const missingSection = orchSection(output, "Missing information", "wb-orch-missing");
   const missingList = el("ul", "wb-orch-list");
   const addMissing = (text) => { const li = document.createElement("li"); li.textContent = text; missingList.append(li); };
   for (const input of view?.required_inputs ?? []) addMissing(`required input: ${input}`);
@@ -1575,6 +1613,29 @@ function renderOrchestration(output, body) {
   for (const question of view?.clarifying_questions ?? []) addMissing(`clarifying question: ${question}`);
   if (!missingList.childElementCount) addMissing("none reported; inputs are still verified before approval");
   missingSection.append(missingList);
+
+  // ---- what cannot yet be concluded ------------------------------------
+  const cannotSection = orchSection(output, "What cannot yet be concluded", "wb-orch-cannot");
+  const cannotList = el("ul", "wb-orch-list");
+  const addCannot = (text) => { const li = document.createElement("li"); li.textContent = text; cannotList.append(li); };
+  for (const input of view?.required_inputs ?? []) addCannot(`required input not yet supplied: ${input}`);
+  for (const step of steps) for (const miss of (Array.isArray(step.missing_prerequisites) ? step.missing_prerequisites : [])) addCannot(`${step.tool_id ?? "step"}: ${miss}`);
+  for (const limitation of (Array.isArray(view?.limitations) ? view.limitations : [])) addCannot(`limitation: ${limitation}`);
+  if (generated?.limitations) for (const limitation of (Array.isArray(generated.limitations) ? generated.limitations : [])) addCannot(`model-noted limitation (unverified): ${limitation}`);
+  if (!cannotList.childElementCount) addCannot("none reported; inputs are still verified before approval");
+  cannotSection.append(cannotList);
+
+  // ---- suggested next analyses -----------------------------------------
+  const suggestedSection = orchSection(output, "Suggested next steps (suggested next analyses)", "wb-orch-suggested");
+  const suggestedList = el("ul", "wb-orch-list");
+  const followupQuestions = D.orchestrationFollowUps(body, 6);
+  for (const question of followupQuestions) {
+    const li = document.createElement("li");
+    li.textContent = question;
+    suggestedList.append(li);
+  }
+  if (!suggestedList.childElementCount) suggestedList.append(el("li", "", "No suggested follow-up questions returned."));
+  suggestedSection.append(suggestedList);
 
   // ---- execution status -------------------------------------------------
   const executionSection = orchSection(output, "Execution status", "wb-orch-execution");

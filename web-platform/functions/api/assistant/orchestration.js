@@ -46,7 +46,7 @@ const ASSOCIATION_NOTE =
   + "A genuine per-feature abundance table, sample metadata and a defined outcome or explanatory variable are required; "
   + "no suitable registered association/differential-abundance tool exists, so no analysis is proposed or executed.";
 
-const EXPLICIT_IDENTIFICATION_PATTERN = /(?=.*\b(sequence|sequences|fasta|nucleotide|dna|rna|16s|rrna|accession|alignment|blast|blastn|homolog|homology|similarity)\b)(?=.*\b(homolog|homology|identify|identification|blastn|blast|similarity)\b)/i;
+export const EXPLICIT_IDENTIFICATION_PATTERN = /(?=.*\b(sequence|sequences|fasta|nucleotide|dna|rna|16s|rrna|accession|alignment|blast|blastn|homolog|homology|similarity)\b)(?=.*\b(homolog|homology|identify|identification|blastn|blast|similarity)\b)/i;
 const FORBIDDEN_BODY_KEYS = Object.freeze(["owner", "researcher_id", "user_id"]);
 
 // --------------------------------------------------------- context minimization
@@ -204,6 +204,24 @@ async function boundedResultObservations(request, env, runId) {
       ? result.pcoa.variance_explained : {};
     for (const axis of ["PC1", "PC2", "PC3"]) {
       if (Number.isFinite(variance[axis])) observations.push(`Stored PCoA ${axis} variance explained: ${variance[axis]}`);
+    }
+    const pcoaCoordinates = Array.isArray(result.pcoa?.coordinates) ? result.pcoa.coordinates : [];
+    for (const coordinate of pcoaCoordinates.slice(0, 3)) {
+      if (coordinate && typeof coordinate.sample_id !== "undefined"
+          && coordinate.values && typeof coordinate.values === "object") {
+        for (const axis of ["PC1", "PC2", "PC3"]) {
+          if (Number.isFinite(coordinate.values[axis])) {
+            observations.push(`Stored PCoA coordinate for ${coordinate.sample_id} on ${axis}: ${coordinate.values[axis]}`);
+          }
+        }
+      }
+    }
+    if (pcoaCoordinates.length) observations.push(`Stored PCoA coordinates reported: ${pcoaCoordinates.length}`);
+    if (typeof result.taxonomy?.basis === "string" && result.taxonomy.basis.trim()) {
+      observations.push(`Stored taxonomy basis: ${result.taxonomy.basis}`);
+    }
+    if (Array.isArray(result.provenance)) {
+      observations.push(`Stored workflow provenance steps: ${result.provenance.length}`);
     }
 
     const byFeature = (result.taxonomy && typeof result.taxonomy.by_feature === "object")
