@@ -1,0 +1,386 @@
+/* ============================================================================
+   Smart Bioinformatics AI — research-system.css
+   ----------------------------------------------------------------------------
+   Cohesive design-system overlay loaded LAST on every page.
+
+   It does NOT replace tokens.css / main.css / components.css / per-page CSS;
+   it refines a single, calm "precision instrument bench" system across the
+   whole researcher-facing app:
+
+     · typography hierarchy & numeric data treatment
+     · spacing rhythm
+     · one navigation shell (accessible mobile, focus, current page)
+     · layout & responsive behaviour (320 → 1440, no horizontal overflow)
+     · interaction states (hover / active / focus-visible / disabled)
+     · keyboard focus & reduced-motion
+     · hierarchy polish for panels, tables, forms, workflows
+
+   No external fonts, images or CDNs. No inline styles. CSP style-src 'self'.
+   Scientific markup, element IDs, labels and caveats are untouched.
+   ========================================================================== */
+
+/* ---------------------------------------------------------------- tokens -- */
+:root {
+  /* Reinforce a single restrained scientific palette on top of tokens.css. */
+  --rs-measure: 70ch;                 /* reading measure                     */
+  --rs-page-max: var(--maxw, 1180px);
+  --rs-gutter: clamp(var(--space-4, 16px), 4vw, var(--space-8, 32px));
+  --rs-section-y: clamp(var(--space-8, 32px), 5vw, var(--space-16, 64px));
+
+  /* Elevation stays hairline-led; a single soft shadow for raised panels.   */
+  --rs-shadow-raised: 0 1px 2px rgba(16, 37, 46, .04), 0 8px 24px rgba(16, 37, 46, .05);
+
+  /* Type */
+  --rs-fs-xs: var(--fs-200, .75rem);
+  --rs-fs-sm: var(--fs-300, .8125rem);
+  --rs-fs-md: var(--fs-400, .875rem);
+  --rs-fs-base: var(--fs-500, 1rem);
+  --rs-fs-lg: var(--fs-600, 1.125rem);
+  --rs-numeric: tabular-nums;
+
+  --rs-ease: var(--ease-standard, cubic-bezier(.2, .7, .3, 1));
+  --rs-dur: var(--dur-fast, 120ms);
+}
+
+/* ------------------------------------------------------------- foundation -- */
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--doc-bg, #eef2f4);
+  color: var(--ink, #16252e);
+  font-family: var(--font-ui, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+  line-height: var(--lh-body, 1.6);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: clip;                 /* never scroll horizontally at 320px    */
+}
+
+/* Never let a page introduce horizontal scroll. */
+img, svg, video, canvas, iframe { max-width: 100%; }
+
+/* Long technical identifiers, hashes and URLs wrap instead of overflowing. */
+:where(code, kbd, samp, pre, .mono, .wb-mono, .artifact-link, [data-wb-project-link]) {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+::selection { background: var(--accent-tint, #e6f0f0); color: var(--ink, #16252e); }
+
+[hidden] { display: none !important; }
+
+/* Visible skip link (existing) — keep it on top and readable. */
+.skip-link { z-index: 1000; }
+
+/* ------------------------------------------------------------ typography -- */
+:where(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-ui, inherit);
+  font-weight: var(--fw-semibold, 650);
+  line-height: var(--lh-tight, 1.15);
+  letter-spacing: var(--tracking-tight, -.025em);
+  color: var(--ink, #16252e);
+  text-wrap: balance;
+}
+
+h1 { font-size: var(--fs-900, clamp(2rem, 3.2vw, 2.75rem)); }
+h2 { font-size: var(--fs-800, 1.75rem); }
+h3 { font-size: var(--fs-700, 1.375rem); }
+
+:where(p, li, dd, dt, td, th, small, label, summary) { text-wrap: pretty; }
+
+/* Lead paragraphs stay within a readable measure. */
+:where(.section-lede, .hero-description, .wb-lede, .lede, .section-intro) {
+  max-width: var(--rs-measure);
+}
+
+.eyebrow,
+.section-kicker,
+.wb-eyebrow,
+.stage-label,
+.wb-req {
+  font-size: var(--rs-fs-xs);
+  font-weight: var(--fw-semibold, 650);
+  letter-spacing: var(--tracking-caps, .12em);
+  text-transform: uppercase;
+}
+
+/* Tabular numeric data everywhere it appears. */
+:where(
+  .num, .numeric, .wb-mono, .mono, code, kbd, samp,
+  .summary-card strong, .stat-value, td[data-numeric], .wb-kv dd,
+  .result-status, .pill, .status-badge, .wb-status-chip
+) { font-variant-numeric: var(--rs-numeric); }
+
+/* ----------------------------------------------------- navigation shell --- */
+.topbar.app-header,
+.topbar {
+  /* Keep existing sticky shell; refine spacing + a calm translucent surface. */
+  min-height: 64px;
+  gap: var(--space-4, 16px);
+  padding-inline: var(--rs-gutter);
+  background: color-mix(in srgb, var(--surface, #fff) 92%, transparent);
+  backdrop-filter: saturate(1.05) blur(6px);
+  border-bottom: var(--border-hairline, 1px solid var(--line, #d3dde1));
+}
+
+/* If backdrop-filter is unsupported, fall back to an opaque surface. */
+@supports not (backdrop-filter: blur(1px)) {
+  .topbar { background: var(--surface, #fff); }
+}
+
+.brand { min-width: 0; }
+
+/* One consistent nav rhythm. Existing aria-current / .active marking kept. */
+.top-nav {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.top-nav a {
+  position: relative;
+  border-radius: var(--radius-2, 3px);
+  transition:
+    color var(--rs-dur) var(--rs-ease),
+    background var(--rs-dur) var(--rs-ease),
+    border-color var(--rs-dur) var(--rs-ease);
+}
+
+.top-nav a:focus-visible { outline-offset: 3px; }
+
+/* Mobile: nav becomes a labelled panel; never overflows at 320px. */
+@media (max-width: 640px) {
+  .topbar { flex-wrap: wrap; }
+  .top-nav { max-height: min(70vh, 32rem); overflow-y: auto; }
+  .top-nav a { padding-block: var(--space-3, 12px); }
+}
+
+.nav-toggle {
+  /* 44px minimum touch target. */
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  transition: background var(--rs-dur) var(--rs-ease), border-color var(--rs-dur) var(--rs-ease);
+}
+.nav-toggle[aria-expanded="true"] { background: var(--surface-2, #f5f8f9); border-color: var(--line-strong, #b3c3c9); }
+
+/* -------------------------------------------------------------- buttons --- */
+:where(
+  .primary-button, .primary-link, .secondary-button, .secondary-link,
+  .quiet-button, .text-button, .text-link, .card-link,
+  .wb-btn, .wb-chip, .wb-tab, .chip, .tool-nav, .nav-start-action,
+  .nav-toggle, button
+) {
+  transition:
+    color var(--rs-dur) var(--rs-ease),
+    background var(--rs-dur) var(--rs-ease),
+    border-color var(--rs-dur) var(--rs-ease),
+    box-shadow var(--rs-dur) var(--rs-ease),
+    transform var(--rs-dur) var(--rs-ease);
+}
+
+/* Active press feedback for primary actions. */
+:where(.primary-button, .primary-link, .wb-btn.primary, .nav-start-action):not(:disabled):not([aria-disabled="true"]):active {
+  transform: translateY(1px);
+}
+
+/* Disabled controls read as inert, not broken. */
+:where(button, .primary-button, .secondary-button, .quiet-button, .wb-btn, .wb-chip, .wb-tab, input, select, textarea):disabled,
+[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+/* -------------------------------------------------------- keyboard focus -- */
+/* One consistent, high-contrast focus ring; never rely on colour alone. */
+:where(
+  a, button, input, select, textarea, summary, details,
+  [tabindex], [role="button"], [role="tab"], [role="link"]
+):focus-visible {
+  outline: 3px solid var(--focus, #0d5254);
+  outline-offset: 2px;
+  border-radius: var(--radius-1, 2px);
+}
+
+/* Keep existing footer-on-dark exception intact (components.css). */
+
+/* Remove mouse-click outlines but keep keyboard focus. */
+:focus:not(:focus-visible) { outline: none; }
+
+/* -------------------------------------------------------------- sections -- */
+.section-block,
+.how-section { padding-block: var(--rs-section-y); }
+
+.section-block > *,
+.how-section > * { max-width: var(--rs-page-max); margin-inline: auto; }
+
+.section-heading { gap: var(--space-4, 16px); }
+
+/* --------------------------------------------------------------- panels --- */
+:where(.info-card, .capability-card, .workflow-stage, .wb-panel, .wb-rail-panel, .panel, .research-card) {
+  min-width: 0;
+}
+
+:where(.info-card, .capability-card) {
+  box-shadow: none;
+  transition: border-color var(--rs-dur) var(--rs-ease), box-shadow var(--rs-dur) var(--rs-ease), transform var(--rs-dur) var(--rs-ease);
+}
+:where(.info-card, .capability-card):hover { border-color: var(--line-strong, #b3c3c9); }
+
+/* Capability cards: align footers, keep honest availability badges. */
+.capability-card { display: flex; flex-direction: column; }
+
+/* ------------------------------------------------------------- workflow --- */
+.workflow-stage { min-width: 0; }
+
+/* ---------------------------------------------------------------- tables --- */
+.table-wrap, .wb-table-scroll, .table-scroll { overflow-x: auto; }
+
+:where(table) { border-collapse: collapse; }
+
+/* ----------------------------------------------------------------- forms --- */
+:where(input, select, textarea, button) { font: inherit; }
+
+:where(
+  input[type="text"], input[type="search"], input[type="email"], input[type="password"],
+  input[type="number"], input[type="url"], input[type="tel"], select, textarea
+) {
+  max-width: 100%;
+}
+
+textarea { resize: vertical; }
+
+/* Scientific/technical inputs use monospace. */
+:where(textarea, input[type="text"], input[type="search"]) { font-variant-numeric: normal; }
+
+/* ------------------------------------------------------- responsive grids -- */
+@media (max-width: 720px) {
+  .capability-grid,
+  .steps-grid,
+  .footer-grid { grid-template-columns: 1fr !important; }
+}
+
+/* Prevent long unbroken content from forcing overflow at 320px. */
+.section-block, .how-section, main, .wb-main, .assistant-main, .app-view { min-width: 0; }
+
+/* --------------------------------------------------------- reduced motion -- */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ============================================================================
+   HOME — research workbench hero
+   ========================================================================== */
+.hero { border-bottom: var(--border-hairline, 1px solid var(--line, #d3dde1)); }
+
+.hero-inner { padding-block: var(--rs-section-y); }
+
+/* Two-column workbench hero on wide screens; single column when narrow. */
+.hero.has-context .hero-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+  gap: var(--space-8, 32px);
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .hero.has-context .hero-inner { grid-template-columns: 1fr; }
+}
+
+/* Context panel inside hero: real facts only, never invented data. */
+.hero-context {
+  background: var(--surface, #fff);
+  border: var(--border-hairline, 1px solid var(--line, #d3dde1));
+  border-radius: var(--radius-3, 4px);
+  padding: var(--space-5, 20px);
+  min-width: 0;
+  box-shadow: var(--rs-shadow-raised);
+}
+
+.hero-context h2 {
+  font-size: var(--rs-fs-lg);
+  margin: 0 0 var(--space-3, 12px);
+}
+
+.hero-context ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2, 8px); }
+.hero-context li {
+  display: flex; gap: var(--space-3, 12px); align-items: flex-start;
+  padding: var(--space-2, 8px) 0;
+  border-top: var(--border-soft, 1px solid var(--line-soft, #e6edef));
+  font-size: var(--rs-fs-sm); color: var(--ink-2, #334750);
+}
+.hero-context li:first-child { border-top: 0; }
+.hero-context li svg { flex: 0 0 18px; width: 18px; height: 18px; margin-top: 2px; color: var(--accent, #176b6e); }
+
+/* ============================================================================
+   WORKBENCH — calmer hierarchy, grouped panels, sticky shell
+   ========================================================================== */
+
+/* Workbench keeps its dark scoped palette (workbench.css); add hierarchy. */
+.wb-app .topbar { background: var(--wb-surface, #111b20); border-bottom-color: var(--wb-line, #26333b); backdrop-filter: none; }
+
+.wb-app main.wb-main { padding-top: var(--space-5, 20px); }
+
+.wb-page-head,
+.wb-project-head {
+  border-bottom: var(--border-hairline, 1px solid var(--wb-line, #26333b));
+  padding-bottom: var(--space-4, 16px);
+  margin-bottom: var(--space-5, 20px);
+}
+
+.wb-app :where(.wb-panel, .wb-rail-panel) { min-width: 0; }
+
+.wb-app :where(.wb-tabpanel) { padding-top: var(--space-4, 16px); }
+
+/* Workbench dense sections get a consistent rhythm; nothing is removed. */
+.wb-app section + section { margin-top: var(--space-5, 20px); }
+
+/* Make the "extremely dense" assistant pane read as a distinct surface. */
+.wb-app .wb-assistant-pane { min-width: 0; }
+
+/* ============================================================================
+   ASSISTANT — serious research workspace
+   ========================================================================== */
+.assistant-shell { min-width: 0; }
+.assistant-main { min-width: 0; }
+
+/* ============================================================================
+   Focus restoration helper for JS-managed regions.
+   ========================================================================== */
+:where([tabindex="-1"]):focus { outline: none; }
+
+/* ============================================================================
+   Print — keep scientific content readable.
+   ========================================================================== */
+@media print {
+  .topbar, .nav-toggle, .site-footer, .nav-start-action { display: none !important; }
+  body { background: #fff; color: #000; }
+}
+
+
+/* Index tool chooser: spacing moved out of inline styles. */
+.tool-layout[data-tool-chooser] { margin-top: var(--space-5, 20px); }
+.tool-hint { align-self: center; margin: 0; }
+.hero-context-foot { margin: var(--space-3, 12px) 0 0; font-size: var(--rs-fs-sm); }
+
+
+
+/* Workbench shell hierarchy (wrappers; no scientific content changed). */
+.wb-app .wb-shell { display: block; }
+.wb-app .wb-appbar { margin-bottom: var(--space-4, 16px); }
+.wb-app .wb-section { scroll-margin-top: 88px; }
+.wb-app .wb-section > header + * { margin-top: var(--space-4, 16px); }
+
