@@ -1359,7 +1359,9 @@ async function runOrchestration() {
     let result;
     try {
       const body = { question, project: state.currentProjectId };
-      if (typeof state.openRunId === "string" && D.isStudioRunId(state.openRunId)) body.result_run = state.openRunId;
+      const resultRunInput = $("wb-orch-result-run")?.value?.trim();
+      if (resultRunInput && D.isStudioRunId(resultRunInput)) body.result_run = resultRunInput;
+      else if (typeof state.openRunId === "string" && D.isStudioRunId(state.openRunId)) body.result_run = state.openRunId;
       result = await apiRaw("/api/assistant/orchestration/reason", {
         method: "POST", body
       });

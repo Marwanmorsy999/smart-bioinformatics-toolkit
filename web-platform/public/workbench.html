@@ -413,6 +413,8 @@
               <p class="wb-note">Ask for a structured plan. Nothing is approved or executed; any model-generated text is unverified phrasing, never scientific evidence, approval or consent; provider may be unavailable; approval happens in the AI research workspace and external egress needs separate scoped consent.</p>
               <label for="wb-orch-question">Question for structured plan</label>
               <input id="wb-orch-question" type="text" maxlength="2000">
+              <label for="wb-orch-result-run">Stored result reference (optional, job_ id)</label>
+              <input id="wb-orch-result-run" type="text" maxlength="24" placeholder="job_a8817e35d7534d98">
               <button id="wb-orch-run" class="wb-btn" type="button">Request structured plan</button>
               <div id="wb-orch-output" hidden aria-live="polite"></div>
               <div id="wb-orch-followups" class="wb-button-row wrap" aria-label="Suggested follow-up questions"></div>
