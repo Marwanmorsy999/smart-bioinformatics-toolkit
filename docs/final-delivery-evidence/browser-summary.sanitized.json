@@ -1,0 +1,42 @@
+{
+  "desktop": {
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "url": "http://127.0.0.1:8740/workbench?project=proj_ad23fedde42b56ac&view=assistant",
+    "session": "[redacted]",
+    "banner": "A real model provider is reported as available. Any generated text is unverified phrasing, not a measurement.",
+    "orchestrationStatus": "Orchestration provider status: reported available",
+    "provider": "Model provider: reported available · service ninerouter",
+    "generated": [
+      "The stored result context indicates a successful microbiome run with 34 samples and 702 ASVs. Alpha diversity (Shannon) varies between 2.63 (L1S105) and 3.23 (L1S257), suggesting moderate evenness. Beta diversity (Bray-Curtis) shows PC1 explaining 50.6% variance, indicating strong sample differentiation. Three taxonomy assignments are highlighted: Bacteroides (0.999), Neisseria (0.978), and Streptococcus (0.999). These are high-confidence assignments to specific genera, likely representing dominant taxa. No metadata (e.g., treatment, timepoint) is provided to explain variance. Next analyses should include: (1) validating input FASTA/FASTQ, (2) profiling sequence stats, (3) retrieving stored microbiome results for deeper sample comparison, and (4) optionally aligning representative sequences for phylogenetic context.",
+      "Clarifying questions: Are there metadata fields (e.g., treatment, sampling time, site) that should explain PC1/PC2 variance? Which specific samples or ASVs are of primary interest for phylogenetic context? Is the goal to compare samples statistically or to place ASVs in evolutionary context?",
+      "Tool recommendations: microbiome.validate: Ensures raw data integrity before any downstream analysis; prerequisite for confidence in stored results.; sequence-stats.profile: Provides quick compositional and length statistics to detect outliers or technical artifacts in ASV sequences.; microbiome.get_result: Retrieves the full stored sample-by-sample results without re-running; enables direct comparison of diversity metrics.; phylogenetics.workflow: Adds evolutionary context to taxonomic assignments; helps interpret whether high-diversity samples contain phylogenetically distinct or clustered ASVs."
+    ],
+    "verified": "What the data shows (verified app facts)server/catalog statePlan status: incompleteTool catalog: 1.0.0-m7.4Context sources: /api/assistant/context; /api/tools/catalog; /api/assistant/interpretContext shortened: yesQuestion type: result_interpretationDataset: none boundObjective: Deterministic catalog plan for a result_interpretation questionStructured reply: validated",
+    "evidence": "Verified evidence: Stored result status: succeededVerified evidence: Stored result sample count: 34Verified evidence: Stored result ASV/feature count: 702Verified evidence: Stored result assignable reads: 134820Verified evidence: Stored result representative sequence count: 702Verified evidence: Stored alpha diversity (Shannon) for L1S105: 2.630248Verified evidence: Stored observed features for L1S105: 60Verified evidence: Stored alpha diversity (Shannon) for L1S140: 2.625563Verified evidence: Stored observed features for L1S140: 62Verified evidence: Stored alpha diversity (Shannon) for L1S208: 3.09656Verified evidence: Stored observed features for L1S208: 82Verified evidence: Stored alpha diversity (Shannon) for L1S257: 3.230905Verified evidence: Stored observed features for L1S257: 74Verified evidence: Stored alpha diversity (Shannon) for L1S281: 3.169583Verified evidence: Stored observed features for L1S281: 69Verified evidence: Stored alpha diversity samples reported: 5Verified evidence: Stored beta diversity metric: bray_curtisVerified evidence: Stored beta diversity samples reported: 34Verified evidence: Stored PCoA PC1 variance explained: 0.506088Verified evidence: Stored PC",
+    "planStatus": 4,
+    "errors": []
+  },
+  "mobile": {
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "url": "http://127.0.0.1:8740/workbench?project=proj_ad23fedde42b56ac&view=assistant",
+    "session": "[redacted]",
+    "banner": "A real model provider is reported as available. Any generated text is unverified phrasing, not a measurement.",
+    "orchestrationStatus": "Orchestration provider status: reported available",
+    "provider": "Model provider: reported available · service ninerouter",
+    "generated": [
+      "The provided server context contains stored microbiome results (34 samples, 702 ASVs) but metadata indicates dataset_count and run_count are 0, and datasets/runs arrays are empty. This prevents linking specific biological metadata to the observations. The stored alpha diversity shows sample L1S208 with a Shannon index of 3.09656 and 82 observed features, which is higher than L1S105 (Shannon 2.630248, 60 observed features). Beta diversity analysis via Bray-Curtis yields PC1 variance of 0.506088, indicating that a substantial portion of the inter-sample variation is captured by the first principal coordinate. The three top taxonomy assignments (Bacteroides, Neisseria, Streptococcus) are interpretations of the stored result and have high confidence scores but are not definitive species identifications. Because no user-provided metadata is attached to the project, we cannot determine if sample differences reflect biological variables (e.g., diet, time, treatment) or unmeasured confounders. The observations are consistent with a highly diverse Bacteroides-dominated microbiome, but this remains a hypothesis pending the linking of sample metadata.",
+      "Clarifying questions: What metadata (e.g., sample ID mapping, collection date, treatment group, host phenotype) is associated with the 34 samples? Are there specific samples of interest (e.g., case vs. control) that you want to test for differential abundance?",
+      "Tool recommendations: microbiome.get_result: Allows the user to retrieve the full stored 16S result and verify the 702 ASVs and 34 sample counts without re-submitting to a provider.; sequence-stats.profile: Summarizes the FASTA records to check GC% and N50, which can be used to assess the quality of the 16S representative sequences.; phylogenetics.report: Bundles the inputs and tool versions into a reproducible report, which is essential for documenting the phylogenetic hypothesis generated from the 16S data."
+    ],
+    "verified": "What the data shows (verified app facts)server/catalog statePlan status: incompleteTool catalog: 1.0.0-m7.4Context sources: /api/assistant/context; /api/tools/catalog; /api/assistant/interpretContext shortened: yesQuestion type: result_interpretationDataset: none boundObjective: Deterministic catalog plan for a result_interpretation questionStructured reply: validated",
+    "evidence": "Verified evidence: Stored result status: succeededVerified evidence: Stored result sample count: 34Verified evidence: Stored result ASV/feature count: 702Verified evidence: Stored result assignable reads: 134820Verified evidence: Stored result representative sequence count: 702Verified evidence: Stored alpha diversity (Shannon) for L1S105: 2.630248Verified evidence: Stored observed features for L1S105: 60Verified evidence: Stored alpha diversity (Shannon) for L1S140: 2.625563Verified evidence: Stored observed features for L1S140: 62Verified evidence: Stored alpha diversity (Shannon) for L1S208: 3.09656Verified evidence: Stored observed features for L1S208: 82Verified evidence: Stored alpha diversity (Shannon) for L1S257: 3.230905Verified evidence: Stored observed features for L1S257: 74Verified evidence: Stored alpha diversity (Shannon) for L1S281: 3.169583Verified evidence: Stored observed features for L1S281: 69Verified evidence: Stored alpha diversity samples reported: 5Verified evidence: Stored beta diversity metric: bray_curtisVerified evidence: Stored beta diversity samples reported: 34Verified evidence: Stored PCoA PC1 variance explained: 0.506088Verified evidence: Stored PC",
+    "planStatus": 3,
+    "errors": []
+  }
+}

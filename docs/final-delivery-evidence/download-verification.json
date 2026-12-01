@@ -1,0 +1,11 @@
+{
+  "download_evidence_from_committed_acceptance": true,
+  "file": "feature-table.tsv",
+  "bytes": 72865,
+  "sha256": "ba92b7020d63f5679c43c79832f9c6a2c244faed2b4ef824fdec746b06c0f697",
+  "pages_http_200": 24,
+  "pages_with_console_errors_note": "Pre-existing non-blocking homepage CSP inline-style notice + 409 on an intentionally empty local instance; not fabricated results.",
+  "columns_note": "One feature identifier + 34 samples = 35 columns (consistent with 34-sample result); independent re-derivation requires the downloaded table, which is not re-committed here.",
+  "source": "docs/acceptance/evidence/results.json",
+  "source_sha256": "4524bbfee8495ee2937b2bcd1209c329c3d399c138f780e10ba6967966442cab"
+}

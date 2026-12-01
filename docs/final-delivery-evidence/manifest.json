@@ -1,0 +1,119 @@
+{
+  "generated_for": "Smart Bioinformatics AI v1 final delivery evidence report",
+  "release_branch": "release/smart-bioinformatics-ai-v1",
+  "final_commit": "b34cc3ddedf1ab8e84e3462967fe07a3fc04d0dd4",
+  "original_application_modified": false,
+  "scientific_execution_performed": false,
+  "paid_requests_made_for_this_report": false,
+  "sanitization": "Emails, bearer tokens, cookies, session values and secrets are redacted in sanitized copies. Original safe artifacts are included verbatim; source_sha256 records the original file hash.",
+  "verified_evidence_item_count": 10,
+  "items": [
+    {
+      "filename": "flagship-desktop.png",
+      "shipped_path": "docs/final-delivery-evidence/flagship-desktop.png",
+      "source_path": "D:\\DevCache\\Temp\\sbi-ai-release\\web-platform\\evidence-final\\flagship-desktop.png",
+      "evidence_type": "screenshot",
+      "description": "Real Chromium capture, Workbench assistant, desktop 1440x900, real authenticated session + genuine model output + validated structured plan.",
+      "bytes": 395819,
+      "sha256": "41a7dc368cbb05291d419622293992bdb15999f621c161d9a53d6592a6acbc53",
+      "source_sha256": "41a7dc368cbb05291d419622293992bdb15999f621c161d9a53d6592a6acbc53",
+      "sanitized": false
+    },
+    {
+      "filename": "flagship-mobile.png",
+      "shipped_path": "docs/final-delivery-evidence/flagship-mobile.png",
+      "source_path": "D:\\DevCache\\Temp\\sbi-ai-release\\web-platform\\evidence-final\\flagship-mobile.png",
+      "evidence_type": "screenshot",
+      "description": "Real Chromium capture, Workbench assistant, mobile 390x844.",
+      "bytes": 316141,
+      "sha256": "d09ec8642018120405ad08678e7e812ff6cdd02b83309f86b2ca89e46dd110f4",
+      "source_sha256": "d09ec8642018120405ad08678e7e812ff6cdd02b83309f86b2ca89e46dd110f4",
+      "sanitized": false
+    },
+    {
+      "filename": "browser-summary.original.json",
+      "shipped_path": "docs/final-delivery-evidence/browser-summary.original.json",
+      "source_path": "D:\\DevCache\\Temp\\sbi-ai-release\\web-platform\\evidence-final\\browser-summary.json",
+      "evidence_type": "browser-evidence",
+      "description": "Committed redacted browser summary (original, verbatim).",
+      "bytes": 8188,
+      "sha256": "2627b7df9ad8ce7367c9c8e682d380250b03b090a36dca36b12bc1f8d3b700b5",
+      "source_sha256": "2627b7df9ad8ce7367c9c8e682d380250b03b090a36dca36b12bc1f8d3b700b5",
+      "sanitized": false
+    },
+    {
+      "filename": "browser-summary.sanitized.json",
+      "shipped_path": "docs/final-delivery-evidence/browser-summary.sanitized.json",
+      "source_path": "D:\\DevCache\\Temp\\sbi-ai-release\\web-platform\\evidence-final\\browser-summary.json",
+      "evidence_type": "browser-evidence",
+      "description": "Sanitized browser summary (emails/tokens/secrets redacted).",
+      "bytes": 8040,
+      "sha256": "dc5a3a23565a4ce46ec6e3cde11e190d9a14c3dbb7febc22904ba9e1761cf7de",
+      "source_sha256": "2627b7df9ad8ce7367c9c8e682d380250b03b090a36dca36b12bc1f8d3b700b5",
+      "sanitized": true
+    },
+    {
+      "filename": "ai-interaction-evidence.json",
+      "shipped_path": "docs/final-delivery-evidence/ai-interaction-evidence.json",
+      "source_path": "web-platform/evidence-final/browser-summary.json",
+      "evidence_type": "ai-evidence",
+      "description": "Sanitized genuine AI interaction evidence; no invented token/cost/latency.",
+      "bytes": 3035,
+      "sha256": "34e3f3eed36d393e1a83a2f9dc0d7a2ea7126d27eec0aaec8a74d1b53cdb6ae5",
+      "sanitized": true
+    },
+    {
+      "filename": "scientific-verification.json",
+      "shipped_path": "docs/final-delivery-evidence/scientific-verification.json",
+      "source_path": "web-platform/public/preview/m715-result-snapshot.json",
+      "evidence_type": "scientific-evidence",
+      "description": "Genuine Moving Pictures verified values; no new scientific job.",
+      "bytes": 846,
+      "sha256": "fc9161bffd02a7dfc94bdbf95dc13af88af4c21cbc30d655d8bb246a9740b33d",
+      "sanitized": true
+    },
+    {
+      "filename": "download-verification.json",
+      "shipped_path": "docs/final-delivery-evidence/download-verification.json",
+      "source_path": "docs/acceptance/evidence/results.json",
+      "evidence_type": "download-evidence",
+      "description": "Feature-table.tsv checksum + size from committed acceptance.",
+      "bytes": 715,
+      "sha256": "006d7e568fac62c4350356bfa0550c88c36b2b525d44d2f173c1d202782e7af2",
+      "sanitized": true
+    },
+    {
+      "filename": "acceptance-results.original.json",
+      "shipped_path": "docs/final-delivery-evidence/acceptance-results.original.json",
+      "source_path": "D:\\DevCache\\Temp\\sbi-ai-release\\docs\\acceptance\\evidence\\results.json",
+      "evidence_type": "acceptance-evidence",
+      "description": "Committed acceptance harness results (original).",
+      "bytes": 7035,
+      "sha256": "4524bbfee8495ee2937b2bcd1209c329c3d399c138f780e10ba6967966442cab",
+      "source_sha256": "4524bbfee8495ee2937b2bcd1209c329c3d399c138f780e10ba6967966442cab",
+      "sanitized": false
+    },
+    {
+      "filename": "js-test-raw.txt",
+      "shipped_path": "docs/final-delivery-evidence/js-test-raw.txt",
+      "source_path": "D:/DevCache/Temp/js-test-raw.txt",
+      "evidence_type": "test-transcript",
+      "description": "Sanitized captured test output.",
+      "bytes": 246910,
+      "sha256": "c5125b6afc207e413fe4a451ef366da8b9be380de054174e17f3d0daedb3c305",
+      "source_sha256": "a02d4f8b9d00903b2877f8bcd27d20ef794364c5bc6e9fed9cef4a2bfcd68264",
+      "sanitized": true
+    },
+    {
+      "filename": "py-test-raw.txt",
+      "shipped_path": "docs/final-delivery-evidence/py-test-raw.txt",
+      "source_path": "D:/DevCache/Temp/py-test-raw.txt",
+      "evidence_type": "test-transcript",
+      "description": "Sanitized captured test output.",
+      "bytes": 698,
+      "sha256": "a8b32fb1edda78cfc49a2815ac8986557ca8aa3f10b5b62bdc07390d455b72ea",
+      "source_sha256": "fc081c4bced118d7018b403ad898ed8c2e9d490c6b015598915c7fca128a20cb",
+      "sanitized": true
+    }
+  ]
+}

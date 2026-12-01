@@ -1,0 +1,30 @@
+{
+  "note": "Extracted verbatim from the committed sanitized browser-summary.json of one real authenticated Playwright run. No paid request was re-issued for this report. No token/cost/latency values are asserted.",
+  "endpoint": "POST /api/assistant/orchestration/reason",
+  "provider": "ninerouter",
+  "routing": "auto",
+  "resolved_model": "not reported",
+  "genuine_request_evidence": true,
+  "test_double": false,
+  "provider_availability": "Model provider: reported available · service ninerouter",
+  "orchestration_status": "Orchestration provider status: reported available",
+  "structured_reply_validated": true,
+  "model_generated_unverified": [
+    "The stored result context indicates a successful microbiome run with 34 samples and 702 ASVs. Alpha diversity (Shannon) varies between 2.63 (L1S105) and 3.23 (L1S257), suggesting moderate evenness. Beta diversity (Bray-Curtis) shows PC1 explaining 50.6% variance, indicating strong sample differentiation. Three taxonomy assignments are highlighted: Bacteroides (0.999), Neisseria (0.978), and Streptococcus (0.999). These are high-confidence assignments to specific genera, likely representing dominant taxa. No metadata (e.g., treatment, timepoint) is provided to explain variance. Next analyses should include: (1) validating input FASTA/FASTQ, (2) profiling sequence stats, (3) retrieving stored microbiome results for deeper sample comparison, and (4) optionally aligning representative sequences for phylogenetic context.",
+    "Clarifying questions: Are there metadata fields (e.g., treatment, sampling time, site) that should explain PC1/PC2 variance? Which specific samples or ASVs are of primary interest for phylogenetic context? Is the goal to compare samples statistically or to place ASVs in evolutionary context?",
+    "Tool recommendations: microbiome.validate: Ensures raw data integrity before any downstream analysis; prerequisite for confidence in stored results.; sequence-stats.profile: Provides quick compositional and length statistics to detect outliers or technical artifacts in ASV sequences.; microbiome.get_result: Retrieves the full stored sample-by-sample results without re-running; enables direct comparison of diversity metrics.; phylogenetics.workflow: Adds evolutionary context to taxonomic assignments; helps interpret whether high-diversity samples contain phylogenetically distinct or clustered ASVs."
+  ],
+  "verified_app_facts": "What the data shows (verified app facts)server/catalog statePlan status: incompleteTool catalog: 1.0.0-m7.4Context sources: /api/assistant/context; /api/tools/catalog; /api/assistant/interpretContext shortened: yesQuestion type: result_interpretationDataset: none boundObjective: Deterministic catalog plan for a result_interpretation questionStructured reply: validated",
+  "errors": [],
+  "viewports": {
+    "desktop": {
+      "width": 1440,
+      "height": 900
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844
+    }
+  },
+  "source": "web-platform/evidence-final/browser-summary.json"
+}
