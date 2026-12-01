@@ -14,6 +14,8 @@ import {
 import { createRegistry } from "../../../providers/registry.js";
 import { createGovernor, DEFAULT_ALLOCATION } from "../../../providers/common/governor.js";
 import { normalizeProviderError, PROVIDER_IDS, OPERATIONS, EXECUTION_MODE } from "../../../providers/common/contract.js";
+// Strict zero-cost routing gate for 9Router; server-only env, never request data.
+import { zeroCostGate, ZERO_COST_REASON, ZERO_COST_MESSAGE } from "../../../providers/ninerouter/zero-cost.js";
 
 export {
   jsonResponse, errorResponse, preflightResponse, methodError, requireMethod,
@@ -190,6 +192,13 @@ export function requireEnabled(registry, providerId, request, env) {
   if (!provider) return typedProviderError(`Unknown provider: ${providerId}`, 404, request, providerId);
   if (!isEnabled(env, providerId)) {
     return typedProviderError(`Provider '${providerId}' is disabled.`, 403, request, providerId, { reason: "feature_flag_disabled" });
+  }
+  // Central strict zero-cost gate for 9Router. Applies to every chat / plan /
+  // stream / job / model-discovery caller that goes through this gate AND to
+  // orchestration. Blocked before any provider call; no paid fallback; a
+  // request can never satisfy it. Honest typed reason `zero_cost_unverified`.
+  if (providerId === "ninerouter" && !zeroCostGate(env).satisfied) {
+    return typedProviderError(ZERO_COST_MESSAGE, 403, request, providerId, { reason: ZERO_COST_REASON, code: ZERO_COST_REASON });
   }
   return null;
 }

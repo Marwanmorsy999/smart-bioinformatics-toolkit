@@ -26,6 +26,11 @@ import {
   normalizeCallArgs, normalizeTokenUsage, pick, requestJson, safeId, safeString
 } from "../common/normalize.js";
 import { ProviderHttpError } from "../common/retry.js";
+import {
+  zeroCostGate, zeroCostError, ZERO_COST_REASON,
+  REQUIRED_MODEL as REQUIRED_AUTO_MODEL,
+  ZERO_COST_POLICY_VALUE as ZERO_COST_POLICY_VALUE_STR
+} from "./zero-cost.js";
 
 const PROVIDER = "ninerouter";
 
@@ -211,6 +216,15 @@ export function createAdapter(env = {}, deps = {}) {
   const apiKey = safeString(env?.NINEROUTER_API_KEY).trim(); // secret
   const configuredModel = safeString(env?.NINEROUTER_MODEL).trim();
   const configured = Boolean(baseUrl && apiKey);
+  // Strict zero-cost routing gate. Captured once from SERVER-ONLY env at
+  // construction; never influenced by a request. All model discovery and
+  // inference are blocked before any network call unless it is satisfied.
+  const zeroCost = zeroCostGate(env);
+
+  // Fail closed BEFORE any network call. There is no paid fallback.
+  function requireZeroCost() {
+    if (!zeroCost.satisfied) throw zeroCostError();
+  }
   const defaultTimeout = timeoutMsFrom(env);
   // Server-only output-token bound; never readable from a request/browser.
   const defaultMaxTokens = maxTokensFrom(env);
@@ -229,6 +243,8 @@ export function createAdapter(env = {}, deps = {}) {
   function availability() {
     if (!enabled) return AVAILABILITY.DISABLED;
     if (!configured) return AVAILABILITY.UNAVAILABLE;
+    // Zero-cost not established: honest not-available, never optimistic UNKNOWN.
+    if (!zeroCost.satisfied) return AVAILABILITY.UNAVAILABLE;
     return AVAILABILITY.UNKNOWN;
   }
 
@@ -237,6 +253,9 @@ export function createAdapter(env = {}, deps = {}) {
   }
 
   async function call(method, path, body, ctx = {}, extra = {}) {
+    // Central choke point: blocked before any network call when zero-cost
+    // routing is not established. No retry, no fallback, no fetch.
+    requireZeroCost();
     const headers = { Authorization: `Bearer ${apiKey}`, Accept: "application/json" };
     let payload;
     if (body !== undefined) {
@@ -286,6 +305,9 @@ export function createAdapter(env = {}, deps = {}) {
   }
 
   async function models(ctx) {
+    // Model discovery is a provider request; blocked before any network call
+    // when zero-cost routing is not established.
+    requireZeroCost();
     const body = unwrap(await call("GET", "models", undefined, ctx));
     const list = asArray(body.data ?? body.models ?? body).map(normalizeModel).filter((item) => item.id);
     discoveredModels.length = 0;
@@ -294,6 +316,10 @@ export function createAdapter(env = {}, deps = {}) {
   }
 
   function selectedModel(request) {
+    // Strict zero-cost: model selection is server-owned. A request-supplied
+    // `model` field is never trusted; when the gate is satisfied the outgoing
+    // model is exactly the server-configured NINEROUTER_MODEL ("auto").
+    if (zeroCost.satisfied) return configuredModel || REQUIRED_AUTO_MODEL;
     return safeString(asObject(request).model, 300)
       || configuredModel
       || discoveredModels[0]
@@ -363,6 +389,8 @@ export function createAdapter(env = {}, deps = {}) {
   }
 
   function buildChatBody(request, { stream = false, jsonMode = false } = {}) {
+    // Fail closed before constructing any inference payload.
+    requireZeroCost();
     const model = selectedModel(request);
     if (!model) throw badRequest("model_required", "No model configured or discovered.");
     const body = { model, messages: normalizeMessages(request) };
@@ -456,6 +484,7 @@ export function createAdapter(env = {}, deps = {}) {
   // steps. Errors are thrown so callers can fail closed with a typed response
   // instead of a fabricated text.
   async function chat(request = {}, ctx = {}) {
+    requireZeroCost();
     const { body, model } = buildChatBody(request, { jsonMode: request.json_schema !== undefined });
     // Keep the response body unparsed until we know whether it is JSON or SSE.
     // The deadline from call() stays active until cleanup() in the finally.
@@ -550,6 +579,7 @@ export function createAdapter(env = {}, deps = {}) {
   }
 
   async function openChatStream(request = {}, ctx = {}) {
+    requireZeroCost();
     const { body, model } = buildChatBody(request, { stream: true });
     const { response, cleanup } = await call("POST", "chat/completions", body, ctx, { parse: "stream", attempts: 2 });
     counters.requests += 1;
@@ -557,11 +587,13 @@ export function createAdapter(env = {}, deps = {}) {
   }
 
   function iterateChatStream(response, ctx = {}) {
+    requireZeroCost();
     return streamSession(response, () => {}, ctx).events();
   }
 
   // Legacy buffered reader kept for submitJob/consumeChatStream callers.
   async function readChatStream(response, ctx = {}) {
+    requireZeroCost();
     const session = streamSession(response, () => {}, ctx);
     const frames = [];
     for await (const event of session.events()) {
@@ -572,6 +604,7 @@ export function createAdapter(env = {}, deps = {}) {
   }
 
   async function streamChat(request = {}, ctx = {}) {
+    requireZeroCost();
     const session = await openChatStream(request, ctx);
     try {
       const frames = [];
@@ -605,7 +638,16 @@ export function createAdapter(env = {}, deps = {}) {
         configured,
         selected_model: configuredModel || discoveredModels[0] || null,
         model_count: discoveredModels.length,
-        source: "environment"
+        source: "environment",
+        // Honest zero-cost posture; no secret value is exposed. Inference is
+        // blocked unless `zero_cost.satisfied` is true.
+        zero_cost: {
+          satisfied: zeroCost.satisfied,
+          reason: zeroCost.satisfied ? null : ZERO_COST_REASON,
+          required_model: REQUIRED_AUTO_MODEL,
+          policy: zeroCost.checks.zero_cost_policy ? ZERO_COST_POLICY_VALUE_STR : null,
+          checks: { ...zeroCost.checks }
+        }
       };
     },
 
@@ -613,6 +655,10 @@ export function createAdapter(env = {}, deps = {}) {
       const base = adapter.config();
       if (!enabled || !configured) {
         return { ...base, reachable: false, reason: enabled ? "missing_configuration" : "feature_flag_disabled" };
+      }
+      // Zero-cost routing not established: honest, blocked, zero network calls.
+      if (!zeroCost.satisfied) {
+        return { ...base, reachable: false, reason: ZERO_COST_REASON, available: false };
       }
       try {
         const health = await adapter.healthCheck(ctx);
@@ -641,6 +687,7 @@ export function createAdapter(env = {}, deps = {}) {
 
     // Legacy shape: raw upstream SSE Response plus deadline cleanup.
     async streamChatResponse(request = {}, ctx = {}) {
+      requireZeroCost();
       const session = await openChatStream(request, ctx);
       return { response: session.response, cleanup: session.cleanup, model: session.summary().model };
     },
@@ -650,6 +697,10 @@ export function createAdapter(env = {}, deps = {}) {
     async healthCheck(ctx = {}) {
       if (!enabled) return { provider: PROVIDER, ok: false, status: AVAILABILITY.DISABLED, reason: "feature_flag_disabled", at: makeNow(ctx) };
       if (!configured) return { provider: PROVIDER, ok: false, status: AVAILABILITY.UNAVAILABLE, reason: "missing_configuration", at: makeNow(ctx) };
+      // Zero-cost routing not established: honest block, zero network calls.
+      if (!zeroCost.satisfied) {
+        return { provider: PROVIDER, ok: false, status: AVAILABILITY.UNAVAILABLE, reason: ZERO_COST_REASON, at: makeNow(ctx) };
+      }
       try {
         const list = await models(ctx);
         const status = list.length ? AVAILABILITY.AVAILABLE : AVAILABILITY.DEGRADED;
@@ -666,6 +717,9 @@ export function createAdapter(env = {}, deps = {}) {
       const at = makeNow(ctx);
       const empty = { provider: PROVIDER, availability: availability(), operations: [], tools: [], discovery_mode: DISCOVERY_MODE.UNAVAILABLE, at };
       if (!enabled || !configured) return empty;
+      // Model discovery is blocked before any network call when zero-cost
+      // routing is not established; advertise nothing, honestly.
+      if (!zeroCost.satisfied) return { ...empty, availability: AVAILABILITY.UNAVAILABLE, reason: ZERO_COST_REASON };
       let tools = [];
       let live = false;
       try {
@@ -729,6 +783,15 @@ export function createAdapter(env = {}, deps = {}) {
 
     async submitJob(request = {}, ctx = {}) {
       const submittedAt = makeNow(ctx);
+      // Strict zero-cost routing: blocked before any network call. Typed
+      // failure result; nothing is contacted and nothing is generated.
+      if (!zeroCost.satisfied) {
+        return result(request, null, "failed", {}, {
+          submitted_at: submittedAt,
+          ctx,
+          error: { provider: PROVIDER, code: ZERO_COST_REASON, message: zeroCostError().message, status: 0, retryable: false, at: submittedAt }
+        });
+      }
       const operation = safeString(request?.operation, 80) || OPERATIONS.CHAT;
       const checked = adapter.validateRequest(operation, request);
       if (!checked.valid) {
@@ -739,6 +802,7 @@ export function createAdapter(env = {}, deps = {}) {
         });
       }
       const payload = checked.normalized;
+      // Server-owned model only; request `model` is never trusted.
       const model = selectedModel(payload);
       if (!model) {
         return result(payload, null, "failed", {}, {

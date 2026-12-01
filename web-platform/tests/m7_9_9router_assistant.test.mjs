@@ -7,6 +7,7 @@ import { onStatus, onChat, MAX_TOOL_ITERATIONS } from "../functions/api/assistan
 import { executeTool, getAssistantToolDefinitions } from "../functions/api/assistant/tools.js";
 import { createFetch } from "../worker.js";
 import { humanSession, humanHeaders } from "./helpers/human-session.js";
+import { ZERO_COST_ENV } from "./helpers/zero-cost-env.mjs";
 
 const ORIGIN = "https://worker.example.test";
 const BASE = "https://router.example.invalid/v1";
@@ -36,6 +37,9 @@ function env(fetchImpl, overrides = {}) {
     NINEROUTER_API_KEY: KEY,
     NINEROUTER_MODEL: "auto",
     NINEROUTER_TIMEOUT: "5",
+    // Offline zero-cost synthesis; fetch is mocked, no inference.
+    NINEROUTER_ZERO_COST_VERIFIED: ZERO_COST_ENV.NINEROUTER_ZERO_COST_VERIFIED,
+    NINEROUTER_ZERO_COST_POLICY: ZERO_COST_ENV.NINEROUTER_ZERO_COST_POLICY,
     FETCH_IMPL: fetchImpl,
     ...overrides
   };

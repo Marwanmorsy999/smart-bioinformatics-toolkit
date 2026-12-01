@@ -8,6 +8,7 @@ import {
 } from "../functions/api/assistant/index.js";
 import { createFetch, handlers } from "../worker.js";
 import { humanSession, humanHeaders } from "./helpers/human-session.js";
+import { ZERO_COST_ENV } from "./helpers/zero-cost-env.mjs";
 
 const ORIGIN = "https://worker.example.test";
 const ENV = {
@@ -17,6 +18,9 @@ const ENV = {
   NINEROUTER_BASE_URL: "https://secret-router.example.test/v1",
   NINEROUTER_API_KEY: "sk-super-secret-key-0123456789",
   NINEROUTER_MODEL: "auto",
+  // Offline zero-cost test synthesis; no real provider is contacted (fetch throws).
+  NINEROUTER_ZERO_COST_VERIFIED: ZERO_COST_ENV.NINEROUTER_ZERO_COST_VERIFIED,
+  NINEROUTER_ZERO_COST_POLICY: ZERO_COST_ENV.NINEROUTER_ZERO_COST_POLICY,
   AI_AGENT_TOKEN: "operator-token-must-never-leak",
   FETCH_IMPL: () => { throw new Error("provider fetch must never be called"); }
 };

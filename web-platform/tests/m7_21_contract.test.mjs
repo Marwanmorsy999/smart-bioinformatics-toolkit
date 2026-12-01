@@ -156,7 +156,11 @@ test("offline model double: disabled client makes zero adapter or fetch calls", 
 
 test("offline model double: a failed governor reservation blocks the model call", async () => {
   const double = createModelDouble();
-  const client = createOrchestrationModelClient({ NINEROUTER_ENABLED: "true" }, {
+  const client = createOrchestrationModelClient({
+    NINEROUTER_ENABLED: "true",
+    // Strict zero-cost gate synthesis for an offline labelled double.
+    NINEROUTER_ZERO_COST_VERIFIED: "true", NINEROUTER_ZERO_COST_POLICY: "zero-cost-only", NINEROUTER_MODEL: "auto"
+  }, {
     registry: { getProvider: () => double },
     adapterFactory: () => double,
     rateLimiter: () => null,
