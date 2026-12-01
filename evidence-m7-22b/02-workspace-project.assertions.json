@@ -5,18 +5,18 @@
     "height": 900
   },
   "note": "Workspace UI after real owner-scoped writes",
-  "captured_at": "2026-11-30T01:28:22.013Z",
+  "captured_at": "2026-12-01T23:57:23.437Z",
   "assertions": [
     {
       "name": "project_id",
-      "expected": "proj_298fd53942397237",
-      "actual": "proj_298fd53942397237",
+      "expected": "proj_02cc26a58c0f8e70",
+      "actual": "proj_02cc26a58c0f8e70",
       "pass": true
     },
     {
       "name": "dataset_filename_visible",
-      "expected": "m722b-panel-mx2l92f3898323fe.fastq.gz",
-      "actual": "m722b-panel-mx2l92f3898323fe.fastq.gz",
+      "expected": "m722b-panel-mx5cvumgb5abb410.fastq.gz",
+      "actual": "m722b-panel-mx5cvumgb5abb410.fastq.gz",
       "pass": true
     },
     {

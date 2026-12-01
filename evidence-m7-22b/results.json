@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-30T01:28:34.452Z",
+  "generated_at": "2026-12-01T23:57:35.088Z",
   "runtime_started": {
     "worker": true,
     "shim": true,
@@ -17,105 +17,105 @@
       "title": "real sign-up + session cookie + post-sign-out denial",
       "assertions": 6,
       "failed": 0,
-      "duration_ms": 2501
+      "duration_ms": 2006
     },
     {
       "id": "S02",
       "title": "owner-scoped project creation + localStorage cleared + reopen",
       "assertions": 13,
       "failed": 0,
-      "duration_ms": 2020
+      "duration_ms": 2356
     },
     {
       "id": "S03",
       "title": "dataset validation_state copied verbatim; metadata_only",
       "assertions": 13,
       "failed": 0,
-      "duration_ms": 381
+      "duration_ms": 324
     },
     {
       "id": "S04",
       "title": "question brief with real project evidence",
       "assertions": 7,
       "failed": 0,
-      "duration_ms": 267
+      "duration_ms": 51
     },
     {
       "id": "S05",
       "title": "provider-disabled typed 503 with deterministic plan, no generated text",
       "assertions": 18,
       "failed": 0,
-      "duration_ms": 284
+      "duration_ms": 867
     },
     {
       "id": "S06",
       "title": "association blocked; identification BLAST consent-gated",
       "assertions": 12,
       "failed": 0,
-      "duration_ms": 111
+      "duration_ms": 130
     },
     {
       "id": "S07",
       "title": "approval and consent boundaries; no job created",
       "assertions": 12,
       "failed": 0,
-      "duration_ms": 505
+      "duration_ms": 543
     },
     {
       "id": "S08",
       "title": "execution unavailable with real reason; no fake progress",
       "assertions": 9,
       "failed": 0,
-      "duration_ms": 71
+      "duration_ms": 54
     },
     {
       "id": "S09",
       "title": "genuine demo result in Studio (34/702/134820/PC1 0.506)",
       "assertions": 30,
       "failed": 0,
-      "duration_ms": 2786
+      "duration_ms": 2156
     },
     {
       "id": "S10",
       "title": "real feature-table.tsv export: bytes + SHA-256",
       "assertions": 8,
       "failed": 0,
-      "duration_ms": 1799
+      "duration_ms": 1380
     },
     {
       "id": "S11",
       "title": "interpretation grounded in genuine stored fields",
       "assertions": 12,
       "failed": 0,
-      "duration_ms": 481
+      "duration_ms": 554
     },
     {
       "id": "S12",
       "title": "recovery evidence + owner gate + workspace run history",
       "assertions": 23,
       "failed": 0,
-      "duration_ms": 458
+      "duration_ms": 410
     },
     {
       "id": "S13",
       "title": "workflow DTO: 8 ordered steps, owner-scoped, honest",
       "assertions": 35,
       "failed": 0,
-      "duration_ms": 523
+      "duration_ms": 506
     },
     {
       "id": "S14",
       "title": "cross-owner boundary: neutral 404 for B",
       "assertions": 10,
       "failed": 0,
-      "duration_ms": 1894
+      "duration_ms": 1561
     },
     {
       "id": "S15",
       "title": "sign-out clears cookie; protected endpoints fail",
       "assertions": 8,
       "failed": 0,
-      "duration_ms": 916
+      "duration_ms": 1120
     }
   ],
   "findings": [
@@ -126,7 +126,7 @@
     {
       "name": "S01.session_label",
       "pass": true,
-      "detail": "Current mode: server-verified researcher session (m722b-a-mx2l92f3898323fe@example.test; cookie only, no operator token)."
+      "detail": "Current mode: server-verified researcher session (m722b-a-mx5cvumgb5abb410@example.test; cookie only, no operator token)."
     },
     {
       "name": "S01.get_session_status",
@@ -151,7 +151,7 @@
     {
       "name": "S02.project_public_id",
       "pass": true,
-      "detail": "proj_298fd53942397237"
+      "detail": "proj_02cc26a58c0f8e70"
     },
     {
       "name": "S02.datasets_api_status",
@@ -161,12 +161,12 @@
     {
       "name": "S02.dataset_public_id",
       "pass": true,
-      "detail": "ds_6f3db9642d755a99"
+      "detail": "ds_4ee7ae5a0a1a4e45"
     },
     {
       "name": "S02.run_public_id",
       "pass": true,
-      "detail": "run_be89901cfa6b5c46"
+      "detail": "run_19aadb824008c9f7"
     },
     {
       "name": "S02.draft_run_visible",
@@ -175,12 +175,12 @@
     {
       "name": "02-workspace-project: project_id",
       "pass": true,
-      "detail": "proj_298fd53942397237"
+      "detail": "proj_02cc26a58c0f8e70"
     },
     {
       "name": "02-workspace-project: dataset_filename_visible",
       "pass": true,
-      "detail": "m722b-panel-mx2l92f3898323fe.fastq.gz"
+      "detail": "m722b-panel-mx5cvumgb5abb410.fastq.gz"
     },
     {
       "name": "02-workspace-project: draft_run_visible",
@@ -208,7 +208,7 @@
     {
       "name": "S02.reopen_project_id",
       "pass": true,
-      "detail": "expected \"proj_298fd53942397237\" | actual \"proj_298fd53942397237\""
+      "detail": "expected \"proj_02cc26a58c0f8e70\" | actual \"proj_02cc26a58c0f8e70\""
     },
     {
       "name": "S03.status",
@@ -233,7 +233,7 @@
     {
       "name": "S03.filename",
       "pass": true,
-      "detail": "expected \"m722b-panel-mx2l92f3898323fe.fastq.gz\" | actual \"m722b-panel-mx2l92f3898323fe.fastq.gz\""
+      "detail": "expected \"m722b-panel-mx5cvumgb5abb410.fastq.gz\" | actual \"m722b-panel-mx5cvumgb5abb410.fastq.gz\""
     },
     {
       "name": "S03.size_bytes",
@@ -293,7 +293,7 @@
     {
       "name": "S04.evidence_project_id",
       "pass": true,
-      "detail": "[{\"field\":\"project.id\",\"value\":\"proj_298fd53942397237\",\"source\":\"owner-scoped project context\"},{\"field\":\"project.name\",\"value\":\"M7.22B journey mx2l92f3898323fe\",\"source\":\"owner-scoped project context\"},{\"field\":\"project.description\",\"value\":\"Real owner-scoped workflow acceptance\",\"source\":\"owner-scoped project context\"}]"
+      "detail": "[{\"field\":\"project.id\",\"value\":\"proj_02cc26a58c0f8e70\",\"source\":\"owner-scoped project context\"},{\"field\":\"project.name\",\"value\":\"M7.22B journey mx5cvumgb5abb410\",\"source\":\"owner-scoped project context\"},{\"field\":\"project.description\",\"value\":\"Real owner-scoped workflow acceptance\",\"source\":\"owner-scoped project context\"}]"
     },
     {
       "name": "S04.evidence_project_name",
@@ -846,7 +846,7 @@
     {
       "name": "S12.history_has_run",
       "pass": true,
-      "detail": "[\"run_be89901cfa6b5c46\"]"
+      "detail": "[\"run_19aadb824008c9f7\"]"
     },
     {
       "name": "S12.fake_d1_tables",
@@ -855,7 +855,7 @@
     {
       "name": "S12.two_distinct_owners",
       "pass": true,
-      "detail": "usr_YeO7nMTzRixERI2JZKSkDAzfkHYFMoqa vs usr_kmXnwmUX0erD6oqVqcb0NyBtC8tzxOy3"
+      "detail": "usr_XbTyHtHMNqNnrQmS8YZNYOjoCHcxsn7i vs usr_BHCZtTbV6E01hvy1Tkjook1T2meBtniZ"
     },
     {
       "name": "S12.handler_status",
@@ -1000,7 +1000,7 @@
     {
       "name": "S13.studio_url_hint",
       "pass": true,
-      "detail": "microbiome-studio.html?run_id=run_be89901cfa6b5c46"
+      "detail": "microbiome-studio.html?run_id=run_19aadb824008c9f7"
     },
     {
       "name": "S13.no_secrets",
@@ -1114,7 +1114,7 @@
     {
       "name": "S14.only_expected_4xx",
       "pass": true,
-      "detail": "[\"404 http://127.0.0.1:8747/api/workspace/projects/proj_298fd53942397237\",\"404 http://127.0.0.1:8747/api/workflow?project=proj_298fd53942397237\"]"
+      "detail": "[\"404 http://127.0.0.1:8747/api/workspace/projects/proj_02cc26a58c0f8e70\",\"404 http://127.0.0.1:8747/api/workflow?project=proj_02cc26a58c0f8e70\"]"
     },
     {
       "name": "S14.no_external_requests_B",
