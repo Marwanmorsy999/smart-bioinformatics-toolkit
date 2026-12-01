@@ -527,8 +527,13 @@ function renderDownloads(body) {
         const anchor = document.createElement("a");
         anchor.href = url;
         anchor.download = artifact.name;
+        // Append to the document and revoke asynchronously: a synchronous
+        // revoke immediately after click() can abort the download in some
+        // browsers, and detached anchors are not reliable across browsers.
+        document.body.append(anchor);
         anchor.click();
-        URL.revokeObjectURL?.(url);
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL?.(url), 1000);
       } catch (error) {
         appendLine(checksums, `Download failed for ${artifact.name}: ${error.message}`, "is-invalid");
       }

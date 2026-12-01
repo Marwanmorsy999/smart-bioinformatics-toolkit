@@ -131,6 +131,23 @@ try {
   assert.doesNotMatch(stored, /X-Agent-Token|token/i);
   assert.doesNotMatch(stored, /ACGT|fasta-text/i);
 
+  // 7b. archive then ACTIVATE: the ws-activate control calls back to the
+  // project (local mode mirrors archive); a no-op when already active.
+  const projectName = await page.locator("#ws-project-list button").first().innerText();
+  await page.locator("#ws-project-list button").first().click();
+  await page.waitForSelector("#ws-detail:not([hidden])");
+  // Hidden while active...
+  assert.equal(await page.locator("#ws-activate").isVisible(), false);
+  await page.click("#ws-archive");
+  await page.waitForFunction(() => document.querySelector("#ws-detail-meta")?.textContent?.includes("archived"));
+  // ...visible once archived, and restores active.
+  assert.equal(await page.locator("#ws-activate").isVisible(), true);
+  await page.click("#ws-activate");
+  await page.waitForFunction(() => document.querySelector("#ws-detail-meta")?.textContent?.includes("Status: active"));
+  assert.equal(await page.locator("#ws-activate").isVisible(), false);
+  assert.match(await page.locator("#ws-status").innerText(), /Project activated/);
+  assert.ok(projectName, "project opened for archive/activate check");
+
   // 8. sample project is visibly precomputed, never a new analysis
   await page.click("#ws-demo-load");
   await page.waitForSelector("#ws-demo-view:not([hidden])");

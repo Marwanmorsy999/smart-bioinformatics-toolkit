@@ -525,4 +525,9 @@ $("phylo-run").addEventListener("click", async () => {
   $("phylo-ai-optin").hidden = false;
   $("phylo-ai-status").textContent = "AI-generated phrasing: not requested. The deterministic interpretation above is always shown.";
   $("phylo-ai-phrasing").hidden = true;
+  // Failure recovery: a completed attempt (success OR an honest server-error
+  // response) must not leave the submit button disabled. The approval checkbox
+  // still gates re-submission; the server re-checks `approved` on every POST.
+  // (A network-unreachable failure is handled in the catch above.)
+  $("phylo-run").disabled = !$("phylo-approve-check")?.checked;
 });
