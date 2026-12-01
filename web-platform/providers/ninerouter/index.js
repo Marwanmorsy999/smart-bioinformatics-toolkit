@@ -587,11 +587,13 @@ export function createAdapter(env = {}, deps = {}) {
   }
 
   function iterateChatStream(response, ctx = {}) {
+    requireZeroCost();
     return streamSession(response, () => {}, ctx).events();
   }
 
   // Legacy buffered reader kept for submitJob/consumeChatStream callers.
   async function readChatStream(response, ctx = {}) {
+    requireZeroCost();
     const session = streamSession(response, () => {}, ctx);
     const frames = [];
     for await (const event of session.events()) {
