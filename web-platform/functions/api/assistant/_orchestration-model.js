@@ -15,6 +15,8 @@ import {
   getRegistry, requireEnabled, getGovernor, rateLimit, writeAudit
 } from "../providers/_lib.js";
 import { OPERATIONS, redactDiagnosticText } from "../../../providers/common/contract.js";
+// Strict zero-cost routing gate; server-only env, never request data.
+import { zeroCostGate, ZERO_COST_REASON, ZERO_COST_MESSAGE } from "../../../providers/ninerouter/zero-cost.js";
 import {
   PROVIDER_ID, UNAVAILABLE_REASON, UNAVAILABLE_TYPE, UNAVAILABLE_NOTICE,
   ASSISTANT_SYSTEM_INSTRUCTION
@@ -75,6 +77,12 @@ export function classifyOrchestrationError(error) {
       reason: "provider_timeout", code: "provider_timeout", type: "assistant_provider_timeout",
       status: 504, auth_ok: null,
       message: "The provider did not respond in time. No response was generated."
+    };
+  }
+  if (code === ZERO_COST_REASON) {
+    return {
+      reason: ZERO_COST_REASON, code: ZERO_COST_REASON, status: 503, auth_ok: null, type: UNAVAILABLE_TYPE,
+      message: ZERO_COST_MESSAGE
     };
   }
   if (code === "provider_unavailable" || code === "model_required" || code === UNAVAILABLE_REASON) {
@@ -178,7 +186,9 @@ export function createOrchestrationModelClient(env = {}, deps = {}) {
     return {
       enabled: flag && raw?.enabled === true,
       configured: raw?.configured === true,
-      selected_model: safeString(raw?.selected_model, 200) || null
+      selected_model: safeString(raw?.selected_model, 200) || null,
+      // Strict zero-cost routing posture from server-only env. Honest status.
+      zero_cost: zeroCostGate(env)
     };
   }
 
@@ -223,6 +233,11 @@ export function createOrchestrationModelClient(env = {}, deps = {}) {
     if (!cfg.enabled || !cfg.configured) {
       return mark({ ...base, detail: cfg.enabled ? "missing_configuration" : "feature_flag_disabled" });
     }
+    // Strict zero-cost routing: model discovery is blocked before any network
+    // call when not established. Honest `zero_cost_unverified`, no fallback.
+    if (!cfg.zero_cost.satisfied) {
+      return mark({ ...base, reason: ZERO_COST_REASON, detail: ZERO_COST_REASON });
+    }
     try {
       const list = await adapter.models({ fetch: env?.FETCH_IMPL, timeoutMs: timeoutMsFromEnv(env) });
       if (!Array.isArray(list) || !list.length) {
@@ -250,6 +265,14 @@ export function createOrchestrationModelClient(env = {}, deps = {}) {
         detail: cfg.enabled ? "Provider credentials or base URL are not configured." : "The provider feature flag is disabled."
       });
       await recordTelemetry({ ok: false, reason: error.reason, model: null, accepted: 0, rejected: 0, usage: null });
+      return { ok: false, disabled: true, error, meta };
+    }
+
+    // Strict zero-cost routing gate (central; server-only env). Blocked before
+    // any provider call. No paid fallback.
+    if (!cfg.zero_cost.satisfied) {
+      const error = unavailableError({ reason: ZERO_COST_REASON, code: ZERO_COST_REASON, message: ZERO_COST_MESSAGE });
+      await recordTelemetry({ ok: false, reason: ZERO_COST_REASON, model: null, accepted: 0, rejected: 0, usage: null });
       return { ok: false, disabled: true, error, meta };
     }
 

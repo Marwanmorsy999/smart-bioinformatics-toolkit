@@ -262,7 +262,9 @@ test("plan endpoint rejects unregistered tool ids and never submits a job", asyn
     NINEROUTER_ENABLED: "true",
     NINEROUTER_BASE_URL: `${ROUTER_BASE}/plan`,
     NINEROUTER_API_KEY: "mock-key",
-    NINEROUTER_MODEL: MODEL_ID,
+    // Strict zero-cost gate: server-selected model is exactly `auto`.
+    NINEROUTER_MODEL: "auto",
+    NINEROUTER_ZERO_COST_VERIFIED: "true", NINEROUTER_ZERO_COST_POLICY: "zero-cost-only",
     FETCH_IMPL: routerFetch(calls, bogus)
   });
 

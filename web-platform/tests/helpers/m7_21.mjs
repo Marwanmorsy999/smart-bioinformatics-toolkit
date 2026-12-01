@@ -33,7 +33,14 @@ export function makeEnv(fetchImpl) {
   };
 }
 
-export const DOUBLE_ENV_FLAG = { NINEROUTER_ENABLED: "true" };
+// Strict zero-cost gate synthesis for OFFLINE labelled test doubles only.
+// No inference, no network; attests nothing about any real upstream router.
+export const DOUBLE_ENV_FLAG = {
+  NINEROUTER_ENABLED: "true",
+  NINEROUTER_ZERO_COST_VERIFIED: "true",
+  NINEROUTER_ZERO_COST_POLICY: "zero-cost-only",
+  NINEROUTER_MODEL: "auto"
+};
 
 function iso() {
   return "2026-11-29T00:00:00.000Z";
