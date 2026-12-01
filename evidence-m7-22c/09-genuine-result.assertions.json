@@ -1,0 +1,36 @@
+{
+  "label": "09-genuine-result",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "element": null,
+  "note": "M7.22C genuine stored result values",
+  "captured_at": "2026-11-30T22:32:00.220Z",
+  "assertions": [
+    {
+      "name": "samples",
+      "expected": 34,
+      "actual": 34,
+      "pass": true
+    },
+    {
+      "name": "beta_metric",
+      "expected": "bray_curtis",
+      "actual": "bray_curtis",
+      "pass": true
+    },
+    {
+      "name": "integrity_valid",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "no_horizontal_overflow",
+      "expected": "<= 1px",
+      "actual": "0px at 1440x900",
+      "pass": true
+    }
+  ]
+}

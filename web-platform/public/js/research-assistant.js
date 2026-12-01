@@ -1,0 +1,1248 @@
+/* M7.18 research assistant controller.
+ *
+ * Honesty contract: every project fact comes from /api/assistant/context,
+ * every result fact from /api/assistant/interpret (which reads the genuine
+ * stored result), and every plan is an unsubmitted proposal. No model text is
+ * produced here; the AI chat composer is disabled unless /api/assistant/status
+ * reports a genuinely available provider. Conversations live in localStorage
+ * only, under a bucket derived from the server-supplied opaque account_scope,
+ * and are labelled as browser-local everywhere they are shown. No client value
+ * (email, user id, token or URL parameter) is ever used to choose that bucket.
+ */
+
+const STORAGE_PREFIX = "m718.researchAssistant.conversations.v2.scope_";
+const MESSAGE_KINDS = new Set(["user", "brief", "plan", "interpret", "error", "chat"]);
+const CONVERSATION_ID = /^conv_[A-Za-z0-9_-]{1,80}$/;
+// This branch accepts only job_<16 hex>. run_<16 hex> is not a valid reference.
+const RUN_ID = /^job_[0-9a-f]{16}$/;
+// Opaque, server-derived hash. The regex only guards against key injection;
+// it never constructs or infers an identity from client data.
+const ACCOUNT_SCOPE = /^[A-Za-z0-9_-]{6,128}$/;
+
+const byId = (id) => document.getElementById(id);
+const dom = {
+  badge: byId("ra-backend-badge"),
+  banner: byId("ra-provider-banner"),
+  bannerTitle: byId("ra-provider-title"),
+  bannerDetail: byId("ra-provider-detail"),
+  name: byId("ra-active-name"),
+  description: byId("ra-active-description"),
+  meta: byId("ra-active-meta"),
+  picker: byId("ra-project-picker"),
+  reloadProjects: byId("ra-reload-projects"),
+  error: byId("ra-error"),
+  shell: document.querySelector(".ra-shell"),
+  sidebarToggle: byId("ra-sidebar-toggle"),
+  sidebar: byId("ra-sidebar"),
+  newConversation: byId("ra-new-conversation"),
+  search: byId("ra-conversation-search"),
+  list: byId("ra-conversation-list"),
+  empty: byId("ra-conversation-empty"),
+  current: byId("ra-current-conversation"),
+  clear: byId("ra-clear-conversations"),
+  status: byId("ra-assistant-state"),
+  runBadge: byId("ra-run-badge"),
+  identityNote: byId("ra-identity-note"),
+  ask: byId("ask"),
+  referenced: byId("ra-referenced-result"),
+  referencedId: byId("ra-referenced-id"),
+  referencedNote: byId("ra-referenced-note"),
+  referencedExplain: byId("ra-referenced-explain"),
+  referencedAsk: byId("ra-referenced-ask"),
+  messages: byId("ra-message-list"),
+  timelineNote: byId("ra-timeline-note"),
+  suggested: byId("ra-suggested-list"),
+  planQuestion: byId("ra-plan-question"),
+  planDataset: byId("ra-plan-dataset"),
+  runId: byId("ra-run-id"),
+  draftPlan: byId("ra-draft-plan"),
+  explainResult: byId("ra-explain-result"),
+  reloadContext: byId("ra-reload-context"),
+  composer: byId("ra-composer"),
+  modelInput: byId("ra-model-input"),
+  modelState: byId("ra-chat-state"),
+  sendModel: byId("ra-send-model"),
+  // M7.21 orchestration panel. It never appends to localStorage conversations.
+  orchForm: byId("ra-orch-form"),
+  orchQuestion: byId("ra-orch-question"),
+  orchRun: byId("ra-orch-run"),
+  orchBanner: byId("ra-orch-banner"),
+  orchBannerTitle: byId("ra-orch-banner-title"),
+  orchBannerDetail: byId("ra-orch-banner-detail"),
+  orchChip: byId("ra-orch-provider-chip"),
+  orchOutput: byId("ra-orch-output"),
+  orchGenerated: byId("ra-orch-generated"),
+  orchApp: byId("ra-orch-app")
+};
+
+const state = {
+  conversations: [],
+  activeId: null,
+  projects: [],
+  projectId: null,
+  context: null,
+  runId: null,
+  providerAvailable: false,
+  busy: false,
+  renamingId: null,
+  deleteConfirmId: null,
+  clearConfirm: false,
+  search: "",
+  // null means no verified human account scope (signed out / operator-only /
+  // auth unconfigured). No previous researcher's conversations may be shown.
+  accountScope: null,
+  identityMode: "unknown",
+  // Bumped whenever the account scope changes; in-flight results from the
+  // previous scope are discarded instead of being rendered.
+  scopeGeneration: 0,
+  referencedRunId: null,
+  orchestrationAvailable: false
+};
+
+// Fixed, code-owned labels. A payload stored in localStorage never gets to
+// choose its own label; a "chat" entry without the code-owned marker is not
+// presented as genuine model output.
+const MESSAGE_LABELS = Object.freeze({
+  user: "Researcher",
+  brief: "Question brief · deterministic",
+  plan: "Plan proposal · deterministic",
+  interpret: "Stored result interpretation · deterministic",
+  error: "Error",
+  chat: "Model response · real provider"
+});
+
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function option(value, label) {
+  const node = el("option", "", label);
+  node.value = value;
+  return node;
+}
+
+function showError(message) {
+  dom.error.textContent = String(message ?? "An error occurred.");
+  dom.error.hidden = false;
+}
+
+function clearError() {
+  dom.error.textContent = "";
+  dom.error.hidden = true;
+}
+
+class AssistantApiError extends Error {
+  constructor(message, status, code) {
+    super(message);
+    this.name = "AssistantApiError";
+    this.status = status;
+    this.code = typeof code === "string" ? code : "";
+    // Denied bodies contain error/code only. The full body is deliberately
+    // not retained here so no scientific field can leak into the UI.
+  }
+}
+
+async function api(path, { method = "GET", body } = {}) {
+  const options = { method, credentials: "same-origin", headers: { Accept: "application/json" } };
+  if (body !== undefined) {
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(body);
+  }
+  const response = await fetch(path, options);
+  let payload = null;
+  try { payload = await response.json(); } catch { /* no JSON body */ }
+  if (!response.ok) {
+    const message = typeof payload?.error === "string" && payload.error
+      ? payload.error : `Request failed (${response.status}).`;
+    throw new AssistantApiError(message, response.status, payload?.code);
+  }
+  return payload;
+}
+
+// ------------------------------------------------- browser-local conversations
+
+function normalizeConversation(value) {
+  if (!value || typeof value !== "object" || typeof value.id !== "string") return null;
+  if (!Array.isArray(value.messages)) return null;
+  const messages = value.messages
+    .filter((item) => item && MESSAGE_KINDS.has(item.kind) && item.payload && typeof item.payload === "object")
+    // Deterministic entries never carry the code-owned provider marker. A
+    // stored entry claiming to be chat without it is kept but relabelled as
+    // unverified by labelFor() — it is not shown as real model output.
+    .slice(0, 200)
+    .map((item) => ({
+      kind: item.kind,
+      payload: item.payload,
+      at: typeof item.at === "string" ? item.at : ""
+    }));
+  return {
+    id: value.id.slice(0, 100),
+    title: typeof value.title === "string" ? value.title.slice(0, 120) : "Untitled conversation",
+    created_at: typeof value.created_at === "string" ? value.created_at : "",
+    updated_at: typeof value.updated_at === "string" ? value.updated_at : "",
+    messages
+  };
+}
+
+function storageKeyFor(scope) {
+  return typeof scope === "string" && ACCOUNT_SCOPE.test(scope) ? `${STORAGE_PREFIX}${scope}` : null;
+}
+
+function storageKey() {
+  return storageKeyFor(state.accountScope);
+}
+
+function loadConversations() {
+  const key = storageKey();
+  if (!key) return []; // never read an unscoped or previous account's bucket
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(normalizeConversation).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function persistConversations() {
+  const key = storageKey();
+  if (!key) return; // signed out: nothing is written under a shared key
+  try {
+    localStorage.setItem(key, JSON.stringify(state.conversations));
+  } catch {
+    showError("Browser storage is unavailable or full. This conversation will not survive a reload.");
+  }
+}
+
+
+function activeConversation() {
+  return state.conversations.find((item) => item.id === state.activeId) ?? null;
+}
+
+function makeConversationId() {
+  const suffix = globalThis.crypto?.randomUUID
+    ? crypto.randomUUID().replace(/[^a-zA-Z0-9]/g, "").slice(0, 16)
+    : String(Date.now());
+  return `conv_${Date.now().toString(36)}_${suffix}`;
+}
+
+function newConversation(id) {
+  const useId = CONVERSATION_ID.test(String(id ?? "")) ? String(id) : makeConversationId();
+  if (state.conversations.some((item) => item.id === useId)) {
+    activateConversation(useId);
+    return;
+  }
+  const now = new Date().toISOString();
+  state.conversations.unshift({
+    id: useId, title: "Untitled conversation", created_at: now, updated_at: now, messages: []
+  });
+  state.activeId = useId;
+  persistConversations();
+  renderConversations();
+  renderTimeline();
+  clearError();
+}
+
+function activateConversation(id) {
+  state.activeId = id;
+  state.renamingId = null;
+  state.deleteConfirmId = null;
+  renderConversations();
+  renderTimeline();
+  clearError();
+}
+
+function appendEntry(kind, payload) {
+  if (!MESSAGE_KINDS.has(kind)) return;
+  if (!activeConversation()) newConversation();
+  const conversation = activeConversation();
+  // A title chosen by the researcher is never overwritten by later activity.
+  if (kind === "user" && conversation.messages.length === 0
+      && conversation.title === "Untitled conversation" && typeof payload.text === "string") {
+    conversation.title = payload.text.slice(0, 72) || "Untitled conversation";
+  }
+  conversation.messages.push({ kind, payload, at: new Date().toISOString() });
+  conversation.updated_at = new Date().toISOString();
+  persistConversations();
+  renderConversations();
+  renderTimeline();
+}
+
+function lastUserQuestion() {
+  const conversation = activeConversation();
+  if (!conversation) return "";
+  for (let index = conversation.messages.length - 1; index >= 0; index -= 1) {
+    const message = conversation.messages[index];
+    if (message.kind === "user" && typeof message.payload.text === "string") return message.payload.text;
+  }
+  return "";
+}
+
+function renderConversations() {
+  const search = state.search.trim().toLowerCase();
+  const visible = state.conversations.filter((item) => {
+    if (!search) return true;
+    const text = `${item.title} ${item.messages.map((message) => JSON.stringify(message.payload)).join(" ")}`.toLowerCase();
+    return text.includes(search);
+  });
+  dom.list.replaceChildren();
+  for (const conversation of visible) {
+    const li = el("li", `ra-conversation-item${conversation.id === state.activeId ? " active" : ""}`);
+    if (state.renamingId === conversation.id) {
+      const row = el("div", "ra-rename-row");
+      const input = el("input");
+      input.type = "text";
+      input.maxLength = 120;
+      input.value = conversation.title;
+      input.setAttribute("aria-label", "Conversation title");
+      const save = el("button", "primary-button small-button", "Save");
+      save.type = "button";
+      save.addEventListener("click", () => {
+        const title = input.value.trim().slice(0, 120);
+        if (title) conversation.title = title;
+        state.renamingId = null;
+        conversation.updated_at = new Date().toISOString();
+        persistConversations();
+        renderConversations();
+      });
+      const cancel = el("button", "quiet-button", "Cancel");
+      cancel.type = "button";
+      cancel.addEventListener("click", () => { state.renamingId = null; renderConversations(); });
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") { event.preventDefault(); save.click(); }
+        if (event.key === "Escape") { event.preventDefault(); cancel.click(); }
+      });
+      row.append(input, save, cancel);
+      li.append(row);
+      dom.list.append(li);
+      input.focus();
+      continue;
+    }
+
+    const select = el("button", "ra-conversation-select");
+    select.type = "button";
+    select.append(el("span", "", conversation.title));
+    select.append(el("span", "ra-conversation-meta",
+      `${conversation.messages.length} message(s) · browser-local`));
+    select.addEventListener("click", () => activateConversation(conversation.id));
+
+    const tools = el("div", "ra-conversation-tools");
+    const rename = el("button", "", "Rename");
+    rename.type = "button";
+    rename.setAttribute("aria-label", `Rename conversation ${conversation.title}`);
+    rename.addEventListener("click", () => { state.renamingId = conversation.id; renderConversations(); });
+    const remove = el("button",
+      state.deleteConfirmId === conversation.id ? "confirm-delete" : "",
+      state.deleteConfirmId === conversation.id ? "Confirm delete" : "Delete");
+    remove.type = "button";
+    remove.setAttribute("aria-label", `Delete conversation ${conversation.title}`);
+    remove.addEventListener("click", () => {
+      if (state.deleteConfirmId !== conversation.id) {
+        state.deleteConfirmId = conversation.id;
+        renderConversations();
+        return;
+      }
+      state.conversations = state.conversations.filter((item) => item.id !== conversation.id);
+      if (state.activeId === conversation.id) state.activeId = state.conversations[0]?.id ?? null;
+      state.deleteConfirmId = null;
+      persistConversations();
+      renderConversations();
+      renderTimeline();
+    });
+    tools.append(rename, remove);
+    li.append(select, tools);
+    dom.list.append(li);
+  }
+  // Rows may be rebuilt mid-request (e.g. by appendEntry); keep their
+  // rename/delete/select controls gated while any request is in flight.
+  for (const control of dom.list.querySelectorAll("button, input")) control.disabled = state.busy;
+  dom.empty.hidden = visible.length > 0;
+  const active = activeConversation();
+  dom.current.textContent = active
+    ? `Current conversation: ${active.title} (browser-local only)`
+    : "Current conversation: none";
+}
+
+// ------------------------------------------------------------------- timeline
+
+function itemsBlock(parent, title, items, render = (value) => value) {
+  if (!Array.isArray(items) || items.length === 0) return;
+  parent.append(el("h4", "ra-section-title", title));
+  const list = el("ul", "ra-items");
+  for (const item of items.slice(0, 12)) list.append(el("li", "", String(render(item))));
+  parent.append(list);
+}
+
+function fieldBlock(parent, title, fields) {
+  if (!Array.isArray(fields) || fields.length === 0) return;
+  parent.append(el("h4", "ra-section-title", title));
+  const list = el("ul", "ra-kv");
+  for (const entry of fields.slice(0, 12)) {
+    const li = el("li");
+    li.append(el("span", "field", `${entry.field}: `));
+    li.append(document.createTextNode(String(entry.value)));
+    list.append(li);
+  }
+  parent.append(list);
+}
+
+function chip(text, tone = "") {
+  return el("span", `ra-chip${tone ? ` ${tone}` : ""}`, text);
+}
+
+function card(title, chipNode) {
+  const root = el("div", "ra-tool-card");
+  const head = el("div", "ra-tool-head");
+  head.append(el("strong", "", title));
+  if (chipNode) head.append(chipNode);
+  const body = el("div", "ra-tool-body");
+  root.append(head, body);
+  return { root, body };
+}
+
+// Every access label comes from the server response (or the HTTP status of a
+// failed request) captured when the request was made. Nothing here assumes a
+// run is public, owned, attached to a project, or even present.
+function classifyInterpret({ ok = true, httpStatus = 200, code = "", payload = null } = {}) {
+  const denied = (label) => ({ label, tone: "no", showBadge: false });
+  if (!ok) {
+    if (httpStatus === 401) return denied("Access denied · sign in required");
+    if (httpStatus === 403) return denied("Access denied");
+    if (httpStatus === 404) return denied("Result not found");
+    if (httpStatus === 503) return denied("Result unavailable");
+    if (httpStatus === 400) return denied("Invalid result reference");
+    return denied("Result unavailable");
+  }
+  if (payload?.status === "not_available") return denied("Result unavailable / not available");
+  // No "Not attached to a project" label is derived here: the server does not
+  // emit a project-attachment field, and a client-stored one is not evidence.
+  if (payload?.access === "private_owner") {
+    return { label: "Private result · accessible to signed-in owner", tone: "", showBadge: true };
+  }
+  if (payload?.access === "public_demo") {
+    return { label: "Explicit public demonstration result", tone: "", showBadge: true };
+  }
+  const hasContent = payload && (Array.isArray(payload.evidence) || Array.isArray(payload.observations)
+    || Array.isArray(payload.statistical_findings) || Array.isArray(payload.interpretations)
+    || typeof payload.answer_scope === "string");
+  return hasContent ? denied("Result unavailable / not available") : denied("Missing result");
+}
+
+function applyRunBadge(classification) {
+  dom.runBadge.classList.remove("denied");
+  if (!classification?.showBadge) {
+    dom.runBadge.hidden = true;
+    dom.runBadge.textContent = "";
+    return;
+  }
+  dom.runBadge.textContent = classification.label;
+  dom.runBadge.hidden = false;
+  dom.runBadge.classList.toggle("denied", classification.tone === "no");
+}
+
+function labelFor(message) {
+  if (message.kind === "chat" && message.payload?.provider_response !== true) {
+    return "Stored entry · label not verified";
+  }
+  return MESSAGE_LABELS[message.kind] ?? "Message";
+}
+
+function renderBrief(payload) {
+  const { root, body } = card("Question brief", chip("deterministic · no model"));
+  body.append(el("p", "ra-message-body", `Question kind: ${payload.question_kind ?? "general_method"}`));
+  itemsBlock(body, "Research intent — what you want to investigate (not a dataset fact)", payload.wants);
+  fieldBlock(body, "Evidence from your owner-scoped project", [
+    ...(payload.evidence?.from_project ?? []), ...(payload.evidence?.from_dataset ?? [])
+  ]);
+  itemsBlock(body, "Missing information", payload.missing_information);
+  itemsBlock(body, "Clarifying questions", payload.clarifying_questions);
+  body.append(el("p", "ra-card-note", payload.epistemic_note ?? ""));
+  if (typeof payload.question === "string") {
+    const row = el("div", "ra-card-action");
+    const button = el("button", "secondary-button small-button", "Draft an analysis plan from this question");
+    button.type = "button";
+    button.addEventListener("click", () => { dom.planQuestion.value = payload.question; draftPlan(); });
+    row.append(button);
+    body.append(row);
+  }
+  return root;
+}
+
+function renderPlan(payload) {
+  const execution = payload.execution ?? {};
+  const { root, body } = card("Analysis plan proposal", chip("not submitted · approval required", "no"));
+  body.append(el("p", "ra-message-body", payload.objective ?? ""));
+  body.append(el("p", "ra-card-note", execution.note ?? ""));
+  const facts = el("ul", "ra-kv");
+  for (const [label, value] of [
+    ["submitted", execution.submitted],
+    ["requires_approval", execution.requires_approval],
+    ["consent_required", execution.consent_required],
+    ["approval_through", execution.approval_through]
+  ]) {
+    const li = el("li");
+    li.append(el("span", "field", `${label}: `));
+    li.append(document.createTextNode(String(value)));
+    facts.append(li);
+  }
+  body.append(facts);
+
+  const planStatus = payload.status ?? payload.plan_status;
+  if (typeof planStatus === "string" && /blocked|incomplete/i.test(planStatus)) {
+    body.append(chip(`plan status: ${planStatus}`, "no"));
+    body.append(el("p", "ra-card-note",
+      `Plan status: ${planStatus}. No analysis was submitted and no findings exist from this plan.`));
+  }
+
+  const steps = Array.isArray(payload.steps) ? payload.steps : [];
+  if (steps.length) {
+    body.append(el("h4", "ra-section-title", "Proposed steps (catalog tools only)"));
+    for (const step of steps) {
+      const box = el("div", "ra-step");
+      const head = el("div", "ra-step-head");
+      head.append(el("code", "", step.tool_id));
+      head.append(chip(`availability: ${step.availability}`, step.available ? "yes" : "no"));
+      head.append(chip(`external egress: ${step.external_egress ? "yes" : "no"}`, step.external_egress ? "no" : ""));
+      head.append(chip(`consent: ${step.consent_required ? "required" : "not required"}`, step.consent_required ? "no" : ""));
+      box.append(head);
+      box.append(el("p", "ra-card-note", step.why ?? ""));
+      box.append(el("p", "ra-mono", `inputs: ${(step.inputs ?? []).join(", ") || "not bound"}`));
+      box.append(el("p", "ra-mono", `params: ${JSON.stringify(step.params ?? {})}`));
+      box.append(el("p", "ra-card-note", `expected outputs: ${(step.expected_outputs ?? []).join(", ") || "not declared"}`));
+      if (Array.isArray(step.dependencies) && step.dependencies.length) {
+        box.append(el("p", "ra-card-note", `dependencies: ${step.dependencies.join("; ")}`));
+      }
+      body.append(box);
+    }
+  } else {
+    body.append(el("p", "ra-card-note", "No executable step was proposed. Clarify the question or register a suitable tool."));
+  }
+
+  itemsBlock(body, "Method alternatives (with real differences)", payload.method_alternatives,
+    (item) => `${item.method} — ${item.difference} Use when: ${item.when_to_use}`);
+  itemsBlock(body, "Required inputs", payload.required_inputs);
+  itemsBlock(body, "Preconditions", payload.preconditions);
+  itemsBlock(body, "Scientific assumptions", payload.scientific_assumptions);
+  itemsBlock(body, "Clarifying questions", payload.clarifying_questions);
+  itemsBlock(body, "Limitations", payload.limitations);
+  if (payload.evidence_basis) {
+    body.append(el("p", "ra-mono", `evidence basis: ${JSON.stringify(payload.evidence_basis)}`));
+  }
+  return root;
+}
+
+function statisticalFindingsBlock(parent, findings) {
+  parent.append(el("h4", "ra-section-title", "Statistical findings"));
+  if (!Array.isArray(findings) || findings.length === 0) {
+    parent.append(el("p", "ra-card-note",
+      "None computed. No p-value or test result was reported; no test was run by this interpretation."));
+    return;
+  }
+  const list = el("ul", "ra-items");
+  for (const item of findings.slice(0, 12)) {
+    if (!item || typeof item !== "object") continue;
+    const li = el("li");
+    // Verbatim server label and value; no generic relabelling (p/q/adjusted).
+    li.append(el("span", "field", `${item.label ?? "unlabelled"}: `));
+    li.append(document.createTextNode(String(item.value ?? "")));
+    list.append(li);
+  }
+  parent.append(list);
+}
+
+function renderInterpret(payload) {
+  const classification = payload.access_classification
+    ?? classifyInterpret({ ok: true, httpStatus: 200, payload });
+  const { root, body } = card("Stored result interpretation",
+    chip(classification.label, classification.tone));
+  body.append(el("p", "ra-message-body", payload.answer_scope ?? ""));
+  if (classification.tone === "no") {
+    // Denied, unavailable, missing or unattached results expose no scientific
+    // fields at all — only the honest status and any "not available" reasons.
+    itemsBlock(body, "Not available", payload.unavailable,
+      (item) => `${item.field}: ${item.value} — ${item.reason}`);
+    body.append(el("p", "ra-card-note", "No scientific fields are shown for this result classification."));
+    return root;
+  }
+  itemsBlock(body, "Observations", payload.observations);
+  statisticalFindingsBlock(body, payload.statistical_findings);
+  itemsBlock(body, "Interpretations", payload.interpretations);
+  itemsBlock(body, "Hypotheses", payload.hypotheses, (item) => String(item));
+  if (!Array.isArray(payload.hypotheses) || payload.hypotheses.length === 0) {
+    body.append(el("p", "ra-card-note", "No hypotheses were generated from incomplete evidence."));
+  }
+  itemsBlock(body, "Not available", payload.unavailable,
+    (item) => `${item.field}: ${item.value} — ${item.reason}`);
+  fieldBlock(body, "Evidence actually present in the stored result", payload.evidence);
+  itemsBlock(body, "Limitations", payload.limitations);
+  if (RUN_ID.test(String(payload.run_id ?? ""))) {
+    const row = el("p", "ra-studio-link");
+    row.append(document.createTextNode("Result navigation: "));
+    const link = el("a", "", "Open result in Results Studio");
+    link.href = `microbiome-studio.html?run_id=${encodeURIComponent(payload.run_id)}`;
+    row.append(link);
+    row.append(document.createTextNode(" (M7.17 branch page — this link may be unavailable on this branch)."));
+    body.append(row);
+  }
+  return root;
+}
+
+function renderTimeline() {
+  dom.messages.replaceChildren();
+  const conversation = activeConversation();
+  dom.timelineNote.hidden = Boolean(conversation && conversation.messages.length);
+  if (!conversation) {
+    dom.timelineNote.textContent = "No conversation selected. Create one in the sidebar or choose a suggested action.";
+    return;
+  }
+  dom.timelineNote.textContent = "No messages yet. Choose a suggested action below to start a deterministic brief.";
+  for (const message of conversation.messages) {
+    const li = el("li", `ra-message ${message.kind}`);
+    li.append(el("p", "ra-message-label", labelFor(message)));
+    if (message.kind === "brief") li.append(renderBrief(message.payload));
+    else if (message.kind === "plan") li.append(renderPlan(message.payload));
+    else if (message.kind === "interpret") li.append(renderInterpret(message.payload));
+    else if (message.kind === "error") {
+      li.append(el("p", "ra-message-body", message.payload.message ?? ""));
+      if (message.payload.classification) {
+        li.append(chip(message.payload.classification.label, message.payload.classification.tone));
+      }
+    } else li.append(el("p", "ra-message-body", message.payload.text ?? ""));
+    dom.messages.append(li);
+  }
+}
+
+// ------------------------------------------------ account scope / identity
+
+function renderIdentityNote() {
+  if (!dom.identityNote) return;
+  if (state.accountScope) {
+    dom.identityNote.textContent = "Signed-in researcher: conversations are browser-local only for this account "
+      + "scope — not server-persisted. Scope: " + state.accountScope.slice(0, 12) + "…";
+  } else {
+    dom.identityNote.textContent = "Signed out / operator-only: no researcher conversations are shown. "
+      + "Conversations are browser-local only, not server-persisted.";
+  }
+}
+
+function clearStateForScopeChange() {
+  state.scopeGeneration += 1;
+  state.conversations = [];
+  state.activeId = null;
+  state.renamingId = null;
+  state.deleteConfirmId = null;
+  state.clearConfirm = false;
+  state.search = "";
+  if (dom.clear) dom.clear.textContent = "Clear all (browser-local)";
+  if (dom.search) dom.search.value = "";
+}
+
+function applyScope(scope, mode = "unknown") {
+  const next = typeof scope === "string" && ACCOUNT_SCOPE.test(scope) ? scope : null;
+  if (next === state.accountScope && mode === state.identityMode) {
+    renderIdentityNote();
+    return;
+  }
+  state.accountScope = next;
+  state.identityMode = mode;
+  clearStateForScopeChange();
+  if (next) {
+    state.conversations = loadConversations();
+    if (state.conversations.length) state.activeId = state.conversations[0].id;
+  }
+  renderConversations();
+  renderTimeline();
+  renderIdentityNote();
+}
+
+async function refreshIdentity() {
+  try {
+    const data = await api("/api/assistant/identity");
+    const scope = typeof data?.account_scope === "string" && ACCOUNT_SCOPE.test(data.account_scope)
+      ? data.account_scope : null;
+    const mode = typeof data?.mode === "string" ? data.mode
+      : (data?.authenticated === true ? "human_session" : "anonymous");
+    applyScope(scope, mode);
+    return { scope, mode, authenticated: data?.authenticated === true, notice: data?.notice ?? "" };
+  } catch (error) {
+    const mode = error?.status === 503 ? "unconfigured" : "anonymous";
+    applyScope(null, mode);
+    return { scope: null, mode, authenticated: false, notice: "" };
+  }
+}
+
+// A 401 means the server did not accept this session for the requested data.
+// Re-check identity; without a verified session, hide every conversation from
+// view. The stored bucket is deliberately NOT deleted here so reloading after
+// signing back in as the SAME account still recovers its browser-local data.
+async function handleUnauthorized() {
+  const identity = await refreshIdentity();
+  if (!identity.scope) {
+    state.conversations = [];
+    state.activeId = null;
+    state.scopeGeneration += 1;
+    renderConversations();
+    renderTimeline();
+    renderIdentityNote();
+  }
+}
+
+window.addEventListener("m718:account-change", (event) => {
+  const detail = event.detail ?? {};
+  if (detail.reason === "logout") {
+    const oldKey = storageKeyFor(state.accountScope);
+    if (oldKey) {
+      try { localStorage.removeItem(oldKey); } catch { /* nothing persisted */ }
+    }
+    applyScope(null, "anonymous");
+  } else if (detail.reason === "login") {
+    // Never trust a client-supplied identity; ask the server again.
+    refreshIdentity();
+  }
+});
+
+// ---------------------------------------------------------- projects / context
+
+function setBusy(busy) {
+  state.busy = busy;
+  for (const control of [dom.draftPlan, dom.explainResult, dom.reloadContext,
+    dom.reloadProjects, dom.newConversation, dom.clear, dom.picker, dom.search,
+    dom.referencedExplain, dom.referencedAsk, dom.orchRun]) {
+    control.disabled = busy;
+  }
+  // Conversation controls are re-rendered during a request, so they are also
+  // gated in renderConversations(); this covers the currently rendered rows.
+  for (const control of dom.list.querySelectorAll("button, input")) control.disabled = busy;
+  for (const button of dom.suggested.querySelectorAll("button")) button.disabled = busy;
+  if (state.providerAvailable) {
+    dom.sendModel.disabled = busy || !dom.modelInput.value.trim();
+  }
+}
+
+function renderProjectOptions() {
+  dom.picker.replaceChildren(option("", "No project selected"));
+  for (const project of state.projects) {
+    dom.picker.append(option(project.id, `${project.name} (${project.id})`));
+  }
+  if (state.projectId) dom.picker.value = state.projectId;
+}
+
+async function loadProjects() {
+  setBusy(true);
+  clearError();
+  try {
+    const data = await api("/api/workspace/projects");
+    state.projects = Array.isArray(data?.projects) ? data.projects : [];
+    renderProjectOptions();
+    if (!state.projects.length) {
+      dom.description.textContent = "No owned projects are available. Create one in the Research workspace first.";
+    }
+  } catch (error) {
+    dom.picker.replaceChildren(option("", "Projects unavailable — sign in to load owned projects"));
+    showError(`Projects could not be loaded: ${error.message}`);
+  } finally {
+    setBusy(false);
+  }
+}
+
+function applyDatasetOptions() {
+  dom.planDataset.replaceChildren(option("", "No dataset selected"));
+  for (const dataset of state.context?.datasets ?? []) {
+    dom.planDataset.append(option(dataset.id, `${dataset.filename} (${dataset.id})`));
+  }
+}
+
+async function loadContext(projectId) {
+  if (!projectId) {
+    state.context = null;
+    dom.name.textContent = "No project selected";
+    dom.description.textContent = "Select an owned project to ground question briefs and plan proposals in real project metadata.";
+    dom.meta.textContent = "Access: not determined · no context loaded";
+    applyDatasetOptions();
+    return;
+  }
+  setBusy(true);
+  clearError();
+  try {
+    const data = await api(`/api/assistant/context?project=${encodeURIComponent(projectId)}`);
+    state.context = data;
+    dom.name.textContent = data.project?.name ?? projectId;
+    dom.description.textContent = data.project?.description || "No description recorded for this project.";
+    dom.meta.textContent = `Access: ${data.access} · ${data.datasets?.length ?? 0} dataset(s) · `
+      + `${data.runs?.length ?? 0} run(s) · provider: ${data.provider?.available ? "available" : "unavailable"}`;
+    dom.status.textContent = `Provider ${data.provider?.available ? "available" : "unavailable (no enabled LLM provider)"}; `
+      + `context loaded for ${data.project?.name ?? projectId}; no execution performed.`;
+    applyDatasetOptions();
+  } catch (error) {
+    if (error.status === 401) await handleUnauthorized();
+    state.context = null;
+    const local = state.projects.find((project) => project.id === projectId);
+    dom.name.textContent = local?.name ?? projectId;
+    dom.description.textContent = local?.description || "Context could not be loaded.";
+    dom.meta.textContent = `Context unavailable: ${error.message}`;
+    applyDatasetOptions();
+    showError(`Project context could not be loaded: ${error.message}`);
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function selectProject(projectId) {
+  state.projectId = projectId || null;
+  if (dom.picker.value !== state.projectId) dom.picker.value = state.projectId ?? "";
+  await loadContext(state.projectId);
+}
+
+async function loadProviderStatus() {
+  try {
+    const data = await api("/api/assistant/status");
+    state.providerAvailable = data.available === true;
+    if (state.providerAvailable) {
+      dom.banner.classList.add("available");
+      dom.bannerTitle.textContent = "A real model provider is reported as available.";
+      dom.bannerDetail.textContent = "Chat is enabled only because /api/assistant/status reported an available provider. Generated text is unverified phrasing, not a measurement.";
+      dom.chatState.textContent = "Available · unverified phrasing";
+      dom.modelInput.disabled = false;
+      dom.modelInput.placeholder = "Send a question to the configured provider";
+    } else {
+      dom.bannerDetail.textContent = data.notice
+        || "The composer is disabled. Deterministic question briefs, plan proposals and stored-result explanations still work.";
+    }
+  } catch (error) {
+    dom.bannerDetail.textContent = `Provider status could not be checked (${error.message}); the composer stays disabled.`;
+  }
+  dom.sendModel.disabled = !state.providerAvailable;
+  dom.badge.textContent = state.providerAvailable ? "Real provider · unverified text" : "Deterministic only";
+}
+
+// --------------------------------------------------------- M7.21 orchestration
+
+const ORCH_DISABLED_TITLE = "AI model unavailable — no authorized provider configured. Structured deterministic guidance only.";
+const ORCH_DISABLED_DETAIL = "No model is contacted and no generated text is displayed. The plan below is app-owned deterministic metadata from the existing planner and tool catalog.";
+
+async function loadOrchestrationStatus() {
+  try {
+    const data = await api("/api/assistant/orchestration/status");
+    state.orchestrationAvailable = data.available === true;
+    dom.orchChip.textContent = state.orchestrationAvailable
+      ? "Provider available · unverified text" : "No authorized provider";
+    dom.orchBanner.classList.toggle("available", state.orchestrationAvailable);
+    if (state.orchestrationAvailable) {
+      dom.orchBannerTitle.textContent = "A real model provider is reported as available. Generated phrasing is unverified.";
+      dom.orchBannerDetail.textContent = "No scientific value is asserted from model text. Plans still require the existing approval UI.";
+    } else {
+      dom.orchBannerTitle.textContent = ORCH_DISABLED_TITLE;
+      dom.orchBannerDetail.textContent = data.notice || ORCH_DISABLED_DETAIL;
+    }
+  } catch (error) {
+    state.orchestrationAvailable = false;
+    dom.orchChip.textContent = "No authorized provider";
+    dom.orchBannerTitle.textContent = ORCH_DISABLED_TITLE;
+    dom.orchBannerDetail.textContent = `Provider status could not be checked (${error.message}). No generated text is displayed.`;
+  }
+}
+
+function renderOrchestration(payload) {
+  dom.orchOutput.hidden = false;
+  const generated = payload?.generated && typeof payload.generated === "object" ? payload.generated : null;
+  const generatedCard = dom.orchGenerated.closest("article");
+  dom.orchGenerated.replaceChildren();
+  dom.orchApp.replaceChildren();
+  // When no provider generated anything, display no generated explanation at all.
+  if (generatedCard) generatedCard.hidden = !generated;
+  if (generated) {
+    dom.orchGenerated.append(el("p", "ra-message-body", generated.explanation ?? ""));
+    if (generated.test_double === true) {
+      dom.orchGenerated.append(chip(String(generated.label ?? "TEST DOUBLE — not a real AI model; offline fixture only"), "no"));
+    }
+    itemsBlock(dom.orchGenerated, "Dataset observations (unverified phrasing)", generated.dataset_observations);
+    itemsBlock(dom.orchGenerated, "Clarifying questions from the model (unverified)", generated.clarifying_questions);
+    itemsBlock(dom.orchGenerated, "Required inputs suggested by the model (unverified)", generated.required_inputs);
+    itemsBlock(dom.orchGenerated, "Proposed steps (unverified rationale)", generated.proposed_steps,
+      (step) => `${step.tool_id} — rationale: ${step.rationale ?? ""} · data required: ${step.data_required ?? "none stated"}`
+        + ` · assumptions: ${(step.scientific_assumptions ?? []).join("; ") || "none stated"}`
+        + ` · missing prerequisites: ${(step.missing_prerequisites ?? []).join("; ") || "none stated"}`
+        + ` · expected outputs: ${(step.expected_outputs ?? []).join("; ") || "none stated"}`
+        + ` · limitations: ${(step.limitations ?? []).join("; ") || "none stated"}`
+        + ` (status: ${step.status ?? "proposed"}; executable: ${step.executable === true})`);
+    itemsBlock(dom.orchGenerated, "Tool recommendations (unverified)", generated.tool_recommendations,
+      (item) => `${item.tool_id}: ${item.why ?? ""}${item.external_egress ? " — external egress, separate consent required" : ""}`);
+    itemsBlock(dom.orchGenerated, "Evidence notes supplied by the model (unverified)", generated.sources_evidence,
+      (item) => `${item.ref}: ${item.note ?? ""}`);
+    itemsBlock(dom.orchGenerated, "Limitations (unverified phrasing)", generated.limitations);
+    itemsBlock(dom.orchGenerated, "Expected outputs (unverified phrasing)", generated.expected_outputs);
+    dom.orchGenerated.append(el("p", "ra-card-note", generated.notice ?? ""));
+  }
+
+  const app = payload?.app_state ?? {};
+  const plan = app.plan ?? {};
+  const context = app.context ?? {};
+  const execution = app.execution ?? {};
+  dom.orchApp.append(el("p", "ra-message-body",
+    `Plan status: ${plan.status ?? "unavailable"} · question kind: ${plan.question_kind ?? "unknown"} · catalog: ${app.catalog_version ?? "unknown"}`));
+  dom.orchApp.append(el("p", "ra-card-note", execution.notice ?? "Nothing was submitted, approved or executed."));
+  itemsBlock(dom.orchApp, "Context sources (owner-scoped server APIs)", app.context_sources);
+  fieldBlock(dom.orchApp, "Project metadata considered", [
+    ["project.id", context.project?.id], ["project.name", context.project?.name],
+    ["project.status", context.project?.status], ["dataset_count", context.project?.dataset_count],
+    ["run_count", context.project?.run_count], ["scientific_objective", context.project?.scientific_objective]
+  ].filter((entry) => entry[1] !== undefined && entry[1] !== null && entry[1] !== "")
+    .map(([field, value]) => ({ field, value })));
+  itemsBlock(dom.orchApp, "Datasets considered", context.datasets,
+    (item) => `${item.id} · ${item.filename ?? ""} · ${item.file_format ?? ""} · ${item.validation_state ?? ""}`);
+  itemsBlock(dom.orchApp, "Runs considered", context.runs,
+    (item) => `${item.id} · ${item.state ?? ""} · ${item.workflow_id ?? ""}`);
+  itemsBlock(dom.orchApp, "Bounded stored-result observations", context.result_observations);
+  if (context.result_context_note) dom.orchApp.append(el("p", "ra-card-note", context.result_context_note));
+
+  dom.orchApp.append(el("p", "ra-card-note",
+    "Server and catalog facts only. Model-authored rationale, assumptions and evidence notes appear in the unverified card."));
+  const steps = Array.isArray(plan.steps) ? plan.steps : [];
+  if (steps.length) {
+    dom.orchApp.append(el("h4", "ra-section-title", "Catalog-checked steps (never auto-executed)"));
+    for (const step of steps) {
+      const box = el("div", "ra-step");
+      const head = el("div", "ra-step-head");
+      head.append(el("code", "", step.tool_id));
+      head.append(chip(`status: ${step.status}`, step.status === "proposed" ? "yes" : "no"));
+      head.append(chip(`catalog availability: ${step.catalog_availability ?? "unavailable"}`, "no"));
+      head.append(chip("executable: false", "no"));
+      if (step.consent_required) head.append(chip("separate consent required", "no"));
+      box.append(head);
+      box.append(el("p", "ra-mono", `catalog-checked params: ${JSON.stringify(step.params ?? {})}`));
+      itemsBlock(box, "Missing prerequisites (computed from schemas)", step.missing_prerequisites);
+      itemsBlock(box, "Catalog-declared expected outputs", step.expected_outputs);
+      itemsBlock(box, "Catalog-declared dependencies", step.dependencies);
+      itemsBlock(box, "Catalog limitations", step.limitations);
+      dom.orchApp.append(box);
+    }
+  } else {
+    dom.orchApp.append(el("p", "ra-card-note",
+      "No executable step was proposed. Clarify the question or supply the missing inputs."));
+  }
+  itemsBlock(dom.orchApp, "Required inputs", plan.required_inputs);
+  itemsBlock(dom.orchApp, "Limitations", plan.limitations);
+  const validation = app.validation ?? {};
+  dom.orchApp.append(el("p", "ra-mono", `validation: ${JSON.stringify({
+    valid: validation.valid, rejected_tools: (validation.rejected_tools ?? []).length,
+    rejected_params: (validation.rejected_params ?? []).length,
+    rejected_sources: (validation.rejected_sources ?? []).length
+  })}`));
+  itemsBlock(dom.orchApp, "Rejected tool proposals", validation.rejected_tools,
+    (item) => `${item.tool_id}: ${item.reason}`);
+
+  const row = el("p", "ra-studio-link");
+  const approval = el("a", "", "Review and decide in the existing approval UI");
+  approval.href = "ai.html#plan-panel";
+  row.append(approval);
+  row.append(document.createTextNode(" — this page never submits, approves or grants consent."));
+  dom.orchApp.append(row);
+}
+
+async function runOrchestration() {
+  const question = dom.orchQuestion.value.trim();
+  if (!question) { showError("Enter a question for structured orchestration."); return; }
+  if (!state.projectId) { showError("Select an owned project before requesting a structured plan."); return; }
+  await refreshIdentity();
+  const generation = state.scopeGeneration;
+  setBusy(true);
+  clearError();
+  try {
+    const body = { question, project: state.projectId };
+    const dataset = dom.planDataset.value.trim();
+    if (dataset) body.dataset = dataset;
+    const run = dom.runId.value.trim();
+    if (RUN_ID.test(run)) body.result_run = run;
+    const response = await fetch("/api/assistant/orchestration/reason", {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(body)
+    });
+    let payload = null;
+    try { payload = await response.json(); } catch { /* no JSON body */ }
+    if (generation !== state.scopeGeneration) return;
+    if (!response.ok && !payload?.app_state) {
+      throw new Error(payload?.error || `Request failed (${response.status}).`);
+    }
+    renderOrchestration(payload);
+    if (!response.ok) showError(payload?.error || `Request failed (${response.status}).`);
+  } catch (error) {
+    if (error.status === 401) await handleUnauthorized();
+    showError(`Structured orchestration failed: ${error.message}`);
+  } finally {
+    setBusy(false);
+  }
+}
+
+// -------------------------------------------------------- deterministic actions
+
+async function understandQuestion(question) {
+  if (!question) { showError("Enter a question before requesting a brief."); return; }
+  await refreshIdentity();
+  const generation = state.scopeGeneration;
+  setBusy(true);
+  clearError();
+  appendEntry("user", { text: question });
+  try {
+    const body = { question };
+    if (state.projectId) body.project = state.projectId;
+    const data = await api("/api/assistant/questions", { method: "POST", body });
+    if (generation !== state.scopeGeneration) return;
+    appendEntry("brief", { ...data, question });
+  } catch (error) {
+    if (error.status === 401) await handleUnauthorized();
+    showError(`Question brief failed: ${error.message}`);
+    if (generation !== state.scopeGeneration) return;
+    appendEntry("error", { message: `Question brief failed: ${error.message}` });
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function draftPlan() {
+  const typed = dom.planQuestion.value.trim();
+  const question = typed || lastUserQuestion();
+  if (!question) { showError("Enter a question to plan, or choose a suggested action first."); return; }
+  if (!state.projectId) { showError("Select an owned project before drafting a plan."); return; }
+  await refreshIdentity();
+  const generation = state.scopeGeneration;
+  setBusy(true);
+  clearError();
+  appendEntry("user", { text: `Draft a plan for: ${question}` });
+  try {
+    const body = { question, project: state.projectId };
+    const dataset = dom.planDataset.value.trim();
+    if (dataset) body.dataset = dataset;
+    const run = dom.runId.value.trim();
+    if (RUN_ID.test(run)) body.result_run = run;
+    const data = await api("/api/assistant/plans", { method: "POST", body });
+    if (generation !== state.scopeGeneration) return;
+    appendEntry("plan", data);
+  } catch (error) {
+    if (error.status === 401) await handleUnauthorized();
+    showError(`Plan proposal failed: ${error.message}`);
+    if (generation !== state.scopeGeneration) return;
+    appendEntry("error", { message: `Plan proposal failed: ${error.message}` });
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function explainResult(runIdOverride) {
+  const runId = String(runIdOverride ?? dom.runId.value ?? "").trim();
+  if (!RUN_ID.test(runId)) {
+    showError("Enter a valid stored run_id (job_<16 hex>) before explaining a result.");
+    return;
+  }
+  await refreshIdentity();
+  const generation = state.scopeGeneration;
+  setBusy(true);
+  clearError();
+  dom.runId.value = runId;
+  state.runId = runId;
+  applyRunBadge(null);
+  appendEntry("user", { text: `Explain stored result ${runId}` });
+  try {
+    const body = { run_id: runId };
+    const question = dom.planQuestion.value.trim();
+    if (question) body.question = question;
+    const data = await api("/api/assistant/interpret", { method: "POST", body });
+    if (generation !== state.scopeGeneration) return;
+    const classification = classifyInterpret({ ok: true, httpStatus: 200, payload: data });
+    applyRunBadge(classification);
+    appendEntry("interpret", { ...data, access_classification: classification });
+  } catch (error) {
+    if (error.status === 401) await handleUnauthorized();
+    const classification = classifyInterpret({ ok: false, httpStatus: error.status, code: error.code });
+    applyRunBadge(classification); // denied/unavailable results never get a badge
+    showError(`Stored-result interpretation failed (${classification.label}): ${error.message}`);
+    if (generation !== state.scopeGeneration) return;
+    appendEntry("error", {
+      message: `Stored-result interpretation failed (${classification.label}): ${error.message}`,
+      classification
+    });
+  } finally {
+    setBusy(false);
+  }
+}
+
+// Dormant path: only reachable when /api/assistant/status reported a real
+// provider. No text is simulated if the stream is empty or fails.
+async function sendToModel(message) {
+  if (!state.providerAvailable || !message) return;
+  appendEntry("user", { text: message });
+  const li = el("li", "ra-message chat");
+  li.append(el("p", "ra-message-label", "Model response · real provider"));
+  const text = el("p", "ra-message-body", "");
+  li.append(text);
+  dom.messages.append(li);
+  dom.timelineNote.hidden = true;
+  let received = false;
+  try {
+    const response = await fetch("/api/assistant/chat", {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      body: JSON.stringify({ message, stream: true })
+    });
+    if (!response.ok || !response.body) throw new Error("provider chat unavailable");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let boundary;
+      while ((boundary = buffer.indexOf("\n\n")) !== -1) {
+        const frame = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        const kind = /^event:\s*(.+)$/m.exec(frame)?.[1] ?? "message";
+        const raw = frame.split(/\r?\n/).filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trim()).join("\n");
+        if (!raw || raw === "[DONE]") continue;
+        if (kind === "error") {
+          text.textContent = `Provider error: ${raw.slice(0, 400)}`;
+          return;
+        }
+        let displayed = raw;
+        try {
+          const parsed = JSON.parse(raw);
+          displayed = typeof parsed.delta === "string" ? parsed.delta
+            : typeof parsed.reply === "string" ? parsed.reply : raw;
+        } catch { /* plain text frame */ }
+        if (displayed) { received = true; text.textContent += displayed; }
+      }
+    }
+    if (!received) text.textContent = "No response text was received. Nothing was generated.";
+  } catch (error) {
+    text.textContent = `Provider request failed (${error.message}). Nothing was generated.`;
+  }
+}
+
+// ------------------------------------------------- URL-referenced result panel
+
+// A URL can only prepare a reference. It never triggers a POST: the researcher
+// must press an explicit button, and the server still enforces auth/ownership.
+function prepareReferencedRun(runId) {
+  state.referencedRunId = runId;
+  dom.referenced.hidden = false;
+  dom.referencedId.textContent = runId;
+  dom.referencedNote.textContent = "Prepared from the URL only. No request has been made.";
+  dom.referencedExplain.hidden = false;
+  dom.referencedExplain.disabled = false;
+  dom.runId.value = runId;
+}
+
+function showInvalidReference(raw) {
+  state.referencedRunId = null;
+  dom.referenced.hidden = false;
+  dom.referencedId.textContent = String(raw || "(empty)");
+  dom.referencedNote.textContent = "Referenced result ignored: invalid run id. Expected job_<16 hex>. "
+    + "No request was made. Extra URL parameters are never used for access.";
+  dom.referencedExplain.hidden = true;
+}
+
+function focusAsk() {
+  dom.ask.scrollIntoView({ block: "center" });
+  try { dom.ask.focus({ preventScroll: true }); } catch { dom.ask.focus(); }
+  const target = state.referencedRunId ? dom.runId : dom.planQuestion;
+  try { target.focus({ preventScroll: true }); } catch { target.focus(); }
+}
+
+// --------------------------------------------------------------- initialisation
+
+function wireControls() {
+  dom.newConversation.addEventListener("click", () => newConversation());
+  dom.clear.addEventListener("click", () => {
+    if (!state.clearConfirm) {
+      state.clearConfirm = true;
+      dom.clear.textContent = "Confirm clear all (browser-local)";
+      return;
+    }
+    state.conversations = [];
+    state.activeId = null;
+    state.clearConfirm = false;
+    dom.clear.textContent = "Clear all (browser-local)";
+    persistConversations();
+    renderConversations();
+    renderTimeline();
+  });
+  dom.search.addEventListener("input", () => { state.search = dom.search.value; renderConversations(); });
+  dom.sidebarToggle.addEventListener("click", () => {
+    const open = dom.sidebarToggle.getAttribute("aria-expanded") !== "true";
+    dom.sidebarToggle.setAttribute("aria-expanded", String(open));
+    dom.shell.dataset.sidebarOpen = String(open);
+  });
+  dom.picker.addEventListener("change", () => { selectProject(dom.picker.value); });
+  dom.reloadProjects.addEventListener("click", () => { loadProjects(); });
+  dom.reloadContext.addEventListener("click", () => { loadContext(state.projectId); });
+  dom.draftPlan.addEventListener("click", () => { draftPlan(); });
+  dom.explainResult.addEventListener("click", () => { explainResult(); });
+  dom.referencedExplain.addEventListener("click", () => { explainResult(state.referencedRunId); });
+  dom.referencedAsk.addEventListener("click", () => {
+    if (state.referencedRunId) dom.runId.value = state.referencedRunId;
+    focusAsk(); // prepare only; never submit a question or interpretation
+  });
+  for (const button of dom.suggested.querySelectorAll("button")) {
+    button.addEventListener("click", () => {
+      const action = button.dataset.action;
+      if (action === "understand") understandQuestion(button.dataset.question ?? "");
+      else if (action === "interpret") explainResult();
+    });
+  }
+  dom.composer.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!state.providerAvailable) return;
+    const message = dom.modelInput.value.trim();
+    if (!message) return;
+    dom.modelInput.value = "";
+    sendToModel(message);
+  });
+  dom.modelInput.addEventListener("input", () => {
+    if (state.providerAvailable && !state.busy) dom.sendModel.disabled = !dom.modelInput.value.trim();
+  });
+  dom.orchForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    runOrchestration();
+  });
+}
+
+async function init() {
+  const params = new URL(window.location.href).searchParams;
+  wireControls();
+  // Account scope comes only from the server. Until it resolves, no stored
+  // conversations from any previous browser user may be displayed.
+  await refreshIdentity();
+  const requestedConversation = params.get("conversation");
+  if (requestedConversation && state.conversations.some((item) => item.id === requestedConversation)) {
+    state.activeId = requestedConversation;
+  } else if (requestedConversation && CONVERSATION_ID.test(requestedConversation) && state.accountScope) {
+    newConversation(requestedConversation);
+  } else if (state.conversations.length) {
+    state.activeId = state.conversations[0].id;
+  }
+  renderConversations();
+  renderTimeline();
+  loadProviderStatus();
+  loadOrchestrationStatus();
+  await loadProjects();
+  const projectParam = params.get("project");
+  if (projectParam && state.projects.some((project) => project.id === projectParam)) {
+    await selectProject(projectParam);
+  }
+  // A referenced result is displayed and prepared, but never interpreted
+  // automatically. Only an explicit click may POST to /api/assistant/interpret.
+  const runParam = params.get("run_id");
+  if (runParam) {
+    if (RUN_ID.test(runParam)) prepareReferencedRun(runParam);
+    else showInvalidReference(runParam);
+  }
+  if (window.location.hash === "#ask" || params.has("ask")) focusAsk();
+}
+
+init();

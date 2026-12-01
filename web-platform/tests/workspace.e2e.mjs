@@ -6,7 +6,7 @@
 // clearly labelled sample project -> screenshot. No scientific execution, no
 // provider call and no operator token are used anywhere in this test.
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
@@ -14,6 +14,12 @@ import { chromium } from "playwright";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PAGE = "file://" + resolve(HERE, "../public/workspace.html").replace(/\\/g, "/");
 const SHOT = resolve(HERE, "../test-results/m7_4_workspace.png");
+// public/workspace.html is the authoritative source for the access-mode
+// disclosure. Derive the expected banner text from it so the test cannot drift
+// from the product copy again (M7.20 F2).
+const authoritativeBanner = readFileSync(resolve(HERE, "../public/workspace.html"), "utf8")
+  .match(/<p id="ws-mode-banner">([^<]*)<\/p>/)?.[1]?.trim();
+assert.ok(authoritativeBanner, "workspace.html must define #ws-mode-banner copy");
 mkdirSync(dirname(SHOT), { recursive: true });
 
 // file:// module scripts and localStorage need this test-only Chromium flag;
@@ -35,8 +41,20 @@ try {
   await page.reload();
   await page.waitForSelector("#ws-project-list li");
   assert.match(await page.locator("h1").innerText(), /Research workspace/);
-  assert.match(await page.locator("#ws-mode-banner").innerText(),
-    /Local browser session — not persisted to the server; no server-side ownership applies/);
+  const banner = await page.locator("#ws-mode-banner").innerText();
+  // Exact copy comes from the authoritative HTML, plus explicit invariant
+  // checks: all three access modes, local-only browser storage and precedence.
+  assert.equal(banner.trim(), authoritativeBanner,
+    "banner copy must match authoritative public/workspace.html");
+  assert.match(banner, /^Three access modes:/, "banner must disclose three access modes");
+  assert.match(banner, /server-verified researcher session \(HttpOnly cookie\)/,
+    "banner must disclose the server-verified researcher session");
+  assert.match(banner, /operator API token \(not a visitor login\)/,
+    "banner must disclose the operator API token as a non-visitor mode");
+  assert.match(banner, /local browser session kept only in this browser/,
+    "banner must disclose that the local session is browser-only");
+  assert.match(banner, /A verified researcher session takes precedence over the operator token\./,
+    "banner must disclose session-over-token precedence");
   assert.match(await page.locator("#ws-mode-label").innerText(), /Current mode: local browser session/);
   assert.equal(await page.locator('#ws-operator[open]').count(), 0, "operator access must start collapsed");
 

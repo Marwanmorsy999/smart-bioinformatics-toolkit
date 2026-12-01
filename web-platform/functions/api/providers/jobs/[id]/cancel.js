@@ -4,36 +4,25 @@
 // accepted as proof of ownership. Cross-user cancellation is rejected.
 
 import {
-  jsonResponse, errorResponse, requireMethod, readJsonBody, getRegistry,
-  providerPayload, normalizeForApi, safeString
+  jsonResponse, errorResponse, requireMethod, readJsonBody, authorizeProviderJob,
+  providerPayload, normalizeForApi, getGovernor, PROVIDER_SQL
 } from "../../_lib.js";
-import { getDb, getRow, runStatement, parseJson } from "../../../ai/_lib.js";
-import { PROVIDER_SQL } from "../../_lib.js";
-import { getGovernor } from "../../_lib.js";
+import { runStatement, parseJson } from "../../../ai/_lib.js";
 import { JOB_STATUS } from "../../../../../providers/common/contract.js";
-import { requirePrincipal, isAuthUnconfigured, authErrorResponse } from "../../../auth/_lib.js";
 
 export async function onRequest(context) {
   const denied = requireMethod(context.request, "POST", "POST");
   if (denied) return denied;
   const { env, request, params } = context;
   const id = String(params?.id ?? "");
-  const { payload, error } = await readJsonBody(request);
+
+  const auth = await authorizeProviderJob(request, env, id);
+  if (auth.response) return auth.response;
+  const { row, db, registry } = auth;
+
+  const { error } = await readJsonBody(request);
   if (error) return errorResponse(error, 400, request);
 
-  const principal = await requirePrincipal(request, env);
-  if (isAuthUnconfigured(principal)) return authErrorResponse(request, principal);
-  if (!principal) return errorResponse("Authentication required.", 401, request);
-
-  const db = getDb(env);
-  if (!db) return errorResponse("D1 binding is unavailable.", 503, request);
-  const row = await getRow(db, PROVIDER_SQL.getProviderJob, [id]);
-  if (!row) return errorResponse("Provider job not found.", 404, request);
-  if (String(row.owner ?? "") !== String(principal.owner)) {
-    return errorResponse("Provider job not found.", 404, request);
-  }
-
-  const registry = getRegistry(env, { fetch: env?.FETCH_IMPL });
   const provider = registry.getProvider(row.provider);
   if (!provider) return errorResponse("Provider adapter is unavailable.", 503, request);
 

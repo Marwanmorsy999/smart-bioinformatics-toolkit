@@ -1,0 +1,616 @@
+// M7.21 integration tests: project-aware orchestration handlers, owner scoping,
+// data minimization, catalog validation, science guardrails and approval gates.
+//
+// ALL model calls use the explicitly labelled OFFLINE TEST DOUBLE injected via
+// deps.adapterFactory. No real provider is enabled or contacted; the fetch
+// stub throws if any code attempts an outbound request.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import {
+  onOrchestrationStatus, onOrchestrationReason, buildModelContext, assembleValidatedPlan,
+  MAX_MODEL_CONTEXT_CHARS
+} from "../functions/api/assistant/orchestration.js";
+import { listCatalog, getCatalogEntry } from "../providers/tools/registry.js";
+import { buildPlan, DETERMINISTIC_PROVIDER } from "../functions/api/ai/planner.js";
+import {
+  createModelDouble, validDoubleResponse, TEST_DOUBLE_LABEL,
+  MODEL_ONLY_SENTINELS, ALL_SENTINELS
+} from "./fixtures/m7_21_model_double.mjs";
+import {
+  setup, secondHuman, makeContext, testDeps, DEFAULT_BODY, DOUBLE_ENV_FLAG,
+  PROJECT_A, PROJECT_B, DATASET_A, RUN_A, AGENT_TOKEN
+} from "./helpers/m7_21.mjs";
+
+const ORCH_SOURCE = fileURLToPath(new URL("../functions/api/assistant/orchestration.js", import.meta.url));
+
+async function reasonWith(fixture, { mode = "valid", body = DEFAULT_BODY, deps, session = fixture.session, env, headers = {} } = {}) {
+  const double = createModelDouble({ mode });
+  const chosenDeps = deps ?? testDeps(double);
+  // The flag is set only in memory, alongside an injected OFFLINE TEST DOUBLE.
+  const chosenEnv = env ?? { ...fixture.env, ...DOUBLE_ENV_FLAG };
+  const response = await onOrchestrationReason(makeContext(chosenEnv, {
+    method: "POST", path: "/api/assistant/orchestration/reason",
+    body, session, headers, deps: chosenDeps
+  }));
+  return { response, json: await response.json(), double, deps: chosenDeps };
+}
+
+// ---------------------------------------------------------- disabled by default
+
+test("status: disabled payload is exact and truthful with zero outbound calls", async () => {
+  const fixture = await setup();
+  const response = await onOrchestrationStatus(makeContext(fixture.env, { session: fixture.session }));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.available, false);
+  assert.equal(body.reason, "no_enabled_llm_provider");
+  assert.equal(body.enabled, false);
+  assert.equal(body.configured, false);
+  assert.equal(body.provider, "ninerouter");
+  assert.equal(body.generated, false);
+  assert.equal(body.type, "assistant_provider_unavailable");
+  assert.match(body.notice, /no authorized model provider is configured/);
+  assert.equal(fixture.records.length, 0);
+});
+
+test("reason: disabled returns 503 typed error with no generated content", async () => {
+  const fixture = await setup();
+  const response = await onOrchestrationReason(makeContext(fixture.env, {
+    method: "POST", path: "/api/assistant/orchestration/reason",
+    body: DEFAULT_BODY, session: fixture.session
+  }));
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.generated, false);
+  assert.equal(body.generated_section, null);
+  assert.equal(body.reason, "no_enabled_llm_provider");
+  assert.equal(body.type, "assistant_provider_unavailable");
+  assert.ok(body.app_state?.deterministic === true);
+  assert.ok(body.app_state?.context?.project);
+  assert.ok(body.app_state?.plan);
+  assert.equal(body.app_state.plan.execution.submitted, false);
+  assert.equal(body.app_state.plan.execution.requires_approval, true);
+  assert.equal(fixture.records.length, 0);
+});
+
+test("reason: disabled path includes a conservative deterministic plan, not an AI answer", async () => {
+  const fixture = await setup();
+  const { json } = await reasonWith(fixture, {
+    mode: "disabled",
+    deps: testDeps(createModelDouble({ enabled: false, configured: false }))
+  });
+  assert.equal(json.generated, false);
+  assert.ok(["blocked", "incomplete", "proposed"].includes(json.app_state.plan.status));
+  assert.equal(json.app_state.plan.execution.submitted, false);
+  // App-owned, catalog-backed steps may be shown; none is executable.
+  assert.ok(json.app_state.plan.steps.some((step) => step.tool_id === "sequence-stats.profile"));
+  assert.equal(json.app_state.plan.steps.every((step) => step.executable === false), true);
+});
+
+// ---------------------------------------------------------- authorization
+
+test("reason: anonymous request is 401 and no model double is called", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const response = await onOrchestrationReason(makeContext(fixture.env, {
+    method: "POST", path: "/api/assistant/orchestration/reason",
+    body: DEFAULT_BODY, deps: testDeps(double)
+  }));
+  assert.equal(response.status, 401);
+  assert.equal(double.calls.length, 0);
+});
+
+test("reason: operator token is never promoted to a human principal", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const response = await onOrchestrationReason(makeContext(fixture.env, {
+    method: "POST", path: "/api/assistant/orchestration/reason",
+    body: DEFAULT_BODY, headers: { "X-Agent-Token": AGENT_TOKEN }, deps: testDeps(double)
+  }));
+  assert.equal(response.status, 401);
+  assert.equal(double.calls.length, 0);
+});
+
+test("reason: auth-unconfigured session is 503, not anonymous", async () => {
+  const fixture = await setup();
+  const env = { ...fixture.env, AUTH_ENABLED: undefined };
+  const double = createModelDouble();
+  const response = await onOrchestrationReason(makeContext(env, {
+    method: "POST", path: "/api/assistant/orchestration/reason",
+    body: DEFAULT_BODY, session: fixture.session, deps: testDeps(double)
+  }));
+  assert.equal(response.status, 503);
+  assert.equal(double.calls.length, 0);
+});
+
+test("reason: cross-owner project is 404 without leaking existence", async () => {
+  const fixture = await setup();
+  const other = await secondHuman(fixture.fetchImpl, fixture.db, "m721-other-researcher");
+  const double = createModelDouble();
+  const response = await onOrchestrationReason(makeContext(other.env, {
+    method: "POST", path: "/api/assistant/orchestration/reason",
+    body: { ...DEFAULT_BODY, project: PROJECT_A }, session: other.session, deps: testDeps(double)
+  }));
+  assert.equal(response.status, 404);
+  const body = await response.json();
+  assert.match(body.error, /Project not found/);
+  assert.equal(double.calls.length, 0);
+});
+
+test("reason: client-supplied owner fields are rejected with 400", async () => {
+  const fixture = await setup();
+  for (const key of ["owner", "researcher_id", "user_id"]) {
+    const double = createModelDouble();
+    const response = await onOrchestrationReason(makeContext(fixture.env, {
+      method: "POST", path: "/api/assistant/orchestration/reason",
+      body: { ...DEFAULT_BODY, [key]: "usr_attacker" }, session: fixture.session, deps: testDeps(double)
+    }));
+    assert.equal(response.status, 400, `${key} must be rejected`);
+    assert.equal(double.calls.length, 0);
+  }
+});
+
+test("reason: invalid id grammar is rejected before any provider call", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const cases = [
+    { ...DEFAULT_BODY, project: "proj_xyz" },
+    { ...DEFAULT_BODY, dataset: "ds_bad" },
+    { ...DEFAULT_BODY, result_run: "not-a-run" },
+    { ...DEFAULT_BODY, question: "x".repeat(2001) }
+  ];
+  for (const body of cases) {
+    const response = await onOrchestrationReason(makeContext(fixture.env, {
+      method: "POST", path: "/api/assistant/orchestration/reason",
+      body, session: fixture.session, deps: testDeps(double)
+    }));
+    assert.equal(response.status, 400);
+  }
+  assert.equal(double.calls.length, 0);
+});
+
+// ---------------------------------------------------------- data minimization
+
+test("model context is minimized: no bytes, refs, digests, owners, emails or secrets", async () => {
+  const fixture = await setup();
+  const { double, json } = await reasonWith(fixture);
+  assert.equal(json.available, true);
+  const sent = double.calls[0].request.message;
+  for (const forbidden of [
+    "size_bytes", "storage_ref", "sha256", "r2://private-bucket", "secret-samples",
+    "987654", "usr_", "m721-human@example", "OUTBOUND_FETCH_FORBIDDEN",
+    fixture.session.userId
+  ]) {
+    assert.equal(sent.includes(forbidden), false, `model context leaked ${forbidden}`);
+  }
+  assert.ok(sent.length <= 6000 + 2000, "model context must be bounded");
+  assert.equal(json.app_state.context_chars <= 6000, true);
+  assert.deepEqual(json.app_state.context_sources, ["/api/assistant/context", "/api/tools/catalog"]);
+  assert.equal(fixture.records.length, 0);
+});
+
+test("buildModelContext bounds serialized size and advertises only available tools", () => {
+  const catalog = listCatalog();
+  const context = {
+    project: { id: "proj_a1b2c3d4e5f60718", name: "x".repeat(5000), description: "y".repeat(5000), dataset_count: 1, run_count: 1 },
+    datasets: Array.from({ length: 30 }, (_, i) => ({ id: `ds_${i.toString(16).padStart(16, "0")}`, filename: `f${i}.fasta` })),
+    runs: Array.from({ length: 30 }, (_, i) => ({ id: `run_${i.toString(16).padStart(16, "0")}`, state: "planned" }))
+  };
+  const minimized = buildModelContext({ context, catalog });
+  assert.ok(minimized.chars <= 6000);
+  assert.equal(minimized.context.advertised_tools.length <= 20, true);
+  assert.equal(minimized.context.runs.length <= 30, true);
+  assert.equal(minimized.context.datasets.every((item) => !Object.hasOwn(item, "size_bytes")), true);
+});
+
+test("model context carries an explicit not-a-measurement notice", async () => {
+  const fixture = await setup();
+  const { double } = await reasonWith(fixture);
+  assert.match(double.calls[0].request.message, /not a measurement/i);
+  assert.match(double.calls[0].request.message, /owner-scoped server APIs/i);
+});
+
+// ---------------------------------------------------------- catalog validation
+
+test("unknown tool ids are rejected and omitted from executable steps", async () => {
+  const fixture = await setup();
+  const { json } = await reasonWith(fixture, { mode: "unknown_tool" });
+  assert.equal(json.available, true);
+  const rejected = json.app_state.validation.rejected_tools;
+  assert.ok(rejected.some((item) => item.tool_id === "magic.invented-tool" && item.reason === "not_in_catalog"));
+  // The model text stays in `generated` (marked rejected); app_state steps are
+  // catalog-checked only.
+  assert.equal(json.app_state.plan.steps.some((step) => step.tool_id === "magic.invented-tool"), false);
+  assert.ok(json.generated.proposed_steps.some((step) => step.tool_id === "magic.invented-tool"
+    && step.reason_code === "not_in_catalog"));
+  assert.equal(json.app_state.plan.execution.submitted, false);
+});
+
+test("unknown params and out-of-enum values are stripped with reasons", async () => {
+  const fixture = await setup();
+  const unknown = await reasonWith(fixture, { mode: "unknown_param" });
+  assert.ok(unknown.json.app_state.validation.rejected_params.some((item) => item.key === "invented_flag"));
+  assert.equal(Object.hasOwn(unknown.json.app_state.plan.steps[0].params, "invented_flag"), false);
+  const enumCase = await reasonWith(fixture, { mode: "out_of_enum" });
+  assert.ok(enumCase.json.app_state.validation.rejected_params.some((item) => item.reason === "outside_enum"));
+  assert.equal(enumCase.json.app_state.plan.steps[0].params.sequence_type, undefined);
+});
+
+test("missing required params/inputs mark a step incomplete and never invent values", async () => {
+  const fixture = await setup();
+  const double = createModelDouble({
+    mode: "valid",
+    // Build a response with params removed entirely.
+  });
+  const raw = validDoubleResponse();
+  raw.proposed_steps[0].params = {};
+  double.submitJob = async () => ({
+    provider: "ninerouter", status: "succeeded",
+    output: { structured: raw, model: "offline-test-model" }
+  });
+  const { json } = await reasonWith(fixture, { deps: testDeps(double) });
+  const step = json.app_state.plan.steps[0];
+  assert.equal(step.status, "incomplete");
+  assert.ok(step.missing_prerequisites.some((item) => /sequence_type/.test(item)));
+  assert.ok(step.missing_prerequisites.some((item) => /fasta_text/.test(item)));
+  assert.equal(json.app_state.plan.status, "incomplete");
+});
+
+test("unavailable catalog tools never become executable steps", () => {
+  const catalog = listCatalog();
+  const unavailable = catalog.find((entry) => entry.available !== true);
+  assert.ok(unavailable, "the real catalog has non-available entries");
+  const validated = validDoubleResponse({
+    proposed_steps: [{ ...validDoubleResponse().proposed_steps[0], tool_id: unavailable.id }],
+    tool_recommendations: []
+  });
+  const assembly = assembleValidatedPlan({
+    validated, catalog, question: "Profile this FASTA with local statistics"
+  });
+  assert.equal(assembly.plan.steps.length, 0);
+  assert.ok(assembly.unavailable_candidates.some((item) => item.tool_id === unavailable.id));
+  assert.equal(assembly.plan.execution.submitted, false);
+});
+
+// ---------------------------------------------------------- science guardrails
+
+test("M7.18.2: taxa-difference question blocks BLAST/taxonomy with an honest limitation", async () => {
+  const fixture = await setup();
+  const question = "Which taxa differ in abundance between the treatment and control groups?";
+  const { json, double } = await reasonWith(fixture, {
+    mode: "association_blast",
+    body: { ...DEFAULT_BODY, question }
+  });
+  assert.equal(json.app_state.plan.association_blocked, true);
+  assert.equal(json.app_state.plan.status, "blocked");
+  assert.equal(json.app_state.plan.steps.length, 0);
+  for (const rejected of json.app_state.validation.rejected_tools) {
+    assert.equal(rejected.reason, "association_intent_blocks_identification");
+  }
+  assert.ok(json.app_state.plan.required_inputs.some((item) => /abundance table/i.test(item)));
+  assert.ok(json.app_state.plan.limitations.some((item) => /cannot answer it/i.test(item)));
+  assert.match(double.calls[0].request.system, /taxa-association question cannot be answered/i);
+});
+
+test("genuine identification question may propose consent-gated BLAST only", async () => {
+  const fixture = await setup();
+  const question = "Identify this sequence by BLASTN homology search";
+  const { json } = await reasonWith(fixture, {
+    mode: "identification_blast", body: { ...DEFAULT_BODY, question }
+  });
+  const blast = json.app_state.plan.steps.find((step) => step.tool_id === "ncbi.blastn");
+  assert.ok(blast, "identification question should keep a BLAST proposal");
+  assert.equal(blast.external_egress, true);
+  assert.equal(blast.consent_required, true);
+  assert.equal(blast.requires_separate_consent, true);
+  assert.equal(blast.executable, false);
+  assert.equal(json.app_state.plan.execution.submitted, false);
+  assert.equal(json.app_state.plan.execution.consent_required, true);
+});
+
+test("association wording takes precedence over score-based classification", () => {
+  const question = "Compare genus abundance between groups to test a taxa association";
+  const deterministic = buildPlan({ text: question, datasetId: DATASET_A, provider: DETERMINISTIC_PROVIDER });
+  const assembly = assembleValidatedPlan({
+    validated: validDoubleResponse(), catalog: listCatalog(), question, deterministic
+  });
+  assert.equal(assembly.association_blocked, true);
+  assert.equal(assembly.plan.status, "blocked");
+});
+
+// ---------------------------------------------------------- validation failures
+
+test("unknown keys in a model response produce a typed validation_error", async () => {
+  const fixture = await setup();
+  const { response, json } = await reasonWith(fixture, { mode: "unknown_key" });
+  assert.equal(response.status, 502);
+  assert.equal(json.reason, "validation_error");
+  assert.equal(json.generated, false);
+  assert.equal(json.generated_section, null);
+  assert.ok(json.app_state.validation.errors.length > 0);
+});
+
+test("malformed JSON response produces validation_error, never a fabricated reply", async () => {
+  const fixture = await setup();
+  const { response, json } = await reasonWith(fixture, { mode: "malformed" });
+  assert.equal(response.status, 502);
+  assert.equal(json.reason, "validation_error");
+  assert.equal(json.generated, false);
+  assert.match(json.error, /did not return a parseable structured object/);
+});
+
+test("non-object model output is rejected by the contract", async () => {
+  const fixture = await setup();
+  const { response, json } = await reasonWith(fixture, { mode: "non_object" });
+  assert.equal(response.status, 502);
+  assert.equal(json.reason, "validation_error");
+  assert.equal(json.generated, false);
+});
+
+test("over-cap model output is rejected by the contract", async () => {
+  const fixture = await setup();
+  const { response, json } = await reasonWith(fixture, { mode: "over_cap" });
+  assert.equal(response.status, 502);
+  assert.equal(json.reason, "validation_error");
+});
+
+test("model status 'ready' is normalized to a conservative plan status", async () => {
+  const fixture = await setup();
+  const { json } = await reasonWith(fixture, { mode: "ready_status" });
+  assert.equal(json.generated.status, "incomplete");
+  assert.ok(["incomplete", "blocked", "proposed"].includes(json.app_state.plan.status));
+});
+
+// ---------------------------------------------------------- provider errors
+
+test("provider auth rejection returns 502 auth_failed with auth_ok false", async () => {
+  const fixture = await setup();
+  const { response, json } = await reasonWith(fixture, { mode: "auth" });
+  assert.equal(response.status, 502);
+  assert.equal(json.reason, "auth_failed");
+  assert.equal(json.auth_ok, false);
+  assert.equal(json.generated, false);
+  assert.equal(fixture.records.length, 0);
+});
+
+test("provider timeout returns 504 provider_timeout without model text", async () => {
+  const fixture = await setup();
+  const { response, json } = await reasonWith(fixture, { mode: "timeout" });
+  assert.equal(response.status, 504);
+  assert.equal(json.reason, "provider_timeout");
+  assert.equal(json.generated, false);
+  assert.ok(!JSON.stringify(json).includes("provider request timed out"));
+});
+
+test("provider connection failure returns 502 without model text", async () => {
+  const fixture = await setup();
+  const { response, json } = await reasonWith(fixture, { mode: "connection" });
+  assert.equal(response.status, 502);
+  assert.equal(json.reason, "connection_failed");
+  assert.equal(json.generated, false);
+});
+
+test("rate limiter refusal fails closed before a model call", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const seen = [];
+  const deps = testDeps(double, {
+    rateLimiter: (request, scope, limit, windowMs) => {
+      seen.push({ scope, limit, windowMs });
+      return new Response("rate limited", { status: 429 });
+    }
+  });
+  const { response, json } = await reasonWith(fixture, { deps });
+  assert.equal(response.status, 429);
+  assert.equal(json.reason, "rate_limited");
+  assert.equal(seen[0].scope, "orchestration");
+  assert.equal(double.calls.length, 0);
+});
+
+// ---------------------------------------------------------- payload separation
+
+test("successful payload separates generated text from deterministic app state", async () => {
+  const fixture = await setup();
+  const { json, deps } = await reasonWith(fixture);
+  assert.equal(json.generated.by, "model");
+  assert.equal(json.generated.evidence_status, "unverified");
+  assert.equal(json.generated.test_double, true);
+  assert.equal(json.generated.label, TEST_DOUBLE_LABEL);
+  assert.equal(json.app_state.deterministic, true);
+  for (const key of ["context", "validation", "plan", "execution"]) {
+    assert.ok(Object.hasOwn(json.app_state, key), `app_state is missing ${key}`);
+  }
+  assert.ok(deps.auditRecords.length >= 1);
+});
+
+test("telemetry contains no secrets, owner, project, filenames or raw bodies", async () => {
+  const fixture = await setup();
+  const auditRecords = [];
+  await reasonWith(fixture, { deps: testDeps(createModelDouble(), { auditRecords }) });
+  const detail = JSON.stringify(auditRecords.map((record) => record.detail));
+  for (const forbidden of ["usr_", fixture.session.userId, PROJECT_A, "secret-samples", "r2://private", "input_tokens"]) {
+    if (forbidden === "input_tokens") continue; // provider-reported counters are allowed
+    assert.equal(detail.includes(forbidden), false, `audit leaked ${forbidden}`);
+  }
+  assert.match(detail, /offline-test-model/);
+  assert.match(detail, /TEST DOUBLE/);
+});
+
+test("provider-reported usage is preserved; missing usage is not synthesized", async () => {
+  const fixture = await setup();
+  const reported = await reasonWith(fixture);
+  assert.deepEqual(reported.json.generated.usage, { input_tokens: 12, output_tokens: 7, total_tokens: 19 });
+  assert.equal(reported.json.generated.usage_source, "response.usage");
+  const absent = await reasonWith(fixture, { deps: testDeps(createModelDouble({ mode: "empty_usage" })) });
+  assert.equal(absent.json.generated.usage, null);
+  assert.equal(absent.json.generated.usage_source, "not_reported");
+});
+
+test("approval boundary is fixed by app code and no execution endpoint is called", async () => {
+  const fixture = await setup();
+  const { json } = await reasonWith(fixture, { mode: "identification_blast" });
+  const execution = json.app_state.plan.execution;
+  assert.equal(execution.submitted, false);
+  assert.equal(execution.requires_approval, true);
+  assert.equal(execution.approval_via, "existing plan approval UI");
+  assert.equal(execution.approval_endpoint_hint, "/api/ai/plans/:id/approve");
+  assert.match(execution.notice, /Nothing was submitted, approved or executed/);
+  assert.equal(json.app_state.plan.status === "approved", false);
+  assert.equal(json.app_state.plan.status === "executed", false);
+  assert.equal(json.app_state.plan.steps.every((step) => step.executable === false), true);
+  const source = readFileSync(ORCH_SOURCE, "utf8");
+  assert.doesNotMatch(source, /OPERATIONS\.SUBMIT_JOB/);
+  assert.doesNotMatch(source, /granted\s*:\s*true/);
+  assert.doesNotMatch(source, /approve\.js/);
+});
+
+test("result_run context is bounded and a run_ id is honestly skipped", async () => {
+  const fixture = await setup();
+  const withRun = await reasonWith(fixture, { body: { ...DEFAULT_BODY, result_run: RUN_A.replace("run_", "job_") } });
+  assert.equal(withRun.json.available, true);
+  assert.ok(Array.isArray(withRun.json.app_state.context.result_observations));
+  const withRunId = await reasonWith(fixture, { body: { ...DEFAULT_BODY, result_run: RUN_A } });
+  assert.match(withRunId.json.app_state.context.result_context_note, /job_ ids only/);
+});
+
+test("all advertised tools come from the real catalog", async () => {
+  const catalog = listCatalog();
+  const advertised = catalog.filter((entry) => entry.available === true).map((entry) => entry.id);
+  assert.ok(advertised.length > 0);
+  assert.ok(getCatalogEntry("ncbi.blastn"));
+  assert.equal(advertised.includes("sequence-stats.profile"), true);
+});
+
+// ---------------------------------------------------------- provenance boundary
+
+test("provenance: every model-only sentinel is in generated, none in app_state (success)", async () => {
+  const fixture = await setup();
+  const { json } = await reasonWith(fixture);
+  const generated = JSON.stringify(json.generated);
+  const appState = JSON.stringify(json.app_state);
+  for (const sentinel of ALL_SENTINELS) {
+    assert.equal(generated.includes(sentinel), true, `${sentinel} missing from generated`);
+    assert.equal(appState.includes(sentinel), false, `${sentinel} leaked into app_state`);
+  }
+  assert.equal(Object.values(MODEL_ONLY_SENTINELS).length, ALL_SENTINELS.length);
+});
+
+test("provenance: blocked association plan carries no model text in app_state", async () => {
+  const fixture = await setup();
+  const { json } = await reasonWith(fixture, {
+    mode: "association_blast",
+    body: { ...DEFAULT_BODY, question: "Which taxa differ in abundance between the treatment and control groups?" }
+  });
+  assert.equal(json.app_state.plan.status, "blocked");
+  const generated = JSON.stringify(json.generated);
+  const appState = JSON.stringify(json.app_state);
+  for (const sentinel of ALL_SENTINELS) {
+    assert.equal(appState.includes(sentinel), false, `${sentinel} leaked into blocked app_state`);
+    assert.equal(generated.includes(sentinel), true, `${sentinel} missing from generated`);
+  }
+});
+
+test("app_state steps contain only catalog/deterministic facts", () => {
+  const validated = validDoubleResponse();
+  const assembly = assembleValidatedPlan({
+    validated, catalog: listCatalog(), question: "Profile this FASTA with local statistics",
+    deterministic: buildPlan({ text: "Profile this FASTA with local statistics", datasetId: DATASET_A, provider: DETERMINISTIC_PROVIDER })
+  });
+  const step = assembly.plan.steps[0];
+  for (const key of ["rationale", "data_required", "scientific_assumptions"]) {
+    assert.equal(Object.hasOwn(step, key), false, `app_state step must not carry ${key}`);
+  }
+  assert.deepEqual(step.params, { sequence_type: "dna" }); // catalog enum authorised
+  assert.ok(step.expected_outputs.includes("validation"));
+  assert.ok(step.missing_prerequisites.some((item) => /fasta_text/.test(item)));
+  assert.equal(assembly.plan.evidence_basis.context_sources.length >= 2, true);
+});
+
+test("non-enum model param values are withheld from app_state but kept in generated", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const raw = validDoubleResponse();
+  raw.proposed_steps[0].params = { sequence_type: "dna" };
+  // Add a schema-valid but non-enum string value on a tool that declares one.
+  raw.proposed_steps[0].tool_id = "protein.validate";
+  // `accession` is schema-valid and scalar, but catalog-authorised only by the
+  // model; it must be withheld from app_state and kept in generated.
+  raw.proposed_steps[0].params = { accession: "MODEL_ONLY_ACCESSION" };
+  double.submitJob = async () => ({
+    provider: "ninerouter", status: "succeeded",
+    output: { structured: raw, model: "offline-test-model" }
+  });
+  const { json } = await reasonWith(fixture, { deps: testDeps(double) });
+  const appState = JSON.stringify(json.app_state);
+  assert.equal(appState.includes("MODEL_ONLY_ACCESSION"), false);
+  assert.equal(JSON.stringify(json.generated).includes("MODEL_ONLY_ACCESSION"), true);
+});
+
+// ---------------------------------------------------------- context bound regression
+
+test("oversized catalog cannot break the 6000-character model context guarantee", () => {
+  const oversized = listCatalog().concat(Array.from({ length: 60 }, (_, i) => ({
+    id: `tool.oversized-${i.toString(16).padStart(16, "0")}`,
+    kind: "tool", available: true, availability: "available",
+    scientific_purpose: `Oversized catalog purpose ${i} `.repeat(12),
+    params_schema: { properties: Object.fromEntries(Array.from({ length: 20 }, (_, k) => [`param_${k}_${i}`, { type: "string" }])) },
+    input_schema: { properties: {} },
+    limitations: Array.from({ length: 20 }, (_, k) => `Oversized limitation ${k} `.repeat(12))
+  })));
+  const context = {
+    project: { id: PROJECT_A, name: "Oversized context", description: "x".repeat(4000), scientific_objective: "y".repeat(4000), dataset_count: 30, run_count: 30 },
+    datasets: Array.from({ length: 30 }, (_, i) => ({ id: `ds_${i.toString(16).padStart(16, "0")}`, filename: `file-${i}.fasta` })),
+    runs: Array.from({ length: 30 }, (_, i) => ({ id: `run_${i.toString(16).padStart(16, "0")}`, state: "planned" }))
+  };
+  const result = buildModelContext({ context, catalog: oversized, resultObservations: Array.from({ length: 6 }, () => "z".repeat(300)) });
+  assert.equal(result.truncated, true);
+  assert.equal(result.chars, result.text.length);
+  assert.ok(result.chars <= MAX_MODEL_CONTEXT_CHARS, `context was ${result.chars} chars`);
+});
+
+// ---------------------------------------------------------- binding / fail-closed coverage
+
+test("unknown dataset is silently unbound and never appears in model context or payload", async () => {
+  const fixture = await setup();
+  const foreignDataset = "ds_deadbeefdeadbeef";
+  const { json, double } = await reasonWith(fixture, { body: { ...DEFAULT_BODY, dataset: foreignDataset } });
+  assert.equal(json.available, true);
+  assert.equal(json.app_state.plan.dataset_id, null);
+  const serialized = JSON.stringify({ app_state: json.app_state, generated: json.generated, sent: double.calls[0].request.message });
+  assert.equal(serialized.includes(foreignDataset), false);
+});
+
+test("cross-owner dataset id is never bound or echoed", async () => {
+  const fixture = await setup();
+  const otherOwnerDataset = "ds_aaaaaaaaaaaaaaaa";
+  const { json, double } = await reasonWith(fixture, { body: { ...DEFAULT_BODY, dataset: otherOwnerDataset } });
+  assert.equal(json.app_state.plan.dataset_id, null);
+  assert.equal(JSON.stringify(json.app_state).includes(otherOwnerDataset), false);
+  assert.equal(double.calls[0].request.message.includes(otherOwnerDataset), false);
+});
+
+test("unavailable result_run is not bound and no foreign run id appears in the payload", async () => {
+  const fixture = await setup();
+  const foreignRun = "job_ffffffffffffffff";
+  const { json, double } = await reasonWith(fixture, { body: { ...DEFAULT_BODY, result_run: foreignRun } });
+  assert.equal(json.available, true);
+  assert.deepEqual(json.app_state.context.result_observations, []);
+  const serialized = JSON.stringify({ app_state: json.app_state, generated: json.generated, sent: double.calls[0].request.message });
+  assert.equal(serialized.includes(foreignRun), false);
+  assert.match(json.app_state.context.result_context_note, /not available|unavailable/i);
+});
+
+test("function-typed param response fails closed with validation_error", async () => {
+  const fixture = await setup();
+  const { response, json } = await reasonWith(fixture, { mode: "function_param" });
+  assert.equal(response.status, 502);
+  assert.equal(json.reason, "validation_error");
+  assert.equal(json.generated, false);
+  const appState = JSON.stringify(json.app_state);
+  assert.equal(appState.includes("untrustedFunction"), false);
+  assert.equal(appState.includes(MODEL_ONLY_SENTINELS.rationale), false);
+});

@@ -12,6 +12,8 @@ import {
 } from "../functions/api/assistant/microbiome-tools.js";
 import { createFetch, handlers } from "../worker.js";
 import { createFakeD1AI, makeGetRequest, makePostRequest, mockAIEnv } from "./helpers/fake-d1.mjs";
+import { createToolContext } from "../functions/api/assistant/_tool-security.js";
+import { humanSession, humanHeaders } from "./helpers/human-session.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const fixture = (name) => readFileSync(resolve(HERE, "fixtures/m7_14_microbiome", name), "utf8");
@@ -73,17 +75,34 @@ test("EXECUTOR: chat never submits a workflow and unregistered tools are refused
   assert.equal(unknown.error.code, "unknown_tool");
 });
 
-test("EXECUTOR: get_result reads stored D1 records and honest nulls", async () => {
-  const { db } = createFakeD1AI({ microbiome_runs: [{ public_id: "job_aaaaaaaaaaaaaaaa", state: "succeeded",
-    result_json: JSON.stringify({ workflow_type: "microbiome", asv: { feature_count: 3 } }) }] });
-  const env = mockAIEnv(db);
-  const found = await executeTool("microbiome.get_result", { run_id: "job_aaaaaaaaaaaaaaaa" }, { env });
+test("EXECUTOR: get_result reads stored D1 records only for the verified owner", async () => {
+  const sessionEnv = { BLAST_DB: {} };
+  const session = await humanSession(sessionEnv, {
+    origin: "https://microbiome-tool.test", label: "microbiome-owner"
+  });
+  const seeded = createFakeD1AI({
+    microbiome_runs: [{ public_id: "job_aaaaaaaaaaaaaaaa", state: "succeeded",
+      result_json: JSON.stringify({ workflow_type: "microbiome", asv: { feature_count: 3 } }) }],
+    microbiome_run_ownership: [{ run_id: "job_aaaaaaaaaaaaaaaa", owner: session.owner,
+      project_id: null, is_demo: 0 }]
+  });
+  const toolEnv = { ...mockAIEnv(seeded.db), BLAST_DB: sessionEnv.BLAST_DB,
+    AUTH_ENABLED: "true", BETTER_AUTH_SECRET: sessionEnv.BETTER_AUTH_SECRET };
+  const request = new Request("https://microbiome-tool.test/api/assistant/chat", {
+    method: "POST", headers: { "Content-Type": "application/json", ...humanHeaders(session) }
+  });
+  const context = createToolContext(request, toolEnv, { kind: "human", owner: session.owner, userId: session.userId });
+  const deps = { env: toolEnv, context };
+  const found = await executeTool("microbiome.get_result", { run_id: "job_aaaaaaaaaaaaaaaa" }, deps);
   assert.equal(found.ok, true);
   assert.equal(found.output.result.asv.feature_count, 3);
-  const missing = await executeTool("microbiome.get_result", { run_id: "job_bbbbbbbbbbbbbbbb" }, { env });
-  assert.equal(missing.ok, true);
-  assert.equal(missing.output.result, null);
-  assert.match(missing.output.reason, /No such microbiome run/);
+  const missing = await executeTool("microbiome.get_result", { run_id: "job_bbbbbbbbbbbbbbbb" }, deps);
+  assert.equal(missing.ok, false);
+  assert.equal(missing.error.code, "result_access_denied");
+  const noContext = await executeTool("microbiome.get_result", { run_id: "job_aaaaaaaaaaaaaaaa" },
+    { env: seeded.env });
+  assert.equal(noContext.ok, false);
+  assert.equal(noContext.error.code, "result_access_denied");
 });
 
 test("ROUTING: microbiome API paths are registered before generic AI routes", () => {

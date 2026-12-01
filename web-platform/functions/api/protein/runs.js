@@ -210,10 +210,26 @@ export function buildArtifacts(result) {
  * descriptors (with genuine SHA-256 checksums) and report.
  */
 export async function persistProteinRun(db, {
-  runId, planId, md5Key, route, providerJobId = null, result, now = Date.now(), idFactory
+  runId, planId, md5Key, route, providerJobId = null, result, now = Date.now(), idFactory,
+  owner = null, principalKind = null, requestId = null
 }) {
   const createdAt = nowIso(now);
   const pending = result?.status === "running";
+  // Genuine owner-bearing server-side metadata for the authoritative chain
+  // job.inputs_json.dataset_id -> datasets.owner and plan.request_id ->
+  // ai_requests.dataset_id -> datasets.owner. The owner is NEVER client data;
+  // it comes from the verified human context in the chat tool executor.
+  const publicHex = /^job_([0-9a-f]{16})$/.exec(runId)?.[1] ?? null;
+  const datasetId = publicHex ? `ds_${publicHex}` : null;
+  const verifiedOwner = principalKind === "human" && typeof owner === "string" && /^usr_/.test(owner)
+    ? owner : null;
+  if (verifiedOwner && datasetId) {
+    await insertRow(db, SQL.insertWorkspaceDataset, [datasetId, null, "protein-run-input.fasta",
+      md5Key ?? "0".repeat(64), 0, "text/plain", null, null, createdAt, "fasta", "protein-run",
+      "validated", null, createdAt, verifiedOwner, 0]);
+    await insertRow(db, SQL.insertRequest, [requestId ?? `req_${publicHex}`, null, datasetId,
+      "Server-side protein annotation run request", "protein-annotation", 1, createdAt]);
+  }
   // A queued executed job has no result yet: write the job reference only.
   // No empty artifact or report file is created before real evidence exists.
   const artifacts = pending ? [] : buildArtifacts(result);
@@ -234,7 +250,7 @@ export async function persistProteinRun(db, {
   // /api/ai/runs/:id, /recovery and /report endpoints work unchanged.
   await insertRow(db, SQL.insertJob, [runId, planId, "protein_run", result?.status ?? "unknown",
     "protein.run", JSON.stringify({ route: result?.requested_route ?? null, md5: md5Key }),
-    JSON.stringify({ dataset_id: `ds:${runId}`, md5: md5Key }),
+    JSON.stringify({ dataset_id: datasetId ?? `ds:${runId}`, md5: md5Key }),
     JSON.stringify({ granted: false, scope: null }), "protein-worker", "protein-worker", 1, 120,
     envExecutionMode(result), createdAt, createdAt, pending ? null : createdAt]);
   for (const [index, [stepId, toolId]] of PROTEIN_STEPS.entries()) {
@@ -246,7 +262,7 @@ export async function persistProteinRun(db, {
       : stepId === "protein_report" ? { report_endpoint: `/api/ai/runs/${runId}/report` }
         : { step: stepId };
     await insertRow(db, SQL.insertJob, [makeId("job", idFactory), planId, stepId, status, toolId,
-      JSON.stringify(detail), JSON.stringify({ dataset_id: `ds:${runId}`, md5: md5Key }),
+      JSON.stringify(detail), JSON.stringify({ dataset_id: datasetId ?? `ds:${runId}`, md5: md5Key }),
       JSON.stringify({ granted: false, scope: null }), "protein-worker", "protein-worker", 1, 120,
       envExecutionMode(result), createdAt, createdAt, status === "running" ? null : createdAt]);
   }

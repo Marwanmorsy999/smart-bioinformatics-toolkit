@@ -14,6 +14,8 @@ import {
 } from "./provider.js";
 import { ROUTE_LABELS, parseIprscan6Result, parseMatchesAnnotation } from "./parser.js";
 import { buildProteinReport, finalizeProteinRun, persistProteinRun, readStoredResult } from "./runs.js";
+import { authorizeRunAccess } from "../ai/run_ownership.js";
+import { authErrorResponse, requireHumanPrincipal } from "../auth/_lib.js";
 
 const ROUTES = new Set(["precomputed", "iprscan6"]);
 
@@ -361,28 +363,46 @@ export async function handleAnnotate(request, env, options = {}) {
   // Refresh-safe dedupe on (MD5, route), never MD5 alone. A stored Route A
   // run must not satisfy a Route B request: that request falls through to the
   // Route B branch, which fails closed when no contact email is configured.
-  // Pick the newest matching run deterministically (the SQL orders ascending).
-  const matchingRuns = await listRows(db, SQL.getProteinRunsByMd5AndRoute, [input.md5_key, route]);
-  const existing = matchingRuns.at(-1) ?? null;
-  if (existing && existing.route === route) {
-    const stored = readStoredResult(existing);
-    if (stored && storedRouteMatches(stored, route)) {
-      return jsonResponse({ ...stored, deduped: true, dedupe_basis: "stored_protein_run_by_md5",
-        dedupe_key: proteinDedupeKey(input.md5_key, route), dedupe_route: route }, 200, request);
-    }
-    // A running executed job is only reusable with its real provider job id;
-    // no id means there is no genuine job to return.
-    if (!stored && existing.provider_job_id && /^iprscan\d?-\S+$/.test(existing.provider_job_id)) {
-      return jsonResponse({
-        workflow_type: "protein", status: "running", deduped: true,
-        dedupe_basis: "stored_protein_run_by_md5", run_id: existing.public_id,
-        dedupe_key: proteinDedupeKey(input.md5_key, route, existing.provider_job_id),
-        dedupe_route: route, provider_job_id: existing.provider_job_id,
-        route_label: routeLabel(existing.route),
-        status_url: `/api/ai/workflows/protein/status?run_id=${encodeURIComponent(existing.public_id)}`,
-        result_url: `/api/ai/workflows/protein/result?run_id=${encodeURIComponent(existing.public_id)}`,
-        error: null, execution_mode: "real"
-      }, 202, request);
+  // M7.21.1: a chat tool sets skipStoredDedupe so it can NEVER receive a stored
+  // result by MD5 (that path has no owner context). The HTTP page path is
+  // unchanged. Pick the newest matching run deterministically (SQL ascending).
+  if (options.skipStoredDedupe !== true) {
+    const matchingRuns = await listRows(db, SQL.getProteinRunsByMd5AndRoute, [input.md5_key, route]);
+    const existing = matchingRuns.at(-1) ?? null;
+    if (existing && existing.route === route) {
+      // M7.21.2: an HTTP caller's verified owner must also own the stored run
+      // before its MD5 match may be replayed. A chat tool passes
+      // skipStoredDedupe and never reaches this branch; a direct call without
+      // an owner keeps the original HTTP-page behavior verbatim.
+      let dedupeAllowed = true;
+      if (options.owner) {
+        const decision = await authorizeRunAccess(request, env, existing.public_id, {
+          kind: "protein",
+          principalResolver: () => requireHumanPrincipal(request, env)
+        });
+        dedupeAllowed = !!(decision.allowed && !decision.demo && decision.owner === options.owner);
+      }
+      if (dedupeAllowed) {
+        const stored = readStoredResult(existing);
+        if (stored && storedRouteMatches(stored, route)) {
+          return jsonResponse({ ...stored, deduped: true, dedupe_basis: "stored_protein_run_by_md5",
+            dedupe_key: proteinDedupeKey(input.md5_key, route), dedupe_route: route }, 200, request);
+        }
+        // A running executed job is only reusable with its real provider job id;
+        // no id means there is no genuine job to return.
+        if (!stored && existing.provider_job_id && /^iprscan\d?-\S+$/.test(existing.provider_job_id)) {
+          return jsonResponse({
+            workflow_type: "protein", status: "running", deduped: true,
+            dedupe_basis: "stored_protein_run_by_md5", run_id: existing.public_id,
+            dedupe_key: proteinDedupeKey(input.md5_key, route, existing.provider_job_id),
+            dedupe_route: route, provider_job_id: existing.provider_job_id,
+            route_label: routeLabel(existing.route),
+            status_url: `/api/ai/workflows/protein/status?run_id=${encodeURIComponent(existing.public_id)}`,
+            result_url: `/api/ai/workflows/protein/result?run_id=${encodeURIComponent(existing.public_id)}`,
+            error: null, execution_mode: "real"
+          }, 202, request);
+        }
+      }
     }
   }
 
@@ -390,8 +410,12 @@ export async function handleAnnotate(request, env, options = {}) {
   const idFactory = options.idFactory;
   const runId = makeId("job", idFactory);
   const planId = makeId("plan", idFactory);
+  // A grammar-valid server-side request id lets the authoritative ownership
+  // chain (request -> dataset -> owner) resolve for genuinely persisted runs.
+  const requestId = `req_${runId.slice(4)}`;
+  const persistOptions = { owner: options.owner ?? null, principalKind: options.principalKind ?? null, requestId };
   try {
-    await insertRow(db, SQL.insertPlan, [planId, `req:${runId}`, 1,
+    await insertRow(db, SQL.insertPlan, [planId, requestId, 1,
       JSON.stringify({ goal: input.objective || "Protein functional annotation", workflow_type: "protein",
         route, md5: input.md5_key,
         // The exact submitted bytes are persisted up front so an asynchronous
@@ -423,7 +447,7 @@ export async function handleAnnotate(request, env, options = {}) {
       releases: collectReleases([]), notes: ["The job has been submitted; no result is claimed until the dispatcher reports FINISHED."],
       status: "running", providerJobId: submission.job_id, runId, planId });
     await persistProteinRun(db, { runId, planId, md5Key: input.md5_key, route,
-      providerJobId: submission.job_id, result, now, idFactory });
+      providerJobId: submission.job_id, result, now, idFactory, ...persistOptions });
     return jsonResponse({ ...result,
       status_url: `/api/ai/workflows/protein/status?run_id=${encodeURIComponent(runId)}`,
       result_url: `/api/ai/workflows/protein/result?run_id=${encodeURIComponent(runId)}`,
@@ -438,7 +462,8 @@ export async function handleAnnotate(request, env, options = {}) {
     errorCode: annotation.status === "failed" ? "protein_provider_lookup_failed" : null,
     runId, planId });
   if (!result.provider_job_id) result.report = buildProteinReport(result);
-  await persistProteinRun(db, { runId, planId, md5Key: input.md5_key, route, result, now, idFactory });
+  await persistProteinRun(db, { runId, planId, md5Key: input.md5_key, route, result, now, idFactory,
+    ...persistOptions });
   return jsonResponse({ ...result, status_url: `/api/ai/workflows/protein/status?run_id=${encodeURIComponent(runId)}`,
     result_url: `/api/ai/workflows/protein/result?run_id=${encodeURIComponent(runId)}`,
     poll_after_ms: null, max_polls: LIMITS.maxPolls }, 200, request);
@@ -608,12 +633,68 @@ export async function handleDomains(request, env) {
   }, 200, request);
 }
 
+// ------------------------------------------------------- HTTP authorization
+//
+// The handle* functions above stay pure so the existing workflow tests can
+// call them directly. All private-data authorization lives at this HTTP seam,
+// which is the only boundary the Worker uses (see worker.js::PROTEIN_HANDLERS).
+
+async function authorizeProteinRead(request, env) {
+  let runId = null;
+  try {
+    const query = new URL(request.url).searchParams;
+    runId = safeString(query.get("run_id"), 100) || null;
+    const providerJobId = safeString(query.get("job_id"), 200);
+    if (!runId && providerJobId) {
+      // Metadata-only lookup. Never read result_json / stored annotation
+      // content before the ownership gate has passed.
+      const db = getDb(env);
+      if (!db) return { response: errorResponse("AI database binding is unavailable.", 503, request) };
+      const meta = await getRow(db, SQL.getProteinRunPublicIdByJobId, [providerJobId]);
+      runId = meta?.public_id ?? null;
+    }
+  } catch {
+    runId = null;
+  }
+  const access = await authorizeRunAccess(request, env, runId, { kind: "protein" });
+  if (access.response) return access;
+  // A protein run is NEVER the microbiome public demo fixture.
+  if (!access.allowed || access.demo) {
+    return { response: errorResponse("You do not have access to this result.", 403, request) };
+  }
+  return access;
+}
+
+async function gateProteinRead(context, handler) {
+  const { request, env } = context;
+  const access = await authorizeProteinRead(request, env);
+  if (access.response) return access.response;
+  return handler(context);
+}
+
 export function proteinHandlers() {
   return {
+    // /plan only validates submitted input and does public metadata discovery;
+    // it reads no stored private result and submits no job, so it stays open.
     proteinPlan: (context) => handlePlan(context.request, context.env, {}),
-    proteinAnnotate: (context) => handleAnnotate(context.request, context.env, {}),
-    proteinStatus: (context) => handleStatus(context.request, context.env, {}),
-    proteinResult: (context) => handleResult(context.request, context.env),
-    proteinDomains: (context) => handleDomains(context.request, context.env)
+    proteinAnnotate: async (context) => {
+      // External protein annotation always requires a verified human. The
+      // operator token is never promoted to a human principal.
+      let principal;
+      try {
+        principal = await requireHumanPrincipal(context.request, context.env);
+      } catch {
+        principal = null;
+      }
+      const unconfigured = authErrorResponse(context.request, principal);
+      if (unconfigured) return unconfigured;
+      if (!principal || principal.kind !== "human" || !principal.owner) {
+        return errorResponse("A verified human session is required for protein annotation.", 401, context.request);
+      }
+      return handleAnnotate(context.request, context.env, { owner: principal.owner, principalKind: "human" });
+    },
+    proteinStatus: (context) => gateProteinRead(context, (ctx) => handleStatus(ctx.request, ctx.env, {})),
+    proteinResult: (context) => gateProteinRead(context, (ctx) => handleResult(ctx.request, ctx.env)),
+    proteinDomains: (context) => gateProteinRead(context, (ctx) => handleDomains(ctx.request, ctx.env))
   };
 }

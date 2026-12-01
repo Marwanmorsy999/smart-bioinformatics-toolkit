@@ -21,6 +21,11 @@ const PAYLOAD = {
   metadata_filename: "sample-metadata.tsv", objective: "qza export regression test"
 };
 const EXPORT_TOOL = "toolshed.g2.bx.psu.edu/repos/q2d2/qiime2_core__tools__export/qiime2_core__tools__export/2026.1.0+dist.h02a552c2";
+// Legacy unit tests predate sessions: inject a verified human principal rather
+// than weakening the production auth default.
+const LEGACY_OPTIONS = {
+  principalResolver: async () => ({ kind: "human", owner: "usr_legacy_test", userId: "legacy_test" })
+};
 
 const IDS = Object.freeze({
   history: "11111111111111111111111111111111",
@@ -241,7 +246,7 @@ async function startAndDrive(stub, { polls = 60 } = {}) {
   const { db, state: d1 } = createFakeD1AI();
   const env = envFor(db, stub);
   const started = await handleRun(makePostRequest(PAYLOAD, "/api/ai/workflows/microbiome/run"), env,
-    { fetchImpl: stub.fetchImpl });
+    { fetchImpl: stub.fetchImpl, ...LEGACY_OPTIONS });
   assert.equal(started.status, 202);
   const runId = (await started.json()).run_id;
   let last = null;
@@ -254,7 +259,7 @@ async function startAndDrive(stub, { polls = 60 } = {}) {
   }
   const terminal = await last.json();
   const stored = JSON.parse(d1.tables.microbiome_runs[0].state_json);
-  const resultResponse = await handleResult(makeGetRequest(`/api/ai/workflows/microbiome/result?run_id=${runId}`), env);
+  const resultResponse = await handleResult(makeGetRequest(`/api/ai/workflows/microbiome/result?run_id=${runId}`), env, LEGACY_OPTIONS);
   const result = await resultResponse.json();
   return { terminal, stored, result, env, db, d1, runId, pollCount };
 }

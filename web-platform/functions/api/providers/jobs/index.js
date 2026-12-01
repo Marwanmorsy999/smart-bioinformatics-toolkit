@@ -65,6 +65,10 @@ export async function onRequest(context) {
 
   const datasetId = safeString(payload.dataset_id, 100);
   const consentId = safeString(payload.consent_id, 100);
+  // M7.21.2 audit: a separate `approved` flag is NOT accepted here. The
+  // single-use, owner/provider/dataset/hash-bound consent record IS the
+  // approval gate for external submission; every check below is mandatory and
+  // runs before the atomic consent claim and governor reservation.
   if (!isPublicId(datasetId) || !CONSENT_ID_PATTERN.test(consentId)) {
     return errorResponse("A valid dataset_id and consent_id are required.", 400, request);
   }

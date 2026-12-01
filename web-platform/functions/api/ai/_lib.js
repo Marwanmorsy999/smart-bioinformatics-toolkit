@@ -27,6 +27,10 @@ const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 export const SQL = {
   insertDataset: "INSERT INTO datasets (public_id, project_id, filename, sha256, size_bytes, mime, storage_ref, fasta_text, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
   getDataset: "SELECT * FROM datasets WHERE public_id = ?",
+  // M7.21.3: metadata-only owner resolution. Callers need ONLY owner/project_id
+  // (approve.js still uses getDataset because it hashes fasta_text). Never use
+  // this statement as a substitute for a full dataset body read.
+  getDatasetOwnership: "SELECT public_id, owner, project_id FROM datasets WHERE public_id = ?",
   insertRequest: "INSERT INTO ai_requests (public_id, project_id, dataset_id, raw_text, inferred_intent, confidence, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
   insertPlan: "INSERT INTO plans (public_id, request_id, version, plan_json, created_at) VALUES (?, ?, ?, ?, ?)",
   getPlan: "SELECT * FROM plans WHERE public_id = ?",
@@ -86,6 +90,10 @@ export const SQL = {
   getProteinRunsByMd5AndRoute: "SELECT * FROM protein_runs WHERE md5 = ? AND route = ? ORDER BY created_at ASC",
   getProteinRunByPublicId: "SELECT * FROM protein_runs WHERE public_id = ?",
   getProteinRunByJobId: "SELECT * FROM protein_runs WHERE provider_job_id = ?",
+  // M7.21.2: metadata-only resolution of a provider job id to the authoritative
+  // job_ public id. The HTTP authorization gate uses this BEFORE any stored
+  // result (result_json) is read; it never discloses scientific fields itself.
+  getProteinRunPublicIdByJobId: "SELECT public_id FROM protein_runs WHERE provider_job_id = ?",
   updateProteinRun: "UPDATE protein_runs SET state = ?, provider_job_id = ?, result_json = ?, completed_at = ? WHERE public_id = ?",
 
   // M7.14 microbiome workflow. Additive: one index table keyed by the exact
@@ -94,12 +102,27 @@ export const SQL = {
   insertMicrobiomeRun: "INSERT INTO microbiome_runs (public_id, input_sha256, metadata_sha256, state, plan_id, run_id, state_json, result_json, created_at, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   getMicrobiomeRunByPublicId: "SELECT * FROM microbiome_runs WHERE public_id = ?",
   getMicrobiomeRunsByInput: "SELECT * FROM microbiome_runs WHERE input_sha256 = ? AND metadata_sha256 = ? ORDER BY created_at ASC",
-  updateMicrobiomeRun: "UPDATE microbiome_runs SET state = ?, state_json = ?, result_json = ?, completed_at = ? WHERE public_id = ?"
+  updateMicrobiomeRun: "UPDATE microbiome_runs SET state = ?, state_json = ?, result_json = ?, completed_at = ? WHERE public_id = ?",
+  // M7.16B: additive ownership index for stored microbiome results. Never
+  // accept a caller-supplied owner/project on a read path.
+  insertMicrobiomeOwnership: "INSERT OR REPLACE INTO microbiome_run_ownership (run_id, owner, project_id, is_demo) VALUES (?, ?, ?, ?)",
+  getMicrobiomeOwnership: "SELECT * FROM microbiome_run_ownership WHERE run_id = ?",
+  // M7.16C: unscoped authoritative-owner lookups for legacy AI runs. These are
+  // used ONLY to RESOLVE a stored owner; the caller must still authenticate and
+  // compare it. No caller-supplied owner/project value is ever accepted.
+  getAiRequest: "SELECT * FROM ai_requests WHERE public_id = ?",
+  getProjectOwnerById: "SELECT public_id, owner FROM projects WHERE public_id = ?"
 };
+
+// Shared with providers/_lib.js without importing that module (it imports this
+// one): the fake D1 metadata table must know the narrow provider statement too.
+export const PROVIDER_DATASET_OWNERSHIP_SQL = "SELECT public_id, owner, project_id, sha256 FROM datasets WHERE public_id = ?";
 
 export const SQL_META = {
   [SQL.insertDataset]: { op: "insert", table: "datasets", columns: ["public_id", "project_id", "filename", "sha256", "size_bytes", "mime", "storage_ref", "fasta_text", "created_at"] },
   [SQL.getDataset]: { op: "select", table: "datasets", where: ["public_id"] },
+  [SQL.getDatasetOwnership]: { op: "select", table: "datasets", where: ["public_id"] },
+  [PROVIDER_DATASET_OWNERSHIP_SQL]: { op: "select", table: "datasets", where: ["public_id"] },
   [SQL.insertRequest]: { op: "insert", table: "ai_requests", columns: ["public_id", "project_id", "dataset_id", "raw_text", "inferred_intent", "confidence", "created_at"] },
   [SQL.insertPlan]: { op: "insert", table: "plans", columns: ["public_id", "request_id", "version", "plan_json", "created_at"] },
   [SQL.getPlan]: { op: "select", table: "plans", where: ["public_id"] },
@@ -143,11 +166,16 @@ export const SQL_META = {
   [SQL.getProteinRunsByMd5AndRoute]: { op: "select", table: "protein_runs", where: ["md5", "route"], orderBy: "created_at" },
   [SQL.getProteinRunByPublicId]: { op: "select", table: "protein_runs", where: ["public_id"] },
   [SQL.getProteinRunByJobId]: { op: "select", table: "protein_runs", where: ["provider_job_id"] },
+  [SQL.getProteinRunPublicIdByJobId]: { op: "select", table: "protein_runs", where: ["provider_job_id"] },
   [SQL.updateProteinRun]: { op: "update", table: "protein_runs", where: ["public_id"], assignments: { state: 0, provider_job_id: 1, result_json: 2, completed_at: 3 } },
   [SQL.insertMicrobiomeRun]: { op: "insert", table: "microbiome_runs", columns: ["public_id", "input_sha256", "metadata_sha256", "state", "plan_id", "run_id", "state_json", "result_json", "created_at", "completed_at"] },
   [SQL.getMicrobiomeRunByPublicId]: { op: "select", table: "microbiome_runs", where: ["public_id"] },
   [SQL.getMicrobiomeRunsByInput]: { op: "select", table: "microbiome_runs", where: ["input_sha256", "metadata_sha256"], orderBy: "created_at" },
   [SQL.updateMicrobiomeRun]: { op: "update", table: "microbiome_runs", where: ["public_id"], assignments: { state: 0, state_json: 1, result_json: 2, completed_at: 3 } },
+  [SQL.insertMicrobiomeOwnership]: { op: "insert", table: "microbiome_run_ownership", columns: ["run_id", "owner", "project_id", "is_demo"] },
+  [SQL.getMicrobiomeOwnership]: { op: "select", table: "microbiome_run_ownership", where: ["run_id"] },
+  [SQL.getAiRequest]: { op: "select", table: "ai_requests", where: ["public_id"] },
+  [SQL.getProjectOwnerById]: { op: "select", table: "projects", where: ["public_id"] },
   // The approval gate issues a legacy BLAST consent token on the same D1
   // binding, so the fake D1 must understand these statements too. The real SQL
   // also checks expiry/grant/used_at inside the UPDATE; the generic fake models

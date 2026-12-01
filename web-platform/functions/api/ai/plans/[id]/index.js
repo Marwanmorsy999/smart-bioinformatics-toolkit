@@ -1,11 +1,14 @@
 // GET /api/ai/plans/:id - retrieve the immutable plan.
 
 import { SQL, errorResponse, getDb, getRow, jsonResponse, parseJson, requireMethod } from "../../_lib.js";
+import { authorizePlanAccess } from "../../run_ownership.js";
 
 export async function onRequest(context) {
   const { request, env, params } = context;
   const rejected = requireMethod(request, "GET", "GET, OPTIONS");
   if (rejected) return rejected;
+  const access = await authorizePlanAccess(request, env, params?.id);
+  if (access.response) return access.response;
   return handleGetPlan(request, env, params?.id);
 }
 

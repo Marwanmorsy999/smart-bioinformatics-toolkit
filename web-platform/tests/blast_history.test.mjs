@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { handleSubmit } from "../functions/api/blast/submit.js";
 import { handleHistory, onRequest } from "../functions/api/blast/history.js";
 import { createFakeD1, makeGetRequest, makePostRequest, mockEnv, VALID_PAYLOAD, withConsent } from "./helpers/fake-d1.mjs";
+import { humanHeaders, humanSession } from "./helpers/human-session.js";
 
 const T0 = Date.parse("2026-11-24T12:00:00.000Z");
 
-function historyRequest() {
-  return makeGetRequest("/api/blast/history");
+function historyRequest(headers = {}) {
+  return makeGetRequest("/api/blast/history", headers);
 }
 
 test("empty history returns an empty list", async () => {
@@ -50,10 +51,11 @@ test("history is newest-first and honours the limit", async () => {
   assert.equal(body.submissions[0].rid, state.rows.find((row) => row.created_at === new Date(T0 + 60000).toISOString()).rid);
 });
 
-test("onRequest enforces the method, preflight and missing binding", async () => {
+test("onRequest enforces the method, authenticated owner scope, preflight and missing binding", async () => {
   const { db } = createFakeD1();
-  const env = mockEnv(db);
-  const ok = await onRequest({ request: historyRequest(), env });
+  const env = { ...mockEnv(db), AI_DB: db };
+  const session = await humanSession(env, { label: "blast-history-onrequest" });
+  const ok = await onRequest({ request: historyRequest(humanHeaders(session)), env });
   assert.equal(ok.status, 200);
   const wrong = await onRequest({ request: makePostRequest({}, "/api/blast/history"), env });
   assert.equal(wrong.status, 405);

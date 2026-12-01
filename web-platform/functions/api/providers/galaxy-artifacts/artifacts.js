@@ -2,10 +2,11 @@
 // No file bytes, no public URLs and no provider credentials are returned.
 
 import {
-  jsonResponse, requireMethod, getDb, typedError, requireGalaxy, publicArtifact
+  jsonResponse, requireMethod, getDb, typedError, requireGalaxy, publicArtifact,
+  listOwnedGalaxyArtifacts
 } from "./_lib.js";
 import { requireOwner, providerPayload } from "../_lib.js";
-import { createGalaxyArtifactStore } from "../../../../storage/galaxy-artifacts.js";
+import { operatorOwner } from "../../auth/_lib.js";
 
 export async function onRequest(context) {
   const denied = requireMethod(context.request, "GET", "GET");
@@ -19,9 +20,17 @@ export async function onRequest(context) {
   const db = getDb(env);
   if (!db) return typedError("D1 binding is unavailable.", 503, request, "no_d1");
 
+  let expectedOwner;
+  try {
+    expectedOwner = await operatorOwner(env.AI_AGENT_TOKEN);
+  } catch {
+    return typedError("Operator identity is unavailable.", 503, request, "auth_unconfigured");
+  }
   const rawLimit = Number(new URL(request.url).searchParams.get("limit"));
   const limit = Math.max(1, Math.min(Number.isInteger(rawLimit) ? rawLimit : 50, 100));
-  const rows = await createGalaxyArtifactStore(db, env, { fetch: env.FETCH_IMPL }).list(limit);
+  // Review F2: the owner predicate is enforced by D1 before ORDER/LIMIT. This
+  // avoids both the truncated-page gap and one owner lookup per listed row.
+  const rows = await listOwnedGalaxyArtifacts(db, expectedOwner, limit);
   return jsonResponse(providerPayload(request, env, {
     artifacts: rows.map(publicArtifact),
     count: rows.length,

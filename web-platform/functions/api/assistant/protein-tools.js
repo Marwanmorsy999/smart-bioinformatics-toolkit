@@ -12,6 +12,9 @@ import {
 } from "../protein/provider.js";
 import { handleAnnotate, handleDomains } from "../protein/workflow.js";
 import { readStoredResult } from "../protein/runs.js";
+import {
+  authorizeStoredResultAccess, isTrustedToolContext
+} from "./_tool-security.js";
 
 export const PROTEIN_ASSISTANT_TOOL_IDS = Object.freeze([
   "protein.validate", "protein.annotate", "protein.get_result", "protein.get_domain_details"
@@ -154,8 +157,21 @@ export async function executeProteinTool(name, args, deps = {}) {
         return refusal(name, "route_b_requires_explicit_ui_action",
           "Executed InterProScan 6 jobs are never submitted from chat. Use the Protein annotation page.");
       }
+      // Owner comes ONLY from the server-created verified context, never from
+      // model-generated arguments. It is persisted with the run so its genuine
+      // result is later readable by that same verified researcher.
+      const verifiedContext = isTrustedToolContext(deps.context)
+        && deps.context.principalKind === "human" && /^usr_/.test(deps.context.owner)
+        ? deps.context : null;
       const response = await handleAnnotate(requestFrom({ ...args, route: "precomputed" },
-        "/api/ai/workflows/protein/annotate"), env, { fetchImpl: ctx.fetch });
+        "/api/ai/workflows/protein/annotate"), env, {
+        fetchImpl: ctx.fetch,
+        // A chat tool must NEVER receive a deduped stored result: that path
+        // reads protein_runs.result_json by MD5 without an owner check.
+        skipStoredDedupe: true,
+        owner: verifiedContext?.owner ?? null,
+        principalKind: verifiedContext?.principalKind ?? null
+      });
       const body = await response.json();
       return envelope(tool, { result: { status: response.status, body } }, {
         basis: "precomputed_matches_api", route_label: body?.route_label ?? null,
@@ -167,10 +183,20 @@ export async function executeProteinTool(name, args, deps = {}) {
       });
     }
 
-    const db = getDb(env);
-    if (!db) return refusal(name, "database_unavailable", "No stored protein run can be read without the AI database binding.");
     const runId = String(args.run_id ?? "");
     if (!/^job_[0-9a-f]{16}$/.test(runId)) return refusal(name, "invalid_arguments", "run_id must be a genuine job_ id.");
+    // Independent tool-level gate: authoritative protein run ownership is
+    // resolved from the stored job/plan/dataset relations, then compared with
+    // the verified session owner. Only after `allowed` may a result be read.
+    const access = await authorizeStoredResultAccess({
+      context: deps.context, kind: "protein", runId
+    });
+    if (access.error) return refusal(name, access.error.code, access.error.message);
+    // Read from the SAME server-created env that authorized the run; a caller
+    // cannot swap in a different D1 binding at invocation time.
+    const readEnv = deps.context?.env ?? env;
+    const db = getDb(readEnv);
+    if (!db) return refusal(name, "database_unavailable", "No stored protein run can be read without the AI database binding.");
     if (name === "protein.get_result") {
       const row = await getRow(db, SQL.getProteinRunByPublicId, [runId]);
       const result = readStoredResult(row);
@@ -182,7 +208,7 @@ export async function executeProteinTool(name, args, deps = {}) {
     }
     const response = await handleDomains(new Request(
       `https://worker.internal/api/ai/workflows/protein/domains?run_id=${encodeURIComponent(runId)}&accession=${encodeURIComponent(args.accession)}`,
-      { method: "GET" }), env);
+      { method: "GET" }), readEnv);
     const body = await response.json();
     return envelope(tool, { details: response.ok ? body : null,
       reason: response.ok ? null : (body?.error ?? `HTTP ${response.status}`) },

@@ -200,7 +200,7 @@ function createM7FakeD1(seed = {}) {
           if (sql === SQL_LIST_HEARTBEATS) {
             return { success: true, results: [...state.heartbeats.values()].map((row) => ({ ...row })) };
           }
-          if (sql === PROVIDER_SQL.getDatasetByPublicId) {
+          if ((sql === PROVIDER_SQL.getDatasetByPublicId || sql === PROVIDER_SQL.getDatasetOwnership)) {
             const ds = { public_id: DATASET, owner: state.humanOwner ?? OWNER, sha256: DS_SHA, project_id: null };
             return { success: true, results: stmt.values[0] === DATASET ? [ds] : [] };
           }
@@ -285,6 +285,11 @@ async function call(env, method, path, body, headers = {}) {
     req = await attachHumanSession(env, req, { origin: "https://m7-2.example.test", label: "m7-2-failures" });
   }
   return workerFetch(req, env, {});
+}
+// M7.21.2: an owner_ job is readable only by the operator token. No human
+// session cookie is attached here (requirePrincipal would prefer the human).
+function callOperator(env, method, path) {
+  return workerFetch(request(method, path), env, {});
 }
 function submit(env, overrides = {}) {
   return call(env, "POST", "/api/providers/jobs", {
@@ -496,7 +501,7 @@ test("OFFLINE/MOCK status monitoring observes a cancelled MOCK job and records i
     }]
   });
   const env = makeEnv(db, mockFetch([], { state: "cancelled" }));
-  const response = await call(env, "GET", "/api/providers/jobs/pjob_3333333333333333");
+  const response = await callOperator(env, "GET", "/api/providers/jobs/pjob_3333333333333333");
   assert.equal(response.status, 200);
   assert.equal((await response.json()).job.status, JOB_STATUS.CANCELLED);
   assert.equal(state.providerJobs.get("pjob_3333333333333333").status, JOB_STATUS.CANCELLED);

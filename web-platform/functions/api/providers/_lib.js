@@ -6,8 +6,11 @@
 import {
   jsonResponse, errorResponse, preflightResponse, methodError, requireMethod,
   readJsonBody, getDb, insertRow, listRows, getRow, makeId, audit, nowIso,
-  agentTokenError, safeString, isPublicId
+  agentTokenError, safeString, isPublicId, PROVIDER_DATASET_OWNERSHIP_SQL
 } from "../ai/_lib.js";
+import {
+  authErrorResponse, isAuthUnconfigured, operatorOwner, requireHumanPrincipal, requirePrincipal
+} from "../auth/_lib.js";
 import { createRegistry } from "../../../providers/registry.js";
 import { createGovernor, DEFAULT_ALLOCATION } from "../../../providers/common/governor.js";
 import { normalizeProviderError, PROVIDER_IDS, OPERATIONS, EXECUTION_MODE } from "../../../providers/common/contract.js";
@@ -41,6 +44,10 @@ export const PROVIDER_SQL = {
   // M7.15 ownership + consent binding + artifact quota. Additive columns come
   // from migration 0015; existing rows keep NULL and simply match nothing.
   getDatasetByPublicId: "SELECT * FROM datasets WHERE public_id = ?",
+  // M7.21.3 authoritative-owner reads must not pull the stored FASTA. sha256 is
+  // included because callers bind it into dataset/provider consent records;
+  // fasta_text/storage_ref/content/sequence are deliberately excluded.
+  getDatasetOwnership: PROVIDER_DATASET_OWNERSHIP_SQL,
   getProjectByPublicId: "SELECT * FROM projects WHERE public_id = ?",
   countOwnerStoredArtifacts: "SELECT COUNT(*) AS n FROM provider_artifacts WHERE owner = ? AND status = 'stored'",
   sumOwnerStoredArtifactBytes: "SELECT COALESCE(SUM(bytes), 0) AS n FROM provider_artifacts WHERE owner = ? AND status = 'stored'",
@@ -145,6 +152,39 @@ export function isEnabled(env, providerId) {
   return env?.[ENABLED_FLAG[providerId] ?? "__never__"] === "true";
 }
 
+// Public provider-discovery endpoints are intentionally readable, but an
+// anonymous caller gets ONLY the static, disclosure-safe catalog below: no live
+// health/capability/limit/usage network call, no upstream error text, no
+// discovered_at/source URLs and no governor/alert data. Verified humans keep
+// the existing full discovery view. An operator token is not a human view.
+export const PUBLIC_PROVIDER_NOTICE =
+  "Public capability view: static registration metadata only. Sign in with a verified human session for live discovery.";
+
+export async function isPublicProviderViewer(request, env) {
+  let principal;
+  try {
+    principal = await requireHumanPrincipal(request, env);
+  } catch {
+    return true; // fail closed to the static view
+  }
+  return !principal || principal.kind !== "human" || !principal.owner;
+}
+
+export function publicProviderEntry(id) {
+  // No enabled flag and no state-derived availability: neither the boolean nor
+  // an equivalent enabled-state indicator is disclosed to anonymous callers.
+  // The availability label is a fixed neutral value, not a config reflection.
+  return {
+    id,
+    availability: "unknown",
+    health: null,
+    operations: [],
+    tools: [],
+    workflows: [],
+    discovery_mode: "unavailable"
+  };
+}
+
 export function requireEnabled(registry, providerId, request, env) {
   const provider = registry.getProvider(providerId);
   if (!provider) return typedProviderError(`Unknown provider: ${providerId}`, 404, request, providerId);
@@ -156,6 +196,49 @@ export function requireEnabled(registry, providerId, request, env) {
 
 export function requireOwner(request, env) {
   return agentTokenError(request, env);
+}
+
+// M7.21.2: shared gate for the three /api/providers/jobs/:id routes. Reuses
+// requirePrincipal and requireEnabled; no new identity model. The stored owner
+// decides which principal KIND may proceed: human-owned jobs are readable only
+// by the verified human session that owns them, operator-owned jobs only by the
+// independently authenticated operator token with the same derived owner.
+// A human session is never promoted to an operator and vice versa. Denials are
+// neutral 404s so job ids/providers are never disclosed across owners.
+export async function authorizeProviderJob(request, env, id) {
+  const principal = await requirePrincipal(request, env);
+  if (isAuthUnconfigured(principal)) return { response: authErrorResponse(request, principal) };
+  if (!principal) return { response: errorResponse("Authentication required.", 401, request) };
+
+  const db = getDb(env);
+  if (!db) return { response: errorResponse("D1 binding is unavailable.", 503, request) };
+  let row;
+  try {
+    row = await getRow(db, PROVIDER_SQL.getProviderJob, [String(id ?? "")]);
+  } catch {
+    return { response: errorResponse("D1 binding is unavailable.", 503, request) };
+  }
+  if (!row) return { response: errorResponse("Provider job not found.", 404, request) };
+
+  // Ownership FIRST: a cross-owner probe must not learn the provider's flag or
+  // identity, so the neutral 404 takes precedence over requireEnabled.
+  const owner = String(row.owner ?? "");
+  let allowed = false;
+  if (owner.startsWith("usr_")) {
+    allowed = principal.kind === "human" && principal.owner === owner;
+  } else if (owner.startsWith("owner_")) {
+    let expected = null;
+    try { expected = await operatorOwner(env.AI_AGENT_TOKEN); } catch { expected = null; }
+    allowed = principal.kind === "operator" && !!expected && principal.owner === owner && expected === owner;
+  }
+  if (!allowed) return { response: errorResponse("Provider job not found.", 404, request) };
+
+  // No provider status/artifact/cancel call may happen before this check.
+  const registry = getRegistry(env, { fetch: env?.FETCH_IMPL });
+  const disabled = requireEnabled(registry, row.provider, request, env);
+  if (disabled) return { response: disabled };
+
+  return { row, db, registry, principal };
 }
 
 // M7.15: operator-only routes (transfers, budget, emergency-stop, agent
@@ -209,7 +292,7 @@ export async function verifyOwnedDataset(db, datasetId, owner) {
   if (!db) return { dataset: null, error: "D1 binding is unavailable." };
   let dataset;
   try {
-    dataset = await getRow(db, PROVIDER_SQL.getDatasetByPublicId, [datasetId]);
+    dataset = await getRow(db, PROVIDER_SQL.getDatasetOwnership, [datasetId]);
   } catch {
     return { dataset: null, error: "Dataset store is unavailable." };
   }

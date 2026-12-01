@@ -146,3 +146,74 @@ test("9Router polling methods accept request objects with provider_job_id alias 
   assert.equal(adapter.validateRequest(OPERATIONS.JOB_STATUS, { job_id: "../oops" }).error, "malformed_job_id");
   assert.equal(adapter.validateRequest(OPERATIONS.JOB_STATUS, {}).error, "job_id_required");
 });
+
+// ------------------------------- M7.23 bounded server-controlled max_tokens
+
+test("9Router sends a bounded server max_tokens on every chat/plan/stream body", async () => {
+  const calls = [];
+  const adapter = createAdapter(env()); // no NINEROUTER_MAX_TOKENS -> default
+  // chat
+  await adapter.submitJob({ operation: OPERATIONS.CHAT, message: "hi" }, { fetch: mockFetch(calls), sleep: noSleep() });
+  // plan (JSON mode)
+  await adapter.submitJob({ operation: OPERATIONS.PLAN, message: "plan", json_schema: { type: "object" } }, { fetch: mockFetch(calls), sleep: noSleep() });
+  // stream
+  await adapter.submitJob({ operation: OPERATIONS.CHAT_STREAM, message: "stream" }, { fetch: mockFetch(calls, { stream: true }), sleep: noSleep() });
+  const bodies = calls.filter((call) => call.method === "POST").map((call) => JSON.parse(call.body));
+  assert.ok(bodies.length >= 3, `expected >=3 POST bodies, got ${bodies.length}`);
+  for (const body of bodies) {
+    assert.equal(typeof body.max_tokens, "number", "max_tokens must always be set");
+    assert.ok(Number.isInteger(body.max_tokens), "max_tokens must be an integer");
+    assert.equal(body.max_tokens, 2048, "default max_tokens is 2048");
+    assert.ok(body.max_tokens >= 1 && body.max_tokens <= 32000);
+  }
+});
+
+test("9Router clamps NINEROUTER_MAX_TOKENS to [1,32000]; non-numeric falls back to default", async () => {
+  async function maxTokensFor(raw) {
+    const calls = [];
+    const adapter = createAdapter(env(raw === undefined ? {} : { NINEROUTER_MAX_TOKENS: raw }));
+    await adapter.submitJob({ operation: OPERATIONS.CHAT, message: "hi" }, { fetch: mockFetch(calls), sleep: noSleep() });
+    return JSON.parse(calls.find((call) => call.method === "POST").body).max_tokens;
+  }
+  assert.equal(await maxTokensFor("100"), 100);
+  assert.equal(await maxTokensFor(100), 100);
+  assert.equal(await maxTokensFor("0"), 1, "clamped to minimum 1");
+  assert.equal(await maxTokensFor("-50"), 1, "clamped to minimum 1");
+  assert.equal(await maxTokensFor("999999"), 32000, "clamped to maximum 32000");
+  assert.equal(await maxTokensFor("999999999999"), 32000);
+  assert.equal(await maxTokensFor("not-a-number"), 2048, "non-numeric falls back to default");
+  assert.equal(await maxTokensFor(""), 2048, "empty string falls back to default");
+  assert.equal(await maxTokensFor(undefined), 2048, "unset falls back to default");
+  assert.equal(await maxTokensFor("100.9"), 100, "non-integer numeric is truncated to integer");
+});
+
+test("9Router max_tokens is NOT readable from the request or browser body", async () => {
+  const calls = [];
+  const adapter = createAdapter(env({ NINEROUTER_MAX_TOKENS: "777" }));
+  await adapter.submitJob({
+    operation: OPERATIONS.CHAT, message: "hi",
+    max_tokens: 999999, maxTokens: 999999, params: { max_tokens: 999999 }, inputs: { max_tokens: 999999 }
+  }, { fetch: mockFetch(calls), sleep: noSleep() });
+  const body = JSON.parse(calls.find((call) => call.method === "POST").body);
+  assert.equal(body.max_tokens, 777, "server env wins; request cannot raise max_tokens");
+  // not in validateRequest pick list
+  const checked = adapter.validateRequest(OPERATIONS.CHAT, { message: "hi", max_tokens: 999999 });
+  assert.equal(checked.valid, true);
+  assert.equal(Object.hasOwn(checked.normalized, "max_tokens"), false, "max_tokens is not normalized from request");
+  assert.equal(checked.normalized.max_tokens, undefined);
+});
+
+test("9Router config() exposes no key/URL and no max_tokens secret; no loopback", () => {
+  const adapter = createAdapter(env({ NINEROUTER_MAX_TOKENS: "123" }));
+  const config = adapter.config();
+  const serialized = JSON.stringify(config);
+  assert.equal(serialized.includes("mock-key-not-a-real-secret"), false, "no API key in config()");
+  assert.equal(serialized.includes("router.example.invalid"), false, "no base URL in config()");
+  assert.equal(/api[_-]?key|authorization|bearer|NINEROUTER_API_KEY/i.test(serialized), false);
+  assert.equal(Object.hasOwn(config, "max_tokens"), false);
+  const source = readFileSync(new URL("../providers/ninerouter/index.js", import.meta.url), "utf8");
+  assert.equal(source.includes("127.0.0.1"), false, "no loopback default endpoint");
+  assert.equal(source.includes("localhost"), false, "no loopback default endpoint");
+  // No console output of secrets.
+  assert.equal(/console\.(log|info|debug|warn|error)/.test(source), false);
+});

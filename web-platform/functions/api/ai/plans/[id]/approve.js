@@ -29,6 +29,7 @@ import {
   cryptoUnavailableResponse,
   issueBlastConsent
 } from "../../../blast/_lib.js";
+import { authorizePlanAccess } from "../../run_ownership.js";
 
 const DEFAULT_TIMEOUT_S = 300;
 
@@ -47,10 +48,15 @@ export async function onRequest(context) {
   const { request, env, params } = context;
   const rejected = requireMethod(request, "POST", "POST, OPTIONS");
   if (rejected) return rejected;
-  return handleApprove(request, env, params?.id, context);
+  // M7.16C: an anonymous caller can no longer turn a plan into jobs/consents.
+  // The per-step `approved`/`consent_granted` flags remain the explicit,
+  // per-request consent gate inside handleApprove.
+  const access = await authorizePlanAccess(request, env, params?.id);
+  if (access.response) return access.response;
+  return handleApprove(request, env, params?.id, context, { owner: access.owner });
 }
 
-export async function handleApprove(request, env, planId, { now = Date.now(), idFactory } = {}) {
+export async function handleApprove(request, env, planId, { now = Date.now(), idFactory, owner = null } = {}) {
   const { payload, error } = await readJsonBody(request);
   if (error) return errorResponse(error, 400, request);
 
@@ -210,7 +216,8 @@ export async function handleApprove(request, env, planId, { now = Date.now(), id
             program,
             granted: true,
             ttlSeconds: DEFAULT_CONSENT_TTL_SECONDS,
-            now
+            now,
+            owner
           });
           const expiresAt = new Date(now + DEFAULT_CONSENT_TTL_SECONDS * 1000).toISOString();
           blastConsent = { token, input_hash: inputHash, database, program, expires_at: expiresAt };

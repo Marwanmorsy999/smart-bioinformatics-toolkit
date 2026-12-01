@@ -3,7 +3,7 @@
 
 import {
   jsonResponse, requireMethod, getDb, typedError, artifactFailure,
-  requireGalaxy, publicArtifact
+  requireGalaxy, publicArtifact, authorizeGalaxyArtifact
 } from "../../_lib.js";
 import { requireOwner, providerPayload } from "../../../_lib.js";
 import { createGalaxyArtifactStore } from "../../../../../../storage/galaxy-artifacts.js";
@@ -23,6 +23,9 @@ export async function onRequest(context) {
   const store = createGalaxyArtifactStore(db, env, { fetch: env.FETCH_IMPL });
   const row = await store.resolve(String(params?.id ?? ""));
   if (!row) return typedError("Galaxy artifact not found.", 404, request, "artifact_not_found");
+  // Ownership of the artifact's dataset is authoritative before any live probe.
+  const auth = await authorizeGalaxyArtifact(request, env, row);
+  if (auth.response) return auth.response;
 
   try {
     const live = await store.inspectDataset(row);

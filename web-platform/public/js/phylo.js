@@ -456,10 +456,14 @@ $("phylo-run").addEventListener("click", async () => {
   let response;
   let body;
   try {
+    // The approval checkbox is the user's explicit per-request approval and
+    // consent. Its checked state is sent to the server, which re-checks both.
+    const approved = $("phylo-approve-check")?.checked === true;
     response = await fetch("/api/ai/workflows/phylo/run", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ fasta_text: state.fasta, filename: state.filename || "phylo.fasta",
         objective: state.objective, sequence_type: "dna",
+        approved, consent_granted: approved,
         ...(RESUME_PARAMS.resume_provider_job_id ? { resume_provider_job_id: RESUME_PARAMS.resume_provider_job_id } : {}),
         ...(RESUME_PARAMS.resume_iqtree_provider_job_id ? { resume_iqtree_provider_job_id: RESUME_PARAMS.resume_iqtree_provider_job_id } : {}),
         ...(RESUME_PARAMS.history_id ? { history_id: RESUME_PARAMS.history_id } : {}) })

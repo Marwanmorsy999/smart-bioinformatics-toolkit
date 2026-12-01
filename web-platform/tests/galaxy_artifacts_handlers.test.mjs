@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { createFetch, handlers } from "../worker.js";
 import { attachHumanSession } from "./helpers/human-session.js";
 import { PROVIDER_SQL } from "../functions/api/providers/_lib.js";
+import { SQL } from "../functions/api/ai/_lib.js";
 import {
   GALAXY_ARTIFACT_SQL, GALAXY_ARTIFACT_SQL_META, GALAXY_ARTIFACT_COLUMNS,
   MAX_UPLOAD_BYTES
@@ -41,6 +42,8 @@ const META = {
   // The real UPDATE also checks granted = 1; the fake special-cases it in run().
   [PROVIDER_SQL.consumeConsent]: { op: "update", table: "provider_consents", where: ["public_id"], assignments: { granted: 0, used_at: 0 } },
   [PROVIDER_SQL.getDatasetByPublicId]: { op: "select", table: "datasets", where: ["public_id"] },
+  [PROVIDER_SQL.getDatasetOwnership]: { op: "select", table: "datasets", where: ["public_id"] },
+  [SQL.getDatasetOwnership]: { op: "select", table: "datasets", where: ["public_id"] },
   [PROVIDER_SQL.getProjectByPublicId]: { op: "select", table: "projects", where: ["public_id"] }
 };
 
@@ -92,6 +95,24 @@ function fakeD1(initial = {}) {
         },
         async all() {
           state.calls.push({ sql, kind: "all", values: [...statement.values] });
+          if (sql === GALAXY_ARTIFACT_SQL.listArtifactsForOwner) {
+            // Mirror the real D1 JOIN: filter by authoritative dataset/project
+            // owner before ORDER/LIMIT (review F2).
+            const [expectedOwner, , rawLimit] = statement.values;
+            let owned = ensure("galaxy_artifacts").filter((row) => {
+              if (row.deleted_at) return false;
+              const dataset = ensure("datasets").find((item) => item.public_id === row.dataset_id);
+              if (!dataset || dataset.owner !== expectedOwner) return false;
+              if (dataset.project_id) {
+                const project = ensure("projects").find((item) => item.public_id === dataset.project_id);
+                if (!project || project.owner !== expectedOwner) return false;
+              }
+              return true;
+            });
+            owned = [...owned].sort((left, right) =>
+              String(right.created_at).localeCompare(String(left.created_at))).slice(0, Number(rawLimit));
+            return { success: true, results: owned.map((row) => ({ ...row })) };
+          }
           if (meta.op !== "select") throw new Error(`Unexpected all SQL: ${sql}`);
           let rows = ensure(meta.table).filter((row) => matches(row, meta.where, statement.values));
           if (/deleted_at IS NULL/.test(sql)) rows = rows.filter((row) => !row.deleted_at);

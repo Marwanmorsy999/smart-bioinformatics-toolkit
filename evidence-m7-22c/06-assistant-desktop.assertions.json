@@ -1,0 +1,30 @@
+{
+  "label": "06-assistant-desktop",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "element": null,
+  "note": "Research assistant at desktop",
+  "captured_at": "2026-11-30T22:31:54.810Z",
+  "assertions": [
+    {
+      "name": "assistant_enabled",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "project_context",
+      "expected": "M7.22C journal mx3udork7ce465e5",
+      "actual": "M7.22C journal mx3udork7ce465e5",
+      "pass": true
+    },
+    {
+      "name": "no_horizontal_overflow",
+      "expected": "<= 1px",
+      "actual": "0px at 1440x900",
+      "pass": true
+    }
+  ]
+}

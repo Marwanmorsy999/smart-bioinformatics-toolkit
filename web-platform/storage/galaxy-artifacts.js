@@ -60,6 +60,12 @@ export const GALAXY_ARTIFACT_SQL = Object.freeze({
   getArtifactByDataset: "SELECT * FROM galaxy_artifacts WHERE dataset_id = ? AND direction = ? AND deleted_at IS NULL",
   getArtifactByGalaxyDataset: "SELECT * FROM galaxy_artifacts WHERE galaxy_dataset_id = ? AND deleted_at IS NULL",
   listArtifacts: "SELECT * FROM galaxy_artifacts WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT ?",
+  // M7.21.2 review F2: owner predicate is applied by D1 BEFORE the limit, so a
+  // caller's own rows are never hidden by cross-owned rows on an earlier page.
+  // The project condition is strict: a referenced project must exist AND be
+  // owned by the same principal, which mirrors authorizeGalaxyArtifact's
+  // authoritative-owner resolution (zero/ambiguous/mismatch fails closed).
+  listArtifactsForOwner: "SELECT a.* FROM galaxy_artifacts a JOIN datasets d ON d.public_id = a.dataset_id LEFT JOIN projects p ON p.public_id = d.project_id WHERE a.deleted_at IS NULL AND d.owner = ? AND (d.project_id IS NULL OR (p.public_id IS NOT NULL AND p.owner = ?)) ORDER BY a.created_at DESC LIMIT ?",
   markArtifactDeleted: "UPDATE galaxy_artifacts SET deleted_at = ? WHERE public_id = ?",
   insertDownload: "INSERT INTO galaxy_artifact_downloads (public_id, artifact_id, dataset_id, actor, at, bytes, sha256, status, detail_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
   listDownloads: "SELECT * FROM galaxy_artifact_downloads WHERE dataset_id = ? ORDER BY at DESC LIMIT ?"
@@ -83,6 +89,7 @@ export const GALAXY_ARTIFACT_SQL_META = Object.freeze({
   [GALAXY_ARTIFACT_SQL.getArtifactByDataset]: { op: "select", table: "galaxy_artifacts", where: ["dataset_id", "direction"] },
   [GALAXY_ARTIFACT_SQL.getArtifactByGalaxyDataset]: { op: "select", table: "galaxy_artifacts", where: ["galaxy_dataset_id"] },
   [GALAXY_ARTIFACT_SQL.listArtifacts]: { op: "select", table: "galaxy_artifacts", where: [], orderBy: "created_at", limit: true },
+  [GALAXY_ARTIFACT_SQL.listArtifactsForOwner]: { op: "select", table: "galaxy_artifacts", where: [], orderBy: "created_at", limit: true, ownerScoped: true },
   [GALAXY_ARTIFACT_SQL.markArtifactDeleted]: { op: "update", table: "galaxy_artifacts", where: ["public_id"], assignments: { deleted_at: 0 } },
   [GALAXY_ARTIFACT_SQL.insertDownload]: { op: "insert", table: "galaxy_artifact_downloads", columns: GALAXY_DOWNLOAD_COLUMNS },
   [GALAXY_ARTIFACT_SQL.listDownloads]: { op: "select", table: "galaxy_artifact_downloads", where: ["dataset_id"], orderBy: "at", limit: true }

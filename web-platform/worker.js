@@ -80,7 +80,23 @@ import { onRequest as onWorkspaceRun } from "./functions/api/workspace/runs/[id]
 import { onRequest as onWorkspaceRunProvenance } from "./functions/api/workspace/runs/[id]/provenance.js";
 import { onRequest as onWorkspaceRunReport } from "./functions/api/workspace/runs/[id]/report.js";
 import { onRequest as onWorkspaceDemo } from "./functions/api/workspace/demo.js";
+// M7.22b: thin, read-only workflow journey composition (additive static route).
+import { onRequest as onWorkflow } from "./functions/api/workflow/index.js";
 import { onStatus as onAssistantStatus, onChat as onAssistantChat } from "./functions/api/assistant/index.js";
+// M7.18 research assistant (additive). Legacy assistant routes and handlers
+// above are unchanged; these deterministic endpoints are new keys only.
+import {
+  onContext as onResearchContext,
+  onQuestion as onResearchQuestion,
+  onPlan as onResearchPlan,
+  onInterpret as onResearchInterpret,
+  onIdentity as onResearchIdentity
+} from "./functions/api/assistant/research.js";
+// M7.21 project-aware orchestration (additive static routes only).
+import {
+  onOrchestrationStatus as onOrchestrationStatusHandler,
+  onOrchestrationReason as onOrchestrationReasonHandler
+} from "./functions/api/assistant/orchestration.js";
 import { errorResponse, getDb } from "./functions/api/ai/_lib.js";
 import { createAuth } from "./functions/api/auth/config.js";
 
@@ -166,15 +182,23 @@ export const handlers = {
   workspaceRunProvenance: onWorkspaceRunProvenance,
   workspaceRunReport: onWorkspaceRunReport,
   workspaceDemo: onWorkspaceDemo,
+  workflow: onWorkflow,
   assistantStatus: onAssistantStatus,
   assistantChat: onAssistantChat,
+  researchContext: onResearchContext,
+  researchQuestion: onResearchQuestion,
+  researchPlan: onResearchPlan,
+  researchInterpret: onResearchInterpret,
+  researchIdentity: onResearchIdentity,
+  orchestrationStatus: onOrchestrationStatusHandler,
+  orchestrationReason: onOrchestrationReasonHandler,
   auth: onAuth
 };
 
 // Order is explicit. Static and dynamic patterns do not overlap, but the more
 // specific dynamic routes are listed first so future additions stay unambiguous.
 // `names` maps capture groups to the `params` object the handlers expect.
-const ROUTES = [
+export const ROUTES = [
   // M7.15 Better Auth. Handled before API 404; fails closed (503) unless
   // AUTH_ENABLED==='true', BETTER_AUTH_SECRET is set and D1 is bound. No
   // plugins, no OAuth, no invented external config. Built-in email/password
@@ -184,6 +208,17 @@ const ROUTES = [
   // an /api/assistant/** path can never fall through to a static HTML page.
   { key: "assistantStatus", re: /^\/api\/assistant\/status\/?$/, names: [] },
   { key: "assistantChat", re: /^\/api\/assistant\/chat\/?$/, names: [] },
+  // M7.18: explicit static paths immediately after the legacy assistant
+  // routes. No /api/assistant/** path may fall through to a static asset.
+  { key: "researchContext", re: /^\/api\/assistant\/context\/?$/, names: [] },
+  { key: "researchQuestion", re: /^\/api\/assistant\/questions\/?$/, names: [] },
+  { key: "researchPlan", re: /^\/api\/assistant\/plans\/?$/, names: [] },
+  { key: "researchInterpret", re: /^\/api\/assistant\/interpret\/?$/, names: [] },
+  { key: "researchIdentity", re: /^\/api\/assistant\/identity\/?$/, names: [] },
+  // M7.21: orchestration routes are explicit and static. They must precede
+  // every catch-all so no /api/assistant/** path becomes a static asset.
+  { key: "orchestrationStatus", re: /^\/api\/assistant\/orchestration\/status\/?$/, names: [] },
+  { key: "orchestrationReason", re: /^\/api\/assistant\/orchestration\/reason\/?$/, names: [] },
   // M7.4 batch-1 workspace routes. Specific sub-paths precede the dynamic
   // /:id routes so "archive", "datasets", "runs" and "report" can never be
   // captured as an id. These are listed before the legacy catch-all below.
@@ -198,6 +233,8 @@ const ROUTES = [
   { key: "workspaceRun", re: /^\/api\/workspace\/runs\/([^/]+)\/?$/, names: ["id"] },
   { key: "workspaceWorkflows", re: /^\/api\/workspace\/workflows\/?$/, names: [] },
   { key: "workspaceDemo", re: /^\/api\/workspace\/demo\/?$/, names: [] },
+  // M7.22b: static route before the catch-all patterns; no API path falls through.
+  { key: "workflow", re: /^\/api\/workflow\/?$/, names: [] },
   { key: "workspace", re: /^\/api\/workspace(?:\/.*)?$/, names: [] },
   // Galaxy artifact routes. These static/specific paths MUST precede the
   // dynamic /api/providers/:id routes so "galaxy" is never captured as a

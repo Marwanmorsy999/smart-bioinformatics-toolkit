@@ -1,0 +1,53 @@
+{
+  "label": "10-workflow-dto-mobile",
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "note": "M7.22B workflow DTO — full journey (mobile)",
+  "captured_at": "2026-11-30T01:28:30.315Z",
+  "assertions": [
+    {
+      "name": "workflow_version",
+      "expected": "1.0.0-m7.22b",
+      "actual": "1.0.0-m7.22b",
+      "pass": true
+    },
+    {
+      "name": "steps",
+      "expected": "project,dataset,question,plan,review_approval,execution,results,recovery",
+      "actual": "project,dataset,question,plan,review_approval,execution,results,recovery",
+      "pass": true
+    },
+    {
+      "name": "ai.generated",
+      "expected": false,
+      "actual": false,
+      "pass": true
+    },
+    {
+      "name": "execution.available",
+      "expected": false,
+      "actual": false,
+      "pass": true
+    },
+    {
+      "name": "results.state",
+      "expected": "verify_with_studio",
+      "actual": "verify_with_studio",
+      "pass": true
+    },
+    {
+      "name": "sha256_absent",
+      "expected": false,
+      "actual": false,
+      "pass": true
+    },
+    {
+      "name": "no_horizontal_overflow",
+      "expected": "<= 1px",
+      "actual": "0px at 390x844",
+      "pass": true
+    }
+  ]
+}

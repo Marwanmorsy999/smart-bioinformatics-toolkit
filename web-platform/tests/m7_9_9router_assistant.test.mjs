@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { onStatus, onChat, MAX_TOOL_ITERATIONS } from "../functions/api/assistant/index.js";
 import { executeTool, getAssistantToolDefinitions } from "../functions/api/assistant/tools.js";
 import { createFetch } from "../worker.js";
+import { humanSession, humanHeaders } from "./helpers/human-session.js";
 
 const ORIGIN = "https://worker.example.test";
 const BASE = "https://router.example.invalid/v1";
@@ -19,10 +20,17 @@ const MODELS = {
   ]
 };
 
+// M7.21.1: every chat/status request below carries a real Better Auth human
+// session; the operator token is never accepted as a substitute.
+const AUTH_ENV = { BLAST_DB: {} };
+const CHAT_SESSION = await humanSession(AUTH_ENV, { origin: ORIGIN, label: "m7-9-assistant-chat" });
+
 function env(fetchImpl, overrides = {}) {
   return {
     ASSETS: { fetch() {} },
-    BLAST_DB: {},
+    BLAST_DB: AUTH_ENV.BLAST_DB,
+    AUTH_ENABLED: "true",
+    BETTER_AUTH_SECRET: AUTH_ENV.BETTER_AUTH_SECRET,
     NINEROUTER_ENABLED: "true",
     NINEROUTER_BASE_URL: BASE,
     NINEROUTER_API_KEY: KEY,
@@ -34,8 +42,9 @@ function env(fetchImpl, overrides = {}) {
 }
 
 function context(path, requestEnv, init = {}) {
+  const headers = { ...humanHeaders(CHAT_SESSION), ...(init.headers ?? {}) };
   return {
-    request: new Request(ORIGIN + path, init),
+    request: new Request(ORIGIN + path, { ...init, headers }),
     env: requestEnv,
     params: {},
     next: () => Promise.resolve()
@@ -592,7 +601,7 @@ test("assistant routes stay registered on the Worker with the real handlers", as
   for (const path of ["/api/assistant/status", "/api/assistant/chat"]) {
     const response = await workerFetch(new Request(ORIGIN + path, {
       method: path.endsWith("chat") ? "POST" : "GET",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...humanHeaders(CHAT_SESSION) },
       body: path.endsWith("chat") ? JSON.stringify({ message: "hello" }) : undefined
     }), requestEnv, {});
     assert.equal(response.status, 200, path);

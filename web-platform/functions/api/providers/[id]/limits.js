@@ -2,7 +2,8 @@
 
 import {
   jsonResponse, requireMethod, getRegistry, requireEnabled,
-  providerPayload, safeString, typedProviderError
+  providerPayload, safeString, typedProviderError,
+  isPublicProviderViewer, PUBLIC_PROVIDER_NOTICE
 } from "../_lib.js";
 
 export async function onRequest(context) {
@@ -11,6 +12,13 @@ export async function onRequest(context) {
   const { env, request, params } = context;
   const id = String(params?.id ?? "");
   const registry = getRegistry(env, { fetch: env?.FETCH_IMPL });
+  // Anonymous callers get the same neutral static view for disabled AND
+  // enabled providers; requireEnabled must not disclose flag state to them.
+  if (await isPublicProviderViewer(request, env)) {
+    return jsonResponse(providerPayload(request, env, {
+      provider: id, limits: null, notice: PUBLIC_PROVIDER_NOTICE, discovery_performed: false
+    }), 200, request);
+  }
   const disabled = requireEnabled(registry, id, request, env);
   if (disabled) return disabled;
 

@@ -1,0 +1,33 @@
+{
+  "run_id": "job_a8817e35d7534d98",
+  "samples": 34,
+  "asvs": 702,
+  "assignable_reads": 134820,
+  "beta_metric": "bray_curtis",
+  "pcoa_variance_explained": {
+    "PC1": 0.506088,
+    "PC2": 0.344931,
+    "PC3": 0.148981
+  },
+  "integrity": {
+    "valid": true,
+    "errors": [],
+    "warnings": [],
+    "coverage": {
+      "features": 702,
+      "rep_seqs": 702,
+      "features_with_rep_seq": 702,
+      "features_with_taxonomy": 702,
+      "samples": 34,
+      "metadata_samples": 34,
+      "total_assignable_reads": 134820
+    },
+    "missing_rep_seqs": [],
+    "extra_rep_seqs": [],
+    "missing_taxonomy": [],
+    "unknown_samples": []
+  },
+  "no_new_scientific_execution": true,
+  "source": "web-platform/public/preview/m715-result-snapshot.json",
+  "source_sha256": "85b6c92a2f2afd548d9f6e7c5ec1320781ba524e580ea2f29e98bd7eaad3ed28"
+}

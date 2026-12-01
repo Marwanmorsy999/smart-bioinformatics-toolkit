@@ -1,0 +1,22 @@
+# M7.16A LOCAL-ONLY template. Copy to `wrangler.local.toml` (gitignored).
+# Every value here is a placeholder; no real account, resource id or secret.
+# Never point this config at any hosted resource. All commands that use it must
+# pass an explicit --local flag together with an isolated --persist-to directory.
+name = "smart-bioinformatics-m716-local"
+main = "worker.js"
+compatibility_date = "2026-11-22"
+assets = { directory = "./public", binding = "ASSETS", run_worker_first = true }
+
+[vars]
+AUTH_ENABLED = "true"
+GALAXY_ENABLED = "false"
+SMARTSBIO_ENABLED = "false"
+NINEROUTER_ENABLED = "false"
+BETTER_AUTH_BASE_URL = "http://127.0.0.1:8787"
+
+[[d1_databases]]
+binding = "BLAST_DB"
+database_name = "smart-bioinformatics-m716-local"
+# PLACEHOLDER ONLY. The setup script replaces this with a freshly generated
+# UUID in the gitignored copy; it is never a hosted database identifier.
+database_id = "00000000-0000-4000-8000-000000000000"

@@ -1,0 +1,93 @@
+{
+  "note": "Extracted verbatim from the committed sanitized browser-summary.json of one real authenticated Playwright run. No paid request was re-issued for this report. No token/cost/latency values are asserted.",
+  "endpoint": "POST /api/assistant/orchestration/reason",
+  "provider": "ninerouter",
+  "routing": "auto",
+  "resolved_model": "agnes-3.0-flash",
+  "genuine_request_evidence": true,
+  "test_double": false,
+  "provider_availability": "Model provider: reported available · service ninerouter",
+  "orchestration_status": "Orchestration provider status: reported available",
+  "structured_reply_validated": true,
+  "model_generated_unverified": [
+    "The stored result context indicates a successful microbiome run with 34 samples and 702 ASVs. Alpha diversity (Shannon) varies between 2.63 (L1S105) and 3.23 (L1S257), suggesting moderate evenness. Beta diversity (Bray-Curtis) shows PC1 explaining 50.6% variance, indicating strong sample differentiation. Three taxonomy assignments are highlighted: Bacteroides (0.999), Neisseria (0.978), and Streptococcus (0.999). These are high-confidence assignments to specific genera, likely representing dominant taxa. No metadata (e.g., treatment, timepoint) is provided to explain variance. Next analyses should include: (1) validating input FASTA/FASTQ, (2) profiling sequence stats, (3) retrieving stored microbiome results for deeper sample comparison, and (4) optionally aligning representative sequences for phylogenetic context.",
+    "Clarifying questions: Are there metadata fields (e.g., treatment, sampling time, site) that should explain PC1/PC2 variance? Which specific samples or ASVs are of primary interest for phylogenetic context? Is the goal to compare samples statistically or to place ASVs in evolutionary context?",
+    "Tool recommendations: microbiome.validate: Ensures raw data integrity before any downstream analysis; prerequisite for confidence in stored results.; sequence-stats.profile: Provides quick compositional and length statistics to detect outliers or technical artifacts in ASV sequences.; microbiome.get_result: Retrieves the full stored sample-by-sample results without re-running; enables direct comparison of diversity metrics.; phylogenetics.workflow: Adds evolutionary context to taxonomic assignments; helps interpret whether high-diversity samples contain phylogenetically distinct or clustered ASVs."
+  ],
+  "verified_app_facts": "What the data shows (verified app facts)server/catalog statePlan status: incompleteTool catalog: 1.0.0-m7.4Context sources: /api/assistant/context; /api/tools/catalog; /api/assistant/interpretContext shortened: yesQuestion type: result_interpretationDataset: none boundObjective: Deterministic catalog plan for a result_interpretation questionStructured reply: validated",
+  "errors": [],
+  "viewports": {
+    "desktop": {
+      "width": 1440,
+      "height": 900
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844
+    }
+  },
+  "source": "web-platform/evidence-final/browser-summary.json",
+  "resolved_model_evidence": "Per original delivery record docs/FINAL_DELIVERY.md + rendered screenshot; NOT independently re-derived from shipped raw response JSON; my earlier sanitized extraction recorded 'not reported'; routing 'auto'; not asserted permanent. No paid request re-issued.",
+  "resolved_model_in_captured_sanitized_artifact": null,
+  "captures": {
+    "separate_requests": true,
+    "desktop": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "generated_verbatim": [
+        "The stored result context indicates a successful microbiome run with 34 samples and 702 ASVs. Alpha diversity (Shannon) varies between 2.63 (L1S105) and 3.23 (L1S257), suggesting moderate evenness. Beta diversity (Bray-Curtis) shows PC1 explaining 50.6% variance, indicating strong sample differentiation. Three taxonomy assignments are highlighted: Bacteroides (0.999), Neisseria (0.978), and Streptococcus (0.999). These are high-confidence assignments to specific genera, likely representing dominant taxa. No metadata (e.g., treatment, timepoint) is provided to explain variance. Next analyses should include: (1) validating input FASTA/FASTQ, (2) profiling sequence stats, (3) retrieving stored microbiome results for deeper sample comparison, and (4) optionally aligning representative sequences for phylogenetic context.",
+        "Clarifying questions: Are there metadata fields (e.g., treatment, sampling time, site) that should explain PC1/PC2 variance? Which specific samples or ASVs are of primary interest for phylogenetic context? Is the goal to compare samples statistically or to place ASVs in evolutionary context?",
+        "Tool recommendations: microbiome.validate: Ensures raw data integrity before any downstream analysis; prerequisite for confidence in stored results.; sequence-stats.profile: Provides quick compositional and length statistics to detect outliers or technical artifacts in ASV sequences.; microbiome.get_result: Retrieves the full stored sample-by-sample results without re-running; enables direct comparison of diversity metrics.; phylogenetics.workflow: Adds evolutionary context to taxonomic assignments; helps interpret whether high-diversity samples contain phylogenetically distinct or clustered ASVs."
+      ]
+    },
+    "mobile": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "generated_verbatim": [
+        "The provided server context contains stored microbiome results (34 samples, 702 ASVs) but metadata indicates dataset_count and run_count are 0, and datasets/runs arrays are empty. This prevents linking specific biological metadata to the observations. The stored alpha diversity shows sample L1S208 with a Shannon index of 3.09656 and 82 observed features, which is higher than L1S105 (Shannon 2.630248, 60 observed features). Beta diversity analysis via Bray-Curtis yields PC1 variance of 0.506088, indicating that a substantial portion of the inter-sample variation is captured by the first principal coordinate. The three top taxonomy assignments (Bacteroides, Neisseria, Streptococcus) are interpretations of the stored result and have high confidence scores but are not definitive species identifications. Because no user-provided metadata is attached to the project, we cannot determine if sample differences reflect biological variables (e.g., diet, time, treatment) or unmeasured confounders. The observations are consistent with a highly diverse Bacteroides-dominated microbiome, but this remains a hypothesis pending the linking of sample metadata.",
+        "Clarifying questions: What metadata (e.g., sample ID mapping, collection date, treatment group, host phenotype) is associated with the 34 samples? Are there specific samples of interest (e.g., case vs. control) that you want to test for differential abundance?",
+        "Tool recommendations: microbiome.get_result: Allows the user to retrieve the full stored 16S result and verify the 702 ASVs and 34 sample counts without re-submitting to a provider.; sequence-stats.profile: Summarizes the FASTA records to check GC% and N50, which can be used to assess the quality of the 16S representative sequences.; phylogenetics.report: Bundles the inputs and tool versions into a reproducible report, which is essential for documenting the phylogenetic hypothesis generated from the 16S data."
+      ]
+    }
+  },
+  "unsupported_interpretation_annotation": {
+    "note": "Annotation added by this report; the model response above is preserved VERBATIM (sanitized). These interpretations are NOT independently supported by app-verified facts and remain hypotheses/unverified phrasing.",
+    "unsupported_or_qualified_interpretations": [
+      {
+        "phrase": "suggesting moderate evenness",
+        "source": "desktop model",
+        "issue": "No evenness test; Shannon range shown only for 5 enumerated samples; 'moderate evenness' is not an app-verified finding."
+      },
+      {
+        "phrase": "indicating strong sample differentiation",
+        "source": "desktop model",
+        "issue": "PCoA PC1=0.506088 is ordination variance, NOT a significance test; no PERMANOVA/permutation; no grouping metadata; not proof of biological difference."
+      },
+      {
+        "phrase": "likely representing dominant taxa",
+        "source": "desktop model",
+        "issue": "Top taxonomy has high confidence score but that is not abundance dominance across all 34 samples; not a definitive species id; no grouping."
+      },
+      {
+        "phrase": "Bacteroides (0.999) / Streptococcus (0.999) / Neisseria (0.978)",
+        "source": "both models",
+        "issue": "Confidence scores are not definitive species identifications; presence in stored result does not prove dominance."
+      },
+      {
+        "phrase": "consistent with a highly diverse Bacteroides-dominated microbiome, but this remains a hypothesis",
+        "source": "mobile model",
+        "issue": "Model itself labels hypothesis pending metadata; not a supported conclusion; no grouping metadata; no differential-abundance test."
+      },
+      {
+        "phrase": "highly diverse",
+        "source": "mobile model",
+        "issue": "No diversity comparison group; 'highly' is relative/unverified."
+      }
+    ],
+    "verified_numeric_values_only": "App-verified numbers (34 samples, 702 ASVs, 134,820 reads, PC1 0.506088, PC2 0.344931, PC3 0.148981, specific Shannon for 5 shown samples, taxonomy confidence scores in stored result) come from genuine stored artifacts; the model also restates some."
+  }
+}

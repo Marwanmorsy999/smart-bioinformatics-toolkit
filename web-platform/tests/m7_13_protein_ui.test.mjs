@@ -11,8 +11,10 @@ import { chromium } from "playwright";
 
 import { handleAnnotate } from "../functions/api/protein/workflow.js";
 import { handleGetRecovery } from "../functions/api/ai/runs/[id]/recovery.js";
+import { SQL } from "../functions/api/ai/_lib.js";
 import { createFetch } from "../worker.js";
 import { createFakeD1AI, mockAIEnv } from "./helpers/fake-d1.mjs";
+import { humanSession, attachHumanSession } from "./helpers/human-session.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PROTEIN_PAGE = "file://" + resolve(HERE, "../public/protein.html").replace(/\\/g, "/");
@@ -47,8 +49,22 @@ async function genuineServerRun() {
     body: JSON.stringify({ mode: "fasta", fasta_text: fasta })
   });
   const body = await (await handleAnnotate(request, env, { fetchImpl, idFactory: ids() })).json();
-  const runRow = await (await createFetch()(new Request(`https://worker.example.test/api/ai/runs/${body.run_id}`),
-    { AI_DB: db, BLAST_DB: db }, null)).json();
+  const routerEnv = { AI_DB: db, BLAST_DB: db, AI_AGENT_TOKEN: "fixture-agent-token" };
+  const owner = await humanSession(routerEnv, { origin: "https://worker.example.test", label: "protein-owner" });
+  // Protein runs are owned through the authoritative job -> plan -> request ->
+  // dataset chain, never through a microbiome ownership row.
+  const hex = /^job_([0-9a-f]{16})$/.exec(body.run_id)?.[1];
+  if (hex) {
+    await db.prepare(SQL.insertWorkspaceDataset).bind(`ds_${hex}`, null, "protein-run-input.fasta",
+      "0".repeat(64), 0, "text/plain", null, null, "2026-11-29T00:00:00.000Z", "fasta",
+      "protein-run", "validated", null, "2026-11-29T00:00:00.000Z", owner.owner, 0).run();
+    await db.prepare(SQL.insertRequest).bind(`req_${hex}`, null, `ds_${hex}`, "fixture request",
+      "protein-annotation", 1, "2026-11-29T00:00:00.000Z").run();
+  }
+  const ownedRequest = await attachHumanSession(routerEnv,
+    new Request(`https://worker.example.test/api/ai/runs/${body.run_id}`),
+    { origin: "https://worker.example.test" });
+  const runRow = await (await createFetch()(ownedRequest, routerEnv, null)).json();
   const recovery = await (await handleGetRecovery(
     new Request(`https://worker.example.test/api/ai/runs/${body.run_id}/recovery`), env, body.run_id)).json();
   return { body, runRow, recovery };

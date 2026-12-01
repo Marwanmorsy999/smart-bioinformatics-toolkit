@@ -51,3 +51,5 @@ The M7.15 acceptance pass found no P0/P1 scientific defect. An independent secur
 ## Remaining limitations
 
 Isolated read-only preview: no live provider/model, no writable API, no D1; original raw `.qza` not proxied; historical `Cloudflare Pages` docs labelled legacy; Python 3.11 CI vs local 3.14; assistant provider availability honest. Better Auth human sessions require operator-provisioned `BETTER_AUTH_SECRET` and `AUTH_ENABLED=true`; no secret, OAuth client or mail provider was invented, and external configuration is fail-closed. No production/staging/D1/secret/provider/scientific service was modified.
+
+The subsequent local-runtime pass (human researcher session UI, isolated writable D1 and real browser interactions) is recorded separately in [`M7_16A_ACCEPTANCE.md`](M7_16A_ACCEPTANCE.md); the counts above are unchanged.

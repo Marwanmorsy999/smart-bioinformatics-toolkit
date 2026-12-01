@@ -7,6 +7,7 @@ import {
   UNAVAILABLE_TYPE, onStatus, onChat
 } from "../functions/api/assistant/index.js";
 import { createFetch, handlers } from "../worker.js";
+import { humanSession, humanHeaders } from "./helpers/human-session.js";
 
 const ORIGIN = "https://worker.example.test";
 const ENV = {
@@ -20,8 +21,15 @@ const ENV = {
   FETCH_IMPL: () => { throw new Error("provider fetch must never be called"); }
 };
 
+// M7.21.1: chat and live status require a verified human session.
+const SESSION = await humanSession(ENV, { origin: ORIGIN, label: "assistant-gateway" });
+
 function context(path, init = {}) {
-  return { request: new Request(ORIGIN + path, init), env: ENV, params: {}, next: () => Promise.resolve() };
+  const headers = { ...humanHeaders(SESSION), ...(init.headers ?? {}) };
+  return {
+    request: new Request(ORIGIN + path, { ...init, headers }),
+    env: ENV, params: {}, next: () => Promise.resolve()
+  };
 }
 
 function post(body, init = {}) {

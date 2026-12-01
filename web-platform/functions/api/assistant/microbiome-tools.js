@@ -6,6 +6,7 @@
 import { getTool, validateParams } from "../ai/registry.js";
 import { SQL, getDb, getRow, hashInput, parseJson } from "../ai/_lib.js";
 import { handlePlan } from "../ai/workflows/microbiome/engine.js";
+import { authorizeStoredResultAccess } from "./_tool-security.js";
 
 export const MICROBIOME_ASSISTANT_TOOL_IDS = Object.freeze([
   "microbiome.validate", "microbiome.annotate", "microbiome.run", "microbiome.get_result"
@@ -92,11 +93,19 @@ export async function executeMicrobiomeTool(name, args, deps = {}) {
   const ctx = { fetch: deps.fetch ?? env.FETCH_IMPL ?? globalThis.fetch };
   try {
     if (name === "microbiome.get_result") {
-      const db = getDb(env);
-      if (!db) return refusal(name, "database_unavailable", "No stored result can be read without the AI database binding.");
       if (!/^job_[0-9a-f]{16}$/.test(String(args.run_id ?? ""))) {
         return refusal(name, "invalid_arguments", "run_id must be a genuine job_ id.");
       }
+      // Ownership is checked BEFORE any result-table read. The context comes
+      // from the verified chat session, never from model-generated arguments.
+      const access = await authorizeStoredResultAccess({
+        context: deps.context, kind: "microbiome", runId: args.run_id
+      });
+      if (access.error) return refusal(name, access.error.code, access.error.message);
+      // Use the SAME server-created env that authorized the read; a caller can
+      // never swap in a different D1 binding at tool-invocation time.
+      const db = getDb(deps.context?.env ?? env);
+      if (!db) return refusal(name, "database_unavailable", "No stored result can be read without the AI database binding.");
       const row = await getRow(db, SQL.getMicrobiomeRunByPublicId, [args.run_id]);
       const result = parseJson(row?.result_json);
       const body = result ? { ...result, state: row.state ?? null } : { result: null,

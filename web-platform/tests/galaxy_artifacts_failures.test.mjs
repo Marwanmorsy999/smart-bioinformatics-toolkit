@@ -225,7 +225,7 @@ function createFakeD1(seed = {}) {
             const row = state.consents.get(stmt.values[0]);
             return { success: true, results: row ? [{ ...row }] : [] };
           }
-          if (sql === PROVIDER_SQL.getDatasetByPublicId) {
+          if ((sql === PROVIDER_SQL.getDatasetByPublicId || sql === PROVIDER_SQL.getDatasetOwnership)) {
             const row = ensure("datasets").find((entry) => entry.public_id === stmt.values[0]);
             return { success: true, results: row ? [{ ...row }] : [] };
           }
@@ -326,6 +326,12 @@ async function call(env, method, path, body, headers = {}) {
     });
   }
   return workerFetch(req, env, {});
+}
+// M7.21.2: operator-owned jobs/datasets are dispatched with the operator token
+// ONLY. A human session cookie would make requirePrincipal return a human,
+// which must never be promoted to the operator owner.
+function callOperator(env, method, path, body) {
+  return workerFetch(request(method, path, body, { "X-Agent-Token": env.AI_AGENT_TOKEN }), env, {});
 }
 const OPERATOR_HEADERS = { "X-Agent-Token": MOCK_AGENT_TOKEN };
 function submit(env, overrides = {}) {
@@ -613,9 +619,7 @@ test("OFFLINE/MOCK cancelled job is recorded once and the cancel call is not ret
   });
   const calls = [];
   const env = makeEnv(db, mockFetch(calls));
-  const response = await call(env, "POST", "/api/providers/jobs/pjob_a111111111111111/cancel", {}, {
-    "X-Agent-Token": env.AI_AGENT_TOKEN
-  });
+  const response = await callOperator(env, "POST", "/api/providers/jobs/pjob_a111111111111111/cancel", {});
   assert.equal(response.status, 200);
   await assertNoSecretInResponse(response, "cancel");
   assert.equal((await response.json()).job.status, "cancelled");
@@ -783,25 +787,19 @@ test("OFFLINE/MOCK Galaxy-only retrieval: wrong history/job is 409, purged datas
   const wrongHistory = makeEnv(db, galaxyArtifactFetch([], {
     datasetHistory: "m7-2-artifact-other-history"
   }));
-  const historyRes = await call(wrongHistory, "GET", `/api/providers/galaxy/datasets/${ART_GID}/download`, undefined, {
-    "X-Agent-Token": wrongHistory.AI_AGENT_TOKEN
-  });
+  const historyRes = await callOperator(wrongHistory, "GET", `/api/providers/galaxy/datasets/${ART_GID}/download`);
   assert.equal(historyRes.status, 409);
   assert.equal(JSON.parse(historyRes.headers.get("X-Error-Detail") ?? "{}").code, "history_mismatch");
 
   const wrongJob = makeEnv(db, galaxyArtifactFetch([], { jobHistory: "m7-2-artifact-other-job" }));
-  const jobRes = await call(wrongJob, "GET", `/api/providers/galaxy/datasets/${ART_GID}/download`, undefined, {
-    "X-Agent-Token": wrongJob.AI_AGENT_TOKEN
-  });
+  const jobRes = await callOperator(wrongJob, "GET", `/api/providers/galaxy/datasets/${ART_GID}/download`);
   assert.equal(jobRes.status, 409);
   assert.equal(JSON.parse(jobRes.headers.get("X-Error-Detail") ?? "{}").code, "history_mismatch");
 
   const purged = makeEnv(db, galaxyArtifactFetch([], {
     datasetStatus: 404, datasetError: { error: "dataset_purged" }
   }));
-  const purgeRes = await call(purged, "GET", `/api/providers/galaxy/datasets/${ART_GID}/download`, undefined, {
-    "X-Agent-Token": purged.AI_AGENT_TOKEN
-  });
+  const purgeRes = await callOperator(purged, "GET", `/api/providers/galaxy/datasets/${ART_GID}/download`);
   assert.equal(purgeRes.status, 410);
   assert.match(await bodyText(purgeRes), /deleted, expired or no longer available/i);
 
@@ -821,9 +819,7 @@ test("OFFLINE/MOCK Galaxy-only happy download: hash verified, no secret, no D1 b
     }
   });
   const env = makeEnv(db, galaxyArtifactFetch([]));
-  const response = await call(env, "GET", `/api/providers/galaxy/datasets/${ART_GID}/download`, undefined, {
-    "X-Agent-Token": env.AI_AGENT_TOKEN
-  });
+  const response = await callOperator(env, "GET", `/api/providers/galaxy/datasets/${ART_GID}/download`);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("X-Dataset-Sha256"), contentHash);
   assert.equal(response.headers.get("Cache-Control"), "no-store");

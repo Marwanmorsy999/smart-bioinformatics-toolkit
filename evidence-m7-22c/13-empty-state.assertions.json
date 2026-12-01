@@ -1,0 +1,30 @@
+{
+  "label": "13-empty-state",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "element": null,
+  "note": "M7.22C empty dataset project (honest state)",
+  "captured_at": "2026-11-30T22:32:15.393Z",
+  "assertions": [
+    {
+      "name": "empty_datasets_ui",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "name": "dataset_count_dto",
+      "expected": 0,
+      "actual": 0,
+      "pass": true
+    },
+    {
+      "name": "no_horizontal_overflow",
+      "expected": "<= 1px",
+      "actual": "0px at 1440x900",
+      "pass": true
+    }
+  ]
+}

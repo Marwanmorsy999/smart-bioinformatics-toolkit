@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { handleSubmit, onRequest } from "../functions/api/blast/submit.js";
 import { hashInput } from "../functions/api/blast/_lib.js";
 import { createFakeD1, makePostRequest, mockEnv, VALID_PAYLOAD, withConsent } from "./helpers/fake-d1.mjs";
+import { humanHeaders, humanSession } from "./helpers/human-session.js";
 
 const SUBMIT_AT = Date.parse("2026-11-24T12:00:00.000Z");
 
@@ -120,12 +121,15 @@ test("malformed JSON and missing binding are rejected", async () => {
   assert.equal(noDb.status, 503);
 });
 
-test("onRequest enforces the method and supports preflight", async () => {
+test("onRequest enforces the method, human session and preflight", async () => {
   const { db } = createFakeD1();
-  const env = mockEnv(db);
-  // onRequest uses real time; issue a token that is valid at wall-clock time.
-  const body = await withConsent(VALID_PAYLOAD, db, { now: Date.now(), ttlSeconds: 3600 });
-  const wrong = await onRequest({ request: makePostRequest(body, "/x", {}), env });
+  // BLAST fake as AI_DB, real Better Auth SQLite as BLAST_DB: the HTTP gate
+  // validates the cookie before handleSubmit is reached.
+  const env = { ...mockEnv(db), AI_DB: db };
+  const session = await humanSession(env, { label: "blast-submit-onrequest" });
+  // onRequest uses real time; issue an owner-bound token valid at wall-clock time.
+  const body = await withConsent(VALID_PAYLOAD, db, { now: Date.now(), ttlSeconds: 3600, owner: session.owner });
+  const wrong = await onRequest({ request: makePostRequest(body, "/x", humanHeaders(session)), env });
   // POST still works through onRequest
   assert.equal(wrong.status, 200);
   const get = await onRequest({ request: new Request("https://blast.example.test/api/blast/submit"), env });

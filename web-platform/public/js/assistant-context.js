@@ -8,8 +8,12 @@ function el(id) { return document.getElementById(id); }
 async function loadContext() {
   const panel = el("assistant-context");
   if (!panel) return;
-  const runId = new URL(window.location.href).searchParams.get("run_id") || "job_a8817e35d7534d98";
-  if (!runId) { panel.hidden = true; return; }
+  // M7.20: a stored result is read ONLY when the page was opened with an
+  // explicit run_id. No demo result is loaded by default, and malformed ids
+  // are never fetched. This keeps result selection an explicit user action.
+  const requested = new URL(window.location.href).searchParams.get("run_id");
+  if (!requested || !/^job_[0-9a-f]{16}$/.test(requested)) { panel.hidden = true; return; }
+  const runId = requested;
   panel.hidden = false;
   panel.replaceChildren();
   const title = document.createElement("h2");
@@ -22,7 +26,12 @@ async function loadContext() {
   const item = (text) => { const li = document.createElement("li"); li.textContent = text; list.append(li); };
   try {
     const response = await fetch(`/api/ai/workflows/microbiome/result?run_id=${encodeURIComponent(runId)}`);
-    if (!response.ok) { item(`Run ${runId}: no stored result available (HTTP ${response.status}). No value was fabricated.`); }
+    if (!response.ok) {
+      item(`Run ${runId}: no stored result available (HTTP ${response.status}). No value was fabricated.`);
+      // A denied/unavailable run must still render the honest error, not an
+      // empty visible panel (M7.20 F3).
+      panel.append(title, note, list);
+    }
     else {
       const r = await response.json();
       item(`Run: ${r.run_id ?? runId}`);

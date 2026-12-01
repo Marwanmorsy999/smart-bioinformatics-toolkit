@@ -5,6 +5,7 @@ import { handleStatus } from "../functions/api/blast/status/[rid].js";
 import { handleResults, onRequest } from "../functions/api/blast/results/[rid].js";
 import { MOCK_TSV, SQL } from "../functions/api/blast/_lib.js";
 import { createFakeD1, makeGetRequest, makePostRequest, mockEnv, VALID_PAYLOAD, withConsent } from "./helpers/fake-d1.mjs";
+import { humanHeaders, humanSession } from "./helpers/human-session.js";
 
 const T0 = Date.parse("2026-11-24T12:00:00.000Z");
 
@@ -68,12 +69,18 @@ test("unknown and invalid RIDs are rejected", async () => {
 });
 
 test("onRequest reads params.rid and enforces the method", async () => {
-  const { rid, env } = await completeRid();
-  const ok = await onRequest({ request: resultsRequest(rid), env, params: { rid } });
+  const { rid, db, state, env } = await completeRid();
+  const scoped = { ...env, AI_DB: db };
+  const session = await humanSession(scoped, { label: "blast-results-onrequest" });
+  for (const row of state.rows) row.owner = session.owner;
+  const headers = humanHeaders(session);
+  const ok = await onRequest({ request: new Request(`https://blast.example.test/api/blast/results/${rid}`,
+    { headers }), env: scoped, params: { rid } });
   assert.equal(ok.status, 200);
   const wrong = await onRequest({
-    request: new Request(`https://blast.example.test/api/blast/results/${rid}`, { method: "POST" }),
-    env,
+    request: new Request(`https://blast.example.test/api/blast/results/${rid}`,
+      { method: "POST", headers }),
+    env: scoped,
     params: { rid }
   });
   assert.equal(wrong.status, 405);

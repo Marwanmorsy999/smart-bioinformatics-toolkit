@@ -15,7 +15,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
-import { onStatus, onChat, UNAVAILABLE_REASON, UNAVAILABLE_TYPE } from "../functions/api/assistant/index.js";
+import { onStatus, onChat, UNAVAILABLE_TYPE } from "../functions/api/assistant/index.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = resolve(HERE, "../public");
@@ -81,7 +81,9 @@ before(async () => {
   const statusBody = await (await onStatus(statusContext)).json();
   const chatBody = await (await onChat(chatContext)).json();
   assert.equal(statusBody.available, false);
-  assert.equal(statusBody.reason, UNAVAILABLE_REASON);
+  // Anonymous status no longer claims the provider is disabled; it truthfully
+  // reports that a verified human session is required for live discovery.
+  assert.equal(statusBody.reason, "human_session_required");
   assert.equal(chatBody.type, UNAVAILABLE_TYPE);
   assert.equal(Object.hasOwn(chatBody, "reply"), false);
 

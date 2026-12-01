@@ -4,6 +4,8 @@
 // codes. The Galaxy key is used server-side as a request header and is never
 // returned, logged, or stored in a response.
 import { errorResponse, jsonResponse, requireMethod, safeString } from "../../_lib.js";
+import { isEnabled, rateLimit } from "../../../providers/_lib.js";
+import { authErrorResponse, requireHumanPrincipal } from "../../../auth/_lib.js";
 
 const ROUTE_BUILDERS = [
   (id, version) => `/api/tools/${encodeURIComponent(id)}?io_details=true&tool_version=${encodeURIComponent(version)}`,
@@ -22,6 +24,29 @@ function sanitize(text) {
 export async function onRequest(context) {
   const rejected = requireMethod(context.request, "GET", "GET, OPTIONS");
   if (rejected) return rejected;
+  const { request, env } = context;
+
+  // M7.21.2: the probe can reach arbitrary Galaxy tool/job ids and carries a
+  // server-side key, so identity and flag checks precede any URL construction.
+  let principal;
+  try {
+    principal = await requireHumanPrincipal(request, env);
+  } catch {
+    principal = null;
+  }
+  const unconfigured = authErrorResponse(request, principal);
+  if (unconfigured) return unconfigured;
+  if (!principal || principal.kind !== "human" || !principal.owner) {
+    return errorResponse("A verified human session is required for Galaxy tool probes.", 401, request);
+  }
+  if (!isEnabled(env, "galaxy")) {
+    return errorResponse("The Galaxy provider is disabled.", 403, request, {
+      "X-Error-Detail": JSON.stringify({ code: "provider_disabled", provider: "galaxy" })
+    });
+  }
+  const limited = rateLimit(request, "phylo_tool", 60, 5 * 60 * 1000);
+  if (limited) return limited;
+
   const query = new URL(context.request.url).searchParams;
   const toolId = safeString(query.get("tool_id"), 300);
   const version = safeString(query.get("version"), 100);

@@ -23,6 +23,7 @@ import {
   runStatement,
   validateResultShape
 } from "../../_lib.js";
+import { operatorOwner } from "../../../auth/_lib.js";
 import { projectExplanationReferences } from "../../reference_ledger.js";
 import { deriveLocalityReceipt } from "../../worker_locality.js";
 import { deriveEducationNotes } from "../../worker_education.js";
@@ -59,6 +60,27 @@ export async function handleSubmitResult(request, env, jobId, { now = Date.now()
     return errorResponse("Could not read the job.", 500, request);
   }
   if (!jobRow) return errorResponse("Job not found.", 404, request);
+  // M7.16C: scope operator-owned jobs to the authenticated operator. A job
+  // belonging to a human is intentionally still executable by the shared
+  // agent: the human approval flow queues work for that agent, and claiming
+  // (status=running + agent_id) is the authoritative execution grant. This
+  // endpoint never READS results out to a caller, so it does not widen the
+  // run-result disclosure surface.
+  let storedOwner = null;
+  try {
+    const inputs = parseJson(jobRow.inputs_json) ?? {};
+    if (typeof inputs.dataset_id === "string") {
+      const dataset = await getRow(db, SQL.getDataset, [inputs.dataset_id]);
+      if (typeof dataset?.owner === "string" && dataset.owner.startsWith("owner_")) storedOwner = dataset.owner;
+    }
+  } catch { storedOwner = null; }
+  if (storedOwner) {
+    let actualOwner = null;
+    try { actualOwner = await operatorOwner(env.AI_AGENT_TOKEN); } catch { /* fail closed below */ }
+    if (actualOwner !== storedOwner) {
+      return jsonResponse({ error: "You do not have access to this job.", code: "no_access" }, 403, request);
+    }
+  }
   if (["succeeded", "failed"].includes(jobRow.status)) {
     return errorResponse("Job already has a result.", 409, request);
   }
