@@ -742,11 +742,21 @@ function coerceOrchestrationArrays(raw) {
     if (Object.prototype.hasOwnProperty.call(out, key)) out[key] = toStringArray(out[key]);
   }
   // Real routed models occasionally return more observation strings than the
-  // contract allows. Drop the excess verbatim strings (never rewrite or invent
-  // one) so one genuine reply is not rejected solely for list length. The
-  // strict validator still rejects every other deviation.
+  // contract allows. Validate EVERY element first (same per-item rules the
+  // contract uses: string, non-empty after trim, length cap, verbatim/no
+  // rewrite, no invention); only when every element is valid do we cap the list
+  // length. A single invalid element anywhere makes us leave the array intact
+  // so the strict validator fails closed on it. Nothing is rewritten or dropped
+  // before validation.
   if (Array.isArray(out.dataset_observations)) {
-    out.dataset_observations = out.dataset_observations.slice(0, CONTRACT_LIMITS.dataset_observations);
+    const observations = out.dataset_observations;
+    const everyValid = observations.every((item) =>
+      typeof item === "string" &&
+      item.length <= CONTRACT_LIMITS.observation_string &&
+      item.trim().length > 0);
+    if (everyValid) {
+      out.dataset_observations = observations.slice(0, CONTRACT_LIMITS.dataset_observations);
+    }
   }
   if (Array.isArray(out.proposed_steps)) {
     out.proposed_steps = out.proposed_steps.map((step) => {
