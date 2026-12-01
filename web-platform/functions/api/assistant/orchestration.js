@@ -46,7 +46,7 @@ const ASSOCIATION_NOTE =
   + "A genuine per-feature abundance table, sample metadata and a defined outcome or explanatory variable are required; "
   + "no suitable registered association/differential-abundance tool exists, so no analysis is proposed or executed.";
 
-const EXPLICIT_IDENTIFICATION_PATTERN = /\b(homolog|homology|identify|identification|blastn|blast|similarity)\b/i;
+const EXPLICIT_IDENTIFICATION_PATTERN = /(?=.*\b(sequence|sequences|fasta|nucleotide|dna|rna|16s|rrna|accession|alignment|blast|blastn|homolog|homology|similarity)\b)(?=.*\b(homolog|homology|identify|identification|blastn|blast|similarity)\b)/i;
 const FORBIDDEN_BODY_KEYS = Object.freeze(["owner", "researcher_id", "user_id"]);
 
 // --------------------------------------------------------- context minimization
@@ -107,7 +107,7 @@ export function buildModelContext({ context, catalog = listCatalog(), resultObse
     })),
     advertised_tools: tools,
     catalog_limitations,
-    result_observations: resultObservations.slice(0, 6).map((item) => scrub(item, 300)),
+    result_observations: resultObservations.slice(0, 30).map((item) => scrub(item, 300)),
     notice: "This context was supplied by owner-scoped server APIs "
       + "(/api/assistant/context and /api/tools/catalog) and is metadata only. "
       + "It is not a measurement, a scientific result, an approval or a consent grant."
@@ -172,8 +172,55 @@ async function boundedResultObservations(request, env, runId) {
     const observations = [];
     if (typeof result.status === "string") observations.push(`Stored result status: ${result.status}`);
     const asv = result.asv ?? {};
-    if (Number.isFinite(asv.sample_count)) observations.push(`Stored artifact sample count: ${asv.sample_count}`);
-    if (Number.isFinite(asv.feature_count)) observations.push(`Stored artifact feature count: ${asv.feature_count}`);
+    if (Number.isFinite(asv.sample_count)) observations.push(`Stored result sample count: ${asv.sample_count}`);
+    if (Number.isFinite(asv.feature_count)) observations.push(`Stored result ASV/feature count: ${asv.feature_count}`);
+    if (Number.isFinite(asv.total_assignable_reads)) observations.push(`Stored result assignable reads: ${asv.total_assignable_reads}`);
+    if (Number.isFinite(asv.rep_seq_count)) observations.push(`Stored result representative sequence count: ${asv.rep_seq_count}`);
+
+    const alphaSamples = Array.isArray(result.alpha?.samples) ? result.alpha.samples : [];
+    for (const sample of alphaSamples.slice(0, 5)) {
+      if (sample && typeof sample.sample_id !== "undefined" && Number.isFinite(sample.shannon)) {
+        observations.push(`Stored alpha diversity (Shannon) for ${sample.sample_id}: ${sample.shannon}`);
+      }
+      if (sample && typeof sample.sample_id !== "undefined" && Number.isFinite(sample.observed_features)) {
+        observations.push(`Stored observed features for ${sample.sample_id}: ${sample.observed_features}`);
+      }
+    }
+    if (alphaSamples.length) observations.push(`Stored alpha diversity samples reported: ${alphaSamples.length}`);
+
+    const beta = result.beta ?? {};
+    if (typeof beta.metric === "string") observations.push(`Stored beta diversity metric: ${beta.metric}`);
+    if (Array.isArray(beta.samples)) observations.push(`Stored beta diversity samples reported: ${beta.samples.length}`);
+    if (Array.isArray(beta.samples) && Array.isArray(beta.matrix) && beta.samples.length > 1 && Array.isArray(beta.matrix[0])) {
+      const first = beta.samples[0];
+      const second = beta.samples[1];
+      const value = beta.matrix[0][1];
+      if (typeof first === "string" && typeof second === "string" && Number.isFinite(value)) {
+        observations.push(`Stored beta diversity (${beta.metric}) between ${first} and ${second}: ${value}`);
+      }
+    }
+
+    const variance = (result.pcoa && typeof result.pcoa.variance_explained === "object")
+      ? result.pcoa.variance_explained : {};
+    for (const axis of ["PC1", "PC2", "PC3"]) {
+      if (Number.isFinite(variance[axis])) observations.push(`Stored PCoA ${axis} variance explained: ${variance[axis]}`);
+    }
+
+    const byFeature = (result.taxonomy && typeof result.taxonomy.by_feature === "object")
+      ? result.taxonomy.by_feature : {};
+    const taxonomyKeys = Object.keys(byFeature).slice(0, 3);
+    for (const key of taxonomyKeys) {
+      const entry = byFeature[key] ?? {};
+      const taxon = typeof entry.taxon === "string" ? entry.taxon : null;
+      if (taxon) {
+        observations.push(`Stored taxonomy assignment: ${taxon}${Number.isFinite(entry.confidence) ? ` (confidence ${entry.confidence})` : ""}`);
+      }
+    }
+    const taxonomyCount = Object.keys(byFeature).length;
+    if (taxonomyCount) observations.push(`Stored taxonomy assignments reported: ${taxonomyCount}`);
+
+    if (typeof result.integrity?.valid === "boolean") observations.push(`Stored result integrity valid: ${result.integrity.valid}`);
+
     return {
       observations,
       note: observations.length

@@ -54,7 +54,7 @@ const QUESTION_SIGNALS = Object.freeze([
   ["sequence_comparison", ["sequence", "sequences", "fasta", "alignment", "identity", "similarity", "homolog", "homology", "blast"]],
   ["protein_region", ["protein", "domain", "motif", "region", "residue", "interpro"]],
   ["dataset_suitability", ["suitable", "suitability", "format", "validation", "valid", "compatible", "fastq", "metadata", "dataset", "file"]],
-  ["result_interpretation", ["result", "results", "interpret", "explain", "pcoa", "diversity", "shannon", "bray", "outcome", "run"]]
+  ["result_interpretation", ["result", "results", "interpret", "explain", "pcoa", "diversity", "shannon", "bray", "ordination", "alpha", "beta", "composition", "taxonomy", "outcome", "run"]]
 ]);
 
 const WANTS_BY_KIND = Object.freeze({
@@ -90,7 +90,7 @@ const ASSOCIATION_SIGNALS = Object.freeze([
 ]);
 // Unambiguous identification wording. "species"/"organism" are deliberately
 // NOT enough: association questions routinely mention taxa or species.
-const EXPLICIT_IDENTIFICATION_PATTERN = /\b(homolog|homology|identify|identification|blastn|blast|similarity)\b/i;
+const EXPLICIT_IDENTIFICATION_PATTERN = /(?=.*\b(sequence|sequences|fasta|nucleotide|dna|rna|16s|rrna|accession|alignment|blast|blastn|homolog|homology|similarity)\b)(?=.*\b(homolog|homology|identify|identification|blastn|blast|similarity)\b)/i;
 
 // Association wording is detected directly from the question, independently
 // of the scored keyword classifier. This makes the planner fail closed even
@@ -144,7 +144,10 @@ export function classifyQuestion(question) {
   tokens.forEach((token, index) => {
     if (!positions.has(token)) positions.set(token, index);
   });
+  const SEQUENCE_CONTEXT_TERMS = ["sequence", "sequences", "fasta", "nucleotide", "dna", "rna", "16s", "rrna", "accession", "alignment", "blast", "blastn", "homolog", "homology", "similarity"];
+  const hasSequenceContext = SEQUENCE_CONTEXT_TERMS.some((token) => positions.has(token));
   if (IDENTIFICATION_SIGNALS.some((token) => positions.has(token))
+      && hasSequenceContext
       && !ASSOCIATION_SIGNALS.some((token) => positions.has(token))) {
     return "sequence_comparison";
   }
@@ -680,6 +683,17 @@ function interpretStoredResult(result, question, access) {
   const beta = result.beta ?? {};
   if (Array.isArray(beta.samples)) push("beta.samples.count", beta.samples.length, `${stored}.beta`);
   push("beta.metric", beta.metric, `${stored}.beta`);
+  const betaSamples = Array.isArray(beta.samples) ? beta.samples : [];
+  const betaMatrix = Array.isArray(beta.matrix) ? beta.matrix : null;
+  if (betaSamples.length > 1 && betaMatrix && Array.isArray(betaMatrix[0])) {
+    const first = betaSamples[0];
+    const second = betaSamples[1];
+    const value = betaMatrix[0][1];
+    if (typeof first === "string" && typeof second === "string" && Number.isFinite(value)) {
+      push(`beta.matrix[0][1]`, value, `${stored}.beta.matrix`);
+      observations.push(`Bray-Curtis distance between ${first} and ${second} is ${value}; this is a stored pairwise dissimilarity, not a significance test.`);
+    }
+  }
   const pcoa = result.pcoa ?? {};
   const variance = pcoa.variance_explained && typeof pcoa.variance_explained === "object"
     ? pcoa.variance_explained : {};
