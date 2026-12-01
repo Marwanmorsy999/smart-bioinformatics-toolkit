@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/workbench.css">
+<link rel="stylesheet" href="css/research-system.css">
 </head>
 <body class="wb-app">
   <a class="skip-link" href="#wb-main">Skip to main content</a>
@@ -37,6 +38,8 @@
   </header>
 
   <main id="wb-main" class="wb-main" tabindex="-1">
+    <div class="wb-shell">
+    <div class="wb-appbar">
     <p id="wb-status" class="wb-status" role="status" aria-live="polite"></p>
 
     <details id="wb-access" class="wb-access">
@@ -75,9 +78,10 @@
         </div>
       </div>
     </details>
+    </div>
 
     <!-- --------------------------------------------------------------- home -->
-    <section id="wb-home" aria-labelledby="wb-home-title">
+    <section id="wb-home" class="wb-section" aria-labelledby="wb-home-title">
       <header class="wb-page-head">
         <div>
           <p class="wb-eyebrow">Project-centric research environment</p>
@@ -143,7 +147,7 @@
     </section>
 
     <!-- ------------------------------------------------------------ project -->
-    <section id="wb-project" aria-labelledby="wb-view-name" hidden>
+    <section id="wb-project" class="wb-section" aria-labelledby="wb-view-name" hidden>
       <header class="wb-project-head">
         <div>
           <p class="wb-eyebrow" id="wb-view-kind">Project workspace</p>
@@ -408,6 +412,7 @@
         </aside>
       </div>
     </section>
+    </div>
   </main>
 
   <footer class="site-footer app-footer wb-footer">
