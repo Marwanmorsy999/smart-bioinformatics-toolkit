@@ -14,12 +14,21 @@ import {
 
 export const PROJECT_ID_PATTERN = /^proj_[0-9a-f]{16}$/;
 
-// No LLM provider is enabled by this milestone. This is a fact about the
-// deployment, not a simulated model status.
+// Configuration-only provider status. It never performs discovery or contacts
+// a provider; it only reports what the deployment has actually enabled. The
+// live availability check remains the existing /api/assistant/status endpoint.
 export const PROVIDER_STATUS = Object.freeze({
   available: false,
   reason: "no_enabled_llm_provider"
 });
+
+export function providerStatusFromEnv(env) {
+  if (env?.NINEROUTER_ENABLED !== "true") return { ...PROVIDER_STATUS };
+  const configured = Boolean(String(env?.NINEROUTER_BASE_URL ?? "").trim()
+    && String(env?.NINEROUTER_API_KEY ?? "").trim());
+  if (!configured) return { available: false, reason: "missing_configuration" };
+  return { available: true, reason: null, detail: "configuration_only" };
+}
 
 export const RESEARCH_NOTICE = Object.freeze([
   "Project-aware research guidance; no scientific value is invented and nothing is executed by these endpoints.",
@@ -82,8 +91,8 @@ export async function loadResearchContext(request, env, { projectId, owner: veri
     project: toProjectDto(project, { dataset_count: datasets.length, run_count: runs.length }),
     datasets: datasets.map((row) => toDatasetDto(row)),
     runs: runs.map((row) => toRunSummary(row)),
-    // Defensive copy: callers may not mutate the shared frozen status object.
-    provider: { ...PROVIDER_STATUS },
+    // Configuration truth only; no discovery call and no invented availability.
+    provider: providerStatusFromEnv(env),
     generated_at: nowIso(),
     notice: RESEARCH_NOTICE
   };

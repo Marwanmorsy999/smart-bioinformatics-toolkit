@@ -28,7 +28,7 @@ import {
 import {
   createOrchestrationModelClient, PROVIDER_ID, UNAVAILABLE_NOTICE, UNAVAILABLE_TYPE
 } from "./_orchestration-model.js";
-import { validateOrchestrationResponse } from "./_orchestration-contract.js";
+import { CONTRACT_LIMITS, validateOrchestrationResponse } from "./_orchestration-contract.js";
 
 export const MAX_ORCHESTRATION_BODY_CHARS = 16 * 1024;
 export const MAX_MODEL_CONTEXT_CHARS = 6000;
@@ -740,6 +740,13 @@ function coerceOrchestrationArrays(raw) {
   for (const key of ["clarifying_questions", "dataset_observations", "required_inputs",
     "limitations", "expected_outputs"]) {
     if (Object.prototype.hasOwnProperty.call(out, key)) out[key] = toStringArray(out[key]);
+  }
+  // Real routed models occasionally return more observation strings than the
+  // contract allows. Drop the excess verbatim strings (never rewrite or invent
+  // one) so one genuine reply is not rejected solely for list length. The
+  // strict validator still rejects every other deviation.
+  if (Array.isArray(out.dataset_observations)) {
+    out.dataset_observations = out.dataset_observations.slice(0, CONTRACT_LIMITS.dataset_observations);
   }
   if (Array.isArray(out.proposed_steps)) {
     out.proposed_steps = out.proposed_steps.map((step) => {
