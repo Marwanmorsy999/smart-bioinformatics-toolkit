@@ -57,9 +57,9 @@
       "shipped_path": "docs/final-delivery-evidence/ai-interaction-evidence.json",
       "source_path": "web-platform/evidence-final/browser-summary.json",
       "evidence_type": "ai-evidence",
-      "description": "Sanitized genuine AI interaction evidence; no invented token/cost/latency.",
-      "bytes": 3035,
-      "sha256": "34e3f3eed36d393e1a83a2f9dc0d7a2ea7126d27eec0aaec8a74d1b53cdb6ae5",
+      "description": "Sanitized genuine AI interaction; model name reconciled to actual evidence (not invented); desktop vs mobile separate requests; unsupported-interpretation annotations; no invented token/cost/latency.",
+      "bytes": 9603,
+      "sha256": "b2a7eabf9a54060f14d3b90e1702e85056a8cae3eb53c273267d9fc88a6429a2",
       "sanitized": true
     },
     {
