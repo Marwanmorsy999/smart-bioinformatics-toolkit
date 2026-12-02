@@ -27,7 +27,7 @@
         'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
       )
     ).filter(function (el) {
-      return !el.hasAttribute("hidden") && el.getAttribute("aria-hidden") !== "true" && !el.closest("details:not([open])");
+      return !el.hasAttribute("hidden") && el.getAttribute("aria-hidden") !== "true" && (!el.closest("details:not([open])") || el.tagName.toLowerCase() === "summary");
     });
   }
 
