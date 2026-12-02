@@ -147,3 +147,37 @@ test("mock Worker mode is labelled in the badge and chip and styled as a warning
   assert.match(css, /\.badge-mode\.mock/);
   assert.match(css, /\.local-badge\.mock/);
 });
+
+
+test("homepage has a floating assistant entry and sequence tool instructions", () => {
+  assert.match(indexHtml, /class="floating-assistant" href="research-assistant\\.html"/);
+  assert.match(indexHtml, /id="sequence-guide-title"/);
+  assert.match(indexHtml, /Choose the alphabet/);
+  assert.match(indexHtml, /Review and export/);
+});
+
+test("scientific tools explain their inputs and exact workflow before the forms", () => {
+  const pages = [
+    ["16s.html", "sixteen-guide-title", "16S rRNA"],
+    ["protein.html", "protein-guide-title", "UniProt"],
+    ["phylo.html", "phylo-guide-title", "at least 3 distinct taxa"],
+    ["microbiome.html", "microbiome-guide-title", "barcode FASTQ"]
+  ];
+  for (const [file, id, phrase] of pages) {
+    const html = read(file);
+    assert.match(html, new RegExp(`id="${id}"`), `${file} needs a visible use guide`);
+    assert.ok(html.includes(phrase), `${file} must explain its specific input`);
+    assert.match(html, /class="tool-guide-steps"/);
+  }
+});
+
+test("research assistant is organized as a dashboard with advanced controls tucked away", () => {
+  const html = read("research-assistant.html");
+  const js = read("js/research-assistant.js");
+  assert.match(html, /class="ra-shell ra-dashboard-shell"/);
+  assert.match(html, /class="ra-advanced-tools"/);
+  assert.match(html, /class="ra-advanced-planner"/);
+  assert.match(html, /id="ra-suggested-title">Start with a research task/);
+  assert.match(js, /const disclosure = dom\\.ask\\.closest\\("details"\\);/);
+  assert.match(js, /dom\\.runId\\.focus\\(\\);/);
+});
