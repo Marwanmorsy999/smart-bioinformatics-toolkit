@@ -51,7 +51,8 @@ jobs:
   deploy-staging:
     name: Deploy staging Worker
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/work/full-product-completion'
+    # Both branches deploy to staging only; production is never targeted.
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/work/full-product-completion' || github.ref == 'refs/heads/phase-1-robustness-safety')
     needs: [python-tests, javascript-tests, plugin-compliance]
     permissions:
       contents: read
