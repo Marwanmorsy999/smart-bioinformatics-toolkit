@@ -32,26 +32,24 @@
   }
 
 
-  // One concise, consistent route map is rendered on every researcher page.
-  // Tool-specific routes remain discoverable under the accessible More menu.
+  // Four primary destinations. Related tools are grouped by researcher task.
   function renderPrimaryNavigation(nav) {
-    const primary = [
-      ["index.html#tools", "Tools", "index.html"],
-      ["workspace.html", "Workspace", "workspace.html"],
-      ["workbench.html", "Workbench", "workbench.html"],
-      ["microbiome-studio.html", "Results", "microbiome-studio.html"],
-      ["research-assistant.html", "Assistant", "research-assistant.html"],
-      ["history.html", "History", "history.html"]
+    const workspaceItems = [
+      ["workspace.html", "Projects", "workspace.html"],
+      ["workbench.html", "Research workbench", "workbench.html"],
+      ["history.html", "Research history", "history.html"]
     ];
-    const moreItems = [
-      ["phylo.html", "Phylogenetics", "phylo.html"],
-      ["protein.html", "Protein annotation", "protein.html"],
+    const analysisItems = [
+      ["index.html#tools", "Sequence tools", "index.html"],
       ["16s.html", "16S identification", "16s.html"],
-      ["microbiome.html", "Microbiome workflow", "microbiome.html"],
-      ["ai.html", "AI workspace", "ai.html"],
-      ["assistant.html", "Classic assistant", "assistant.html"],
-      ["research-use.html", "Research-use terms", "research-use.html"],
-      ["index.html#about", "About", "about.html"]
+      ["protein.html", "Protein annotation", "protein.html"],
+      ["phylo.html", "Phylogenetics", "phylo.html"],
+      ["microbiome.html", "Microbiome analysis", "microbiome.html"],
+      ["ai.html", "AI research workflow", "ai.html"]
+    ];
+    const primaryItems = [
+      ["microbiome-studio.html", "Results", "microbiome-studio.html"],
+      ["research-assistant.html", "Assistant", "research-assistant.html"]
     ];
 
     nav.replaceChildren();
@@ -64,18 +62,40 @@
       return link;
     }
 
-    primary.forEach(function (item) { nav.appendChild(makeLink(item)); });
+    function makeGroup(label, items) {
+      const group = document.createElement("details");
+      group.className = "nav-more nav-group";
 
-    const more = document.createElement("details");
-    more.className = "nav-more";
-    const summary = document.createElement("summary");
-    summary.textContent = "More";
-    summary.setAttribute("aria-label", "More research tools");
-    const panel = document.createElement("div");
-    panel.className = "nav-more-panel";
-    moreItems.forEach(function (item) { panel.appendChild(makeLink(item)); });
-    more.append(summary, panel);
-    nav.appendChild(more);
+      const summary = document.createElement("summary");
+      summary.textContent = label;
+      summary.setAttribute("aria-label", label + " menu");
+
+      const panel = document.createElement("div");
+      panel.className = "nav-more-panel";
+      panel.setAttribute("aria-label", label + " destinations");
+
+      const active = items.some(function (item) { return item[2] === currentFile; });
+      if (active) {
+        summary.setAttribute("aria-current", "location");
+        group.dataset.active = "true";
+      }
+
+      items.forEach(function (item) { panel.appendChild(makeLink(item)); });
+      group.append(summary, panel);
+
+      group.addEventListener("toggle", function () {
+        if (!group.open) return;
+        nav.querySelectorAll("details.nav-group[open]").forEach(function (sibling) {
+          if (sibling !== group) sibling.open = false;
+        });
+      });
+
+      return group;
+    }
+
+    nav.appendChild(makeGroup("Workspace", workspaceItems));
+    nav.appendChild(makeGroup("Analyze", analysisItems));
+    primaryItems.forEach(function (item) { nav.appendChild(makeLink(item)); });
   }
 
   for (const header of document.querySelectorAll(".topbar")) {

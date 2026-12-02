@@ -703,3 +703,127 @@ button, input, select, textarea { border-radius: 4px; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition-duration: .001ms !important; animation-duration: .001ms !important; }
 }
+
+
+/* Navigation and divider cleanup — 4 primary destinations, tools grouped by task. */
+.topbar .brand-logo { max-width: min(232px, 34vw); }
+.topbar .top-nav { justify-content: flex-end; gap: 7px; }
+.topbar .top-nav > a,
+.topbar .top-nav .nav-more > summary {
+  min-height: 38px;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+.topbar .nav-more > summary { font-weight: 600; }
+.topbar .nav-more[open] > summary,
+.topbar .nav-more[data-active="true"] > summary,
+.topbar .nav-more > summary[aria-current="location"] {
+  color: #edf4ec;
+  background: #315641;
+}
+.topbar .nav-more-panel {
+  width: 254px;
+  padding: 5px;
+}
+.topbar .nav-more-panel a {
+  min-height: 36px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.topbar .nav-start-action,
+.topbar .local-badge { display: none !important; }
+
+@media (max-width: 1024px) {
+  .topbar .top-nav { align-items: stretch; gap: 2px; }
+  .topbar .nav-more-panel { width: 100%; }
+  .topbar .top-nav > a,
+  .topbar .top-nav .nav-more > summary { min-height: 42px; }
+}
+
+/* Remove decorative horizontal rules that fragment the reading flow.
+   Data tables retain row/column guides because they carry information. */
+hr { display: none !important; }
+
+.hero { border-bottom: 0 !important; }
+.hero-proof {
+  border-top: 0 !important;
+  padding-top: 0 !important;
+}
+.hero-context ul { gap: 12px !important; }
+.hero-context li {
+  border-top: 0 !important;
+  border-bottom: 0 !important;
+  padding: 4px 0 !important;
+}
+.capability-grid {
+  border-top: 0 !important;
+  gap: 22px 28px !important;
+}
+.capability-card {
+  border: 0 !important;
+  padding: 16px 0 8px !important;
+  background: transparent !important;
+}
+.capability-card + .capability-card { border-left: 0 !important; }
+
+.wb-app .wb-page-head,
+.wb-app .wb-project-head {
+  border: 0 !important;
+  padding-bottom: 8px !important;
+}
+.wb-app .wb-access-body,
+.wb-app .wb-journey-region,
+.wb-app .wb-assistant-context,
+.wb-app .wb-assistant-orch,
+.wb-app .site-footer {
+  border-top: 0 !important;
+}
+.wb-app .wb-rail-links a { border-bottom: 0 !important; }
+.wb-app .wb-tabs {
+  border-bottom: 0 !important;
+  gap: 5px !important;
+}
+.wb-app .wb-tab {
+  border: 0 !important;
+  border-radius: 4px;
+}
+.wb-app .wb-tab.active {
+  background: var(--wb-surface-3);
+}
+
+.ra-page .ra-page-head {
+  border: 0 !important;
+  padding-bottom: 8px !important;
+}
+.ra-page .ra-project-bar {
+  border-left: 0 !important;
+  border-top: 0 !important;
+}
+.ra-page .ra-timeline,
+.ra-page .ra-kv li,
+.ra-page .ra-orch-card {
+  border-bottom: 0 !important;
+}
+.ra-page .ra-timeline { padding-bottom: 10px !important; }
+
+.studio-page .studio-head {
+  border-bottom: 0 !important;
+  padding-bottom: 8px !important;
+}
+.studio-page .toc-meta,
+.studio-page .ov-next {
+  border-top: 0 !important;
+}
+.studio-page .studio-section .panel-head {
+  border-bottom: 0 !important;
+}
+.studio-page .studio-section th,
+.studio-page .studio-section td {
+  border-bottom: 1px solid var(--line-soft);
+}
+.view-head,
+.page-head,
+.section-heading,
+.panel-head {
+  border-top: 0 !important;
+}
