@@ -1,0 +1,288 @@
+{
+  "generated_at": "2026-12-02T16:29:02.784Z",
+  "target": {
+    "base_url": "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev",
+    "environment": "staging only",
+    "browser": "Playwright chromium (headless, real Chromium binary)"
+  },
+  "test_account": {
+    "email": "researcher-qa-20261202t162256z-9f546e@example.test",
+    "name": "QA Researcher",
+    "registration_path": "UI sign-up via #wb-auth-signup (workbench.html)",
+    "email_is_synthetic": true
+  },
+  "run_id": "job_a8817e35d7534d98",
+  "project_id": "proj_2558cb34a8ecc837",
+  "steps": [
+    {
+      "name": "01.homepage.desktop",
+      "pass": true,
+      "detail": "title=\"Smart Bioinformatics AI\" navLinks=10 navComplete=true",
+      "http_status": 200
+    },
+    {
+      "name": "01.homepage.mobile",
+      "pass": true,
+      "detail": "title=\"Smart Bioinformatics AI\" navToggle=true navLinks=10 navComplete=true",
+      "http_status": null
+    },
+    {
+      "name": "02.registration.via_ui",
+      "pass": true,
+      "detail": "path=UI sign-up via #wb-auth-signup (workbench.html) initial=\"Not signed in. Local browser session or operator token only; no server-verified \" identity=\"Signed in as researcher-qa-20261202t162256z-9f546e@example.test; server-verified (expires 2026-12-09T16:28:49.984Z).\" mode=\"Current mode: server-verified researcher session (researcher-qa-20261202t162256z-9f546e@example.test; cookie only).\" sessionEmail=researcher-qa-20261202t162256z-9f546e@example.test",
+      "http_status": 200
+    },
+    {
+      "name": "03.logout",
+      "pass": true,
+      "detail": "identity=\"Not signed in. Local browser session or operator token only; no server-verified researcher identity.\" getSession=200 userEmail=none",
+      "http_status": 200
+    },
+    {
+      "name": "03.login_again",
+      "pass": true,
+      "detail": "identity=\"Signed in as researcher-qa-20261202t162256z-9f546e@example.test; server-verified (expires 2026-12-09T16:28:52.654Z).\" sessionEmail=researcher-qa-20261202t162256z-9f546e@example.test",
+      "http_status": 200
+    },
+    {
+      "name": "04.project.create_ui",
+      "pass": true,
+      "detail": "projectId=proj_2558cb34a8ecc837 uiName=\"QA researcher journey 20261202T162256Z-9f546e\" expected=\"QA researcher journey 20261202T162256Z-9f546e\"",
+      "http_status": 201
+    },
+    {
+      "name": "04.project.persistence",
+      "pass": true,
+      "detail": "urlProject=proj_2558cb34a8ecc837 meta=\"id proj_2558cb34a8ecc837 · status active · created not recorded · updated not recorded\" apiProjectId=proj_2558cb34a8ecc837",
+      "http_status": 200
+    },
+    {
+      "name": "05.workbench.project_context",
+      "pass": true,
+      "detail": "mode=\"Current mode: server-verified researcher session (researcher-qa-20261202t162256z-9f546e@example.test; cookie only).\" journey=\"Journey loaded from the read-only server workflow summary · version 1.0.0-m7.22b · generated 2026-12-02T16:28:59.473Z.\" workflowProjects=1",
+      "http_status": 200
+    },
+    {
+      "name": "06.result.api",
+      "pass": true,
+      "detail": "status=succeeded samples=34 features=702 reads=134820 execution=real input=public evidenceHeader=null",
+      "http_status": 200
+    },
+    {
+      "name": "06.result.ui",
+      "pass": true,
+      "detail": "status=\"Loaded genuine result job_a8817e35d7534d98. All values below are read from the stored artifact.\" runline=\"job_a8817e35d7534d98 · status succeeded · public dataset · 34 samples · execution real\" samples=\"Showing 34 of 34 samples.\" taxonomy=\"702 assignment(s) found; showing first 500 (display limit 500).\" demoBadgeHidden=false honestyLabel=\"Demonstration dataset — job_a8817e35d7534d98 · explicitly allowlisted public run · read-only · nothing was loaded in place of a requested private run.\" provenance=\"Plan: plan_c3a2d99e94d498c4\\nExecution mode: real\\n9 of 11 recorded steps succeeded\\n6 tool artifacts retrieved\\nIntegrity: passed\"",
+      "http_status": null
+    },
+    {
+      "name": "07.studio.section_navigation",
+      "pass": true,
+      "detail": "hash=#taxonomy taxonomySectionVisible=true taxonRows=500",
+      "http_status": null
+    },
+    {
+      "name": "07.studio.visualization",
+      "pass": true,
+      "detail": "pc1Label=\"-0.51-0.34-0.29-0.16-0.080.010.130.190.350.36PC1 (50.61% of variance)PC2 (34.49% of varian\" plotPoints=34 pairOptions=34 pairA=\"L1S105\" pairB=\"L1S140\"->\"L1S208\" pairBefore=\"Bray–Curtis distance, L1S105 ↔ L1S140: 0.684022\" pairAfter=\"Bray–Curtis distance, L1S105 ↔ L1S208: 0.632611\" pairChanged=true axesChanged=true clickedPoint=\"L1S105\" detailContainsPoint=true",
+      "http_status": null
+    },
+    {
+      "name": "07.studio.export_download",
+      "pass": true,
+      "detail": "file=feature-table.tsv bytes=72865 columns=35 header=\"#OTU ID\\tL1S105\\tL1S140\\tL1S208\\tL1S257\\tL1S281\\tL1S57\\tL1S76\\tL1S8\\tL2S155\\tL2S175\\tL2S204\\tL2S222\\tL2\" sha256=ba92b7020d63f5679c43c79832f9c6a2c244faed2b4ef824fdec746b06c0f697",
+      "http_status": null
+    },
+    {
+      "name": "08.no_inference_requests",
+      "pass": true,
+      "detail": "zero /api/assistant/chat, /api/assistant/orchestration/reason or chat-completions requests observed",
+      "http_status": null
+    },
+    {
+      "name": "08.no_page_errors",
+      "pass": true,
+      "detail": "pageErrors=[] consoleErrors=[]",
+      "http_status": null
+    }
+  ],
+  "screenshots": [
+    {
+      "label": "01-home-desktop",
+      "note": "Homepage title and main navigation at 1440x900",
+      "path": "screenshots/01-home-desktop.png",
+      "bytes": 113649,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    },
+    {
+      "label": "01-home-mobile",
+      "note": "Homepage with opened navigation at 390x844",
+      "path": "screenshots/01-home-mobile.png",
+      "bytes": 111520,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "label": "02-registered-workbench-desktop",
+      "note": "Authenticated workbench after UI sign-up (desktop)",
+      "path": "screenshots/02-registered-workbench-desktop.png",
+      "bytes": 33235,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    },
+    {
+      "label": "02-registered-workbench-mobile",
+      "note": "Authenticated workbench after UI sign-up (mobile)",
+      "path": "screenshots/02-registered-workbench-mobile.png",
+      "bytes": 23109,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "label": "03-session-persisted-desktop",
+      "note": "Signed back in through the UI after logout",
+      "path": "screenshots/03-session-persisted-desktop.png",
+      "bytes": 33192,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    },
+    {
+      "label": "04-project-created-desktop",
+      "note": "Created project proj_2558cb34a8ecc837",
+      "path": "screenshots/04-project-created-desktop.png",
+      "bytes": 128938,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    },
+    {
+      "label": "04-project-created-mobile",
+      "note": "Created project proj_2558cb34a8ecc837 (mobile)",
+      "path": "screenshots/04-project-created-mobile.png",
+      "bytes": 107948,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "label": "04-project-reloaded-desktop",
+      "note": "Project persisted after full page reload",
+      "path": "screenshots/04-project-reloaded-desktop.png",
+      "bytes": 133993,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    },
+    {
+      "label": "05-workbench-context-desktop",
+      "note": "Workbench with server-verified project context",
+      "path": "screenshots/05-workbench-context-desktop.png",
+      "bytes": 141187,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    },
+    {
+      "label": "06-genuine-result-desktop",
+      "note": "Results Studio: genuine stored Moving Pictures result, desktop",
+      "path": "screenshots/06-genuine-result-desktop.png",
+      "bytes": 363437,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    },
+    {
+      "label": "06-genuine-result-mobile",
+      "note": "Results Studio: genuine stored Moving Pictures result, mobile",
+      "path": "screenshots/06-genuine-result-mobile.png",
+      "bytes": 302347,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "label": "07-studio-taxonomy-desktop",
+      "note": "Section navigation: Taxonomy explorer",
+      "path": "screenshots/07-studio-taxonomy-desktop.png",
+      "bytes": 365423,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    },
+    {
+      "label": "08-studio-ordination-desktop",
+      "note": "PCoA chart: axes switched to PC2 x PC3, sample point selected, pairwise distance recalculated",
+      "path": "screenshots/08-studio-ordination-desktop.png",
+      "bytes": 374370,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    },
+    {
+      "label": "09-studio-export-desktop",
+      "note": "Export interaction: feature-table.tsv: downloaded. Local SHA-256 ba92b7020d63f5679c43c79832f9c6a2c244faed2b4ef824fdec746b06c0f697. MATCHES t",
+      "path": "screenshots/09-studio-export-desktop.png",
+      "bytes": 378992,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  ],
+  "api_evidence": {
+    "signup_session": {
+      "status": 200,
+      "email_verified": true
+    },
+    "project_after_reload": {
+      "status": 200,
+      "id": "proj_2558cb34a8ecc837"
+    },
+    "workflow": {
+      "status": 200,
+      "project_count": 1
+    },
+    "result": {
+      "http_status": 200,
+      "run_id": "job_a8817e35d7534d98",
+      "status": "succeeded",
+      "sample_count": 34,
+      "feature_count": 702,
+      "total_assignable_reads": 134820,
+      "execution_mode": "real",
+      "input_mode": "public",
+      "evidence_header": null,
+      "integrity_valid": true
+    },
+    "export": {
+      "suggested_filename": "feature-table.tsv",
+      "bytes": 72865,
+      "sha256": "ba92b7020d63f5679c43c79832f9c6a2c244faed2b4ef824fdec746b06c0f697",
+      "first_line": "#OTU ID\tL1S105\tL1S140\tL1S208\tL1S257\tL1S281\tL1S57\tL1S76\tL1S8\tL2S155\tL2S175\tL2S204\tL2S222\tL2S240\tL2S309\tL2S357\tL2S382\tL3S242\tL3S294\tL3S313\tL3S341\tL3S360\tL3S378\tL4S112\tL4S137\tL4S63\tL5S104\tL5S155\tL5S174\tL",
+      "first_line_columns": 35,
+      "path": "feature-table.tsv"
+    }
+  },
+  "http_errors_observed": [],
+  "forbidden_requests": [],
+  "fatal": null,
+  "overall_pass": true
+}
