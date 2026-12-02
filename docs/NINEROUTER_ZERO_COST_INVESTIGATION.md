@@ -1,4 +1,4 @@
-# 9Router connectivity and zero-cost gate — investigation record
+﻿# 9Router connectivity and zero-cost gate â€” investigation record
 
 **Branch:** `work/infra-zero-cost` (base `bf7ecfe`). **Scope:** investigation only. No
 inference request, no chat completion, no deployment, no secret value read/printed,
@@ -11,7 +11,7 @@ do not set the attestation variables on the basis of this record alone.
 
 ---
 
-## 1. Existing tunnel / 9Router configuration — exact evidence
+## 1. Existing tunnel / 9Router configuration â€” exact evidence
 
 ### Repository
 
@@ -133,7 +133,7 @@ The pre-existing `NINEROUTER_ENABLED=true`, `NINEROUTER_BASE_URL` and
 `NINEROUTER_API_KEY` are still required separately. The two missing variables
 are **operator attestations**, not measurements of cost.
 
-Staging-only activation (not performed here, and not recommended until §4 is
+Staging-only activation (not performed here, and not recommended until آ§4 is
 resolved):
 
 ```
@@ -169,7 +169,7 @@ Evidence **AGAINST** zero-cost routing (decisive):
 - The `auto` combo (`combos` table) contains ids such as
   `cl/ricursiveai/ripple-65b-preview`, `cl/amazon/nova-pro-v1`,
   `cl/mistralai/mistral-small-3.1-24b-instruct`, `gemini/gemini-3.5-flash-lite`,
-  `groq/qwen/qwen3.8-27b`, `agnes/agnes-2.5-flash`, etc. — not an exclusively
+  `groq/qwen/qwen3.8-27b`, `agnes/agnes-2.5-flash`, etc. â€” not an exclusively
   free list.
 - `settings.data`: `comboStrategies.auto.fallbackStrategy = "fallback"`,
   `comboStrategy = "fallback"`, `fallbackStrategy = "round-robin"`. So `auto`
@@ -195,3 +195,4 @@ Zero-cost is **NOT established**. The gate must stay closed and no inference
 may be sent until an operator attests otherwise (and, ideally, until upstream
 offers an enforceable native free-only restriction plus authoritative billing
 evidence). Nothing in this record changes staging or production configuration.
+

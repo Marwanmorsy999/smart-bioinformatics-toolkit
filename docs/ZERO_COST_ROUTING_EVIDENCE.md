@@ -1,4 +1,4 @@
-# Zero-cost-only routing + paid-fallback denial — evidence
+﻿# Zero-cost-only routing + paid-fallback denial â€” evidence
 
 Date 2026-12-02. Staging only (`smart-bioinformatics-toolkit-staging`); **production untouched**;
 **no credential rotation**; existing **`NINEROUTER_API_KEY` preserved**; **`NINEROUTER_MODEL=auto` preserved**;
@@ -32,7 +32,7 @@ no `vercel`/`tt`/`cloudflared` process; no cloudflared cert; nothing pre-existin
    `nvidia/nemotron-3-ultra-550b-a55b:free`, `nvidia/nemotron-3.5-super-vl:free`, `cohere/north-mini-code:free`.
 3. **Disabled every paid-capable provider connection** (set `isActive=0`); left only free pools active
    (`OpenRouter Free Pool`, `NVIDIA NIM Free`, `Groq Fast Free`, `LLM7 Free`, inactive `Requesty Free Pool`).
-   `GET /v1/models` count dropped 570 → 35; `auto` present. (Listing only; no inference.)
+   `GET /v1/models` count dropped 570 â†’ 35; `auto` present. (Listing only; no inference.)
 4. Set staging server-only attestation `NINEROUTER_ZERO_COST_VERIFIED=true`,
    `NINEROUTER_ZERO_COST_POLICY=zero-cost-only` (and `NINEROUTER_MODEL=auto`, `NINEROUTER_ENABLED=true` retained).
 5. Set an **operational request-budget total** `totals.ninerouter.requests=100` in D1 `provider_governor_state`
@@ -44,14 +44,14 @@ no `vercel`/`tt`/`cloudflared` process; no cloudflared cert; nothing pre-existin
 No pre-existing stable Vercel tunnel and no Cloudflare zone. Established **remote HTTPS** to the existing local
 9Router via `cloudflared tunnel --url http://127.0.0.1:20128 --no-autoupdate`; staging
 `NINEROUTER_BASE_URL` (server-only secret; value not disclosed) set to `https://<quick-tunnel>.trycloudflare.com/v1`.
-Signed-in `GET /api/providers` → `ninerouter.availability=available`, `health.ok=true`, `discovery_mode=live`;
-`GET /api/assistant/orchestration/status` → `available=true`, `live_model_discovered`, `selected_model=auto`.
+Signed-in `GET /api/providers` â†’ `ninerouter.availability=available`, `health.ok=true`, `discovery_mode=live`;
+`GET /api/assistant/orchestration/status` â†’ `available=true`, `live_model_discovered`, `selected_model=auto`.
 
-**Honest stability caveat:** this is an account-less Cloudflare **Quick Tunnel** — HTTPS, not paid, NOT guaranteed
+**Honest stability caveat:** this is an account-less Cloudflare **Quick Tunnel** â€” HTTPS, not paid, NOT guaranteed
 long-term uptime; it requires the local 9Router + cloudflared to stay running and has no stable hostname. No zone
 was available for a named tunnel. Nothing here claims production-grade stability.
 
-## Exactly one meaningful authenticated assistant request — real result
+## Exactly one meaningful authenticated assistant request â€” real result
 
 Driven through the real Research Assistant UI in authenticated Chromium against staging, using the existing
 **genuine stored Moving Pictures** result `job_a8817e35d7534d98` (34 samples / 702 ASVs / 134820 assignable reads),
@@ -77,6 +77,7 @@ Driven through the real Research Assistant UI in authenticated Chromium against 
 
 ## Evidence
 
-`web-platform/evidence/assistant-one-request-2026-12-02T165353685Z/` (`one-request.json`, screenshots,
-`REPORT.md`); earlier 503 attempts retained as `...-164645658Z`, `...-164924772Z`.
-`docs/NINEROUTER_ZERO_COST.md`, `docs/NINEROUTER_ZERO_COST_INVESTIGATION.md`, `web-platform/docs/NINEROUTER_ZERO_COST.md`.
+`web-platform/evidence/assistant-one-request-2026-12-02T165353685Z/` (`one-request.json`, screenshots); earlier 503 attempts retained as `...-2026-12-02T164645658Z`, `...-2026-12-02T164924772Z`.
+`web-platform/docs/NINEROUTER_ZERO_COST.md`, `docs/NINEROUTER_ZERO_COST_INVESTIGATION.md`.
+
+

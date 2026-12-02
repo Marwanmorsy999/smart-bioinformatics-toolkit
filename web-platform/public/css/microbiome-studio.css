@@ -259,6 +259,8 @@
   font-family: var(--font-mono); font-size: var(--fs-200);
   font-variant-numeric: var(--numeric); color: var(--accent-strong);
 }
+/* Unavailable values must read as muted, not accent — honesty styling wins. */
+.composition-frame .bar-value.bar-unavailable { color: var(--muted); }
 .pair-readout { padding: var(--space-3) var(--space-4); margin-bottom: var(--space-5); border: var(--border-hairline); border-left: 3px solid var(--accent); background: var(--accent-tint); border-radius: var(--radius-3); font-size: var(--fs-300); }
 .pair-readout .pair-value { font-family: var(--font-mono); font-size: var(--fs-600); color: var(--accent-strong); font-variant-numeric: var(--numeric); }
 

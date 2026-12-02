@@ -1,4 +1,4 @@
-/* M7.22A research workbench — scoped dark interface.
+﻿/* M7.22A research workbench â€” scoped dark interface.
    Loaded after tokens.css and main.css. Every rule is scoped under .wb-app so
    no other page's shell changes. The palette is a workbench-local custom
    property set; tokens.css still supplies the system font stacks and spacing.
@@ -161,8 +161,8 @@
   font-size: 12px; color: var(--wb-muted);
 }
 .wb-app .wb-access > summary::-webkit-details-marker { display: none; }
-.wb-app .wb-access > summary::before { content: "▸"; color: var(--wb-accent); font-size: 12px; }
-.wb-app .wb-access[open] > summary::before { content: "▾"; }
+.wb-app .wb-access > summary::before { content: "â–¸"; color: var(--wb-accent); font-size: 12px; }
+.wb-app .wb-access[open] > summary::before { content: "â–¾"; }
 .wb-app .wb-access-label { font-weight: 700; color: var(--wb-ink); }
 .wb-app .wb-access-body { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 4px 0 16px; border-top: 1px solid var(--wb-line-soft); }
 .wb-app .wb-access-col { min-width: 0; }
@@ -480,7 +480,7 @@
 }
 .wb-app .wb-lede { border-left: var(--border-accent-width) solid var(--wb-line); padding-left: var(--space-4); }
 
-/* Portfolio counts become a compact instrument readout: label above value. */
+/* Portfolio counts become a compact instrument readout (value above label; DOM order unchanged). */
 .wb-app .wb-rail-panel:first-child p:not(.wb-note) {
   display: flex; flex-direction: column-reverse; gap: 2px;
   margin: 0 0 var(--space-3); padding-bottom: var(--space-3);
@@ -511,3 +511,4 @@
   font-size: 10px; font-weight: 700; letter-spacing: .12em; color: var(--wb-accent);
 }
 .wb-app .wb-note .wb-chip-static { margin-right: var(--space-2); vertical-align: middle; }
+
