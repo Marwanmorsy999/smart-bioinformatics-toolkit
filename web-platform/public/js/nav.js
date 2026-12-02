@@ -105,6 +105,8 @@
     const nav = document.getElementById(toggle.getAttribute("aria-controls"));
     if (!nav) continue;
 
+    renderPrimaryNavigation(nav);
+
     const isDesktop = function () {
       return window.matchMedia ? window.matchMedia(DESKTOP).matches : true;
     };
