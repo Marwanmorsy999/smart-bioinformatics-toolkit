@@ -12,34 +12,34 @@
   /* -----------------------------------------------------------------------
      COLOR - surfaces (cool porcelain, never warm cream)
      ----------------------------------------------------------------------- */
-  --doc-bg: #eef2f4;          /* page canvas */
+  --doc-bg: #f3f5f0;          /* page canvas */
   --surface: #ffffff;         /* primary work surface */
-  --surface-2: #f5f8f9;       /* inset / zebra surface */
-  --surface-3: #e9eff1;       /* recessed surface */
-  --surface-inset: #f0f4f5;   /* empty states, help blocks */
+  --surface-2: #f8faf6;       /* inset / zebra surface */
+  --surface-3: #edf1eb;       /* recessed surface */
+  --surface-inset: #f2f5f0;   /* empty states, help blocks */
 
   /* COLOR - ink and slate text */
-  --ink: #16252e;             /* primary text and headings */
-  --ink-2: #334750;           /* secondary text */
-  --muted: #566a74;           /* supporting copy */
-  --faint: #5f727b;           /* metadata, disabled-ish labels; >=4.5:1 on light surfaces */
-  --ink-inverse: #f4f8f9;     /* text on dark surfaces */
+  --ink: #1f3027;             /* primary text and headings */
+  --ink-2: #43564a;           /* secondary text */
+  --muted: #65766a;           /* supporting copy */
+  --faint: #718076;           /* metadata, disabled-ish labels; >=4.5:1 on light surfaces */
+  --ink-inverse: #f5f7f2;     /* text on dark surfaces */
 
   /* M7.15.1 shared workbench rail width + dark scientific accent. */
   --rail: 392px;
-  --dark-accent: #102B31;
-  --canvas-dark: #102B31;
+  --dark-accent: #1b3c30;
+  --canvas-dark: #1b3c30;
 
   /* COLOR - hairlines */
-  --line: #d3dde1;
-  --line-soft: #e6edef;
-  --line-strong: #b3c3c9;
+  --line: #d9e1d8;
+  --line-soft: #e8ede6;
+  --line-strong: #bdcbbd;
 
   /* COLOR - restrained scientific accent */
-  --accent: #176b6e;          /* teal / cyan-grey */
-  --accent-strong: #0d5254;
-  --accent-tint: #e6f0f0;
-  --accent-line: #bcd6d5;
+  --accent: #50785d;          /* teal / cyan-grey */
+  --accent-strong: #315d41;
+  --accent-tint: #eaf1e8;
+  --accent-line: #cbdac8;
 
   /* COLOR - caution (amber) and status */
   --caution: #8a5a12;
@@ -56,7 +56,7 @@
   --info-line: #c2d8e0;
 
   /* COLOR - focus */
-  --focus: #0d5254;           /* >= 3:1 on every light surface */
+  --focus: #315d41;           /* >= 3:1 on every light surface */
   --focus-on-dark: #a9d8d5;   /* dark footer links only */
 
   /* -----------------------------------------------------------------------
@@ -81,9 +81,10 @@
   /* -----------------------------------------------------------------------
      TYPOGRAPHY - local/system stacks only; monospace for data/IDs/parameters
      ----------------------------------------------------------------------- */
-  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-ui: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --font-mono-stack: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
   --font: var(--font-ui);
+  --font-display: Georgia, "Times New Roman", serif;
   --font-mono: var(--font-mono-stack);
 
   --fs-100: .6875rem;   /* 11px - micro labels */
