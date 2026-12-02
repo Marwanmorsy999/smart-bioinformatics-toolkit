@@ -216,14 +216,29 @@ export function createAdapter(env = {}, deps = {}) {
   const apiKey = safeString(env?.NINEROUTER_API_KEY).trim(); // secret
   const configuredModel = safeString(env?.NINEROUTER_MODEL).trim();
   const configured = Boolean(baseUrl && apiKey);
-  // Strict zero-cost routing gate. Captured once from SERVER-ONLY env at
-  // construction; never influenced by a request. All model discovery and
-  // inference are blocked before any network call unless it is satisfied.
-  const zeroCost = zeroCostGate(env);
+  // Strict zero-cost routing gate. The gate is NEVER precomputed once and
+  // cached; it is re-evaluated from CURRENT SERVER-ONLY env on EVERY call
+  // (construction-time `env` plus any server-supplied `ctx.env`, never any
+  // request field). All model discovery and inference are blocked before any
+  // network call unless currently satisfied. There is no paid fallback.
+  const envSource = env && typeof env === "object" ? env : {};
+
+  function serverEnv(ctx) {
+    // If a CURRENT server env is supplied per call, it REPLACES the
+    // construction-time snapshot entirely (no merging that could preserve a
+    // stale `true`). Otherwise fall back to the construction-time env.
+    if (ctx && typeof ctx === "object" && ctx.env && typeof ctx.env === "object") return { ...ctx.env };
+    return { ...envSource };
+  }
+
+  // Fresh check on every call. No captured `zeroCost` snapshot.
+  function zeroCostSatisfied(ctx) {
+    return zeroCostGate(serverEnv(ctx)).satisfied;
+  }
 
   // Fail closed BEFORE any network call. There is no paid fallback.
-  function requireZeroCost() {
-    if (!zeroCost.satisfied) throw zeroCostError();
+  function requireZeroCost(ctx) {
+    if (!zeroCostSatisfied(ctx)) throw zeroCostError();
   }
   const defaultTimeout = timeoutMsFrom(env);
   // Server-only output-token bound; never readable from a request/browser.
@@ -240,11 +255,11 @@ export function createAdapter(env = {}, deps = {}) {
     return joinUrl(hasVersion ? root : `${root}/v1`, path);
   }
 
-  function availability() {
+  function availability(ctx) {
     if (!enabled) return AVAILABILITY.DISABLED;
     if (!configured) return AVAILABILITY.UNAVAILABLE;
     // Zero-cost not established: honest not-available, never optimistic UNKNOWN.
-    if (!zeroCost.satisfied) return AVAILABILITY.UNAVAILABLE;
+    if (!zeroCostSatisfied(ctx)) return AVAILABILITY.UNAVAILABLE;
     return AVAILABILITY.UNKNOWN;
   }
 
@@ -254,8 +269,13 @@ export function createAdapter(env = {}, deps = {}) {
 
   async function call(method, path, body, ctx = {}, extra = {}) {
     // Central choke point: blocked before any network call when zero-cost
-    // routing is not established. No retry, no fallback, no fetch.
-    requireZeroCost();
+    // routing is not established. No retry, no fallback, no fetch. Re-checked
+    // on every call against current server env; never a captured snapshot.
+    requireZeroCost(ctx);
+    // Re-check `enabled` fresh on every call too (not just construction).
+    if (serverEnv(ctx).NINEROUTER_ENABLED !== "true") {
+      throw new ProviderHttpError({ status: 0, code: "provider_unavailable", message: "ninerouter is not enabled.", retryable: false });
+    }
     const headers = { Authorization: `Bearer ${apiKey}`, Accept: "application/json" };
     let payload;
     if (body !== undefined) {
@@ -307,7 +327,7 @@ export function createAdapter(env = {}, deps = {}) {
   async function models(ctx) {
     // Model discovery is a provider request; blocked before any network call
     // when zero-cost routing is not established.
-    requireZeroCost();
+    requireZeroCost(ctx);
     const body = unwrap(await call("GET", "models", undefined, ctx));
     const list = asArray(body.data ?? body.models ?? body).map(normalizeModel).filter((item) => item.id);
     discoveredModels.length = 0;
@@ -315,15 +335,17 @@ export function createAdapter(env = {}, deps = {}) {
     return list;
   }
 
-  function selectedModel(request) {
-    // Strict zero-cost: model selection is server-owned. A request-supplied
-    // `model` field is never trusted; when the gate is satisfied the outgoing
-    // model is exactly the server-configured NINEROUTER_MODEL ("auto").
-    if (zeroCost.satisfied) return configuredModel || REQUIRED_AUTO_MODEL;
-    return safeString(asObject(request).model, 300)
-      || configuredModel
-      || discoveredModels[0]
-      || null;
+  function selectedModel(request, ctx) {
+    // Strict zero-cost defense-in-depth: model selection is server-owned. A
+    // request-supplied `model` field is NEVER trusted; the outgoing model is
+    // always exactly `auto`. `request` is accepted only for signature
+    // compatibility and is ignored. Server-owned value is re-derived from
+    // current server env, never from request data.
+    void request;
+    void ctx;
+    void configuredModel;
+    void discoveredModels;
+    return REQUIRED_AUTO_MODEL;
   }
 
   // Accept either the legacy {message, system} shape used by /api/providers/chat
@@ -388,10 +410,11 @@ export function createAdapter(env = {}, deps = {}) {
     throw badRequest("invalid_tool_choice", "tool_choice must be auto, none, required or a named function.");
   }
 
-  function buildChatBody(request, { stream = false, jsonMode = false } = {}) {
-    // Fail closed before constructing any inference payload.
-    requireZeroCost();
-    const model = selectedModel(request);
+  function buildChatBody(request, { stream = false, jsonMode = false, ctx } = {}) {
+    // Fail closed before constructing any inference payload. Re-checked on
+    // every call against current server env; never a captured snapshot.
+    requireZeroCost(ctx);
+    const model = selectedModel(request, ctx);
     if (!model) throw badRequest("model_required", "No model configured or discovered.");
     const body = { model, messages: normalizeMessages(request) };
     const tools = normalizeTools(request.tools);
@@ -484,8 +507,8 @@ export function createAdapter(env = {}, deps = {}) {
   // steps. Errors are thrown so callers can fail closed with a typed response
   // instead of a fabricated text.
   async function chat(request = {}, ctx = {}) {
-    requireZeroCost();
-    const { body, model } = buildChatBody(request, { jsonMode: request.json_schema !== undefined });
+    requireZeroCost(ctx);
+    const { body, model } = buildChatBody(request, { jsonMode: request.json_schema !== undefined, ctx });
     // Keep the response body unparsed until we know whether it is JSON or SSE.
     // The deadline from call() stays active until cleanup() in the finally.
     const { response, cleanup } = await call("POST", "chat/completions", body, ctx, {
@@ -579,21 +602,21 @@ export function createAdapter(env = {}, deps = {}) {
   }
 
   async function openChatStream(request = {}, ctx = {}) {
-    requireZeroCost();
-    const { body, model } = buildChatBody(request, { stream: true });
+    requireZeroCost(ctx);
+    const { body, model } = buildChatBody(request, { stream: true, ctx });
     const { response, cleanup } = await call("POST", "chat/completions", body, ctx, { parse: "stream", attempts: 2 });
     counters.requests += 1;
     return streamSession(response, cleanup, ctx, model);
   }
 
   function iterateChatStream(response, ctx = {}) {
-    requireZeroCost();
+    requireZeroCost(ctx);
     return streamSession(response, () => {}, ctx).events();
   }
 
   // Legacy buffered reader kept for submitJob/consumeChatStream callers.
   async function readChatStream(response, ctx = {}) {
-    requireZeroCost();
+    requireZeroCost(ctx);
     const session = streamSession(response, () => {}, ctx);
     const frames = [];
     for await (const event of session.events()) {
@@ -604,7 +627,7 @@ export function createAdapter(env = {}, deps = {}) {
   }
 
   async function streamChat(request = {}, ctx = {}) {
-    requireZeroCost();
+    requireZeroCost(ctx);
     const session = await openChatStream(request, ctx);
     try {
       const frames = [];
@@ -632,11 +655,13 @@ export function createAdapter(env = {}, deps = {}) {
 
     // Configuration/status accessors deliberately expose no key and no URL.
     config() {
+      // Re-evaluate fresh from current server-only env; no captured snapshot.
+      const zeroCost = zeroCostGate(envSource);
       return {
         provider: PROVIDER,
         enabled,
         configured,
-        selected_model: configuredModel || discoveredModels[0] || null,
+        selected_model: REQUIRED_AUTO_MODEL,
         model_count: discoveredModels.length,
         source: "environment",
         // Honest zero-cost posture; no secret value is exposed. Inference is
@@ -657,7 +682,7 @@ export function createAdapter(env = {}, deps = {}) {
         return { ...base, reachable: false, reason: enabled ? "missing_configuration" : "feature_flag_disabled" };
       }
       // Zero-cost routing not established: honest, blocked, zero network calls.
-      if (!zeroCost.satisfied) {
+      if (!zeroCostSatisfied(ctx)) {
         return { ...base, reachable: false, reason: ZERO_COST_REASON, available: false };
       }
       try {
@@ -687,7 +712,7 @@ export function createAdapter(env = {}, deps = {}) {
 
     // Legacy shape: raw upstream SSE Response plus deadline cleanup.
     async streamChatResponse(request = {}, ctx = {}) {
-      requireZeroCost();
+      requireZeroCost(ctx);
       const session = await openChatStream(request, ctx);
       return { response: session.response, cleanup: session.cleanup, model: session.summary().model };
     },
@@ -698,7 +723,7 @@ export function createAdapter(env = {}, deps = {}) {
       if (!enabled) return { provider: PROVIDER, ok: false, status: AVAILABILITY.DISABLED, reason: "feature_flag_disabled", at: makeNow(ctx) };
       if (!configured) return { provider: PROVIDER, ok: false, status: AVAILABILITY.UNAVAILABLE, reason: "missing_configuration", at: makeNow(ctx) };
       // Zero-cost routing not established: honest block, zero network calls.
-      if (!zeroCost.satisfied) {
+      if (!zeroCostSatisfied(ctx)) {
         return { provider: PROVIDER, ok: false, status: AVAILABILITY.UNAVAILABLE, reason: ZERO_COST_REASON, at: makeNow(ctx) };
       }
       try {
@@ -706,7 +731,7 @@ export function createAdapter(env = {}, deps = {}) {
         const status = list.length ? AVAILABILITY.AVAILABLE : AVAILABILITY.DEGRADED;
         return {
           provider: PROVIDER, ok: status === AVAILABILITY.AVAILABLE, status,
-          model_count: list.length, selected_model: selectedModel({}), at: makeNow(ctx)
+          model_count: list.length, selected_model: selectedModel({}, ctx), at: makeNow(ctx)
         };
       } catch (error) {
         return { provider: PROVIDER, ok: false, status: AVAILABILITY.UNAVAILABLE, error: normalizeProviderError(PROVIDER, error, { at: makeNow(ctx) }), at: makeNow(ctx) };
@@ -715,11 +740,12 @@ export function createAdapter(env = {}, deps = {}) {
 
     async getCapabilities(ctx = {}) {
       const at = makeNow(ctx);
-      const empty = { provider: PROVIDER, availability: availability(), operations: [], tools: [], discovery_mode: DISCOVERY_MODE.UNAVAILABLE, at };
+      const empty = { provider: PROVIDER, availability: availability(ctx), operations: [], tools: [], discovery_mode: DISCOVERY_MODE.UNAVAILABLE, at };
       if (!enabled || !configured) return empty;
       // Model discovery is blocked before any network call when zero-cost
-      // routing is not established; advertise nothing, honestly.
-      if (!zeroCost.satisfied) return { ...empty, availability: AVAILABILITY.UNAVAILABLE, reason: ZERO_COST_REASON };
+      // routing is not established; advertise nothing, honestly. Re-checked
+      // on every call; no stale cached `available`.
+      if (!zeroCostSatisfied(ctx)) return { ...empty, availability: AVAILABILITY.UNAVAILABLE, reason: ZERO_COST_REASON };
       let tools = [];
       let live = false;
       try {
@@ -785,7 +811,8 @@ export function createAdapter(env = {}, deps = {}) {
       const submittedAt = makeNow(ctx);
       // Strict zero-cost routing: blocked before any network call. Typed
       // failure result; nothing is contacted and nothing is generated.
-      if (!zeroCost.satisfied) {
+      // Re-checked on every call against current server env (ctx.env allowed).
+      if (!zeroCostSatisfied(ctx)) {
         return result(request, null, "failed", {}, {
           submitted_at: submittedAt,
           ctx,
@@ -803,7 +830,7 @@ export function createAdapter(env = {}, deps = {}) {
       }
       const payload = checked.normalized;
       // Server-owned model only; request `model` is never trusted.
-      const model = selectedModel(payload);
+      const model = selectedModel(payload, ctx);
       if (!model) {
         return result(payload, null, "failed", {}, {
           submitted_at: submittedAt,

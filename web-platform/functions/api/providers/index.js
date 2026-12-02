@@ -4,9 +4,12 @@
 import {
   jsonResponse, requireMethod, getRegistry, getCachedCapabilities,
   isEnabled, providerPayload, safeString, getCachedHealth,
-  isPublicProviderViewer, publicProviderEntry, PUBLIC_PROVIDER_NOTICE
+  isPublicProviderViewer, publicProviderEntry, PUBLIC_PROVIDER_NOTICE,
+  requireEnabled
 } from "./_lib.js";
 import { PROVIDER_IDS, AVAILABILITY, executableTools as filterExecutable } from "../../../providers/common/contract.js";
+// Strict zero-cost routing gate; server-only env, never request data.
+import { ZERO_COST_REASON } from "../../../providers/ninerouter/zero-cost.js";
 
 export async function onRequest(context) {
   const denied = requireMethod(context.request, "GET", "GET");
@@ -31,7 +34,26 @@ export async function onRequest(context) {
       discovered_at: null,
       source: null
     };
-    if (!publicViewer && provider && enabled) {
+    // Strict zero-cost gate for ninerouter: require CURRENT full
+    // requireEnabled (flag + zero-cost) BEFORE any cached health/capability
+    // read or network call. Blocked: available=false, no tools, no discovery,
+    // zero outbound fetch; never reuse stale cached `available`.
+    const providerGateBlocked = id === "ninerouter"
+      && requireEnabled(registry, id, request, env) !== null;
+    if (id === "ninerouter" && !publicViewer && enabled && providerGateBlocked) {
+      entry.availability = AVAILABILITY.UNAVAILABLE;
+      entry.available = false;
+      entry.executable = false;
+      entry.operations = [];
+      entry.tools = [];
+      entry.workflows = [];
+      entry.discovery_mode = "unavailable";
+      entry.discovered_at = null;
+      entry.source = null;
+      entry.reason = ZERO_COST_REASON;
+      entry.health = { ok: false, status: AVAILABILITY.UNAVAILABLE, error: null, reason: ZERO_COST_REASON };
+    }
+    if (!publicViewer && provider && enabled && !providerGateBlocked) {
       try {
         const health = await getCachedHealth(provider, id, env);
         entry.health = {
