@@ -187,7 +187,7 @@ test("research assistant uses one conversation canvas with compact context contr
   const html = read("research-assistant.html");
   const systemCss = read("css/research-system.css");
   assert.match(html, /class="ra-workspace-toolbar"/);
-  assert.match(html, /class="ra-dashboard-shell"/);
+  assert.match(html, /class="ra-shell ra-dashboard-shell"/);
   assert.match(html, /id="ra-project-picker"/);
   assert.match(html, /id="ra-provider-title"/);
   assert.match(html, /id="ra-message-list"/);

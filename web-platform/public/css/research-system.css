@@ -1497,3 +1497,5 @@ hr { display: none !important; }
   .ra-page .ra-orch-card:first-child,
   .ra-page .ra-orch-card:last-child { padding: 9px 0; border-left: 0; border-top: 1px solid var(--line-soft); }
 }
+
+.ra-page .topbar #ra-backend-badge { display: none; }
