@@ -36,8 +36,7 @@
   function renderPrimaryNavigation(nav) {
     const workspaceItems = [
       ["workspace.html", "Projects", "workspace.html"],
-      ["workbench.html", "Research workbench", "workbench.html"],
-      ["history.html", "Research history", "history.html"]
+      ["workbench.html", "Research workbench", "workbench.html"]
     ];
     const analysisItems = [
       ["16s.html", "16S identification", "16s.html"],
@@ -46,6 +45,7 @@
       ["microbiome.html", "Microbiome analysis", "microbiome.html"]
     ];
     const primaryItems = [
+      ["history.html", "History", "history.html"],
       ["microbiome-studio.html", "Results", "microbiome-studio.html"],
       ["research-assistant.html", "Assistant", "research-assistant.html"]
     ];
@@ -114,13 +114,7 @@
       header.dataset.navOpen = String(open);
       toggle.setAttribute("aria-expanded", String(open));
       toggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
-      if (!open) {
-        nav.querySelectorAll("details[open]").forEach(function (item) { item.open = false; });
-      } else if (!isDesktop()) {
-        // Surface project navigation immediately on mobile, including History.
-        const workspaceGroup = nav.querySelector('details.nav-group[data-nav-group="workspace"]');
-        if (workspaceGroup) workspaceGroup.open = true;
-      }
+      if (!open) nav.querySelectorAll("details[open]").forEach(function (item) { item.open = false; });
     }
 
     // Mark current page once, without disturbing explicit markings.
