@@ -60,6 +60,21 @@
       <li><span class="rail-index">05</span> Report &amp; exports</li>
     </ol>
 
+    <section class="tool-guide" aria-labelledby="protein-guide-title">
+      <div class="tool-guide-intro">
+        <p class="tool-guide-eyebrow">Before you start · UniProt + InterPro</p>
+        <h2 id="protein-guide-title">How to annotate a protein</h2>
+        <p>Start with a protein accession or amino-acid sequence. Validation comes before route selection.</p>
+        <p class="tool-guide-requirements"><strong>Prepare:</strong> a UniProt accession such as <code>P04637</code>, or protein FASTA / raw amino-acid sequence. Nucleotide sequences are rejected; no translation is performed.</p>
+      </div>
+      <ol class="tool-guide-steps">
+        <li><span>01</span><div><strong>Choose your input</strong><p>Select accession, single protein or small multi-FASTA (up to 20), then enter or upload it.</p></div></li>
+        <li><span>02</span><div><strong>Validate and inspect</strong><p>Select Validate &amp; inspect plan. Review parsed sequences and available annotation routes.</p></div></li>
+        <li><span>03</span><div><strong>Choose a route</strong><p>Route A reads precomputed reference evidence. Route B submits a live InterProScan 6 job and requires explicit confirmation.</p></div></li>
+        <li><span>04</span><div><strong>Explore evidence</strong><p>Inspect domain coordinates, select a feature for details, review the table and interpretation, then export the report.</p></div></li>
+      </ol>
+    </section>
+
     <div class="app-shell">
       <aside class="app-rail" aria-label="Protein input and route">
         <section id="protein-input" class="panel" aria-labelledby="protein-input-title">

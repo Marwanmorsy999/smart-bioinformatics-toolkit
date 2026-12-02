@@ -158,6 +158,21 @@
           <span class="standalone-tag">Runs in your browser</span>
         </div>
 
+        <section class="tool-guide sequence-tool-guide" aria-labelledby="sequence-guide-title">
+          <div class="tool-guide-intro">
+            <p class="tool-guide-eyebrow">Quick start · local analysis</p>
+            <h3 id="sequence-guide-title">Run your first sequence check</h3>
+            <p>Use this to check a FASTA file before sending it to another workflow. The analysis runs in this browser.</p>
+            <p class="tool-guide-requirements"><strong>Prepare:</strong> a DNA or protein FASTA file, or paste sequence text. Each record needs a header starting with <code>&gt;</code>.</p>
+          </div>
+          <ol class="tool-guide-steps">
+            <li><span>01</span><div><strong>Choose the alphabet</strong><p>Select DNA or protein. The tool does not guess or translate for you.</p></div></li>
+            <li><span>02</span><div><strong>Load your FASTA</strong><p>Upload a file or paste records. Use Load example to see the expected format.</p></div></li>
+            <li><span>03</span><div><strong>Run a check</strong><p>Choose Validate FASTA for format and symbols, or Calculate statistics for length, GC%, composition and N50.</p></div></li>
+            <li><span>04</span><div><strong>Review and export</strong><p>Read the output table and warnings, then download the available JSON, CSV or valid FASTA.</p></div></li>
+          </ol>
+        </section>
+
         <div class="input-grid">
           <div class="field-group">
             <label for="sequence-type">Sequence type</label>
@@ -252,6 +267,10 @@
       <div class="about-points"><p><span aria-hidden="true">✓</span> Approval-gated external work</p><p><span aria-hidden="true">✓</span> Inspectable provenance</p><p><span aria-hidden="true">✓</span> CSV and JSON exports</p><p><span aria-hidden="true">✓</span> Research-use caveats kept visible</p></div>
     </section>
 
+    <a class="floating-assistant" href="research-assistant.html" aria-label="Open the Research Assistant">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15v11h-8l-4.5 3v-3h-2.5z"/><path d="M15.5 3.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/><path d="M7.5 10h.01M11.5 10h.01"/></svg>
+      <span>Ask AI</span>
+    </a>
   </main>
 
   <footer class="site-footer app-footer">

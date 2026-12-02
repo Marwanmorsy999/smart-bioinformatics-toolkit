@@ -61,6 +61,21 @@
     </ol>
     <p class="stage-note">This rail is a sequence guide, not a status display. Job state is reported in the progress list and status line; no stage is presented as complete until output is reported.</p>
 
+    <section class="tool-guide" aria-labelledby="phylo-guide-title">
+      <div class="tool-guide-intro">
+        <p class="tool-guide-eyebrow">Before you start · MAFFT + IQ-TREE</p>
+        <h2 id="phylo-guide-title">Build a tree from comparable sequences</h2>
+        <p>Phylogenetics compares multiple homologous sequences representing the taxa you want to study. Alignment handles different sequence lengths.</p>
+        <p class="tool-guide-requirements"><strong>Prepare:</strong> multi-FASTA with at least 3 distinct taxa (4 or more recommended). Give every sequence a clear, unique FASTA ID. For one sequence, use 16S identification instead.</p>
+      </div>
+      <ol class="tool-guide-steps">
+        <li><span>01</span><div><strong>Load the taxa</strong><p>Upload or paste multi-FASTA and confirm the validated sequence count and distinct IDs.</p></div></li>
+        <li><span>02</span><div><strong>Inspect the plan</strong><p>Select Inspect proposed plan. Check discovered alignment/tree tools and steps before upload.</p></div></li>
+        <li><span>03</span><div><strong>Approve Galaxy upload</strong><p>Tick consent only when you agree to send the FASTA to Galaxy Europe, then approve and run.</p></div></li>
+        <li><span>04</span><div><strong>Review returned outputs</strong><p>Inspect job state, Newick tree, alignment, metrics and provenance. Incomplete execution is not a completed phylogeny.</p></div></li>
+      </ol>
+    </section>
+
     <div class="app-shell">
       <aside class="app-rail" aria-label="Dataset and plan">
         <section id="phylo-input" class="panel" aria-labelledby="phylo-input-title">

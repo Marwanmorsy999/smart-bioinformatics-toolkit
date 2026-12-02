@@ -67,6 +67,21 @@
       </details>
     </div>
 
+    <section class="tool-guide" aria-labelledby="sixteen-guide-title">
+      <div class="tool-guide-intro">
+        <p class="tool-guide-eyebrow">Before you start · NCBI BLASTN</p>
+        <h2 id="sixteen-guide-title">From 16S sequence to taxonomy evidence</h2>
+        <p>This workflow searches a bacterial 16S rRNA sequence. It is not for a whole genome or a protein sequence.</p>
+        <p class="tool-guide-requirements"><strong>Prepare:</strong> nucleotide FASTA for the 16S rRNA gene. Each header starts with <code>&gt;</code>; sequence lines contain nucleotide symbols.</p>
+      </div>
+      <ol class="tool-guide-steps">
+        <li><span>01</span><div><strong>Load and validate</strong><p>Upload a FASTA file or paste one or more 16S records, then select Validate FASTA.</p></div></li>
+        <li><span>02</span><div><strong>Review the request</strong><p>Create the request and inspect its plan before the sequence is sent outside the browser.</p></div></li>
+        <li><span>03</span><div><strong>Approve and submit</strong><p>Read the consent text, approve the NCBI submission, submit once and keep the returned RID.</p></div></li>
+        <li><span>04</span><div><strong>Retrieve and interpret</strong><p>Check the RID status, retrieve the report, then inspect identity, coverage, taxonomy, warnings and provenance.</p></div></li>
+      </ol>
+    </section>
+
     <ol class="flow-steps" aria-label="Workflow steps">
       <li>
         <section id="step-input" class="flow-panel" aria-labelledby="step-input-title">

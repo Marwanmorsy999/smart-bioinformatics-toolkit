@@ -848,6 +848,8 @@ async function loadOrchestrationStatus() {
 }
 
 function renderOrchestration(payload) {
+  const disclosure = dom.orch.closest("details");
+  if (disclosure) disclosure.open = true;
   dom.orchOutput.hidden = false;
   const generated = payload?.generated && typeof payload.generated === "object" ? payload.generated : null;
   const generatedCard = dom.orchGenerated.closest("article");
@@ -1148,6 +1150,8 @@ function showInvalidReference(raw) {
 }
 
 function focusAsk() {
+  const disclosure = dom.ask.closest("details");
+  if (disclosure) disclosure.open = true;
   dom.ask.scrollIntoView({ block: "center" });
   try { dom.ask.focus({ preventScroll: true }); } catch { dom.ask.focus(); }
   const target = state.referencedRunId ? dom.runId : dom.planQuestion;
@@ -1192,7 +1196,13 @@ function wireControls() {
     button.addEventListener("click", () => {
       const action = button.dataset.action;
       if (action === "understand") understandQuestion(button.dataset.question ?? "");
-      else if (action === "interpret") explainResult();
+      else if (action === "interpret") {
+        // A stored result must be supplied explicitly; the shortcut opens the
+        // run-reference field instead of firing an invalid interpretation.
+        const disclosure = dom.ask.closest("details");
+        if (disclosure) disclosure.open = true;
+        dom.runId.focus();
+      }
     });
   }
   dom.composer.addEventListener("submit", (event) => {

@@ -60,6 +60,21 @@
     </ol>
     <p class="stage-note">This rail is a sequence guide, not a status display. A stage is never shown complete until the server reports a stored provider job result.</p>
 
+    <section class="tool-guide" aria-labelledby="microbiome-guide-title">
+      <div class="tool-guide-intro">
+        <p class="tool-guide-eyebrow">Before you start · multi-sample 16S</p>
+        <h2 id="microbiome-guide-title">Prepare reads, barcodes and sample metadata</h2>
+        <p>This workflow processes a cohort, not one isolate. You can use the Moving Pictures tutorial dataset to learn the flow.</p>
+        <p class="tool-guide-requirements"><strong>Prepare:</strong> multiplexed sequences FASTQ, matching barcode FASTQ, and a QIIME 2 sample metadata TSV. FASTQ files may be gzipped; metadata sample IDs must match the reads.</p>
+      </div>
+      <ol class="tool-guide-steps">
+        <li><span>01</span><div><strong>Choose the data source</strong><p>Select Moving Pictures, or upload all three files using their matching input fields.</p></div></li>
+        <li><span>02</span><div><strong>Describe the objective</strong><p>Optionally state the comparison, then select Review workflow plan. This checks inputs and tools; it submits no job.</p></div></li>
+        <li><span>03</span><div><strong>Review and approve</strong><p>Check sample validation, parameters, tool versions and classifier provenance. Approve only when you accept the Galaxy upload.</p></div></li>
+        <li><span>04</span><div><strong>Follow the run and results</strong><p>Refresh stored progress, load retrieved artifacts, then inspect QC, ASVs, taxonomy, diversity, ordination and exports.</p></div></li>
+      </ol>
+    </section>
+
     <div class="app-shell">
       <aside class="app-rail" aria-label="Input and plan">
         <section id="mb-input" class="panel" aria-labelledby="mb-input-title">
