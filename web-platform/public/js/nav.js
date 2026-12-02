@@ -12,7 +12,7 @@
 (function () {
   "use strict";
 
-  const DESKTOP = "(min-width: 641px)";
+  const DESKTOP = "(min-width: 1025px)";
 
   const currentFile = (function () {
     const parts = (window.location && window.location.pathname ? window.location.pathname : "").split("/");
@@ -27,11 +27,57 @@
         'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
       )
     ).filter(function (el) {
-      return !el.hasAttribute("hidden") && el.getAttribute("aria-hidden") !== "true";
+      return !el.hasAttribute("hidden") && el.getAttribute("aria-hidden") !== "true" && !el.closest("details:not([open])");
     });
   }
 
-  for (const header of document.querySelectorAll(".topbar")) {
+
+  // One concise, consistent route map is rendered on every researcher page.
+  // Tool-specific routes remain discoverable under the accessible More menu.
+  function renderPrimaryNavigation(nav) {
+    const primary = [
+      ["index.html#tools", "Tools", "index.html"],
+      ["workspace.html", "Workspace", "workspace.html"],
+      ["workbench.html", "Workbench", "workbench.html"],
+      ["microbiome-studio.html", "Results", "microbiome-studio.html"],
+      ["research-assistant.html", "Assistant", "research-assistant.html"],
+      ["history.html", "History", "history.html"]
+    ];
+    const moreItems = [
+      ["phylo.html", "Phylogenetics", "phylo.html"],
+      ["protein.html", "Protein annotation", "protein.html"],
+      ["16s.html", "16S identification", "16s.html"],
+      ["microbiome.html", "Microbiome workflow", "microbiome.html"],
+      ["ai.html", "AI workspace", "ai.html"],
+      ["assistant.html", "Classic assistant", "assistant.html"],
+      ["research-use.html", "Research-use terms", "research-use.html"],
+      ["index.html#about", "About", "about.html"]
+    ];
+
+    nav.replaceChildren();
+
+    function makeLink(item) {
+      const link = document.createElement("a");
+      link.href = item[0];
+      link.textContent = item[1];
+      if (item[2] === currentFile) link.setAttribute("aria-current", "location");
+      return link;
+    }
+
+    primary.forEach(function (item) { nav.appendChild(makeLink(item)); });
+
+    const more = document.createElement("details");
+    more.className = "nav-more";
+    const summary = document.createElement("summary");
+    summary.textContent = "More";
+    summary.setAttribute("aria-label", "More research tools");
+    const panel = document.createElement("div");
+    panel.className = "nav-more-panel";
+    moreItems.forEach(function (item) { panel.appendChild(makeLink(item)); });
+    more.append(summary, panel);
+    nav.appendChild(more);
+  }
+\n  for (const header of document.querySelectorAll(".topbar")) {
     const toggle = header.querySelector(".nav-toggle");
     if (!toggle) continue;
 
@@ -45,7 +91,7 @@
     function setOpen(open) {
       header.dataset.navOpen = String(open);
       toggle.setAttribute("aria-expanded", String(open));
-      toggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
+      toggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");\n      if (!open) nav.querySelectorAll("details[open]").forEach(function (item) { item.open = false; });
     }
 
     // Mark current page once, without disturbing explicit markings.
