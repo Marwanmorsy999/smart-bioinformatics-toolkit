@@ -60,7 +60,7 @@ const dom = {
   reloadContext: byId("ra-reload-context"),
   composer: byId("ra-composer"),
   modelInput: byId("ra-model-input"),
-  modelState: byId("ra-chat-state"),
+  chatState: byId("ra-chat-state"),
   sendModel: byId("ra-send-model"),
   // M7.21 orchestration panel. It never appends to localStorage conversations.
   orchForm: byId("ra-orch-form"),
@@ -597,10 +597,10 @@ function renderTimeline() {
   const conversation = activeConversation();
   dom.timelineNote.hidden = Boolean(conversation && conversation.messages.length);
   if (!conversation) {
-    dom.timelineNote.textContent = "No conversation selected. Create one in the sidebar or choose a suggested action.";
+    dom.timelineNote.textContent = "Select a conversation or start a new one.";
     return;
   }
-  dom.timelineNote.textContent = "No messages yet. Choose a suggested action below to start a deterministic brief.";
+  dom.timelineNote.textContent = "Choose a research action to begin.";
   for (const message of conversation.messages) {
     const li = el("li", `ra-message ${message.kind}`);
     li.append(el("p", "ra-message-label", labelFor(message)));
@@ -621,13 +621,9 @@ function renderTimeline() {
 
 function renderIdentityNote() {
   if (!dom.identityNote) return;
-  if (state.accountScope) {
-    dom.identityNote.textContent = "Signed-in researcher: conversations are browser-local only for this account "
-      + "scope — not server-persisted. Scope: " + state.accountScope.slice(0, 12) + "…";
-  } else {
-    dom.identityNote.textContent = "Signed out / operator-only: no researcher conversations are shown. "
-      + "Conversations are browser-local only, not server-persisted.";
-  }
+  dom.identityNote.textContent = state.accountScope
+    ? "Browser-local history · not synced"
+    : "Sign in to keep history separate on this browser";
 }
 
 function clearStateForScopeChange() {
@@ -804,20 +800,30 @@ async function loadProviderStatus() {
     state.providerAvailable = data.available === true;
     if (state.providerAvailable) {
       dom.banner.classList.add("available");
-      dom.bannerTitle.textContent = "A real model provider is reported as available.";
-      dom.bannerDetail.textContent = "Chat is enabled only because /api/assistant/status reported an available provider. Generated text is unverified phrasing, not a measurement.";
-      dom.chatState.textContent = "Available · unverified phrasing";
+      dom.bannerTitle.textContent = "Model available";
+      dom.bannerDetail.textContent = "Chat is enabled by the configured provider. Generated phrasing is unverified.";
+      dom.chatState.textContent = "Available";
       dom.modelInput.disabled = false;
-      dom.modelInput.placeholder = "Send a question to the configured provider";
+      dom.modelInput.placeholder = "Ask a research question…";
     } else {
-      dom.bannerDetail.textContent = data.notice
-        || "The composer is disabled. Deterministic question briefs, plan proposals and stored-result explanations still work.";
+      dom.banner.classList.remove("available");
+      dom.bannerTitle.textContent = "Model unavailable";
+      dom.bannerDetail.textContent = data.notice || "Use quick actions for project briefs, plans and stored-result interpretation.";
+      dom.chatState.textContent = "Unavailable";
+      dom.modelInput.disabled = true;
+      dom.modelInput.placeholder = "Model chat unavailable";
     }
   } catch (error) {
-    dom.bannerDetail.textContent = `Provider status could not be checked (${error.message}); the composer stays disabled.`;
+    state.providerAvailable = false;
+    dom.banner.classList.remove("available");
+    dom.bannerTitle.textContent = "Provider status unavailable";
+    dom.bannerDetail.textContent = `Provider status could not be checked (${error.message}). Chat remains disabled.`;
+    dom.chatState.textContent = "Unavailable";
+    dom.modelInput.disabled = true;
+    dom.modelInput.placeholder = "Model chat unavailable";
   }
-  dom.sendModel.disabled = !state.providerAvailable;
-  dom.badge.textContent = state.providerAvailable ? "Real provider · unverified text" : "Deterministic only";
+  dom.sendModel.disabled = true;
+  dom.badge.textContent = state.providerAvailable ? "Model available" : "Model unavailable";
 }
 
 // --------------------------------------------------------- M7.21 orchestration

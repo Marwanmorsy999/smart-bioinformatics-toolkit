@@ -177,7 +177,33 @@ test("research assistant is organized as a dashboard with advanced controls tuck
   assert.match(html, /class="ra-shell ra-dashboard-shell"/);
   assert.match(html, /class="ra-advanced-tools"/);
   assert.match(html, /class="ra-advanced-planner"/);
-  assert.match(html, /id="ra-suggested-title">Start with a research task/);
+  assert.match(html, /id="ra-suggested-title">Quick actions/);
   assert.ok(js.includes('const disclosure = dom.ask.closest("details");'));
   assert.ok(js.includes("dom.runId.focus();"));
+});
+
+
+test("research assistant uses one conversation canvas with compact context controls", () => {
+  const html = read("research-assistant.html");
+  const systemCss = read("css/research-system.css");
+  assert.match(html, /class="ra-workspace-toolbar"/);
+  assert.match(html, /class="ra-dashboard-shell"/);
+  assert.match(html, /id="ra-project-picker"/);
+  assert.match(html, /id="ra-provider-title"/);
+  assert.match(html, /id="ra-message-list"/);
+  assert.match(html, /id="ra-model-input"/);
+  assert.match(html, /id="ra-suggested-title">Quick actions/);
+  assert.doesNotMatch(html, /class="ra-storage-note"/);
+  assert.match(html, /class="ra-visually-hidden"/);
+  assert.match(systemCss, /\.ra-page \.ra-sidebar\s*\{[^}]*border-right/);
+  assert.match(systemCss, /\.ra-page \.ra-panel\s*\{[^}]*background: transparent/);
+  assert.match(systemCss, /\.ra-page \.ra-timeline-note\s*\{[^}]*text-align: center/);
+});
+
+test("research assistant keeps provider state honest and disables unavailable chat", () => {
+  const js = read("js/research-assistant.js");
+  assert.match(js, /dom\.bannerTitle\.textContent = "Model unavailable"/);
+  assert.match(js, /dom\.modelInput\.disabled = true/);
+  assert.match(js, /dom\.chatState\.textContent = "Unavailable"/);
+  assert.match(js, /chatState: byId\("ra-chat-state"\)/);
 });

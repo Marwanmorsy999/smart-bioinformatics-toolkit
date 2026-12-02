@@ -45,184 +45,174 @@
   <main id="main-content" class="ra-main" tabindex="-1">
     <header class="ra-page-head">
       <div>
-        <p class="ra-eyebrow">RESEARCH INTELLIGENCE</p>
+        <p class="ra-eyebrow">RESEARCH ASSISTANT</p>
         <h1>Research assistant</h1>
-        <p class="section-lede">Work with project context, assess research questions, draft analysis plans and interpret stored results from one workspace.</p>
       </div>
-      <span class="research-notice" role="note"><strong>Research use only.</strong> No clinical diagnosis. <a href="research-use.html">Terms</a>.</span>
+      <p class="research-notice">Research use only · <a href="research-use.html">Terms</a></p>
     </header>
 
-    <div id="ra-provider-banner" class="ra-banner ra-provider-status role="status" aria-live="polite">
-      <div class="ra-banner-mark" aria-hidden="true">!</div>
-      <div>
-        <p class="ra-banner-title" id="ra-provider-title">Checking configured assistant provider…</p>
-        <p class="ra-banner-detail" id="ra-provider-detail">Live model access depends on the configured provider and its current zero-cost policy. Project facts and stored-result evidence remain separately identified.</p>
+    <div class="ra-workspace-toolbar">
+      <div id="ra-provider-banner" class="ra-provider-status" role="status" aria-live="polite">
+        <span class="ra-banner-mark" aria-hidden="true">●</span>
+        <p class="ra-banner-title" id="ra-provider-title">Checking provider…</p>
+        <p id="ra-provider-detail" class="ra-visually-hidden">Model access is checked before chat is enabled.</p>
       </div>
-    </div>
 
-    <section class="ra-project-bar ra-project-context aria-labelledby="ra-project-heading">
-      <div class="ra-project-identity">
-        <p class="ra-eyebrow" id="ra-project-heading">Active project</p>
-        <h2 id="ra-active-name">No project selected</h2>
-        <p id="ra-active-description">Select an owned project to ground question briefs and plan proposals in real project metadata.</p>
-        <p id="ra-active-meta" class="ra-mono">Access: not determined · no context loaded</p>
-      </div>
-      <div class="ra-project-controls">
-        <label for="ra-project-picker">Project context</label>
-        <select id="ra-project-picker" aria-describedby="ra-project-help">
-          <option value="">Loading projects…</option>
-        </select>
-        <p id="ra-project-help" class="ra-help">Loaded from owner-scoped <code>/api/workspace/projects</code>. No file bytes are read by this page.</p>
-        <button id="ra-reload-projects" class="secondary-button small-button" type="button">Reload projects</button>
-      </div>
-    </section>
+      <section class="ra-project-bar" aria-label="Project context">
+        <div class="ra-project-identity ra-visually-hidden">
+          <p class="ra-eyebrow">Active project</p>
+          <h2 id="ra-active-name">No project selected</h2>
+          <p id="ra-active-description">Select an owned project to ground research context.</p>
+          <p id="ra-active-meta">Access not determined</p>
+        </div>
+        <div class="ra-project-controls">
+          <label for="ra-project-picker">Project</label>
+          <select id="ra-project-picker" aria-describedby="ra-project-help">
+            <option value="">Loading projects…</option>
+          </select>
+          <button id="ra-reload-projects" class="quiet-button ra-refresh" type="button" aria-label="Reload projects" title="Reload projects">↻</button>
+          <p id="ra-project-help" class="ra-visually-hidden">Projects are loaded from your owner-scoped workspace.</p>
+        </div>
+      </section>
+    </div>
 
     <div id="ra-error" class="ra-error" role="alert" aria-live="assertive" hidden></div>
 
     <div class="ra-shell ra-dashboard-shell">
       <button id="ra-sidebar-toggle" class="ra-sidebar-toggle" type="button" aria-controls="ra-sidebar" aria-expanded="false">
-        <span aria-hidden="true">☰</span> Conversations
+        <span aria-hidden="true">☰</span> History
       </button>
 
-      <aside id="ra-sidebar" class="ra-sidebar" aria-label="Conversations">
+      <aside id="ra-sidebar" class="ra-sidebar" aria-label="Conversation history">
         <div class="ra-sidebar-head">
           <h2>History</h2>
-          <button id="ra-new-conversation" class="primary-button small-button" type="button">New</button>
+          <button id="ra-new-conversation" class="primary-button small-button" type="button" aria-label="New conversation">+</button>
         </div>
-        <p class="ra-storage-note"><strong>Saved in this browser</strong> — conversations are local to this device, not synced to an account.</p>
-        <p id="ra-identity-note" class="ra-storage-note" role="status">Checking account scope… Conversations are browser-local only, not server-persisted.</p>
-
-        <div class="ra-field">
-          <label for="ra-conversation-search">Search conversations</label>
-          <input id="ra-conversation-search" type="search" placeholder="Filter by title or message" autocomplete="off">
+        <p id="ra-identity-note" class="ra-identity-note" role="status">History is stored in this browser.</p>
+        <div class="ra-field ra-history-search">
+          <label class="ra-visually-hidden" for="ra-conversation-search">Search history</label>
+          <input id="ra-conversation-search" type="search" placeholder="Search history" autocomplete="off">
         </div>
-
         <ul id="ra-conversation-list" class="ra-conversation-list" aria-live="polite"></ul>
-        <p id="ra-conversation-empty" class="ra-sidebar-empty">No conversations yet. Nothing has been stored on a server.</p>
-        <p id="ra-current-conversation" class="ra-current-conversation">Current conversation: none</p>
-        <button id="ra-clear-conversations" class="quiet-button ra-clear" type="button">Clear all (browser-local)</button>
+        <p id="ra-conversation-empty" class="ra-sidebar-empty">No conversations yet</p>
+        <p id="ra-current-conversation" class="ra-visually-hidden">Current conversation: none</p>
+        <button id="ra-clear-conversations" class="quiet-button ra-clear" type="button">Clear history</button>
       </aside>
 
       <section class="ra-panel" aria-labelledby="ra-assistant-title">
         <header class="ra-panel-head">
           <div>
             <h2 id="ra-assistant-title">Conversation</h2>
-            <p id="ra-assistant-state" class="ra-help">Checking provider and project context…</p>
+            <p id="ra-assistant-state" class="ra-visually-hidden">Checking provider and project context…</p>
           </div>
-          <span id="ra-run-badge" class="status-chip ra-stored-chip" hidden>Awaiting an explicit interpretation</span>
+          <span id="ra-run-badge" class="status-chip ra-stored-chip" hidden>Awaiting interpretation</span>
         </header>
 
-        <section class="ra-timeline" aria-label="Message timeline">
+        <section class="ra-timeline" aria-label="Conversation">
           <div id="ra-referenced-result" class="ra-referenced" role="note" hidden>
-            <p class="ra-eyebrow">Referenced result</p>
-            <p class="ra-referenced-id">Run id: <code id="ra-referenced-id"></code></p>
-            <p id="ra-referenced-note" class="ra-help">No request has been made.</p>
+            <span class="ra-referenced-id">Run <code id="ra-referenced-id"></code></span>
+            <span id="ra-referenced-note" class="ra-help">No request has been made.</span>
             <div class="ra-referenced-actions">
-              <button id="ra-referenced-explain" class="secondary-button small-button" type="button">Explain this result</button>
-              <button id="ra-referenced-ask" class="quiet-button" type="button">Ask a question about this result</button>
+              <button id="ra-referenced-explain" class="secondary-button small-button" type="button">Explain result</button>
+              <button id="ra-referenced-ask" class="quiet-button" type="button">Ask about result</button>
             </div>
           </div>
           <ol id="ra-message-list" class="ra-message-list" aria-live="polite" aria-relevant="additions text"></ol>
-          <p id="ra-timeline-note" class="ra-timeline-note">No messages yet. Choose a suggested action below to start a deterministic brief.</p>
+          <p id="ra-timeline-note" class="ra-timeline-note">Choose a research action to begin.</p>
 
           <div class="ra-suggested" aria-labelledby="ra-suggested-title">
-            <h3 id="ra-suggested-title">Start with a research task</h3>
-            <p class="ra-help">Choose a task to create a project-aware brief in the conversation.</p>
+            <h3 id="ra-suggested-title">Quick actions</h3>
             <div id="ra-suggested-list" class="ra-suggested-list">
-              <button type="button" class="ra-suggested-button" data-action="understand" data-question="What association can be tested between taxa and the recorded variables in this project, and what is missing before a comparison plan can be approved?">Assess a taxa–variable question</button>
-              <button type="button" class="ra-suggested-button" data-action="understand" data-question="Are these groups comparable, and what is missing before a comparison?">Check group-comparison readiness</button>
-              <button type="button" class="ra-suggested-button" data-action="understand" data-question="Is this dataset suitable for 16S analysis?">Check 16S dataset suitability</button>
-              <button type="button" class="ra-suggested-button" data-action="interpret">Explain a stored result</button>
+              <button type="button" class="ra-suggested-button" data-action="understand" data-question="What association can be tested between taxa and the recorded variables in this project, and what is missing before a comparison plan can be approved?">Assess taxa</button>
+              <button type="button" class="ra-suggested-button" data-action="understand" data-question="Are these groups comparable, and what is missing before a comparison?">Compare groups</button>
+              <button type="button" class="ra-suggested-button" data-action="understand" data-question="Is this dataset suitable for 16S analysis?">Check 16S readiness</button>
+              <button type="button" class="ra-suggested-button" data-action="interpret">Explain stored result</button>
             </div>
           </div>
         </section>
 
         <details class="ra-advanced-tools">
-          <summary>Plan an analysis or explain a stored run</summary>
+          <summary>Analysis tools</summary>
           <div id="ask" class="ra-action-bar" tabindex="-1">
-          <div class="ra-field">
-            <label for="ra-plan-question">Question to plan</label>
-            <input id="ra-plan-question" type="text" maxlength="2000" placeholder="e.g. Profile this FASTA with local statistics">
-          </div>
-          <div class="ra-field">
-            <label for="ra-plan-dataset">Dataset input</label>
-            <select id="ra-plan-dataset"><option value="">No dataset selected</option></select>
-          </div>
-          <div class="ra-field">
-            <label for="ra-run-id">Stored run_id</label>
-            <input id="ra-run-id" type="text" maxlength="100" placeholder="job_a8817e35d7534d98" spellcheck="false">
-          </div>
-          <div class="ra-action-buttons">
-            <button id="ra-draft-plan" class="primary-button small-button" type="button">Draft analysis plan</button>
-            <button id="ra-explain-result" class="secondary-button small-button" type="button">Explain this result</button>
-            <button id="ra-reload-context" class="quiet-button" type="button">Reload context</button>
-          </div>
+            <div class="ra-field">
+              <label for="ra-plan-question">Research question</label>
+              <input id="ra-plan-question" type="text" maxlength="2000" placeholder="Describe the analysis">
+            </div>
+            <div class="ra-field">
+              <label for="ra-plan-dataset">Dataset</label>
+              <select id="ra-plan-dataset"><option value="">No dataset selected</option></select>
+            </div>
+            <div class="ra-field">
+              <label for="ra-run-id">Stored run ID</label>
+              <input id="ra-run-id" type="text" maxlength="100" placeholder="job_…" spellcheck="false">
+            </div>
+            <div class="ra-action-buttons">
+              <button id="ra-draft-plan" class="primary-button small-button" type="button">Draft plan</button>
+              <button id="ra-explain-result" class="secondary-button small-button" type="button">Explain result</button>
+              <button id="ra-reload-context" class="quiet-button" type="button">Refresh context</button>
+            </div>
           </div>
         </details>
 
         <form id="ra-composer" class="ra-composer" novalidate>
           <div class="ra-composer-head">
-            <label for="ra-model-input">Model chat</label>
-            <span id="ra-chat-state" class="ra-chip-off">Disabled</span>
+            <label for="ra-model-input">Message</label>
+            <span id="ra-chat-state" class="ra-chip-off">Unavailable</span>
           </div>
-          <textarea id="ra-model-input" rows="3" maxlength="4000" disabled
+          <textarea id="ra-model-input" rows="1" maxlength="4000" disabled
             aria-describedby="ra-composer-help"
-            placeholder="Unavailable — no authorized model provider is configured"></textarea>
-          <p id="ra-composer-help" class="ra-help">Live model chat is disabled until an authorized provider is available. Research briefs, plan proposals and stored-result explanations remain available above.</p>
+            placeholder="Model chat unavailable"></textarea>
+          <p id="ra-composer-help" class="ra-visually-hidden">Live model chat requires an authorized provider.</p>
           <div class="ra-composer-actions">
-            <button id="ra-send-model" class="secondary-button small-button" type="submit" disabled>Send to model</button>
+            <button id="ra-send-model" class="secondary-button small-button" type="submit" disabled>Send</button>
           </div>
         </form>
 
-        <p class="ra-footnote">Project facts come from owner-scoped APIs. Plans are proposals, not submissions; external execution still requires the existing approval and consent controls.</p>
+        <p class="ra-footnote ra-visually-hidden">Project facts are server-sourced. Plans are proposals; external execution requires the existing approval and consent controls.</p>
       </section>
     </div>
 
     <details class="ra-advanced-planner">
-      <summary>Advanced structured planner <span>Tool prerequisites, catalog checks and project context</span></summary>
+      <summary>Structured plan <span>Tools · prerequisites · project context</span></summary>
       <section id="ra-orch" class="ra-orch" aria-labelledby="ra-orch-title">
-      <header class="ra-orch-head">
-        <div>
-          <p class="ra-eyebrow">PROJECT CONTEXT · STRUCTURED GUIDANCE</p>
-          <h2 id="ra-orch-title">Structured research plan</h2>
-          <p class="ra-help">Inspect proposed tools, missing prerequisites and deterministic project context. Nothing here executes or grants approval.</p>
-        </div>
-        <span id="ra-orch-provider-chip" class="ra-chip-off">Checking provider…</span>
-      </header>
+        <header class="ra-orch-head">
+          <div>
+            <h2 id="ra-orch-title">Plan details</h2>
+            <p class="ra-help ra-visually-hidden">Structured guidance only. Nothing here executes or grants approval.</p>
+          </div>
+          <span id="ra-orch-provider-chip" class="ra-chip-off">Checking provider…</span>
+        </header>
 
-      <div id="ra-orch-banner" class="ra-banner" role="status" aria-live="polite">
-        <div class="ra-banner-mark" aria-hidden="true">!</div>
-        <div>
-          <p class="ra-banner-title" id="ra-orch-banner-title">AI model unavailable — no authorized provider configured. Structured deterministic guidance only.</p>
-          <p class="ra-banner-detail" id="ra-orch-banner-detail">No model is contacted and no generated text is displayed. The plan below is app-owned deterministic metadata from the existing planner and tool catalog.</p>
+        <div id="ra-orch-banner" class="ra-banner" role="status" aria-live="polite">
+          <span class="ra-visually-hidden" id="ra-orch-banner-title">Model unavailable</span>
+          <p class="ra-visually-hidden" id="ra-orch-banner-detail">Structured deterministic guidance only.</p>
         </div>
-      </div>
 
-      <form id="ra-orch-form" class="ra-orch-form" novalidate>
-        <div class="ra-field">
-          <label for="ra-orch-question">Question for structured orchestration</label>
-          <input id="ra-orch-question" type="text" maxlength="2000" placeholder="e.g. Which taxa are associated with the recorded groups, and what is missing?">
-        </div>
-        <div class="ra-orch-actions">
-          <button id="ra-orch-run" class="primary-button small-button" type="submit">Request structured plan</button>
-          <span class="ra-help">Uses the selected project and dataset above. No bytes, storage refs or identities are sent to a model.</span>
-        </div>
-      </form>
+        <form id="ra-orch-form" class="ra-orch-form" novalidate>
+          <div class="ra-field">
+            <label for="ra-orch-question">Research question</label>
+            <input id="ra-orch-question" type="text" maxlength="2000" placeholder="Describe the analysis">
+          </div>
+          <div class="ra-orch-actions">
+            <button id="ra-orch-run" class="primary-button small-button" type="submit">Build plan</button>
+            <span class="ra-help ra-visually-hidden">Uses selected project and dataset. No file bytes are sent to a model.</span>
+          </div>
+        </form>
 
-      <p class="ra-help ra-orch-approval-note">Approval always happens in the <a id="ra-orch-approval-link" href="ai.html#plan-panel">existing approval UI</a>. This panel never submits, approves or grants consent.</p>
+        <p class="ra-help ra-orch-approval-note">Approval and execution stay in the <a id="ra-orch-approval-link" href="ai.html#plan-panel">existing workflow</a>.</p>
 
-      <div id="ra-orch-output" class="ra-orch-output" hidden>
-        <div class="ra-orch-grid">
-          <article class="ra-orch-card" aria-labelledby="ra-orch-generated-title">
-            <h3 id="ra-orch-generated-title">Model-generated <span id="ra-orch-gen-badge" class="ra-badge-unverified">AI-generated — unverified phrasing</span></h3>
-            <div id="ra-orch-generated"></div>
-          </article>
-          <article class="ra-orch-card" aria-labelledby="ra-orch-app-title">
-            <h3 id="ra-orch-app-title">Deterministic app state <span class="ra-badge-verified">Deterministic / server-verified</span></h3>
-            <div id="ra-orch-app"></div>
-          </article>
+        <div id="ra-orch-output" class="ra-orch-output" hidden>
+          <div class="ra-orch-grid">
+            <article class="ra-orch-card" aria-labelledby="ra-orch-generated-title">
+              <h3 id="ra-orch-generated-title">Model guidance <span id="ra-orch-gen-badge" class="ra-badge-unverified">Unverified</span></h3>
+              <div id="ra-orch-generated"></div>
+            </article>
+            <article class="ra-orch-card" aria-labelledby="ra-orch-app-title">
+              <h3 id="ra-orch-app-title">Verified app state <span class="ra-badge-verified">Verified</span></h3>
+              <div id="ra-orch-app"></div>
+            </article>
+          </div>
         </div>
-      </div>
       </section>
     </details>
   </main>
