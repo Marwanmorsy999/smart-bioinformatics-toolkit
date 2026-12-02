@@ -24,7 +24,7 @@
   function focusableIn(container) {
     return Array.prototype.slice.call(
       container.querySelectorAll(
-        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
       )
     ).filter(function (el) {
       return !el.hasAttribute("hidden") && el.getAttribute("aria-hidden") !== "true" && (!el.closest("details:not([open])") || el.tagName.toLowerCase() === "summary");
@@ -132,14 +132,28 @@
 
     // Clicking outside the header closes the panel.
     document.addEventListener("click", function (event) {
-      if (header.dataset.navOpen !== "true") return;
       const target = event.target;
+      const insideMore = target instanceof Element && target.closest(".nav-more");
+      if (!insideMore) {
+        nav.querySelectorAll(".nav-more[open]").forEach(function (item) { item.open = false; });
+      }
+      if (header.dataset.navOpen !== "true") return;
       if (target instanceof Node && header.contains(target)) return;
       setOpen(false);
     });
 
     document.addEventListener("keydown", function (event) {
       const open = header.dataset.navOpen === "true";
+      const moreOpen = nav.querySelector(".nav-more[open]");
+
+      if (event.key === "Escape" && moreOpen) {
+        event.preventDefault();
+        moreOpen.open = false;
+        const summary = moreOpen.querySelector("summary");
+        if (summary) summary.focus();
+        if (!open) return;
+      }
+
       if (!open) return;
 
       if (event.key === "Escape") {
