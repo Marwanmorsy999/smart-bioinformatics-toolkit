@@ -384,3 +384,19 @@ textarea { resize: vertical; }
 .wb-app .wb-section { scroll-margin-top: 88px; }
 .wb-app .wb-section > header + * { margin-top: var(--space-4, 16px); }
 
+/* ============================================================================
+    QUALITY PASS — header rhythm for content-heavy research pages
+    These pages carry long navigation lists. When the secondary items wrap,
+    align them deliberately to the right instead of leaving them on the left.
+    All links and status text remain present and unchanged.
+    ========================================================================== */
+.ra-page .topbar,
+.studio-page .topbar { row-gap: var(--space-2, 8px); padding-block: var(--space-2, 8px); }
+
+@media (min-width: 769px) {
+  .ra-page .topbar .nav-start-action,
+  .studio-page .topbar .nav-start-action,
+  .ra-page .topbar .local-badge,
+  .studio-page .topbar .local-badge { margin-left: auto; }
+}
+

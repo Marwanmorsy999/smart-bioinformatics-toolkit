@@ -469,3 +469,45 @@
   .wb-app .wb-orch-followup { width: 100%; min-height: 44px; }
   .wb-app .wb-orch-followups, .wb-app #wb-orch-followups { flex-direction: column; align-items: stretch; }
 }
+
+/* ------------------------------------------- quality pass: instrument bench */
+/* Small, factual read-outs make the workbench read as a scientific console
+   instead of a generic card dashboard. No new data or status is introduced. */
+.wb-app .wb-eyebrow { display: inline-flex; align-items: center; gap: var(--space-2); }
+.wb-app .wb-eyebrow::before {
+  content: ""; width: 18px; height: 1px; flex: 0 0 18px;
+  background: var(--wb-accent);
+}
+.wb-app .wb-lede { border-left: var(--border-accent-width) solid var(--wb-line); padding-left: var(--space-4); }
+
+/* Portfolio counts become a compact instrument readout: label above value. */
+.wb-app .wb-rail-panel:first-child p:not(.wb-note) {
+  display: flex; flex-direction: column-reverse; gap: 2px;
+  margin: 0 0 var(--space-3); padding-bottom: var(--space-3);
+  border-bottom: var(--border-width) solid var(--wb-line-soft);
+  font-size: 10px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase;
+  color: var(--wb-muted);
+}
+.wb-app .wb-rail-panel:first-child p:not(.wb-note) strong {
+  font-family: var(--font-mono); font-size: 22px; font-weight: 600;
+  line-height: 1; letter-spacing: 0; text-transform: none; color: var(--wb-ink);
+}
+.wb-app .wb-rail-panel:first-child p:not(.wb-note):last-of-type { border-bottom: 0; margin-bottom: var(--space-2); }
+
+/* Empty state is a labelled readout, not an anonymous dashed box. */
+.wb-app .wb-empty {
+  position: relative; text-align: left;
+  padding: var(--space-6) var(--space-6) var(--space-5);
+  background: var(--wb-surface-2);
+  border: var(--border-width) solid var(--wb-line);
+  border-left: var(--border-accent-width) solid var(--wb-accent-dim);
+  border-radius: 4px;
+  color: var(--wb-ink);
+  font-family: var(--font-mono); font-size: var(--fs-300); line-height: 1.65;
+}
+.wb-app .wb-empty::before {
+  content: "STATUS / EMPTY VIEW";
+  display: block; margin-bottom: var(--space-2);
+  font-size: 10px; font-weight: 700; letter-spacing: .12em; color: var(--wb-accent);
+}
+.wb-app .wb-note .wb-chip-static { margin-right: var(--space-2); vertical-align: middle; }

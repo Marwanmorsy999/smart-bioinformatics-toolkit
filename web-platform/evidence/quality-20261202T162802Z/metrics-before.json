@@ -1,0 +1,463 @@
+{
+  "phase": "before",
+  "baseUrl": "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev",
+  "engine": "playwright bundled chromium",
+  "generatedAt": "2026-12-02T16:28:26.498Z",
+  "screenshotCount": 8,
+  "resultCount": 8,
+  "horizontalOverflowCount": 0,
+  "barValueOverflowCount": 1,
+  "consoleErrorCount": 2,
+  "pageErrorCount": 0,
+  "apiErrorCount": 0,
+  "results": [
+    {
+      "pageName": "index.html",
+      "url": "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev/index.html",
+      "viewport": "desktop",
+      "viewportWidth": 1440,
+      "viewportHeight": 900,
+      "isMobile": false,
+      "title": "Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "screenshotFile": "before-index-desktop-1440x900.png",
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\wt\\frontend\\web-platform\\evidence\\quality-20261202T162802Z\\before-index-desktop-1440x900.png",
+      "screenshotBytes": 30307,
+      "screenshotCreated": true,
+      "metrics": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "scrollWidth": 1440,
+        "scrollHeight": 4152,
+        "overflowXAmount": 0,
+        "horizontalOverflow": false,
+        "offendingElements": [],
+        "barValueCount": 0,
+        "barValuesOverflowing": [],
+        "maxBarValueRightOverflow": 0
+      },
+      "consoleErrors": [],
+      "consoleErrorCount": 0,
+      "pageErrors": [],
+      "pageErrorCount": 0,
+      "httpErrors": [],
+      "requestFailures": [],
+      "apiErrorCount": 0
+    },
+    {
+      "pageName": "index.html",
+      "url": "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev/index.html",
+      "viewport": "mobile",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "isMobile": true,
+      "title": "Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "screenshotFile": "before-index-mobile-390x844.png",
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\wt\\frontend\\web-platform\\evidence\\quality-20261202T162802Z\\before-index-mobile-390x844.png",
+      "screenshotBytes": 14530,
+      "screenshotCreated": true,
+      "metrics": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "docScrollWidth": 390,
+        "docClientWidth": 390,
+        "bodyScrollWidth": 390,
+        "scrollWidth": 390,
+        "scrollHeight": 6939,
+        "overflowXAmount": 0,
+        "horizontalOverflow": false,
+        "offendingElements": [],
+        "barValueCount": 0,
+        "barValuesOverflowing": [],
+        "maxBarValueRightOverflow": 0
+      },
+      "consoleErrors": [],
+      "consoleErrorCount": 0,
+      "pageErrors": [],
+      "pageErrorCount": 0,
+      "httpErrors": [],
+      "requestFailures": [],
+      "apiErrorCount": 0
+    },
+    {
+      "pageName": "workbench.html",
+      "url": "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev/workbench.html",
+      "viewport": "desktop",
+      "viewportWidth": 1440,
+      "viewportHeight": 900,
+      "isMobile": false,
+      "title": "Research workbench — Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "screenshotFile": "before-workbench-desktop-1440x900.png",
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\wt\\frontend\\web-platform\\evidence\\quality-20261202T162802Z\\before-workbench-desktop-1440x900.png",
+      "screenshotBytes": 25915,
+      "screenshotCreated": true,
+      "metrics": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "overflowXAmount": 0,
+        "horizontalOverflow": false,
+        "offendingElements": [],
+        "barValueCount": 0,
+        "barValuesOverflowing": [],
+        "maxBarValueRightOverflow": 0
+      },
+      "consoleErrors": [],
+      "consoleErrorCount": 0,
+      "pageErrors": [],
+      "pageErrorCount": 0,
+      "httpErrors": [],
+      "requestFailures": [],
+      "apiErrorCount": 0
+    },
+    {
+      "pageName": "workbench.html",
+      "url": "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev/workbench.html",
+      "viewport": "mobile",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "isMobile": true,
+      "title": "Research workbench — Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "screenshotFile": "before-workbench-mobile-390x844.png",
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\wt\\frontend\\web-platform\\evidence\\quality-20261202T162802Z\\before-workbench-mobile-390x844.png",
+      "screenshotBytes": 13974,
+      "screenshotCreated": true,
+      "metrics": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "docScrollWidth": 390,
+        "docClientWidth": 390,
+        "bodyScrollWidth": 390,
+        "scrollWidth": 390,
+        "scrollHeight": 1125,
+        "overflowXAmount": 0,
+        "horizontalOverflow": false,
+        "offendingElements": [],
+        "barValueCount": 0,
+        "barValuesOverflowing": [],
+        "maxBarValueRightOverflow": 0
+      },
+      "consoleErrors": [],
+      "consoleErrorCount": 0,
+      "pageErrors": [],
+      "pageErrorCount": 0,
+      "httpErrors": [],
+      "requestFailures": [],
+      "apiErrorCount": 0
+    },
+    {
+      "pageName": "research-assistant.html",
+      "url": "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev/research-assistant.html",
+      "viewport": "desktop",
+      "viewportWidth": 1440,
+      "viewportHeight": 900,
+      "isMobile": false,
+      "title": "Research assistant · Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "screenshotFile": "before-research-assistant-desktop-1440x900.png",
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\wt\\frontend\\web-platform\\evidence\\quality-20261202T162802Z\\before-research-assistant-desktop-1440x900.png",
+      "screenshotBytes": 31400,
+      "screenshotCreated": true,
+      "metrics": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "scrollWidth": 1440,
+        "scrollHeight": 1954,
+        "overflowXAmount": 0,
+        "horizontalOverflow": false,
+        "offendingElements": [],
+        "barValueCount": 0,
+        "barValuesOverflowing": [],
+        "maxBarValueRightOverflow": 0
+      },
+      "consoleErrors": [
+        {
+          "text": "Failed to load resource: the server responded with a status of 401 ()",
+          "location": {
+            "url": "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev/api/workspace/projects",
+            "line": 0,
+            "column": 0,
+            "lineNumber": 0,
+            "columnNumber": 0
+          }
+        }
+      ],
+      "consoleErrorCount": 1,
+      "pageErrors": [],
+      "pageErrorCount": 0,
+      "httpErrors": [
+        {
+          "url": "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev/api/workspace/projects",
+          "status": 401,
+          "resourceType": "fetch",
+          "isApi": false
+        }
+      ],
+      "requestFailures": [],
+      "apiErrorCount": 0
+    },
+    {
+      "pageName": "research-assistant.html",
+      "url": "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev/research-assistant.html",
+      "viewport": "mobile",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "isMobile": true,
+      "title": "Research assistant · Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "screenshotFile": "before-research-assistant-mobile-390x844.png",
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\wt\\frontend\\web-platform\\evidence\\quality-20261202T162802Z\\before-research-assistant-mobile-390x844.png",
+      "screenshotBytes": 16681,
+      "screenshotCreated": true,
+      "metrics": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "docScrollWidth": 390,
+        "docClientWidth": 390,
+        "bodyScrollWidth": 390,
+        "scrollWidth": 390,
+        "scrollHeight": 3028,
+        "overflowXAmount": 0,
+        "horizontalOverflow": false,
+        "offendingElements": [],
+        "barValueCount": 0,
+        "barValuesOverflowing": [],
+        "maxBarValueRightOverflow": 0
+      },
+      "consoleErrors": [
+        {
+          "text": "Failed to load resource: the server responded with a status of 401 ()",
+          "location": {
+            "url": "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev/api/workspace/projects",
+            "line": 0,
+            "column": 0,
+            "lineNumber": 0,
+            "columnNumber": 0
+          }
+        }
+      ],
+      "consoleErrorCount": 1,
+      "pageErrors": [],
+      "pageErrorCount": 0,
+      "httpErrors": [
+        {
+          "url": "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev/api/workspace/projects",
+          "status": 401,
+          "resourceType": "fetch",
+          "isApi": false
+        }
+      ],
+      "requestFailures": [],
+      "apiErrorCount": 0
+    },
+    {
+      "pageName": "microbiome-studio.html",
+      "url": "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev/microbiome-studio.html",
+      "viewport": "desktop",
+      "viewportWidth": 1440,
+      "viewportHeight": 900,
+      "isMobile": false,
+      "title": "Microbiome Results Studio — Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "screenshotFile": "before-microbiome-studio-desktop-1440x900.png",
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\wt\\frontend\\web-platform\\evidence\\quality-20261202T162802Z\\before-microbiome-studio-desktop-1440x900.png",
+      "screenshotBytes": 38924,
+      "screenshotCreated": true,
+      "metrics": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "scrollWidth": 1440,
+        "scrollHeight": 11542,
+        "overflowXAmount": 0,
+        "horizontalOverflow": false,
+        "offendingElements": [],
+        "barValueCount": 6,
+        "barValuesOverflowing": [],
+        "maxBarValueRightOverflow": 0
+      },
+      "consoleErrors": [],
+      "consoleErrorCount": 0,
+      "pageErrors": [],
+      "pageErrorCount": 0,
+      "httpErrors": [],
+      "requestFailures": [],
+      "apiErrorCount": 0
+    },
+    {
+      "pageName": "microbiome-studio.html",
+      "url": "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev/microbiome-studio.html",
+      "viewport": "mobile",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "isMobile": true,
+      "title": "Microbiome Results Studio — Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "screenshotFile": "before-microbiome-studio-mobile-390x844.png",
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\wt\\frontend\\web-platform\\evidence\\quality-20261202T162802Z\\before-microbiome-studio-mobile-390x844.png",
+      "screenshotBytes": 19361,
+      "screenshotCreated": true,
+      "metrics": {
+        "innerWidth": 390,
+        "innerHeight": 844,
+        "docScrollWidth": 390,
+        "docClientWidth": 390,
+        "bodyScrollWidth": 390,
+        "scrollWidth": 390,
+        "scrollHeight": 17402,
+        "overflowXAmount": 0,
+        "horizontalOverflow": false,
+        "offendingElements": [
+          {
+            "tag": "span",
+            "id": null,
+            "className": "bar-value",
+            "text": "60.34%",
+            "rect": {
+              "left": 364,
+              "right": 400,
+              "width": 36
+            },
+            "rightOverflow": 10,
+            "leftOverflow": -364
+          },
+          {
+            "tag": "span",
+            "id": null,
+            "className": "bar-value",
+            "text": "35.29%",
+            "rect": {
+              "left": 364,
+              "right": 400,
+              "width": 36
+            },
+            "rightOverflow": 10,
+            "leftOverflow": -364
+          },
+          {
+            "tag": "span",
+            "id": null,
+            "className": "bar-value",
+            "text": "2.03%",
+            "rect": {
+              "left": 364,
+              "right": 394,
+              "width": 30
+            },
+            "rightOverflow": 4,
+            "leftOverflow": -364
+          },
+          {
+            "tag": "span",
+            "id": null,
+            "className": "bar-value",
+            "text": "0.97%",
+            "rect": {
+              "left": 364,
+              "right": 394,
+              "width": 30
+            },
+            "rightOverflow": 4,
+            "leftOverflow": -364
+          },
+          {
+            "tag": "span",
+            "id": null,
+            "className": "bar-value",
+            "text": "0.94%",
+            "rect": {
+              "left": 364,
+              "right": 394,
+              "width": 30
+            },
+            "rightOverflow": 4,
+            "leftOverflow": -364
+          },
+          {
+            "tag": "span",
+            "id": null,
+            "className": "bar-value",
+            "text": "0.43%",
+            "rect": {
+              "left": 364,
+              "right": 394,
+              "width": 30
+            },
+            "rightOverflow": 4,
+            "leftOverflow": -364
+          }
+        ],
+        "barValueCount": 6,
+        "barValuesOverflowing": [
+          {
+            "text": "60.34%",
+            "left": 364,
+            "right": 400,
+            "rightOverflow": 10
+          },
+          {
+            "text": "35.29%",
+            "left": 364,
+            "right": 400,
+            "rightOverflow": 10
+          },
+          {
+            "text": "2.03%",
+            "left": 364,
+            "right": 394,
+            "rightOverflow": 4
+          },
+          {
+            "text": "0.97%",
+            "left": 364,
+            "right": 394,
+            "rightOverflow": 4
+          },
+          {
+            "text": "0.94%",
+            "left": 364,
+            "right": 394,
+            "rightOverflow": 4
+          },
+          {
+            "text": "0.43%",
+            "left": 364,
+            "right": 394,
+            "rightOverflow": 4
+          }
+        ],
+        "maxBarValueRightOverflow": 10
+      },
+      "consoleErrors": [],
+      "consoleErrorCount": 0,
+      "pageErrors": [],
+      "pageErrorCount": 0,
+      "httpErrors": [],
+      "requestFailures": [],
+      "apiErrorCount": 0
+    }
+  ]
+}
