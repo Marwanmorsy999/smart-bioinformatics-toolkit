@@ -77,7 +77,8 @@
     more.append(summary, panel);
     nav.appendChild(more);
   }
-\n  for (const header of document.querySelectorAll(".topbar")) {
+
+  for (const header of document.querySelectorAll(".topbar")) {
     const toggle = header.querySelector(".nav-toggle");
     if (!toggle) continue;
 
@@ -91,7 +92,8 @@
     function setOpen(open) {
       header.dataset.navOpen = String(open);
       toggle.setAttribute("aria-expanded", String(open));
-      toggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");\n      if (!open) nav.querySelectorAll("details[open]").forEach(function (item) { item.open = false; });
+      toggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
+      if (!open) nav.querySelectorAll("details[open]").forEach(function (item) { item.open = false; });
     }
 
     // Mark current page once, without disturbing explicit markings.
