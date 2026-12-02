@@ -41,9 +41,9 @@ name = "smart-bioinformatics-toolkit-staging"
 assets = { directory = "./public", binding = "ASSETS", run_worker_first = true }
 
 [env.staging.vars]
-# M7.15: human auth remains OFF on staging until a secret is installed and
-# migrations are applied; fail closed. No credential is stored here.
-AUTH_ENABLED = "false"
+# M7.15: server-verified human auth uses the existing staging-only
+# BETTER_AUTH_SECRET. Fail closed in worker.js if that secret or D1 is absent.
+AUTH_ENABLED = "true"
 # M7.2: Galaxy is the first enabled provider, staging only. Production stays off.
 GALAXY_ENABLED = "true"
 SMARTSBIO_ENABLED = "false"
