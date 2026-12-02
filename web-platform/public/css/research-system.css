@@ -836,7 +836,7 @@ hr { display: none !important; }
   gap: clamp(18px,3vw,34px); margin: 18px 0 22px;
   padding: clamp(18px,2.2vw,26px); border: 1px solid var(--line);
   border-left: 3px solid var(--accent); border-radius: 7px;
-  background: linear-gradient(110deg,#f7faf5 0%,#fff 68%);
+  background: #fbfcfa;
 }
 .tool-guide-intro { min-width: 0; }
 .tool-guide-eyebrow { margin: 0 0 8px; color: var(--accent-strong); font: 650 10px/1.4 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; }
@@ -928,7 +928,7 @@ hr { display: none !important; }
 .ra-page .ra-composer-head label { font-size: 12px; }
 .ra-page .ra-composer textarea { min-height: 64px; resize: vertical; background: #fff; }
 .ra-page .ra-composer textarea:disabled { background: #f2f4f1; color: var(--muted); }
-.ra-page .ra-composer-actions { display: none; }
+.ra-page .ra-composer-actions { display: flex; justify-content: flex-end; }
 .ra-page .ra-footnote { margin: 9px 0 0; font-size: 10px; }
 .ra-page .ra-sidebar-toggle { border-radius: 5px; }
 .ra-page .ra-advanced-planner { margin-top: 14px; border-radius: 6px; background: var(--surface); }
