@@ -1,0 +1,67 @@
+{
+  "startedAt": "2026-12-02T16:46:45.659Z",
+  "base": "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev",
+  "run_id": "job_a8817e35d7534d98",
+  "steps": [
+    {
+      "name": "register account",
+      "ok": true,
+      "status": 200
+    },
+    {
+      "name": "authenticated session",
+      "ok": true,
+      "status": 200
+    },
+    {
+      "name": "create project",
+      "ok": true,
+      "status": 201,
+      "project": "proj_fa9b8dd747b17211"
+    },
+    {
+      "name": "ninerouter available (listing only)",
+      "ok": true,
+      "status": 200,
+      "availability": "available",
+      "health_ok": true,
+      "reason": null
+    },
+    {
+      "name": "exactly one inference request",
+      "ok": true,
+      "inferenceBefore": 0,
+      "inferenceAfter": 1
+    },
+    {
+      "name": "real response rendered in UI",
+      "ok": true,
+      "outputLen": 2437,
+      "generatedLen": 0,
+      "generatedExcerpt": ""
+    },
+    {
+      "name": "no page errors",
+      "ok": true,
+      "pageErrors": 0,
+      "consoleErrors": 1
+    }
+  ],
+  "inferencePosts": [
+    {
+      "url": "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev/api/assistant/orchestration/reason",
+      "method": "POST"
+    }
+  ],
+  "modelListingGets": [],
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 503 ()"
+  ],
+  "pageErrors": [],
+  "orch_excerpt": "Deterministic app state Deterministic / server-verified\n\nPlan status: incomplete · question kind: result_interpretation · catalog: 1.0.0-m7.4\n\nNothing was submitted, approved or executed. Approval happens only through the existing plan approval UI; external egress needs separate, scoped, short-lived consent. A model message is never approval or consent.\n\nCONTEXT SOURCES (OWNER-SCOPED SERVER APIS)\n/api/assistant/context\n/api/tools/catalog\n/api/assistant/interpret\nPROJECT METADATA CONSIDERED\nproject.id:\nproj_fa9b8dd747b17211\nproject.name:\nAssistant QA 2026-12-02T164645658Z\nproject.status:\nactive\ndataset_count:\n0\nrun_count:\n0\nBOUNDED STORED-RESULT OBSERVATIONS\nStored result status: succeeded\nStored result sample count: 34\nStored result ASV/feature count: 702\nStored result assignable reads: 134820\nStored result representative sequence count: 702\nStored alpha diversity (Shannon) for L1S105: 2.630248\nStored observed features for L1S105: 60\nStored alpha diversity (Shannon) for L1S140: 2.625563\nStored observed features for L1S140: 62\nStored alpha diversity (Shannon) for L1S208: 3.09656\nStored observed features for L1S208: 82\nStored alpha diversity (Shannon) for L1S257: 3.230905\n\nOnly bounded scalar fields of a genuine stored result were supplied. No result body was sent.\n\nServer and catalog facts only. Model-authored rationale, assumptions and evidence notes appear in the unverified card.\n\nNo executable step was proposed. Clarify the question or supply the missing inputs.\n\nREQUIRED INPUTS\nA more specific research objective and owned inputs\nLIMITATIONS\nProject-aware research guidance; no scientific value is invented and nothing is executed by these endpoints. Scientific values come only from owner-scoped project DTOs and genuine stored results; no measurement is inferred from a ",
+  "generated_excerpt": "",
+  "exactly_one_inference_request": true,
+  "inference_total": 1,
+  "finishedAt": "2026-12-02T16:46:57.847Z",
+  "allPass": true
+}

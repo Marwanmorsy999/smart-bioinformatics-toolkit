@@ -1,0 +1,324 @@
+{
+  "startedAt": "2026-12-02T16:49:24.773Z",
+  "base": "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev",
+  "run_id": "job_a8817e35d7534d98",
+  "steps": [
+    {
+      "name": "register account",
+      "ok": true,
+      "status": 200
+    },
+    {
+      "name": "authenticated session",
+      "ok": true
+    },
+    {
+      "name": "create project",
+      "ok": true,
+      "project": "proj_e4134ba43ad66189"
+    },
+    {
+      "name": "exactly one inference request",
+      "ok": true,
+      "inferenceBefore": 0,
+      "inferenceAfter": 1
+    },
+    {
+      "name": "orchestration HTTP ok",
+      "ok": false,
+      "reasonStatus": 503,
+      "reason": "budget_unknown",
+      "ai_reason": null
+    },
+    {
+      "name": "real model-generated response in UI",
+      "ok": false,
+      "generatedLen": 0,
+      "generated_excerpt": ""
+    },
+    {
+      "name": "no page errors",
+      "ok": true,
+      "pageErrors": 0
+    }
+  ],
+  "inferencePosts": [
+    "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev/api/assistant/orchestration/reason"
+  ],
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 503 ()"
+  ],
+  "pageErrors": [],
+  "reasonResponse": {
+    "status": 503,
+    "body": {
+      "available": false,
+      "error": "No provider budget is available. No response was generated.",
+      "type": "assistant_provider_unavailable",
+      "reason": "budget_unknown",
+      "generated": false,
+      "generated_section": null,
+      "app_state": {
+        "deterministic": true,
+        "context": {
+          "project": {
+            "id": "proj_e4134ba43ad66189",
+            "name": "Assistant QA 2026-12-02T164924772Z",
+            "description": "",
+            "scientific_objective": "",
+            "status": "active",
+            "dataset_count": 0,
+            "run_count": 0
+          },
+          "datasets": [],
+          "runs": [],
+          "advertised_tools": [
+            {
+              "id": "16s-rrna-identification",
+              "scientific_purpose": "Profile and identify 16S rRNA sequences using the existing local BLAST + consensus/verdict pipeline.",
+              "params_schema_property_names": [
+                "database",
+                "program"
+              ]
+            },
+            {
+              "id": "msa-phylogenetics",
+              "scientific_purpose": "Multiple-sequence alignment followed by phylogenetic tree inference and independent topology validation.",
+              "params_schema_property_names": [
+                "sequences",
+                "alignment_tool",
+                "tree_tool"
+              ]
+            },
+            {
+              "id": "phylogenetics.validate",
+              "scientific_purpose": "Validate DNA FASTA records before a phylogenetics analysis.",
+              "params_schema_property_names": []
+            },
+            {
+              "id": "phylogenetics.align",
+              "scientific_purpose": "Produce a deterministic multiple-sequence alignment of homologous sequences.",
+              "params_schema_property_names": []
+            },
+            {
+              "id": "phylogenetics.tree",
+              "scientific_purpose": "Infer a neighbor-joining tree from identity distances and emit Newick plus SVG.",
+              "params_schema_property_names": []
+            },
+            {
+              "id": "phylogenetics.report",
+              "scientific_purpose": "Bundle input hashes, tool versions, parameters and limitations into a reproducible report.",
+              "params_schema_property_names": []
+            },
+            {
+              "id": "phylogenetics.workflow",
+              "scientific_purpose": "Run the four local phylogenetics adapters as one deterministic job.",
+              "params_schema_property_names": [
+                "sequence_type"
+              ]
+            },
+            {
+              "id": "sequence-stats.validate",
+              "scientific_purpose": "Check FASTA structure and the explicitly chosen IUPAC alphabet.",
+              "params_schema_property_names": [
+                "sequence_type"
+              ]
+            },
+            {
+              "id": "sequence-stats.profile",
+              "scientific_purpose": "Summarize FASTA records with length, GC%, composition and N50.",
+              "params_schema_property_names": [
+                "sequence_type"
+              ]
+            },
+            {
+              "id": "ncbi.blastn",
+              "scientific_purpose": "Retrieve real NCBI BLASTN evidence for 16S rRNA identification.",
+              "params_schema_property_names": [
+                "database",
+                "program"
+              ]
+            },
+            {
+              "id": "protein.validate",
+              "scientific_purpose": "Validate protein FASTA/accession input and compute the EBI-style uppercase-ASCII MD5.",
+              "params_schema_property_names": [
+                "mode"
+              ]
+            },
+            {
+              "id": "protein.annotate",
+              "scientific_purpose": "Retrieve genuine InterPro evidence for a protein (precomputed matches or an executed job).",
+              "params_schema_property_names": [
+                "route"
+              ]
+            },
+            {
+              "id": "protein.get_result",
+              "scientific_purpose": "Read a stored protein annotation result without re-submitting to a provider.",
+              "params_schema_property_names": [
+                "run_id"
+              ]
+            },
+            {
+              "id": "microbiome.validate",
+              "scientific_purpose": "Validate multiplexed 16S FASTQ reads, barcodes and sample metadata before any workflow is submitted.",
+              "params_schema_property_names": [
+                "mode"
+              ]
+            },
+            {
+              "id": "microbiome.annotate",
+              "scientific_purpose": "Review the live-discovered multi-sample 16S workflow plan and classifier provenance without submitting a job from chat.",
+              "params_schema_property_names": [
+                "action"
+              ]
+            },
+            {
+              "id": "microbiome.run",
+              "scientific_purpose": "Alias of microbiome.annotate; calls never submit a Galaxy workflow.",
+              "params_schema_property_names": [
+                "action"
+              ]
+            },
+            {
+              "id": "microbiome.get_result",
+              "scientific_purpose": "Read a stored 16S microbiome workflow result without re-submitting to a provider.",
+              "params_schema_property_names": [
+                "run_id"
+              ]
+            },
+            {
+              "id": "protein.get_domain_details",
+              "scientific_purpose": "Inspect a stored protein domain, family or site with its genuine coordinates and evidence.",
+              "params_schema_property_names": [
+                "run_id",
+                "accession"
+              ]
+            }
+          ],
+          "catalog_limitations": [
+            "Uses the existing public /api/ai/requests -> approve -> BLAST path with a single-use consent token for external egress. No new execution was added in M7.4.",
+            "Evidence: docs/M7_3_PHYLOGENETICS_WORKFLOW_REPORT.md. A real MAFFT job executed once historically; an existing succeeded Galaxy MAFFT job can now be resumed by provider job id through the approval-gated /api/ai/workflows/phylo/run flow (rea",
+            "A real MAFFT → IQ-TREE path is executable through the existing approval flow with live-discovered tool ids/versions; end-to-end completion is not verified here.",
+            "No production-readiness claim is made for the remote phylogenetics path.",
+            "Validation accepts the IUPAC DNA alphabet; ambiguous bases are not resolved into a single nucleotide."
+          ],
+          "result_observations": [
+            "Stored result status: succeeded",
+            "Stored result sample count: 34",
+            "Stored result ASV/feature count: 702",
+            "Stored result assignable reads: 134820",
+            "Stored result representative sequence count: 702",
+            "Stored alpha diversity (Shannon) for L1S105: 2.630248",
+            "Stored observed features for L1S105: 60",
+            "Stored alpha diversity (Shannon) for L1S140: 2.625563",
+            "Stored observed features for L1S140: 62",
+            "Stored alpha diversity (Shannon) for L1S208: 3.09656",
+            "Stored observed features for L1S208: 82",
+            "Stored alpha diversity (Shannon) for L1S257: 3.230905",
+            "Stored observed features for L1S257: 74",
+            "Stored alpha diversity (Shannon) for L1S281: 3.169583",
+            "Stored observed features for L1S281: 69",
+            "Stored alpha diversity samples reported: 34",
+            "Stored beta diversity metric: bray_curtis",
+            "Stored beta diversity samples reported: 34",
+            "Stored beta diversity (bray_curtis) between L1S105 and L1S140: 0.684022",
+            "Stored PCoA PC1 variance explained: 0.506088",
+            "Stored PCoA PC2 variance explained: 0.344931",
+            "Stored PCoA PC3 variance explained: 0.148981",
+            "Stored PCoA coordinate for L1S105 on PC1: -0.507929",
+            "Stored PCoA coordinate for L1S105 on PC2: -0.136663",
+            "Stored PCoA coordinate for L1S105 on PC3: 0.293752",
+            "Stored PCoA coordinate for L1S140 on PC1: -0.506553",
+            "Stored PCoA coordinate for L1S140 on PC2: -0.138179",
+            "Stored PCoA coordinate for L1S140 on PC3: -0.235224",
+            "Stored PCoA coordinate for L1S208 on PC1: -0.499894",
+            "Stored PCoA coordinate for L1S208 on PC2: -0.141479"
+          ],
+          "notice": "This context was supplied by owner-scoped server APIs (/api/assistant/context and /api/tools/catalog) and is metadata only. It is not a measurement, a scientific result, an approval or a consent grant.",
+          "result_context_note": "Only bounded scalar fields of a genuine stored result were supplied. No result body was sent."
+        },
+        "context_sources": [
+          "/api/assistant/context",
+          "/api/tools/catalog",
+          "/api/assistant/interpret"
+        ],
+        "context_chars": 5933,
+        "context_truncated": true,
+        "catalog_version": "1.0.0-m7.4",
+        "validation": {
+          "valid": null,
+          "model_response_received": false,
+          "errors": [
+            "No provider budget is available. No response was generated."
+          ],
+          "rejected_tools": [],
+          "rejected_params": [],
+          "rejected_sources": [],
+          "ungrounded_observations_count": 0,
+          "catalog_version": "1.0.0-m7.4",
+          "provider_reason": "budget_unknown"
+        },
+        "plan": {
+          "status": "incomplete",
+          "question_kind": "result_interpretation",
+          "association_blocked": false,
+          "explicit_identification": false,
+          "objective": "Deterministic catalog plan for a result_interpretation question",
+          "dataset_id": null,
+          "steps": [],
+          "tool_recommendations": [],
+          "required_inputs": [
+            "A more specific research objective and owned inputs"
+          ],
+          "clarifying_questions": [
+            "Please clarify the task: do you want FASTA validation/statistics (for example 'profile my FASTA' or 'check GC content'), or taxonomic identification (which needs BLAST hits and a local database)?"
+          ],
+          "limitations": [
+            "Project-aware research guidance; no scientific value is invented and nothing is executed by these endpoints. Scientific values come only from owner-scoped project DTOs and genuine stored results; no measurement is inferred from a question. Model-generated phrasing, when a provider is explicitly enabled, is unverified and is not scientific evidence, approval or consent; plans require the existing approval UI and external egress requires separate scoped consent.",
+            "Nothing was submitted, approved or executed. Approval happens only through the existing plan approval UI; external egress needs separate, scoped, short-lived consent. A model message is never approval or consent."
+          ],
+          "expected_outputs": [],
+          "evidence_basis": {
+            "project_id": "proj_e4134ba43ad66189",
+            "dataset_id": null,
+            "catalog_version": "1.0.0-m7.4",
+            "context_sources": [
+              "/api/assistant/context",
+              "/api/tools/catalog",
+              "/api/assistant/interpret"
+            ]
+          },
+          "execution": {
+            "submitted": false,
+            "requires_approval": true,
+            "consent_required": false,
+            "approval_via": "existing plan approval UI",
+            "approval_endpoint_hint": "/api/ai/plans/:id/approve",
+            "notice": "Nothing was submitted, approved or executed. Approval happens only through the existing plan approval UI; external egress needs separate, scoped, short-lived consent. A model message is never approval or consent."
+          }
+        },
+        "execution": {
+          "submitted": false,
+          "requires_approval": true,
+          "consent_required": false,
+          "approval_via": "existing plan approval UI",
+          "approval_endpoint_hint": "/api/ai/plans/:id/approve",
+          "notice": "Nothing was submitted, approved or executed. Approval happens only through the existing plan approval UI; external egress needs separate, scoped, short-lived consent. A model message is never approval or consent."
+        }
+      },
+      "auth_ok": null,
+      "provider": "ninerouter",
+      "generated_at": "2026-12-02T16:49:34.985Z",
+      "notice": "AI chat is unavailable: no authorized model provider is configured for this deployment."
+    }
+  },
+  "orch_output_excerpt": "Deterministic app state Deterministic / server-verified\n\nPlan status: incomplete · question kind: result_interpretation · catalog: 1.0.0-m7.4\n\nNothing was submitted, approved or executed. Approval happens only through the existing plan approval UI; external egress needs separate, scoped, short-lived consent. A model message is never approval or consent.\n\nCONTEXT SOURCES (OWNER-SCOPED SERVER APIS)\n/api/assistant/context\n/api/tools/catalog\n/api/assistant/interpret\nPROJECT METADATA CONSIDERED\nproject.id:\nproj_e4134ba43ad66189\nproject.name:\nAssistant QA 2026-12-02T164924772Z\nproject.status:\nactive\ndataset_count:\n0\nrun_count:\n0\nBOUNDED STORED-RESULT OBSERVATIONS\nStored result status: succeeded\nStored result sample count: 34\nStored result ASV/feature count: 702\nStored result assignable reads: 134820\nStored result representative sequence count: 702\nStored alpha diversity (Shannon) for L1S105: 2.630248\nStored observed features for L1S105: 60\nStored alpha diversity (Shannon) for L1S140: 2.625563\nStored observed features for L1S140: 62\nStored alpha diversity (Shannon) for L1S208: 3.09656\nStored observed features for L1S208: 82\nStored alpha diversity (Shannon) for L1S257: 3.230905\n\nOnly bounded scalar fields of a genuine stored result were supplied. No result body was sent.\n\nServer and catalog facts only. Model-authored rationale, assumptions and evidence notes appear in the unverified card.\n\nNo executable step was proposed. Clarify the question or supply the missing inputs.\n\nREQUIRED INPUTS\nA more specific research objective and owned inputs\nLIMITATIONS\nProject-aware research guidance; no scientific value is invented and nothing is executed by these endpoints. Scientific values come only from owner-scoped project DTOs and genuine stored results; no measurement is inferred from a ",
+  "generated_excerpt": "null",
+  "exactly_one_inference_request": true,
+  "inference_total": 1,
+  "generated": false,
+  "allPass": false,
+  "finishedAt": "2026-12-02T16:49:32.917Z"
+}
