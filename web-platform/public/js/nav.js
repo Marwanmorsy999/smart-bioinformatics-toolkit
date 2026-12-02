@@ -40,12 +40,10 @@
       ["history.html", "Research history", "history.html"]
     ];
     const analysisItems = [
-      ["index.html#tools", "Sequence tools", "index.html"],
       ["16s.html", "16S identification", "16s.html"],
       ["protein.html", "Protein annotation", "protein.html"],
       ["phylo.html", "Phylogenetics", "phylo.html"],
-      ["microbiome.html", "Microbiome analysis", "microbiome.html"],
-      ["ai.html", "AI research workflow", "ai.html"]
+      ["microbiome.html", "Microbiome analysis", "microbiome.html"]
     ];
     const primaryItems = [
       ["microbiome-studio.html", "Results", "microbiome-studio.html"],
@@ -65,6 +63,7 @@
     function makeGroup(label, items) {
       const group = document.createElement("details");
       group.className = "nav-more nav-group";
+      group.dataset.navGroup = label.toLowerCase();
 
       const summary = document.createElement("summary");
       summary.textContent = label;
@@ -115,7 +114,13 @@
       header.dataset.navOpen = String(open);
       toggle.setAttribute("aria-expanded", String(open));
       toggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
-      if (!open) nav.querySelectorAll("details[open]").forEach(function (item) { item.open = false; });
+      if (!open) {
+        nav.querySelectorAll("details[open]").forEach(function (item) { item.open = false; });
+      } else if (!isDesktop()) {
+        // Surface project navigation immediately on mobile, including History.
+        const workspaceGroup = nav.querySelector('details.nav-group[data-nav-group="workspace"]');
+        if (workspaceGroup) workspaceGroup.open = true;
+      }
     }
 
     // Mark current page once, without disturbing explicit markings.
