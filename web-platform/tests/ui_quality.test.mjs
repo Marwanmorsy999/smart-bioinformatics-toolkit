@@ -196,7 +196,7 @@ test("research assistant uses one conversation canvas with compact context contr
   assert.doesNotMatch(html, /class="ra-storage-note"/);
   assert.match(html, /class="ra-visually-hidden"/);
   assert.match(systemCss, /\.ra-page \.ra-sidebar\s*\{[^}]*border-right/);
-  assert.match(systemCss, /\.ra-page \.ra-panel\s*\{[^}]*background: transparent/);
+  assert.match(systemCss, /\.ra-page \.ra-sidebar,\s*\.ra-page \.ra-panel\s*\{[^}]*background: transparent/);
   assert.match(systemCss, /\.ra-page \.ra-timeline-note\s*\{[^}]*text-align: center/);
 });
 
