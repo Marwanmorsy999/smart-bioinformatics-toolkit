@@ -17,6 +17,23 @@ import { normalizeProviderError, PROVIDER_IDS, OPERATIONS, EXECUTION_MODE } from
 // Strict zero-cost routing gate for 9Router; server-only env, never request data.
 import { zeroCostGate, ZERO_COST_REASON, ZERO_COST_MESSAGE } from "../../../providers/ninerouter/zero-cost.js";
 
+// Cache-key component. `enabled` + the EXACT zero-cost gate are part of the
+// key so a cached health/capability result is NEVER reused when any gate
+// input changes (gate opened -> closed or vice versa). No stale `available`.
+export function providerGateCacheKey(env, providerId) {
+  if (providerId !== "ninerouter") return "n/a";
+  const gate = zeroCostGate(env);
+  return [
+    `enabled=${env?.NINEROUTER_ENABLED === "true"}`,
+    `model=${String(env?.NINEROUTER_MODEL ?? "")}`,
+    `verified=${gate.checks.zero_cost_verified}`,
+    `policy=${gate.checks.zero_cost_policy}`,
+    `model_auto=${gate.checks.model_auto}`,
+    `satisfied=${gate.satisfied}`,
+    `base=${String(env?.NINEROUTER_BASE_URL ?? "")}`
+  ].join(",");
+}
+
 export {
   jsonResponse, errorResponse, preflightResponse, methodError, requireMethod,
   readJsonBody, audit, nowIso, safeString, isPublicId, PROVIDER_IDS, OPERATIONS,
@@ -99,7 +116,7 @@ export function getGovernor(env) {
 }
 
 export function getRegistry(env, deps = {}) {
-  const key = `${String(env?.GALAXY_BASE_URL ?? "")}|${String(env?.SMARTSBIO_BASE_URL ?? "")}|${String(env?.NINEROUTER_BASE_URL ?? "")}`;
+  const key = `${String(env?.GALAXY_BASE_URL ?? "")}|${String(env?.SMARTSBIO_BASE_URL ?? "")}|${String(env?.NINEROUTER_BASE_URL ?? "")}|${providerGateCacheKey(env, "ninerouter")}`;
   const cached = registryCache.get(key);
   if (cached) return cached.registry;
   const registry = createRegistry(env, deps);
@@ -110,11 +127,18 @@ export function getRegistry(env, deps = {}) {
 // Capability discovery is metadata-only and cached briefly so the UI never
 // triggers uploads or repeated network calls merely to list tools.
 export async function getCachedCapabilities(registry, providerId, env) {
-  const key = `${providerId}|${String(env?.GALAXY_BASE_URL ?? "")}|${String(env?.NINEROUTER_BASE_URL ?? "")}`;
+  const key = `${providerId}|${String(env?.GALAXY_BASE_URL ?? "")}|${String(env?.NINEROUTER_BASE_URL ?? "")}|${providerGateCacheKey(env, providerId)}`;
+  // Never reuse a cached `available` when the zero-cost gate is not currently
+  // satisfied; fail closed with no discovery and no stale tools.
+  if (providerId === "ninerouter" && !zeroCostGate(env).satisfied) {
+    return { provider: providerId, availability: "unavailable", reason: ZERO_COST_REASON, operations: [], tools: [], workflows: [], discovery_mode: "unavailable", executable: false };
+  }
   const hit = registryCache.get(`caps:${key}`);
   if (hit && Date.now() - hit.at < CAPABILITIES_TTL_MS) return hit.value;
   const provider = registry.getProvider(providerId);
-  const value = provider ? await provider.getCapabilities({ fetch: env?.FETCH_IMPL }) : null;
+  // Pass current server env so the adapter re-checks the gate on this call;
+  // never reuse a stale cached `available`.
+  const value = provider ? await provider.getCapabilities({ fetch: env?.FETCH_IMPL, env }) : null;
   registryCache.set(`caps:${key}`, { value, at: Date.now() });
   return value;
 }
@@ -122,10 +146,15 @@ export async function getCachedCapabilities(registry, providerId, env) {
 // Health checks are cached briefly so a list request cannot trigger repeated
 // live calls to every provider.
 export async function getCachedHealth(provider, id, env) {
-  const key = `health:${id}|${String(env?.GALAXY_BASE_URL ?? "")}|${String(env?.NINEROUTER_BASE_URL ?? "")}`;
+  const key = `health:${id}|${String(env?.GALAXY_BASE_URL ?? "")}|${String(env?.NINEROUTER_BASE_URL ?? "")}|${providerGateCacheKey(env, id)}`;
+  // Never reuse cached health/available when the zero-cost gate is not
+  // currently satisfied; no network call, honest blocked result.
+  if (id === "ninerouter" && !zeroCostGate(env).satisfied) {
+    return { provider: id, ok: false, status: "unavailable", reason: ZERO_COST_REASON, available: false, error: null };
+  }
   const hit = registryCache.get(key);
   if (hit && Date.now() - hit.at < 60 * 1000) return hit.value;
-  const value = await provider.healthCheck({ fetch: env?.FETCH_IMPL });
+  const value = await provider.healthCheck({ fetch: env?.FETCH_IMPL, env });
   registryCache.set(key, { value, at: Date.now() });
   return value;
 }
