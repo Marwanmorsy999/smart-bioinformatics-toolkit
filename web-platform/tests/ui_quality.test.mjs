@@ -150,7 +150,7 @@ test("mock Worker mode is labelled in the badge and chip and styled as a warning
 
 
 test("homepage has a floating assistant entry and sequence tool instructions", () => {
-  assert.match(indexHtml, /class="floating-assistant" href="research-assistant\\.html"/);
+  assert.ok(indexHtml.includes('class="floating-assistant" href="research-assistant.html"'));
   assert.match(indexHtml, /id="sequence-guide-title"/);
   assert.match(indexHtml, /Choose the alphabet/);
   assert.match(indexHtml, /Review and export/);
@@ -178,6 +178,6 @@ test("research assistant is organized as a dashboard with advanced controls tuck
   assert.match(html, /class="ra-advanced-tools"/);
   assert.match(html, /class="ra-advanced-planner"/);
   assert.match(html, /id="ra-suggested-title">Start with a research task/);
-  assert.match(js, /const disclosure = dom\\.ask\\.closest\\("details"\\);/);
-  assert.match(js, /dom\\.runId\\.focus\\(\\);/);
+  assert.ok(js.includes('const disclosure = dom.ask.closest("details");'));
+  assert.ok(js.includes("dom.runId.focus();"));
 });
