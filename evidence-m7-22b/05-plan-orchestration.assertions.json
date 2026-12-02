@@ -5,7 +5,7 @@
     "height": 900
   },
   "note": "M7.22B plan + orchestration (provider disabled)",
-  "captured_at": "2026-11-30T01:28:23.580Z",
+  "captured_at": "2026-12-01T23:57:25.317Z",
   "assertions": [
     {
       "name": "reason_status",

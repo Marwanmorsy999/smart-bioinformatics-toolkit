@@ -167,6 +167,9 @@ async function setup() {
     BLAST_DB: {}, AI_AGENT_TOKEN: OPERATOR_TOKEN, FETCH_IMPL: fetchImpl,
     NINEROUTER_ENABLED: "true", NINEROUTER_BASE_URL: "https://router.invalid/v1",
     NINEROUTER_API_KEY: "mock-key-only-for-tests", NINEROUTER_TIMEOUT: "1",
+    NINEROUTER_MODEL: "auto",
+    // Strict zero-cost gate synthesis for offline labelled doubles only.
+    NINEROUTER_ZERO_COST_VERIFIED: "true", NINEROUTER_ZERO_COST_POLICY: "zero-cost-only",
     GALAXY_ENABLED: "true", SMARTSBIO_ENABLED: "false"
   };
   const sessionA = await humanSession(envA, { origin: ORIGIN, label: "m7211-owner-a" });

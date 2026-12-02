@@ -107,6 +107,8 @@ function routerEnv(fetchImpl, overrides = {}) {
     BETTER_AUTH_SECRET: AUTH_ENV.BETTER_AUTH_SECRET,
     NINEROUTER_ENABLED: "true", NINEROUTER_BASE_URL: ROUTER_BASE,
     NINEROUTER_API_KEY: ROUTER_KEY, NINEROUTER_MODEL: "auto",
+    // Strict zero-cost gate (offline synthesis; fetch is mocked, no inference).
+    NINEROUTER_ZERO_COST_VERIFIED: "true", NINEROUTER_ZERO_COST_POLICY: "zero-cost-only",
     NINEROUTER_TIMEOUT: "5", FETCH_IMPL: fetchImpl, ...overrides
   };
 }

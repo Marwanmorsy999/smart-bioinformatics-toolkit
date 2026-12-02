@@ -573,6 +573,41 @@ $("ws-archive").addEventListener("click", async () => {
   }
 });
 
+// Activation: the backend exposes POST /api/workspace/projects/:id/activate
+// (owner-checked + audited). Surface it in the UI so an archived project can
+// be restored to active; hidden while the project is already active. Inserted
+// once as frontend JS only; no styling is added. Local mode mirrors archive.
+{
+  const archiveButton = $("ws-archive");
+  if (archiveButton && !$("ws-activate")) {
+    const activate = document.createElement("button");
+    activate.id = "ws-activate";
+    activate.type = "button";
+    activate.textContent = "Activate project";
+    activate.hidden = true;
+    archiveButton.insertAdjacentElement("afterend", activate);
+    activate.addEventListener("click", async () => {
+      if (!currentProject) return;
+      try {
+        if (serverMode()) {
+          await api(`/api/workspace/projects/${encodeURIComponent(currentProject)}/activate`, { method: "POST" });
+        } else {
+          const project = local.projects.find((entry) => entry.id === currentProject);
+          if (project) {
+            project.status = "active";
+            project.updated_at = nowIso();
+          }
+          saveLocalState();
+        }
+        await loadProjects();
+        setStatus("Project activated. No analysis was executed.");
+      } catch (error) {
+        setStatus(`Activate failed: ${error.message}`);
+      }
+    });
+  }
+}
+
 // ------------------------------------------------------------ project view
 
 async function openProject(id) {
@@ -614,6 +649,9 @@ function renderProject(project) {
   $("ws-detail-meta").textContent = `Status: ${project.status ?? "active"} · Scientific objective: ${project.scientific_objective ?? "not recorded"}`;
   renderOverview(project);
   $("ws-edit-form").hidden = false;
+  // Reveal activation only for an archived project; hide it when active.
+  const activateButton = $("ws-activate");
+  if (activateButton) activateButton.hidden = (project.status ?? "active") !== "archived";
   $("ws-edit-name").value = project.name ?? "";
   $("ws-edit-description").value = project.description ?? "";
   $("ws-edit-objective").value = project.scientific_objective ?? "";

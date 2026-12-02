@@ -5,7 +5,7 @@
     "height": 900
   },
   "note": "M7.22B cross-owner boundary (second human session)",
-  "captured_at": "2026-11-30T01:28:32.206Z",
+  "captured_at": "2026-12-01T23:57:32.608Z",
   "assertions": [
     {
       "name": "workflow_status",

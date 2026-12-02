@@ -172,6 +172,43 @@ test("PAGE: genuine evidence renders viewer, table, report, exports and detail o
   await context.close();
 });
 
+test("PAGE: artifact export emits a real download; object URL revoked asynchronously", async () => {
+  const server = await genuineServerRun();
+  context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+  await installStubs(server);
+  const page = await context.newPage();
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(PROTEIN_PAGE);
+  await page.fill("#protein-fasta-text", fasta);
+  await page.click("#protein-plan");
+  await page.waitForFunction(() => !document.getElementById("protein-annotate").disabled);
+  await page.click("#protein-annotate");
+  await page.waitForSelector("#protein-evidence:not([hidden])");
+  assert.ok(await page.locator("#protein-downloads button").count() >= 1, "at least one stored artifact is offered");
+  // Track revocation timing without changing behaviour.
+  await page.evaluate(() => {
+    window.__revoked = [];
+    const original = URL.revokeObjectURL.bind(URL);
+    URL.revokeObjectURL = (url) => { window.__revoked.push(url); return original(url); };
+  });
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator("#protein-downloads button").first().click();
+  const download = await downloadPromise;
+  // A genuine, non-empty artifact file is emitted...
+  assert.ok(download.suggestedFilename(), "download has a filename");
+  // ...checksum against the stored artifact is still verified...
+  assert.match(await page.locator("#protein-checksums").innerText(), /SHA-256 MATCHES/);
+  // ...object URL is NOT revoked synchronously during the click (would abort
+  // the download in some browsers); revocation is deferred.
+  assert.equal(await page.evaluate(() => window.__revoked.length), 0,
+    "revokeObjectURL must not run synchronously inside click");
+  await page.waitForFunction(() => window.__revoked.length >= 1, null, { timeout: 5000 });
+  // No leftover anchor element appended to the document body.
+  assert.equal(await page.evaluate(() => document.body.querySelectorAll("a[download]").length), 0);
+  await page.close();
+  await context.close();
+});
+
 test("HISTORY: protein filter and reopen render from server recovery, not browser memory", async () => {
   const server = await genuineServerRun();
   context = await browser.newContext({ viewport: { width: 1280, height: 800 } });

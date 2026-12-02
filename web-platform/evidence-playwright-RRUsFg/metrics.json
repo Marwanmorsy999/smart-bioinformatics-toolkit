@@ -1,0 +1,963 @@
+{
+  "generatedAt": "2026-12-01T23:45:01.548Z",
+  "baseUrl": "http://127.0.0.1:4173",
+  "evidenceDir": "D:\\DevCache\\Temp\\opencode\\smart-bio-staging-work\\web-platform\\evidence-playwright-RRUsFg",
+  "pages": [
+    "index.html",
+    "workbench.html",
+    "research-assistant.html",
+    "microbiome-studio.html",
+    "phylo.html",
+    "protein.html",
+    "16s.html"
+  ],
+  "viewports": [
+    {
+      "name": "desktop",
+      "width": 1440,
+      "height": 900,
+      "isMobile": false,
+      "deviceScaleFactor": 1
+    },
+    {
+      "name": "mobile",
+      "width": 390,
+      "height": 844,
+      "isMobile": true,
+      "deviceScaleFactor": 1
+    }
+  ],
+  "screenshotCount": 14,
+  "resultCount": 14,
+  "overallPass": true,
+  "horizontalOverflowCount": 0,
+  "appCodeConsoleErrorCount": 0,
+  "pageErrorCount": 0,
+  "localWorkerApi404Count": 12,
+  "localWorkerApi404s": [
+    {
+      "pageName": "workbench.html",
+      "viewport": "desktop",
+      "url": "http://127.0.0.1:4173/api/auth/get-session",
+      "status": 404,
+      "method": "GET",
+      "resourceType": "fetch"
+    },
+    {
+      "pageName": "workbench.html",
+      "viewport": "mobile",
+      "url": "http://127.0.0.1:4173/api/auth/get-session",
+      "status": 404,
+      "method": "GET",
+      "resourceType": "fetch"
+    },
+    {
+      "pageName": "research-assistant.html",
+      "viewport": "desktop",
+      "url": "http://127.0.0.1:4173/api/assistant/identity",
+      "status": 404,
+      "method": "GET",
+      "resourceType": "fetch"
+    },
+    {
+      "pageName": "research-assistant.html",
+      "viewport": "desktop",
+      "url": "http://127.0.0.1:4173/api/assistant/status",
+      "status": 404,
+      "method": "GET",
+      "resourceType": "fetch"
+    },
+    {
+      "pageName": "research-assistant.html",
+      "viewport": "desktop",
+      "url": "http://127.0.0.1:4173/api/workspace/projects",
+      "status": 404,
+      "method": "GET",
+      "resourceType": "fetch"
+    },
+    {
+      "pageName": "research-assistant.html",
+      "viewport": "desktop",
+      "url": "http://127.0.0.1:4173/api/assistant/orchestration/status",
+      "status": 404,
+      "method": "GET",
+      "resourceType": "fetch"
+    },
+    {
+      "pageName": "research-assistant.html",
+      "viewport": "mobile",
+      "url": "http://127.0.0.1:4173/api/assistant/identity",
+      "status": 404,
+      "method": "GET",
+      "resourceType": "fetch"
+    },
+    {
+      "pageName": "research-assistant.html",
+      "viewport": "mobile",
+      "url": "http://127.0.0.1:4173/api/assistant/status",
+      "status": 404,
+      "method": "GET",
+      "resourceType": "fetch"
+    },
+    {
+      "pageName": "research-assistant.html",
+      "viewport": "mobile",
+      "url": "http://127.0.0.1:4173/api/assistant/orchestration/status",
+      "status": 404,
+      "method": "GET",
+      "resourceType": "fetch"
+    },
+    {
+      "pageName": "research-assistant.html",
+      "viewport": "mobile",
+      "url": "http://127.0.0.1:4173/api/workspace/projects",
+      "status": 404,
+      "method": "GET",
+      "resourceType": "fetch"
+    },
+    {
+      "pageName": "microbiome-studio.html",
+      "viewport": "desktop",
+      "url": "http://127.0.0.1:4173/api/ai/workflows/microbiome/result?run_id=job_a8817e35d7534d98",
+      "status": 404,
+      "method": "GET",
+      "resourceType": "fetch"
+    },
+    {
+      "pageName": "microbiome-studio.html",
+      "viewport": "mobile",
+      "url": "http://127.0.0.1:4173/api/ai/workflows/microbiome/result?run_id=job_a8817e35d7534d98",
+      "status": 404,
+      "method": "GET",
+      "resourceType": "fetch"
+    }
+  ],
+  "results": [
+    {
+      "pageName": "index.html",
+      "pageUrl": "http://127.0.0.1:4173/index.html",
+      "viewport": "desktop",
+      "viewportWidth": 1440,
+      "viewportHeight": 900,
+      "isMobile": false,
+      "deviceScaleFactor": 1,
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\smart-bio-staging-work\\web-platform\\evidence-playwright-RRUsFg\\index-desktop-1440x900.png",
+      "screenshotBytes": 30307,
+      "screenshotCreated": true,
+      "title": "Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "horizontalOverflow": false,
+      "overflowXAmount": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "docScrollWidth": 1440,
+      "docClientWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "bodyClientWidth": 1440,
+      "scrollHeight": 4152,
+      "offendingElements": [],
+      "metricError": null,
+      "consoleMessages": [],
+      "consoleErrorCount": 0,
+      "appCodeConsoleErrors": [],
+      "nonNoiseConsoleErrors": [],
+      "pageErrors": [],
+      "requestFailures": [],
+      "httpErrors": [],
+      "otherHttpErrors": [],
+      "localWorkerApi404s": [],
+      "localWorkerApi404Count": 0,
+      "pass": true
+    },
+    {
+      "pageName": "index.html",
+      "pageUrl": "http://127.0.0.1:4173/index.html",
+      "viewport": "mobile",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "isMobile": true,
+      "deviceScaleFactor": 1,
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\smart-bio-staging-work\\web-platform\\evidence-playwright-RRUsFg\\index-mobile-390x844.png",
+      "screenshotBytes": 14530,
+      "screenshotCreated": true,
+      "title": "Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "horizontalOverflow": false,
+      "overflowXAmount": 0,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "docScrollWidth": 390,
+      "docClientWidth": 390,
+      "bodyScrollWidth": 390,
+      "bodyClientWidth": 390,
+      "scrollHeight": 6939,
+      "offendingElements": [],
+      "metricError": null,
+      "consoleMessages": [],
+      "consoleErrorCount": 0,
+      "appCodeConsoleErrors": [],
+      "nonNoiseConsoleErrors": [],
+      "pageErrors": [],
+      "requestFailures": [],
+      "httpErrors": [],
+      "otherHttpErrors": [],
+      "localWorkerApi404s": [],
+      "localWorkerApi404Count": 0,
+      "pass": true
+    },
+    {
+      "pageName": "workbench.html",
+      "pageUrl": "http://127.0.0.1:4173/workbench.html",
+      "viewport": "desktop",
+      "viewportWidth": 1440,
+      "viewportHeight": 900,
+      "isMobile": false,
+      "deviceScaleFactor": 1,
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\smart-bio-staging-work\\web-platform\\evidence-playwright-RRUsFg\\workbench-desktop-1440x900.png",
+      "screenshotBytes": 25885,
+      "screenshotCreated": true,
+      "title": "Research workbench — Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "horizontalOverflow": false,
+      "overflowXAmount": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "docScrollWidth": 1440,
+      "docClientWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "bodyClientWidth": 1440,
+      "scrollHeight": 900,
+      "offendingElements": [],
+      "metricError": null,
+      "consoleMessages": [
+        {
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 404 (File not found)",
+          "location": {
+            "url": "http://127.0.0.1:4173/api/auth/get-session",
+            "line": 0,
+            "column": 0,
+            "lineNumber": 0,
+            "columnNumber": 0
+          }
+        }
+      ],
+      "consoleErrorCount": 1,
+      "appCodeConsoleErrors": [],
+      "nonNoiseConsoleErrors": [],
+      "pageErrors": [],
+      "requestFailures": [],
+      "httpErrors": [
+        {
+          "url": "http://127.0.0.1:4173/api/auth/get-session",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        }
+      ],
+      "otherHttpErrors": [],
+      "localWorkerApi404s": [
+        {
+          "url": "http://127.0.0.1:4173/api/auth/get-session",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        }
+      ],
+      "localWorkerApi404Count": 1,
+      "pass": true
+    },
+    {
+      "pageName": "workbench.html",
+      "pageUrl": "http://127.0.0.1:4173/workbench.html",
+      "viewport": "mobile",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "isMobile": true,
+      "deviceScaleFactor": 1,
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\smart-bio-staging-work\\web-platform\\evidence-playwright-RRUsFg\\workbench-mobile-390x844.png",
+      "screenshotBytes": 14942,
+      "screenshotCreated": true,
+      "title": "Research workbench — Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "horizontalOverflow": false,
+      "overflowXAmount": 0,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "docScrollWidth": 390,
+      "docClientWidth": 390,
+      "bodyScrollWidth": 390,
+      "bodyClientWidth": 390,
+      "scrollHeight": 1107,
+      "offendingElements": [],
+      "metricError": null,
+      "consoleMessages": [
+        {
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 404 (File not found)",
+          "location": {
+            "url": "http://127.0.0.1:4173/api/auth/get-session",
+            "line": 0,
+            "column": 0,
+            "lineNumber": 0,
+            "columnNumber": 0
+          }
+        }
+      ],
+      "consoleErrorCount": 1,
+      "appCodeConsoleErrors": [],
+      "nonNoiseConsoleErrors": [],
+      "pageErrors": [],
+      "requestFailures": [],
+      "httpErrors": [
+        {
+          "url": "http://127.0.0.1:4173/api/auth/get-session",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        }
+      ],
+      "otherHttpErrors": [],
+      "localWorkerApi404s": [
+        {
+          "url": "http://127.0.0.1:4173/api/auth/get-session",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        }
+      ],
+      "localWorkerApi404Count": 1,
+      "pass": true
+    },
+    {
+      "pageName": "research-assistant.html",
+      "pageUrl": "http://127.0.0.1:4173/research-assistant.html",
+      "viewport": "desktop",
+      "viewportWidth": 1440,
+      "viewportHeight": 900,
+      "isMobile": false,
+      "deviceScaleFactor": 1,
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\smart-bio-staging-work\\web-platform\\evidence-playwright-RRUsFg\\research-assistant-desktop-1440x900.png",
+      "screenshotBytes": 31040,
+      "screenshotCreated": true,
+      "title": "Research assistant · Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "horizontalOverflow": false,
+      "overflowXAmount": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "docScrollWidth": 1440,
+      "docClientWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "bodyClientWidth": 1440,
+      "scrollHeight": 1954,
+      "offendingElements": [],
+      "metricError": null,
+      "consoleMessages": [
+        {
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 404 (File not found)",
+          "location": {
+            "url": "http://127.0.0.1:4173/api/assistant/identity",
+            "line": 0,
+            "column": 0,
+            "lineNumber": 0,
+            "columnNumber": 0
+          }
+        },
+        {
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 404 (File not found)",
+          "location": {
+            "url": "http://127.0.0.1:4173/api/assistant/status",
+            "line": 0,
+            "column": 0,
+            "lineNumber": 0,
+            "columnNumber": 0
+          }
+        },
+        {
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 404 (File not found)",
+          "location": {
+            "url": "http://127.0.0.1:4173/api/workspace/projects",
+            "line": 0,
+            "column": 0,
+            "lineNumber": 0,
+            "columnNumber": 0
+          }
+        },
+        {
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 404 (File not found)",
+          "location": {
+            "url": "http://127.0.0.1:4173/api/assistant/orchestration/status",
+            "line": 0,
+            "column": 0,
+            "lineNumber": 0,
+            "columnNumber": 0
+          }
+        }
+      ],
+      "consoleErrorCount": 4,
+      "appCodeConsoleErrors": [],
+      "nonNoiseConsoleErrors": [],
+      "pageErrors": [],
+      "requestFailures": [],
+      "httpErrors": [
+        {
+          "url": "http://127.0.0.1:4173/api/assistant/identity",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        },
+        {
+          "url": "http://127.0.0.1:4173/api/assistant/status",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        },
+        {
+          "url": "http://127.0.0.1:4173/api/workspace/projects",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        },
+        {
+          "url": "http://127.0.0.1:4173/api/assistant/orchestration/status",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        }
+      ],
+      "otherHttpErrors": [],
+      "localWorkerApi404s": [
+        {
+          "url": "http://127.0.0.1:4173/api/assistant/identity",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        },
+        {
+          "url": "http://127.0.0.1:4173/api/assistant/status",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        },
+        {
+          "url": "http://127.0.0.1:4173/api/workspace/projects",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        },
+        {
+          "url": "http://127.0.0.1:4173/api/assistant/orchestration/status",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        }
+      ],
+      "localWorkerApi404Count": 4,
+      "pass": true
+    },
+    {
+      "pageName": "research-assistant.html",
+      "pageUrl": "http://127.0.0.1:4173/research-assistant.html",
+      "viewport": "mobile",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "isMobile": true,
+      "deviceScaleFactor": 1,
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\smart-bio-staging-work\\web-platform\\evidence-playwright-RRUsFg\\research-assistant-mobile-390x844.png",
+      "screenshotBytes": 16899,
+      "screenshotCreated": true,
+      "title": "Research assistant · Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "horizontalOverflow": false,
+      "overflowXAmount": 0,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "docScrollWidth": 390,
+      "docClientWidth": 390,
+      "bodyScrollWidth": 390,
+      "bodyClientWidth": 390,
+      "scrollHeight": 2986,
+      "offendingElements": [],
+      "metricError": null,
+      "consoleMessages": [
+        {
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 404 (File not found)",
+          "location": {
+            "url": "http://127.0.0.1:4173/api/assistant/identity",
+            "line": 0,
+            "column": 0,
+            "lineNumber": 0,
+            "columnNumber": 0
+          }
+        },
+        {
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 404 (File not found)",
+          "location": {
+            "url": "http://127.0.0.1:4173/api/assistant/status",
+            "line": 0,
+            "column": 0,
+            "lineNumber": 0,
+            "columnNumber": 0
+          }
+        },
+        {
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 404 (File not found)",
+          "location": {
+            "url": "http://127.0.0.1:4173/api/assistant/orchestration/status",
+            "line": 0,
+            "column": 0,
+            "lineNumber": 0,
+            "columnNumber": 0
+          }
+        },
+        {
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 404 (File not found)",
+          "location": {
+            "url": "http://127.0.0.1:4173/api/workspace/projects",
+            "line": 0,
+            "column": 0,
+            "lineNumber": 0,
+            "columnNumber": 0
+          }
+        }
+      ],
+      "consoleErrorCount": 4,
+      "appCodeConsoleErrors": [],
+      "nonNoiseConsoleErrors": [],
+      "pageErrors": [],
+      "requestFailures": [],
+      "httpErrors": [
+        {
+          "url": "http://127.0.0.1:4173/api/assistant/identity",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        },
+        {
+          "url": "http://127.0.0.1:4173/api/assistant/status",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        },
+        {
+          "url": "http://127.0.0.1:4173/api/assistant/orchestration/status",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        },
+        {
+          "url": "http://127.0.0.1:4173/api/workspace/projects",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        }
+      ],
+      "otherHttpErrors": [],
+      "localWorkerApi404s": [
+        {
+          "url": "http://127.0.0.1:4173/api/assistant/identity",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        },
+        {
+          "url": "http://127.0.0.1:4173/api/assistant/status",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        },
+        {
+          "url": "http://127.0.0.1:4173/api/assistant/orchestration/status",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        },
+        {
+          "url": "http://127.0.0.1:4173/api/workspace/projects",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        }
+      ],
+      "localWorkerApi404Count": 4,
+      "pass": true
+    },
+    {
+      "pageName": "microbiome-studio.html",
+      "pageUrl": "http://127.0.0.1:4173/microbiome-studio.html",
+      "viewport": "desktop",
+      "viewportWidth": 1440,
+      "viewportHeight": 900,
+      "isMobile": false,
+      "deviceScaleFactor": 1,
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\smart-bio-staging-work\\web-platform\\evidence-playwright-RRUsFg\\microbiome-studio-desktop-1440x900.png",
+      "screenshotBytes": 26050,
+      "screenshotCreated": true,
+      "title": "Microbiome Results Studio — Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "horizontalOverflow": false,
+      "overflowXAmount": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "docScrollWidth": 1440,
+      "docClientWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "bodyClientWidth": 1440,
+      "scrollHeight": 1005,
+      "offendingElements": [],
+      "metricError": null,
+      "consoleMessages": [
+        {
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 404 (File not found)",
+          "location": {
+            "url": "http://127.0.0.1:4173/api/ai/workflows/microbiome/result?run_id=job_a8817e35d7534d98",
+            "line": 0,
+            "column": 0,
+            "lineNumber": 0,
+            "columnNumber": 0
+          }
+        }
+      ],
+      "consoleErrorCount": 1,
+      "appCodeConsoleErrors": [],
+      "nonNoiseConsoleErrors": [],
+      "pageErrors": [],
+      "requestFailures": [],
+      "httpErrors": [
+        {
+          "url": "http://127.0.0.1:4173/api/ai/workflows/microbiome/result?run_id=job_a8817e35d7534d98",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        }
+      ],
+      "otherHttpErrors": [],
+      "localWorkerApi404s": [
+        {
+          "url": "http://127.0.0.1:4173/api/ai/workflows/microbiome/result?run_id=job_a8817e35d7534d98",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        }
+      ],
+      "localWorkerApi404Count": 1,
+      "pass": true
+    },
+    {
+      "pageName": "microbiome-studio.html",
+      "pageUrl": "http://127.0.0.1:4173/microbiome-studio.html",
+      "viewport": "mobile",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "isMobile": true,
+      "deviceScaleFactor": 1,
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\smart-bio-staging-work\\web-platform\\evidence-playwright-RRUsFg\\microbiome-studio-mobile-390x844.png",
+      "screenshotBytes": 15446,
+      "screenshotCreated": true,
+      "title": "Microbiome Results Studio — Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "horizontalOverflow": false,
+      "overflowXAmount": 0,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "docScrollWidth": 390,
+      "docClientWidth": 390,
+      "bodyScrollWidth": 390,
+      "bodyClientWidth": 390,
+      "scrollHeight": 1570,
+      "offendingElements": [],
+      "metricError": null,
+      "consoleMessages": [
+        {
+          "type": "error",
+          "text": "Failed to load resource: the server responded with a status of 404 (File not found)",
+          "location": {
+            "url": "http://127.0.0.1:4173/api/ai/workflows/microbiome/result?run_id=job_a8817e35d7534d98",
+            "line": 0,
+            "column": 0,
+            "lineNumber": 0,
+            "columnNumber": 0
+          }
+        }
+      ],
+      "consoleErrorCount": 1,
+      "appCodeConsoleErrors": [],
+      "nonNoiseConsoleErrors": [],
+      "pageErrors": [],
+      "requestFailures": [],
+      "httpErrors": [
+        {
+          "url": "http://127.0.0.1:4173/api/ai/workflows/microbiome/result?run_id=job_a8817e35d7534d98",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        }
+      ],
+      "otherHttpErrors": [],
+      "localWorkerApi404s": [
+        {
+          "url": "http://127.0.0.1:4173/api/ai/workflows/microbiome/result?run_id=job_a8817e35d7534d98",
+          "status": 404,
+          "method": "GET",
+          "resourceType": "fetch"
+        }
+      ],
+      "localWorkerApi404Count": 1,
+      "pass": true
+    },
+    {
+      "pageName": "phylo.html",
+      "pageUrl": "http://127.0.0.1:4173/phylo.html",
+      "viewport": "desktop",
+      "viewportWidth": 1440,
+      "viewportHeight": 900,
+      "isMobile": false,
+      "deviceScaleFactor": 1,
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\smart-bio-staging-work\\web-platform\\evidence-playwright-RRUsFg\\phylo-desktop-1440x900.png",
+      "screenshotBytes": 28528,
+      "screenshotCreated": true,
+      "title": "Phylogenetics workflow — Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "horizontalOverflow": false,
+      "overflowXAmount": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "docScrollWidth": 1440,
+      "docClientWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "bodyClientWidth": 1440,
+      "scrollHeight": 1681,
+      "offendingElements": [],
+      "metricError": null,
+      "consoleMessages": [],
+      "consoleErrorCount": 0,
+      "appCodeConsoleErrors": [],
+      "nonNoiseConsoleErrors": [],
+      "pageErrors": [],
+      "requestFailures": [],
+      "httpErrors": [],
+      "otherHttpErrors": [],
+      "localWorkerApi404s": [],
+      "localWorkerApi404Count": 0,
+      "pass": true
+    },
+    {
+      "pageName": "phylo.html",
+      "pageUrl": "http://127.0.0.1:4173/phylo.html",
+      "viewport": "mobile",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "isMobile": true,
+      "deviceScaleFactor": 1,
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\smart-bio-staging-work\\web-platform\\evidence-playwright-RRUsFg\\phylo-mobile-390x844.png",
+      "screenshotBytes": 17642,
+      "screenshotCreated": true,
+      "title": "Phylogenetics workflow — Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "horizontalOverflow": false,
+      "overflowXAmount": 0,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "docScrollWidth": 390,
+      "docClientWidth": 390,
+      "bodyScrollWidth": 390,
+      "bodyClientWidth": 390,
+      "scrollHeight": 2614,
+      "offendingElements": [],
+      "metricError": null,
+      "consoleMessages": [],
+      "consoleErrorCount": 0,
+      "appCodeConsoleErrors": [],
+      "nonNoiseConsoleErrors": [],
+      "pageErrors": [],
+      "requestFailures": [],
+      "httpErrors": [],
+      "otherHttpErrors": [],
+      "localWorkerApi404s": [],
+      "localWorkerApi404Count": 0,
+      "pass": true
+    },
+    {
+      "pageName": "protein.html",
+      "pageUrl": "http://127.0.0.1:4173/protein.html",
+      "viewport": "desktop",
+      "viewportWidth": 1440,
+      "viewportHeight": 900,
+      "isMobile": false,
+      "deviceScaleFactor": 1,
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\smart-bio-staging-work\\web-platform\\evidence-playwright-RRUsFg\\protein-desktop-1440x900.png",
+      "screenshotBytes": 25953,
+      "screenshotCreated": true,
+      "title": "Protein annotation — Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "horizontalOverflow": false,
+      "overflowXAmount": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "docScrollWidth": 1440,
+      "docClientWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "bodyClientWidth": 1440,
+      "scrollHeight": 1684,
+      "offendingElements": [],
+      "metricError": null,
+      "consoleMessages": [],
+      "consoleErrorCount": 0,
+      "appCodeConsoleErrors": [],
+      "nonNoiseConsoleErrors": [],
+      "pageErrors": [],
+      "requestFailures": [],
+      "httpErrors": [],
+      "otherHttpErrors": [],
+      "localWorkerApi404s": [],
+      "localWorkerApi404Count": 0,
+      "pass": true
+    },
+    {
+      "pageName": "protein.html",
+      "pageUrl": "http://127.0.0.1:4173/protein.html",
+      "viewport": "mobile",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "isMobile": true,
+      "deviceScaleFactor": 1,
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\smart-bio-staging-work\\web-platform\\evidence-playwright-RRUsFg\\protein-mobile-390x844.png",
+      "screenshotBytes": 16257,
+      "screenshotCreated": true,
+      "title": "Protein annotation — Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "horizontalOverflow": false,
+      "overflowXAmount": 0,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "docScrollWidth": 390,
+      "docClientWidth": 390,
+      "bodyScrollWidth": 390,
+      "bodyClientWidth": 390,
+      "scrollHeight": 2581,
+      "offendingElements": [],
+      "metricError": null,
+      "consoleMessages": [],
+      "consoleErrorCount": 0,
+      "appCodeConsoleErrors": [],
+      "nonNoiseConsoleErrors": [],
+      "pageErrors": [],
+      "requestFailures": [],
+      "httpErrors": [],
+      "otherHttpErrors": [],
+      "localWorkerApi404s": [],
+      "localWorkerApi404Count": 0,
+      "pass": true
+    },
+    {
+      "pageName": "16s.html",
+      "pageUrl": "http://127.0.0.1:4173/16s.html",
+      "viewport": "desktop",
+      "viewportWidth": 1440,
+      "viewportHeight": 900,
+      "isMobile": false,
+      "deviceScaleFactor": 1,
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\smart-bio-staging-work\\web-platform\\evidence-playwright-RRUsFg\\16s-desktop-1440x900.png",
+      "screenshotBytes": 29054,
+      "screenshotCreated": true,
+      "title": "16S identification · Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "horizontalOverflow": false,
+      "overflowXAmount": 0,
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "docScrollWidth": 1440,
+      "docClientWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "bodyClientWidth": 1440,
+      "scrollHeight": 2333,
+      "offendingElements": [],
+      "metricError": null,
+      "consoleMessages": [],
+      "consoleErrorCount": 0,
+      "appCodeConsoleErrors": [],
+      "nonNoiseConsoleErrors": [],
+      "pageErrors": [],
+      "requestFailures": [],
+      "httpErrors": [],
+      "otherHttpErrors": [],
+      "localWorkerApi404s": [],
+      "localWorkerApi404Count": 0,
+      "pass": true
+    },
+    {
+      "pageName": "16s.html",
+      "pageUrl": "http://127.0.0.1:4173/16s.html",
+      "viewport": "mobile",
+      "viewportWidth": 390,
+      "viewportHeight": 844,
+      "isMobile": true,
+      "deviceScaleFactor": 1,
+      "screenshotPath": "D:\\DevCache\\Temp\\opencode\\smart-bio-staging-work\\web-platform\\evidence-playwright-RRUsFg\\16s-mobile-390x844.png",
+      "screenshotBytes": 17996,
+      "screenshotCreated": true,
+      "title": "16S identification · Smart Bioinformatics AI",
+      "mainDocumentStatus": 200,
+      "navigationError": null,
+      "horizontalOverflow": false,
+      "overflowXAmount": 0,
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "docScrollWidth": 390,
+      "docClientWidth": 390,
+      "bodyScrollWidth": 390,
+      "bodyClientWidth": 390,
+      "scrollHeight": 3486,
+      "offendingElements": [],
+      "metricError": null,
+      "consoleMessages": [],
+      "consoleErrorCount": 0,
+      "appCodeConsoleErrors": [],
+      "nonNoiseConsoleErrors": [],
+      "pageErrors": [],
+      "requestFailures": [],
+      "httpErrors": [],
+      "otherHttpErrors": [],
+      "localWorkerApi404s": [],
+      "localWorkerApi404Count": 0,
+      "pass": true
+    }
+  ]
+}

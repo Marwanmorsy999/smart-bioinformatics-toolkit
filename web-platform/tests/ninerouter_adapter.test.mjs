@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 import { createAdapter, SYSTEM_GUARD } from "../providers/ninerouter/index.js";
 import { AVAILABILITY, DISCOVERY_MODE, JOB_STATUS, OPERATIONS } from "../providers/common/contract.js";
+import { ZERO_COST_ENV } from "./helpers/zero-cost-env.mjs";
 
 const FIXTURES = new URL("./fixtures/providers/ninerouter/", import.meta.url);
 function read(name) {
@@ -28,9 +29,13 @@ function env(overrides = {}) {
     NINEROUTER_ENABLED: "true",
     NINEROUTER_BASE_URL: "https://router.example.invalid/v1",
     NINEROUTER_API_KEY: "mock-key-not-a-real-secret",
-    NINEROUTER_MODEL: models.data[0].id,
+    // Strict zero-cost gate (offline synthesis; no inference).
+    NINEROUTER_ZERO_COST_VERIFIED: ZERO_COST_ENV.NINEROUTER_ZERO_COST_VERIFIED,
+    NINEROUTER_ZERO_COST_POLICY: ZERO_COST_ENV.NINEROUTER_ZERO_COST_POLICY,
     NINEROUTER_TIMEOUT: "5",
-    ...overrides
+    ...overrides,
+    // Server-selected model is exactly `auto` for the zero-cost gate.
+    NINEROUTER_MODEL: "auto"
   };
 }
 function noSleep() { return async () => {}; }
@@ -65,7 +70,7 @@ test("9Router discovers models live and maps them to executable tools", async ()
   const health = await adapter.healthCheck({ fetch: mockFetch(calls), sleep: noSleep() });
   assert.equal(health.ok, true);
   assert.equal(health.status, AVAILABILITY.AVAILABLE);
-  assert.equal(health.selected_model, models.data[0].id);
+  assert.equal(health.selected_model, "auto");
 });
 
 test("9Router chat goes through submitJob, carries the guard and reports token usage", async () => {
@@ -79,7 +84,7 @@ test("9Router chat goes through submitJob, carries the guard and reports token u
   assert.equal(result.output.usage.output_tokens, chat.usage.completion_tokens);
   assert.equal(result.output.usage.total_tokens, chat.usage.total_tokens);
   const requestBody = JSON.parse(calls.find((call) => call.method === "POST").body);
-  assert.equal(requestBody.model, models.data[0].id);
+  assert.equal(requestBody.model, "auto");
   const systemText = requestBody.messages.filter((message) => message.role === "system").map((message) => message.content).join("\n");
   assert.match(systemText, /MUST NOT generate/i);
   assert.match(systemText, /citations/i);

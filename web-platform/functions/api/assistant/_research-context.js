@@ -11,6 +11,8 @@ import {
 import {
   deriveOwner, getProject, toProjectDto, toDatasetDto, toRunSummary
 } from "../workspace/_lib.js";
+// Strict zero-cost routing gate; server-only env.
+import { zeroCostGate, ZERO_COST_REASON } from "../../../providers/ninerouter/zero-cost.js";
 
 export const PROJECT_ID_PATTERN = /^proj_[0-9a-f]{16}$/;
 
@@ -27,6 +29,9 @@ export function providerStatusFromEnv(env) {
   const configured = Boolean(String(env?.NINEROUTER_BASE_URL ?? "").trim()
     && String(env?.NINEROUTER_API_KEY ?? "").trim());
   if (!configured) return { available: false, reason: "missing_configuration" };
+  // Strict zero-cost routing: honest availability requires the central gate.
+  // This still performs no discovery call; it never claims live availability.
+  if (!zeroCostGate(env).satisfied) return { available: false, reason: ZERO_COST_REASON, detail: "configuration_only" };
   return { available: true, reason: null, detail: "configuration_only" };
 }
 

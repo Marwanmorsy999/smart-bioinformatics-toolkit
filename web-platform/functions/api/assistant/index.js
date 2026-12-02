@@ -8,8 +8,11 @@ import {
   safeString, nowIso
 } from "../ai/_lib.js";
 import { createAdapter } from "../../../providers/ninerouter/index.js";
+// Strict zero-cost routing gate; server-only env, never request data.
+import { zeroCostGate, ZERO_COST_REASON, ZERO_COST_MESSAGE } from "../../../providers/ninerouter/zero-cost.js";
 import { getAssistantToolDefinitions, executeTool } from "./tools.js";
 import { createVerifiedToolContext } from "./_tool-security.js";
+import { loadChatProjectContextText } from "./_chat-context.js";
 import { isAuthUnconfigured, requireHumanPrincipal } from "../auth/_lib.js";
 
 export const ASSISTANT_SYSTEM_INSTRUCTION = `You are S Bio Assistant, a guidance assistant for Smart Bioinformatics AI.
@@ -181,6 +184,9 @@ function classifyError(error) {
     // Honest timeout classification: a deadline abort is NOT a generic abort.
     return { reason: "provider_timeout", code: "provider_timeout", status: 504, auth_ok: null, type: "assistant_provider_timeout", message: "The provider did not respond in time. No response was generated." };
   }
+  if (code === ZERO_COST_REASON) {
+    return { reason: ZERO_COST_REASON, code: ZERO_COST_REASON, status: 503, auth_ok: null, type: UNAVAILABLE_TYPE, message: ZERO_COST_MESSAGE };
+  }
   if (code === "provider_unavailable" || code === "model_required") {
     return { reason: code, code, status: 503, auth_ok: null, type: UNAVAILABLE_TYPE, message: "The provider is unavailable. No response was generated." };
   }
@@ -240,6 +246,16 @@ export async function onStatus(context) {
       ...unavailablePayload(UNAVAILABLE_REASON, detail),
       enabled: config.enabled,
       configured: config.configured
+    }, 200, context.request);
+  }
+  // Strict zero-cost routing: model discovery is blocked before any network
+  // call when not established. Honest `zero_cost_unverified`; no paid fallback.
+  if (!zeroCostGate(env).satisfied) {
+    return jsonResponse({
+      ...unavailablePayload(ZERO_COST_REASON, ZERO_COST_REASON),
+      enabled: config.enabled,
+      configured: config.configured,
+      notice: UNAVAILABLE_NOTICE + " Model discovery is blocked until zero-cost routing is verified."
     }, 200, context.request);
   }
   // Live model discovery is a provider request. Anonymous callers get a
@@ -577,12 +593,39 @@ export async function onChat(context) {
       detail: config.enabled ? "Provider credentials or base URL are not configured." : "The provider feature flag is disabled."
     });
   }
+  // Strict zero-cost routing: all chat / stream paths blocked before any
+  // network call. Honest `zero_cost_unverified`; no paid fallback; request
+  // fields can never satisfy the gate (server-only env).
+  if (!zeroCostGate(env ?? {}).satisfied) {
+    return typedError(ZERO_COST_MESSAGE, 503, request, {
+      "X-Assistant-Error": UNAVAILABLE_TYPE
+    }, {
+      type: UNAVAILABLE_TYPE,
+      reason: ZERO_COST_REASON,
+      notice: UNAVAILABLE_NOTICE,
+      detail: `No response was generated. ${ZERO_COST_MESSAGE}`,
+      extra: { provider: PROVIDER_ID, zero_cost_unverified: true }
+    });
+  }
 
   const messages = [
     { role: "system", content: `${ASSISTANT_SYSTEM_INSTRUCTION}\n\n${TOOL_USE_GUIDANCE}` },
     ...history,
     { role: "user", content: message }
   ];
+  // Project context (owner-scoped, best-effort, metadata only). Applied only
+  // after auth + zero-cost; a failure injects nothing and nothing is invented.
+  if (payload.project_context !== undefined) {
+    const contextText = await loadChatProjectContextText(
+      request, env ?? {}, toolContext.owner, payload.project_context
+    );
+    if (contextText) {
+      messages.splice(1, 0, {
+        role: "system",
+        content: `OWNER-SCOPED PROJECT CONTEXT (server-verified, metadata only; NOT a measurement or scientific result; verified results are separate from AI hypotheses):\n${contextText}`
+      });
+    }
+  }
   const ctx = providerContext(env, request);
   const useStream = payload.stream === true || String(request.headers.get("Accept") ?? "").includes("text/event-stream");
   const conversationId = payload.conversation_id ?? null;
