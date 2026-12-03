@@ -52,6 +52,7 @@ SMARTSBIO_ENABLED = "false"
 # never in source, never browser-accessible). Production stays off.
 NINEROUTER_ENABLED = "true"
 NINEROUTER_MODEL = "auto"
+NINEROUTER_PAID_AUTHORIZED = "true" # Owner-authorized paid inference; staging only.
 # M7.10.1: bound server-side provider deadline (seconds). Staging only.
 NINEROUTER_TIMEOUT = "60"
 # M7.10.2: NCBI Common URL API tool identifier (staging only). No personal
