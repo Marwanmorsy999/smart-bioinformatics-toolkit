@@ -7,6 +7,7 @@ import { getTool, validateParams } from "../ai/registry.js";
 import { SQL, getDb, getRow, hashInput, parseJson } from "../ai/_lib.js";
 import { handlePlan } from "../ai/workflows/microbiome/engine.js";
 import { authorizeStoredResultAccess } from "./_tool-security.js";
+import { sanitizeForModel, stripExportContent } from "./_model-minimize.js";
 
 export const MICROBIOME_ASSISTANT_TOOL_IDS = Object.freeze([
   "microbiome.validate", "microbiome.annotate", "microbiome.run", "microbiome.get_result"
@@ -108,11 +109,29 @@ export async function executeMicrobiomeTool(name, args, deps = {}) {
       if (!db) return refusal(name, "database_unavailable", "No stored result can be read without the AI database binding.");
       const row = await getRow(db, SQL.getMicrobiomeRunByPublicId, [args.run_id]);
       const result = parseJson(row?.result_json);
-      const body = result ? { ...result, state: row.state ?? null } : { result: null,
-        reason: row ? "This run has no stored result yet; no values were reconstructed." : "No such microbiome run is stored." };
-      return envelope(tool, { result: result ?? null, reason: body.reason ?? null },
+      // D5 model-facing minimization AFTER ownership is verified above. Strip
+      // raw input.metadata_text/reads_text/barcodes_text + metadata_text/fasta,
+      // Galaxy storage_ref + `galaxy:` refs, tokens, owner, raw uploaded bytes,
+      // raw export content; cap size; keep run_id, status, bounded scalars,
+      // taxonomy/diversity/ordination summaries, provenance ids, is_demo,
+      // execution_mode. The stored row for human/export reads is unchanged.
+      const reason = result ? null
+        : (row ? "This run has no stored result yet; no values were reconstructed." : "No such microbiome run is stored.");
+      let modelResult = null;
+      if (result) {
+        modelResult = sanitizeForModel({ ...result, state: row.state ?? null });
+        if (Object.hasOwn(result, "exports")) modelResult.exports = stripExportContent(result.exports);
+        // Never forward stored ownership/private/storage markers to the model.
+        delete modelResult.owner;
+        delete modelResult.private;
+        delete modelResult.storage_ref;
+        // `is_demo` is reported honestly from authorization + stored row.
+        modelResult.is_demo = result.is_demo === true || access.demo === true;
+        // `execution_mode` (real/mock) is preserved when stored; nothing invented.
+      }
+      return envelope(tool, { result: modelResult, reason },
         { basis: "stored_microbiome_run", status: result ? "ok" : "unavailable",
-          summary: result ? `Stored microbiome result ${args.run_id} read from AI D1.` : (body.reason ?? "No stored result.") });
+          summary: result ? `Stored microbiome result ${args.run_id} read from AI D1.` : (reason ?? "No stored result.") });
     }
     if ((name === "microbiome.annotate" || name === "microbiome.run") && args.action === "run") {
       return refusal(name, "submission_requires_approval_gate",

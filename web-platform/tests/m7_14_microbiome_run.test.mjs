@@ -21,14 +21,24 @@ const PAYLOAD = {
   reads_filename: "sequences.fastq",
   barcodes_filename: "barcodes.fastq",
   metadata_filename: "sample-metadata.tsv",
-  objective: "Fixture-only 16S workflow test"
+  objective: "Fixture-only 16S workflow test",
+  // D1: strict per-request approval + dataset-bound consent are now required.
+  approval: true,
+  consent_granted: true
 };
 
 // Legacy unit tests predate sessions: inject a verified human principal rather
 // than weakening the production auth default. handleRun records this owner in
 // the new ownership table, which the /result and /recovery guards then match.
 const LEGACY_OPTIONS = {
-  principalResolver: async () => ({ kind: "human", owner: "usr_legacy_test", userId: "legacy_test" })
+  principalResolver: async () => ({ kind: "human", owner: "usr_legacy_test", userId: "legacy_test" }),
+  // D1: inject a no-op governor (offline tests never touch a real budget).
+  governorFactory: async () => ({
+    initialize: async () => ({}),
+    reserve: async () => ({ ok: true, reservation_id: "rsv_test_0000000000000000" }),
+    consume: async () => ({ ok: true }),
+    release: async () => ({ ok: true })
+  })
 };
 
 const IDS = Object.freeze({
@@ -325,7 +335,7 @@ test("FAIL CLOSED: missing samples produce no plan and no workflow", async () =>
     const broken = { ...PAYLOAD, metadata_text: PAYLOAD.metadata_text
       .replace("sampleB\tGGACGGACG", "sampleB\tWRONGBARCODE") };
     const response = await handleRun(makePostRequest(broken, "/api/ai/workflows/microbiome/run"), env,
-      { fetchImpl: stub.fetchImpl });
+      { ...LEGACY_OPTIONS, fetchImpl: stub.fetchImpl });
     assert.equal(response.status, 400);
     assert.equal((await response.json()).validation.status, "fail");
     assert.equal(stub.uploadCount(), 0);

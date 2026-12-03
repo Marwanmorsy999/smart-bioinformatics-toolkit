@@ -44,6 +44,11 @@ import {
 } from "./classifier-prep.js";
 import { authorizeMicrobiomeAccess } from "./ownership.js";
 import { authErrorResponse, requireHumanPrincipal } from "../../../auth/_lib.js";
+import {
+  getGovernor, isEnabled, rateLimit, verifyOwnedDataset
+} from "../../../providers/_lib.js";
+import { verifyConsent } from "../../../providers/galaxy-artifacts/_lib.js";
+import { auditDecision } from "../../run_ownership.js";
 
 export const STEP_IDS = Object.freeze([
   "import_reads", "demux", "qc_summary", "dada2_denoise", "taxonomy",
@@ -879,15 +884,154 @@ export async function handlePlan(request, env, options = {}) {
 }
 
 // ------------------------------------------------------------------- /run
+//
+// HTTP execution gate. Order is security-critical (mirrors phylo /run):
+//   method -> verified human -> D1 + rate limit -> strict per-request approval
+//   -> strict dataset-bound consent -> Galaxy flag + provider configured
+//   -> fail-closed governor reservation -> ownership BEFORE upload -> engine.
+// Policy denials never reserve budget; no adapter is constructed and no network
+// is issued before every check passes. No external calls happen on denial.
+
+function policyError(request, code, message, status = 400, extraHeaders = {}) {
+  return jsonResponse({ error: message, code, target: null }, status, request, extraHeaders);
+}
 
 export async function handleRun(request, env, options = {}) {
   const rejected = requireMethod(request, "POST", "POST, OPTIONS");
   if (rejected) return rejected;
+
   const { payload, error } = await readJsonBody(request);
   if (error) return errorResponse(error, 400, request);
+
   const db = getDb(env);
   if (!db) return errorResponse("AI database binding is unavailable.", 503, request);
+
+  // (1) A verified human only. The operator token is never a human principal
+  // and cannot authorize external scientific egress.
+  const resolver = typeof options.principalResolver === "function"
+    ? options.principalResolver : requireHumanPrincipal;
+  let principal = null;
+  try { principal = await resolver(request, env); } catch { principal = null; }
+  const unconfigured = authErrorResponse(request, principal);
+  if (unconfigured) return unconfigured;
+  if (!principal || principal.kind !== "human" || !principal.owner) {
+    return policyError(request, "sign_in_required",
+      "A verified human session is required to run a microbiome workflow; an operator token cannot authorize external execution.", 401);
+  }
+  const owner = principal.owner;
+
+  // (2) Strict per-request approval: `approval === true` exactly. A truthy
+  // string/object, or a chat message, never substitutes; no external call.
+  if (payload?.approval !== true) {
+    await auditDecision(env, { actor: owner, action: "microbiome_execution_denied",
+      target: null, decision: "deny", reason: "approval_required" });
+    return policyError(request, "approval_required", "Explicit approval is required for this request.", 403);
+  }
+
+  // (4) Strict, dataset-bound consent (same style as phylo /run): exactly
+  // `consent_granted === true`, OR a `consent_id` verified by verifyConsent
+  // against a verified, owned `dataset_id` + owner + sha256. No external call.
+  const consent = await checkMicrobiomeConsent(request, env, payload, principal, db);
+  if (consent.response) return consent.response;
+
+  // (5) Galaxy must be explicitly enabled AND configured before any upload or
+  // submit. Fail closed; never issue network when off or unconfigured.
+  if (!isEnabled(env, "galaxy")) {
+    return policyError(request, "provider_disabled", "The Galaxy provider is disabled.", 503);
+  }
+  if (!safeString(env?.GALAXY_BASE_URL, 500).trim() || !safeString(env?.GALAXY_API_KEY, 500).trim()) {
+    return policyError(request, "provider_unconfigured", "The Galaxy provider is not configured.", 503);
+  }
+
+  // (6) Fail-closed budget control AFTER every policy check but BEFORE any
+  // upload. Reserve one galaxy job; unknown budget refuses. Consume on success,
+  // release on failure; accounting never changes a decided response.
+  let governor;
+  try {
+    if (typeof options.governorFactory === "function") {
+      governor = await options.governorFactory();
+    } else if (options.governor) {
+      governor = options.governor;
+    } else {
+      governor = getGovernor(env);
+      await governor.initialize();
+    }
+  } catch {
+    return policyError(request, "governor_unavailable", "Usage governor is unavailable; execution is fail-closed.", 503);
+  }
+  let reserve;
+  try {
+    reserve = await governor.reserve({
+      provider: "galaxy", unit: "jobs", amount: 1, category: "general",
+      consentVerified: true, operation: "submit_job", idFactory: () => makeId("rsv")
+    });
+  } catch {
+    return policyError(request, "governor_unavailable", "Usage governor is unavailable; execution is fail-closed.", 503);
+  }
+  if (!reserve || reserve.ok !== true) {
+    const reason = reserve?.reason ?? "budget_unknown";
+    return policyError(request, "execution_refused", `Request refused: ${reason}.`,
+      reason === "budget_exhausted" ? 429 : 503);
+  }
+  const reservationId = reserve.reservation_id ?? null;
+
+  // (7) Only now may the engine insert ownership (verified owner, never null)
+  // BEFORE any upload/submit and create an adapter.
   const ctx = ctxFor(env, options);
+  let response;
+  try {
+    response = await runReservedMicrobiome(request, env, options, { payload, principal, db, ctx });
+  } catch (caught) {
+    if (reservationId) { try { await governor.release(reservationId); } catch { /* advisory */ } }
+    return policyError(request, "execution_failed",
+      `The microbiome workflow could not be executed: ${caught?.message ?? caught}`, 502);
+  }
+  try {
+    if (response.status >= 400) { if (reservationId) await governor.release(reservationId); }
+    else if (reservationId) await governor.consume(reservationId, 1);
+  } catch { /* accounting must not change an already decided response */ }
+  return response;
+}
+
+// Dataset-bound, strict consent. Returns { response } on denial, else { basis }.
+async function checkMicrobiomeConsent(request, env, payload, principal, db) {
+  const owner = principal.owner;
+  const consentId = typeof payload?.consent_id === "string" ? payload.consent_id : "";
+  let consentBasis = null;
+  let target = null;
+  if (consentId) {
+    // A stored consent id can only verify against a verified, owned dataset.
+    const datasetId = typeof payload?.dataset_id === "string" ? payload.dataset_id : "";
+    let datasetSha256 = "";
+    if (datasetId) {
+      const owned = await verifyOwnedDataset(db, datasetId, owner);
+      if (owned.error) {
+        await auditDecision(env, { actor: owner, action: "microbiome_execution_denied",
+          target: null, decision: "deny", reason: "dataset_access_denied" });
+        return { response: policyError(request, "dataset_access_denied", "The dataset is not available to this principal.", 403) };
+      }
+      datasetSha256 = String(owned.dataset?.sha256 ?? "").toLowerCase();
+    }
+    try {
+      await verifyConsent(db, { consentId, datasetId, owner, datasetSha256 });
+      consentBasis = "stored_consent";
+      target = datasetSha256 || null;
+    } catch { consentBasis = null; }
+  } else if (payload?.consent_granted === true) {
+    // Strict equality: a truthy string/object is not consent.
+    consentBasis = "consent_granted_true";
+  }
+  if (!consentBasis) {
+    await auditDecision(env, { actor: owner, action: "microbiome_execution_denied",
+      target, decision: "deny", reason: "consent_required" });
+    return { response: policyError(request, "consent_required", "Explicit, dataset-bound consent is required for this request.", 403) };
+  }
+  await auditDecision(env, { actor: owner, action: "microbiome_execution_authorized",
+    target, decision: "allow", reason: consentBasis });
+  return { basis: consentBasis };
+}
+
+async function runReservedMicrobiome(request, env, options = {}, { payload, principal, db, ctx }) {
   let resolved;
   let inspection;
   try {
@@ -991,27 +1135,16 @@ export async function handleRun(request, env, options = {}) {
       JSON.stringify({}), "galaxy", "microbiome-worker", 1, 120, envExecutionMode(env), createdAt, createdAt, null]);
     await insertRow(db, SQL.insertMicrobiomeRun, [runId, inputSha, metadataSha, "running", planId, runId,
       JSON.stringify(state), null, createdAt, null]);
-    // M7.16B: record ownership separately from the existing inserts. No owner
-    // is invented: only a server-verified human session may claim the run, and
-    // a caller-supplied project id is accepted only when it belongs to that
-    // same verified owner.
-    let principal = null;
-    try {
-      const resolver = typeof options.principalResolver === "function"
-        ? options.principalResolver : requireHumanPrincipal;
-      const resolved = await resolver(request, env);
-      if (resolved && resolved.kind === "human" && resolved.owner
-        && !authErrorResponse(request, resolved)) principal = resolved;
-    } catch { principal = null; }
+    // M7.16B + D1: record ownership BEFORE any upload/submit. The owner is the
+    // server-verified human principal and is never null; a caller-supplied
+    // project id is accepted only when it belongs to that same verified owner.
     let projectId = null;
-    if (principal) {
-      const supplied = safeString(payload?.project_id, 100);
-      if (supplied) {
-        const project = await getRow(db, SQL.getWorkspaceProject, [supplied, principal.owner]);
-        if (project) projectId = supplied;
-      }
+    const suppliedProject = safeString(payload?.project_id, 100);
+    if (suppliedProject) {
+      const project = await getRow(db, SQL.getWorkspaceProject, [suppliedProject, principal.owner]);
+      if (project) projectId = suppliedProject;
     }
-    await insertRow(db, SQL.insertMicrobiomeOwnership, [runId, principal?.owner ?? null, projectId, 0]);
+    await insertRow(db, SQL.insertMicrobiomeOwnership, [runId, principal.owner, projectId, 0]);
   } catch (caught) {
     return errorResponse(`Could not persist the microbiome workflow plan: ${caught?.message ?? caught}`, 500, request);
   }

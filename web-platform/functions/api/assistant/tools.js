@@ -15,6 +15,7 @@ import {
 import {
   MICROBIOME_ASSISTANT_TOOL_IDS, executeMicrobiomeTool, getMicrobiomeToolDefinitions
 } from "./microbiome-tools.js";
+import { minimizeSequenceStatsValidation, minimizeStatRecords } from "./_model-minimize.js";
 
 export const ASSISTANT_TOOL_IDS = Object.freeze([
   "sequence-stats.validate",
@@ -121,7 +122,8 @@ function resultCard(tool, validation, statistics) {
   };
   if (statistics) {
     card.statistics = statistics.summary;
-    card.records = statistics.records;
+    // D5 model-facing: bounded scalars only; raw `sequence` is never returned.
+    card.records = minimizeStatRecords(statistics.records);
   }
   return card;
 }
@@ -180,7 +182,13 @@ export async function executeTool(name, args, deps = {}) {
     return { ok: false, tool_id: name, error: { code: "tool_execution_failed", message: "The tool returned no validation report." } };
   }
 
-  const output = { validation };
+  // D5 model-facing data minimization ONLY: statistics are computed from the
+  // full genuine validation above, then `validation.records[]` is reduced to
+  // bounded scalars (id, length, valid, ambiguous, warnings, errors); raw
+  // `sequence` is never returned to the model. The pure validator functions
+  // (validateFasta / calculateStatistics) and human/local API behavior are
+  // unchanged; `resultCard` still uses the full validation for counts.
+  const output = { validation: minimizeSequenceStatsValidation(validation) };
   if (name === "sequence-stats.profile") output.statistics = statistics;
   return {
     ok: true,

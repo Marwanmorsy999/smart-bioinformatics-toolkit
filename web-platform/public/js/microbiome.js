@@ -158,7 +158,10 @@ async function approve() {
   try {
     setStatus("Submitting the single approved workflow…");
     const { body } = await json("/api/ai/workflows/microbiome/run", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(state.payload)
+      method: "POST", headers: { "Content-Type": "application/json" },
+      // Server requires strict approval + consent; approve() runs only after
+      // validation=pass and an explicit user click. Additive fields only.
+      body: JSON.stringify({ ...state.payload, approval: true, consent_granted: true })
     });
     state.run = body;
     ui.progress.hidden = false;

@@ -19,7 +19,8 @@ const RETRY_PATH = "/api/ai/workflows/microbiome/retry";
 // than weakening the production auth default. handleRun records this owner on
 // the run that the second call dedupes.
 const LEGACY_OPTIONS = {
-  principalResolver: async () => ({ kind: "human", owner: "usr_legacy_test", userId: "legacy_test" })
+  principalResolver: async () => ({ kind: "human", owner: "usr_legacy_test", userId: "legacy_test" }),
+  governorFactory: async () => ({ initialize: async () => ({}), reserve: async () => ({ ok: true, reservation_id: "rsv_test_0000000000000000" }), consume: async () => ({ ok: true }), release: async () => ({ ok: true }) })
 };
 
 const IDS = Object.freeze({
@@ -403,7 +404,8 @@ test("LABELLED STUB / /run dedupe unchanged: a failed run is never a second retr
   const payload = {
     reads_text: "@r\nACGT\n+\nIIII\n", barcodes_text: "@b\nACGT\n+\nIIII\n",
     metadata_text: "sample-id\tbarcode-sequence\nsampleA\tACGT\n",
-    reads_filename: "sequences.fastq", barcodes_filename: "barcodes.fastq", metadata_filename: "sample-metadata.tsv"
+    reads_filename: "sequences.fastq", barcodes_filename: "barcodes.fastq", metadata_filename: "sample-metadata.tsv",
+    approval: true, consent_granted: true
   };
   await withStub(stub, async () => {
     const { db } = seededDb(failedState());

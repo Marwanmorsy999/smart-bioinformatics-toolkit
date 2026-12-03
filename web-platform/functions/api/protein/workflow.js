@@ -2,7 +2,7 @@
 // server; the browser only talks to these Worker routes.
 
 import {
-  SQL, errorResponse, getDb, getRow, hashInput, insertRow, jsonResponse,
+  SQL, audit, errorResponse, getDb, getRow, hashInput, insertRow, jsonResponse,
   listRows, makeId, nowIso, parseJson, readJsonBody, requireMethod, safeString
 } from "../ai/_lib.js";
 import {
@@ -14,6 +14,7 @@ import {
 } from "./provider.js";
 import { ROUTE_LABELS, parseIprscan6Result, parseMatchesAnnotation } from "./parser.js";
 import { buildProteinReport, finalizeProteinRun, persistProteinRun, readStoredResult } from "./runs.js";
+import { sanitizeForModel } from "../assistant/_model-minimize.js";
 import { authorizeRunAccess } from "../ai/run_ownership.js";
 import { authErrorResponse, requireHumanPrincipal } from "../auth/_lib.js";
 
@@ -351,6 +352,18 @@ export async function handleAnnotate(request, env, options = {}) {
   const db = getDb(env);
   if (!db) return errorResponse("AI database binding is unavailable.", 503, request);
   const route = ROUTES.has(payload?.route) ? payload.route : "precomputed";
+  // D4: Live Route B (InterProScan 6) requires explicit, server-checked
+  // confirmation for THIS request. Strict `confirm === true`; absent/false is
+  // rejected BEFORE any provider call. (A verified human + contact email +
+  // single protein are still required below; Route A is unchanged.)
+  if (route === "iprscan6" && payload?.confirm !== true) {
+    try {
+      await audit(db, { actor: options.owner ?? "browser", action: "protein_iprscan6_confirmation_denied",
+        target: null, detail: { reason: "confirmation_required" }, timestamp: nowIso(options.now ?? Date.now()) });
+    } catch { /* audit is best-effort; never blocks the denial */ }
+    return errorResponse("Explicit confirmation is required for live InterProScan 6 execution.", 403, request,
+      { "X-Protein-Error": "confirmation_required" });
+  }
   const cache = createProviderCache();
   const ctx = fetchContext(env, options);
   let input;
@@ -437,6 +450,13 @@ export async function handleAnnotate(request, env, options = {}) {
     if (input.records.length !== 1) {
       return errorResponse("Executed InterProScan 6 runs accept one protein at a time; use Route A for a small multi-FASTA. No job was submitted.", 400, request);
     }
+    // D4: server-checked explicit confirmation for this request (already gated
+    // above). Record the consent decision in the existing audit log; no new
+    // system. Single submission, attempts:1 inside submitIprscan6.
+    try {
+      await audit(db, { actor: options.owner ?? "browser", action: "protein_iprscan6_confirmation",
+        target: null, detail: { confirm: true, single_protein: true }, timestamp: nowIso(now) });
+    } catch { /* audit is best-effort */ }
     let submission;
     try {
       submission = await submitIprscan6({ email, sequence: input.records[0].sequence, ctx });
@@ -566,6 +586,16 @@ export async function handleStatus(request, env, options = {}) {
     result_url: `/api/ai/workflows/protein/result?run_id=${row.public_id}` }, 200, request);
 }
 
+// D5 model-facing read: same stored row as `readStoredResult`, but minimized
+// for a chat model. Human/export callers use `readStoredResult`/`handleResult`
+// directly and are UNCHANGED. Strips input.fasta_text/fasta_text,
+// raw_provider_response, storage_ref, provider URLs with credentials, tokens,
+// owner, private refs; caps size; keeps bounded scalars + provenance ids +
+// route/status + annotation summary. Authorization is the caller's job.
+export function readStoredResultForModel(row) {
+  const stored = readStoredResult(row);
+  return stored ? sanitizeForModel(stored) : null;
+}
 export async function handleResult(request, env) {
   const rejected = requireMethod(request, "GET", "GET, OPTIONS");
   if (rejected) return rejected;

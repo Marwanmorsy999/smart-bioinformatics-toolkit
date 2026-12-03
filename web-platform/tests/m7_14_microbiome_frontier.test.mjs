@@ -18,7 +18,7 @@ const PAYLOAD = {
   reads_text: fixture("sequences.fastq"), barcodes_text: fixture("barcodes.fastq"),
   metadata_text: fixture("sample-metadata.tsv"),
   reads_filename: "sequences.fastq", barcodes_filename: "barcodes.fastq",
-  metadata_filename: "sample-metadata.tsv", objective: "Frontier-key regression test"
+  metadata_filename: "sample-metadata.tsv", objective: "Frontier-key regression test", approval: true, consent_granted: true
 };
 
 const IDS = Object.freeze({
@@ -188,7 +188,7 @@ async function driveToCompletion(stub, env, runId, limit = 60) {
   let last = null;
   for (let index = 0; index < limit; index += 1) {
     last = await handleStatus(makeGetRequest(`/api/ai/workflows/microbiome/status?run_id=${runId}`), env,
-      { fetchImpl: stub.fetchImpl });
+      { fetchImpl: stub.fetchImpl, principalResolver: async () => ({ kind: "human", owner: "usr_legacy_test", userId: "legacy_test" }), governorFactory: async () => ({ initialize: async () => ({}), reserve: async () => ({ ok: true, reservation_id: "rsv_test_0000000000000000" }), consume: async () => ({ ok: true }), release: async () => ({ ok: true }) }) });
     if ((await last.clone().json()).terminal) return last.json();
   }
   throw new Error("run did not reach a terminal state");
@@ -206,7 +206,7 @@ test("LABELLED STUB / one frontier key: alpha and beta receive the retrieved fea
     const { db, state: d1 } = createFakeD1AI();
     const env = envFor(db, stub);
     const started = await handleRun(makePostRequest(PAYLOAD, "/api/ai/workflows/microbiome/run"), env,
-      { fetchImpl: stub.fetchImpl });
+      { fetchImpl: stub.fetchImpl, principalResolver: async () => ({ kind: "human", owner: "usr_legacy_test", userId: "legacy_test" }), governorFactory: async () => ({ initialize: async () => ({}), reserve: async () => ({ ok: true, reservation_id: "rsv_test_0000000000000000" }), consume: async () => ({ ok: true }), release: async () => ({ ok: true }) }) });
     assert.equal(started.status, 202);
     const runId = (await started.json()).run_id;
     const terminal = await driveToCompletion(stub, env, runId);
@@ -236,7 +236,7 @@ test("LABELLED STUB / pcoa receives the distance id, then the same feature-table
     const { db, state: d1 } = createFakeD1AI();
     const env = envFor(db, withDistance);
     const started = await handleRun(makePostRequest(PAYLOAD, "/api/ai/workflows/microbiome/run"), env,
-      { fetchImpl: withDistance.fetchImpl });
+      { fetchImpl: withDistance.fetchImpl, principalResolver: async () => ({ kind: "human", owner: "usr_legacy_test", userId: "legacy_test" }), governorFactory: async () => ({ initialize: async () => ({}), reserve: async () => ({ ok: true, reservation_id: "rsv_test_0000000000000000" }), consume: async () => ({ ok: true }), release: async () => ({ ok: true }) }) });
     const runId = (await started.json()).run_id;
     const terminal = await driveToCompletion(withDistance, env, runId);
     assert.equal(terminal.status, "succeeded", JSON.stringify(terminal.errors));
@@ -251,7 +251,7 @@ test("LABELLED STUB / pcoa receives the distance id, then the same feature-table
     const { db, state: d1 } = createFakeD1AI();
     const env = envFor(db, fallback);
     const started = await handleRun(makePostRequest(PAYLOAD, "/api/ai/workflows/microbiome/run"), env,
-      { fetchImpl: fallback.fetchImpl });
+      { fetchImpl: fallback.fetchImpl, principalResolver: async () => ({ kind: "human", owner: "usr_legacy_test", userId: "legacy_test" }), governorFactory: async () => ({ initialize: async () => ({}), reserve: async () => ({ ok: true, reservation_id: "rsv_test_0000000000000000" }), consume: async () => ({ ok: true }), release: async () => ({ ok: true }) }) });
     const runId = (await started.json()).run_id;
     const terminal = await driveToCompletion(fallback, env, runId);
     assert.equal(terminal.status, "succeeded", JSON.stringify(terminal.errors));

@@ -10,11 +10,12 @@ import { SQL, getDb, getRow, hashInput } from "../ai/_lib.js";
 import {
   createProviderCache, normalizeAccession, parseProteinFasta, resolveAccession
 } from "../protein/provider.js";
-import { handleAnnotate, handleDomains } from "../protein/workflow.js";
-import { readStoredResult } from "../protein/runs.js";
+import { handleAnnotate, handleDomains, readStoredResultForModel } from "../protein/workflow.js";
+
 import {
   authorizeStoredResultAccess, isTrustedToolContext
 } from "./_tool-security.js";
+import { sanitizeForModel } from "./_model-minimize.js";
 
 export const PROTEIN_ASSISTANT_TOOL_IDS = Object.freeze([
   "protein.validate", "protein.annotate", "protein.get_result", "protein.get_domain_details"
@@ -173,7 +174,10 @@ export async function executeProteinTool(name, args, deps = {}) {
         principalKind: verifiedContext?.principalKind ?? null
       });
       const body = await response.json();
-      return envelope(tool, { result: { status: response.status, body } }, {
+      // D5 model-facing minimization: raw provider payloads, raw FASTA input,
+      // storage refs, owner and tokens are never forwarded to the model. The
+      // genuine stored result for human/export paths is written beforehand.
+      return envelope(tool, { result: { status: response.status, body: sanitizeForModel(body) } }, {
         basis: "precomputed_matches_api", route_label: body?.route_label ?? null,
         status: response.ok ? "ok" : "error",
         summary: response.ok
@@ -199,7 +203,13 @@ export async function executeProteinTool(name, args, deps = {}) {
     if (!db) return refusal(name, "database_unavailable", "No stored protein run can be read without the AI database binding.");
     if (name === "protein.get_result") {
       const row = await getRow(db, SQL.getProteinRunByPublicId, [runId]);
-      const result = readStoredResult(row);
+      // D5 model-facing minimization AFTER ownership is verified above:
+      // readStoredResultForModel wraps readStoredResult + sanitizeForModel;
+      // strip input.fasta_text/fasta_text, raw_provider_response, storage_ref,
+      // provider URLs with credentials, tokens, owner, private refs; cap size;
+      // keep bounded scalars + provenance ids + route/status + annotation
+      // summary. The stored row for human/export reads is unchanged.
+      const result = readStoredResultForModel(row);
       return envelope(tool, { result: result ?? null,
         reason: result ? null : "No stored result is present; no values were reconstructed." },
       { basis: "stored_protein_run", route_label: result?.route_label ?? null,

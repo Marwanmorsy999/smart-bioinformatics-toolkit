@@ -168,7 +168,7 @@ try {
   assert.equal((await page.locator("#ra-message-list").innerText()).includes("34 samples and 702 ASVs"), false);
 
   // Honest provider state, authored project and scoped identity note.
-  assert.match(await page.locator("#ra-provider-title").innerText(), /no authorized model provider/i);
+  assert.match(await page.locator("#ra-provider-title").innerText(), /Model unavailable/i);
   assert.equal(await page.locator("#ra-model-input").isDisabled(), true);
   assert.equal(await page.locator("#ra-send-model").isDisabled(), true);
   assert.match(await page.locator("#ra-composer-help").innerText(), /No answer is generated/i);

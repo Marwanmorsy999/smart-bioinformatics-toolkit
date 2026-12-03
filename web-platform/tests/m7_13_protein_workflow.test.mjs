@@ -159,7 +159,7 @@ test("ROUTE A: a genuine 404 miss yields an empty, honestly-labelled result", as
 
 test("ROUTE B: absent contact email fails closed before any submission", async () => {
   const ctx = setup(async () => { throw new Error("must not be called"); });
-  const response = await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6" }),
+  const response = await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6", confirm: true }),
     ctx.env, { fetchImpl: ctx.fetchImpl, idFactory: ctx.idFactory });
   assert.equal(response.status, 503);
   const body = await response.json();
@@ -185,14 +185,14 @@ test("ROUTE B: job id is stored, never re-submitted, and FINISHED parses the gen
     return new Response("{}", { status: 404 });
   }, { email: "researcher@example.org" });
   const options = { fetchImpl: ctx.fetchImpl, idFactory: ctx.idFactory };
-  const submitted = await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6" }), ctx.env, options);
+  const submitted = await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6", confirm: true }), ctx.env, options);
   assert.equal(submitted.status, 202);
   const running = await submitted.json();
   assert.equal(running.route_label, "executed_interproscan6_analysis");
   assert.equal(running.provider_job_id, JOB_ID);
   assert.equal(running.status, "running");
   assert.equal(releases, 1);
-  const repeated = await (await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6" }),
+  const repeated = await (await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6", confirm: true }),
     ctx.env, options)).json();
   assert.equal(repeated.deduped, true);
   assert.equal(repeated.provider_job_id, JOB_ID);
@@ -226,7 +226,7 @@ test("ROUTE B: ERROR state records honest failure and no fabricated result", asy
     return new Response("{}", { status: 404 });
   }, { email: "researcher@example.org" });
   const options = { fetchImpl: ctx.fetchImpl, idFactory: ctx.idFactory };
-  const running = await (await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6" }), ctx.env, options)).json();
+  const running = await (await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6", confirm: true }), ctx.env, options)).json();
   const response = await handleStatus(get(`/api/ai/workflows/protein/status?job_id=${JOB_ID}`), ctx.env, options);
   assert.equal(response.status, 502);
   assert.equal(response.headers.get("X-Protein-Error"), "iprscan6_job_failed");
@@ -289,7 +289,7 @@ test("DEDUPED ROUTES: a Route A run never satisfies a Route B request (and vice 
   const options = { fetchImpl: ctx.fetchImpl, idFactory: ctx.idFactory };
   const precomputed = await (await handleAnnotate(post({ mode: "fasta", fasta_text: fasta }), ctx.env, options)).json();
   const callsBeforeRouteB = ctx.calls.length;
-  const routeB = await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6" }),
+  const routeB = await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6", confirm: true }),
     ctx.env, options);
   assert.equal(routeB.status, 503, "Route B fails closed with no contact email even though MD5 has a Route A run");
   const routeBody = await routeB.json();
@@ -312,7 +312,7 @@ test("DEDUPED ROUTES: a Route A run never satisfies a Route B request (and vice 
     return new Response("{}", { status: 404 });
   }, { email: "researcher@example.org" });
   const executedOptions = { fetchImpl: executed.fetchImpl, idFactory: executed.idFactory };
-  const running = await (await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6" }),
+  const running = await (await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6", confirm: true }),
     executed.env, executedOptions)).json();
   assert.equal(running.status, "running");
   const precomputedAfter = await (await handleAnnotate(post({ mode: "fasta", fasta_text: fasta }),
@@ -330,9 +330,9 @@ test("DEDUPED ROUTES: repeated running Route B request returns the SAME job id w
     return new Response("{}", { status: 404 });
   }, { email: "researcher@example.org" });
   const options = { fetchImpl: ctx.fetchImpl, idFactory: ctx.idFactory };
-  const first = await (await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6" }), ctx.env, options)).json();
+  const first = await (await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6", confirm: true }), ctx.env, options)).json();
   const submitted = ctx.calls.filter((call) => call.url.endsWith("/iprscan6/run")).length;
-  const second = await (await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6" }), ctx.env, options)).json();
+  const second = await (await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6", confirm: true }), ctx.env, options)).json();
   assert.equal(second.deduped, true);
   assert.equal(second.provider_job_id, first.provider_job_id);
   assert.equal(second.run_id, first.run_id);
@@ -352,7 +352,7 @@ test("FAILED EXECUTED JOB: ERROR is reported failed on first and repeated status
     return new Response("{}", { status: 404 });
   }, { email: "researcher@example.org" });
   const options = { fetchImpl: ctx.fetchImpl, idFactory: ctx.idFactory };
-  const running = await (await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6" }), ctx.env, options)).json();
+  const running = await (await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6", confirm: true }), ctx.env, options)).json();
   const firstResponse = await handleStatus(get(`/api/ai/workflows/protein/status?run_id=${running.run_id}`), ctx.env, options);
   const first = await firstResponse.json();
   assert.equal(first.status, "failed");
@@ -393,7 +393,7 @@ test("ROUTE B FASTA: FINISHED run stores the submitted bytes verbatim with a mat
     return new Response("{}", { status: 404 });
   }, { email: "researcher@example.org" });
   const options = { fetchImpl: ctx.fetchImpl, idFactory: ctx.idFactory };
-  const running = await (await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6" }), ctx.env, options)).json();
+  const running = await (await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6", confirm: true }), ctx.env, options)).json();
   state = "FINISHED";
   const finished = await (await handleStatus(get(`/api/ai/workflows/protein/status?run_id=${running.run_id}`), ctx.env, options)).json();
   assert.equal(finished.status, "succeeded");

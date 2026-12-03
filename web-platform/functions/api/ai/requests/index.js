@@ -1,4 +1,14 @@
 // POST /api/ai/requests - validate the FASTA, infer intent and persist a plan.
+//
+// D3 hardening: the route requires a server-verified human principal (anonymous
+// 401; auth_unconfigured 503); a caller-supplied project_id is accepted only
+// when that project belongs to the verified owner; per-client rate limiting;
+// owner is assigned on the dataset / request / plan rows from the verified
+// principal (never caller-supplied). Keep raw FASTA in datasets.fasta_text:
+// it is scoped to the verified owner and is required by the consent-gated
+// 16S/NCBI flow (see approve.js `getDataset` + `issueBlastConsent`). The 16S
+// ncbi.blastn sequence still leaves only after explicit consent; this path
+// itself makes no external call.
 
 import {
   SQL,
@@ -6,6 +16,7 @@ import {
   envExecutionMode,
   errorResponse,
   getDb,
+  getRow,
   hashInput,
   insertRow,
   jsonResponse,
@@ -19,15 +30,36 @@ import {
   validateRequestPayload
 } from "../_lib.js";
 import { planRequest } from "../planner.js";
+import { authErrorResponse, requireHumanPrincipal } from "../../auth/_lib.js";
+import { rateLimit } from "../../providers/_lib.js";
 
 export async function onRequest(context) {
   const { request, env } = context;
   const rejected = requireMethod(request, "POST", "POST, OPTIONS");
   if (rejected) return rejected;
-  return handleCreateRequest(request, env, context);
+  // D3: a verified human is required; rate-limit before any DB work.
+  const limited = rateLimit(request, "ai_requests", 30, 5 * 60 * 1000);
+  if (limited) return limited;
+  let principal = null;
+  const resolver = typeof context.principalResolver === "function"
+    ? context.principalResolver
+    : (typeof context.deps?.principalResolver === "function" ? context.deps.principalResolver : requireHumanPrincipal);
+  try { principal = await resolver(request, env); } catch { principal = null; }
+  const unconfigured = authErrorResponse(request, principal);
+  if (unconfigured) return unconfigured;
+  if (!principal || principal.kind !== "human" || !principal.owner) {
+    return errorResponse("A verified human session is required.", 401, request);
+  }
+  return handleCreateRequest(request, env, { ...context, principal, owner: principal.owner });
 }
 
-export async function handleCreateRequest(request, env, { now = Date.now(), idFactory } = {}) {
+export async function handleCreateRequest(request, env, options = {}) {
+  const { now = Date.now(), idFactory } = options;
+  // Owner is derived from a verified principal (set by onRequest); it is never
+  // taken from the request body. Direct callers may inject it for testing.
+  const principal = options.principal ?? null;
+  const owner = options.owner ?? principal?.owner ?? null;
+
   const { payload, error } = await readJsonBody(request);
   if (error) return errorResponse(error, 400, request);
 
@@ -42,6 +74,13 @@ export async function handleCreateRequest(request, env, { now = Date.now(), idFa
   const datasetId = makeId("ds", idFactory);
   const filename = sanitizeFilename(payload.filename);
   const projectId = safeString(payload.project_id, 100) || null;
+
+  // ---- D3: verify caller-supplied project ownership against verified owner ----
+  if (projectId) {
+    let project = null;
+    try { project = await getRow(db, SQL.getWorkspaceProject, [projectId, owner]); } catch { project = null; }
+    if (!project) return errorResponse("Project not found.", 403, request);
+  }
 
   const built = planRequest({
     text: payload.text,
@@ -75,6 +114,8 @@ export async function handleCreateRequest(request, env, { now = Date.now(), idFa
       payload.fasta,
       createdAt
     ]);
+    // D3: assign owner from the verified principal (never caller-supplied).
+    await insertRow(db, SQL.setDatasetOwner, [owner, datasetId]);
     await insertRow(db, SQL.insertRequest, [
       requestId,
       projectId,
@@ -84,6 +125,7 @@ export async function handleCreateRequest(request, env, { now = Date.now(), idFa
       built.plan.confidence,
       createdAt
     ]);
+    await insertRow(db, SQL.setAiRequestOwner, [owner, requestId]);
     await insertRow(db, SQL.insertPlan, [
       built.plan.plan_id,
       requestId,
@@ -91,8 +133,9 @@ export async function handleCreateRequest(request, env, { now = Date.now(), idFa
       JSON.stringify(built.plan),
       createdAt
     ]);
+    await insertRow(db, SQL.setPlanOwner, [owner, built.plan.plan_id]);
     await audit(db, {
-      actor: "browser",
+      actor: owner,
       action: "ai_request_created",
       target: requestId,
       detail: { dataset_id: datasetId, intent: built.plan.intent, confidence: built.plan.confidence },

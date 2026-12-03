@@ -222,7 +222,10 @@ for (const input of document.querySelectorAll('input[name="protein-route"]')) {
   });
 }
 $("protein-route-confirm").addEventListener("change", () => {
-  $("protein-annotate").disabled = $("protein-route-confirm").checked === false;
+  // D11: only gate the button on the checkbox for Route B; never force-enable
+  // for Route A when the (hidden) checkbox is unchecked.
+  const routeB = document.querySelector('input[name="protein-route"]:checked')?.value === "iprscan6";
+  if (routeB) $("protein-annotate").disabled = !$("protein-route-confirm").checked;
 });
 
 function renderValidatedFromPlan(plan) {
@@ -262,7 +265,10 @@ $("protein-annotate").addEventListener("click", async () => {
   try {
     response = await fetch("/api/ai/workflows/protein/annotate", {
       method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ ...payload(), route })
+      body: JSON.stringify({ ...payload(), route,
+        // Route B (iprscan6) requires strict server-checked confirm === true;
+        // Route A sends no confirm field. Additive field only.
+        confirm: route === "iprscan6" ? ($("protein-route-confirm").checked === true) : undefined })
     });
     body = await response.json();
   } catch (error) {

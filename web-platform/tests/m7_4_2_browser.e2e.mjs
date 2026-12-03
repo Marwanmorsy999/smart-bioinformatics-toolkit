@@ -81,9 +81,9 @@ before(async () => {
   const statusBody = await (await onStatus(statusContext)).json();
   const chatBody = await (await onChat(chatContext)).json();
   assert.equal(statusBody.available, false);
-  // Anonymous status no longer claims the provider is disabled; it truthfully
-  // reports that a verified human session is required for live discovery.
-  assert.equal(statusBody.reason, "human_session_required");
+  // With no provider configured (env={}), onStatus truthfully reports
+  // no_enabled_llm_provider alongside available:false.
+  assert.equal(statusBody.reason, "no_enabled_llm_provider");
   assert.equal(chatBody.type, UNAVAILABLE_TYPE);
   assert.equal(Object.hasOwn(chatBody, "reply"), false);
 

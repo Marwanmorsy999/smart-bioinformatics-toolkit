@@ -49,7 +49,10 @@ const DEDUPE_PAYLOAD = {
   reads_filename: "sequences.fastq",
   barcodes_filename: "barcodes.fastq",
   metadata_filename: "sample-metadata.tsv",
-  objective: "dedupe ownership fixture"
+  objective: "dedupe ownership fixture",
+  // D1: strict per-request approval + dataset-bound consent are required.
+  approval: true,
+  consent_granted: true
 };
 const DEDUPE_HASHES = {
   inputSha: await hashInput(DEDUPE_PAYLOAD.reads_text + "\n" + DEDUPE_PAYLOAD.barcodes_text),
@@ -61,6 +64,16 @@ function makeDb() {
   for (const file of readdirSync(path.join(ROOT, "migrations")).sort()) {
     raw.exec(readFileSync(path.join(ROOT, "migrations", file), "utf8"));
   }
+  // D1: configure a finite galaxy jobs budget so governor.reserve can succeed
+  // offline (unknown budget would otherwise fail closed). No provider is called.
+  raw.prepare("INSERT OR IGNORE INTO provider_governor_state (singleton, state_json, updated_at) VALUES ('singleton', ?, ?)").run(
+    JSON.stringify({
+      version: 1,
+      totals: { galaxy: { jobs: 1000, bytes: 1000000000 } },
+      used: {}, usedByCategory: {}, reserved: {}, reservations: {}, emergency: {}, usage: {}, alerts: []
+    }),
+    "2026-11-26T12:00:00.000Z"
+  );
   return {
     raw,
     prepare(sql) {
@@ -388,15 +401,18 @@ test("dedupe POST returns the stored result only to its verified owner", async (
   assert.deepEqual(providerCalls, []);
 });
 
-test("public demo dedupe is anonymous and labelled public_demo", async () => {
+test("public demo read-side remains anonymous and labelled public_demo; /run still requires a verified human", async () => {
   const db = makeDb();
   const env = makeEnv(db, randomBytes(32).toString("hex"));
   seedRun(db, { runId: PUBLIC_DEMO_RUN_ID, isDemo: 1, state: "succeeded", ...DEDUPE_HASHES });
-  const response = await call(env, "POST", "/api/ai/workflows/microbiome/run", DEDUPE_PAYLOAD);
-  assert.equal(response.status, 200);
-  const body = await response.json();
-  assert.equal(body.deduped, true);
-  await assertAllExports(body, "public_demo");
+  // /run POST requires a verified human (D1); anonymous is rejected with 401.
+  const anon = await call(env, "POST", "/api/ai/workflows/microbiome/run", DEDUPE_PAYLOAD);
+  assert.equal(anon.status, 401);
+  // The public demo is preserved on the READ side (no verified human required).
+  const read = await call(env, "GET",
+    `/api/ai/workflows/microbiome/result?run_id=${encodeURIComponent(PUBLIC_DEMO_RUN_ID)}`);
+  assert.equal(read.status, 200);
+  assert.equal((await read.json()).access, "public_demo");
 });
 
 test("running dedupe hit is guarded before any run id or urls are returned", async () => {

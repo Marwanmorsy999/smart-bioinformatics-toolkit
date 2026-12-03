@@ -91,7 +91,7 @@ test("ROUTE SELECTION: unindexed 147 aa variant (MD5 3dbe08f3…) has no Matches
   assert.equal(noMatches.route_label, "precomputed_reference_annotation");
   assert.equal(noMatches.proteins[0].status, "no_matches");
   assert.equal(submissions(ctx.calls).length, 0);
-  const executed = await handleAnnotate(post({ mode: "fasta", fasta_text: VARIANT_FASTA, route: "iprscan6" }), ctx.env, options);
+  const executed = await handleAnnotate(post({ mode: "fasta", fasta_text: VARIANT_FASTA, route: "iprscan6", confirm: true }), ctx.env, options);
   assert.equal(executed.status, 202);
   const running = await executed.json();
   assert.equal(running.route_label, "executed_interproscan6_analysis");
@@ -146,7 +146,7 @@ test("AMBIGUOUS SUBMISSION: HTTP 200 XML error fails closed with an honest error
       return true;
     }
   );
-  const response = await handleAnnotate(post({ mode: "fasta", fasta_text: VARIANT_FASTA, route: "iprscan6" }),
+  const response = await handleAnnotate(post({ mode: "fasta", fasta_text: VARIANT_FASTA, route: "iprscan6", confirm: true }),
     ctx.env, { fetchImpl: ctx.fetchImpl, idFactory: ctx.idFactory });
   assert.equal(response.status, 502);
   const body = await response.json();
@@ -169,7 +169,7 @@ test("REPEAT SUBMISSION: same sequence reuses the stored genuine job id with zer
     throw new Error(`unexpected live URL in stub: ${url}`);
   });
   const options = { fetchImpl: ctx.fetchImpl, idFactory: ctx.idFactory };
-  const first = await (await handleAnnotate(post({ mode: "fasta", fasta_text: VARIANT_FASTA, route: "iprscan6" }),
+  const first = await (await handleAnnotate(post({ mode: "fasta", fasta_text: VARIANT_FASTA, route: "iprscan6", confirm: true }),
     ctx.env, options)).json();
   assert.equal(first.status, "running");
   assert.equal(first.provider_job_id, JOB_ID);
@@ -178,7 +178,7 @@ test("REPEAT SUBMISSION: same sequence reuses the stored genuine job id with zer
   assert.equal(stored[0].provider_job_id, JOB_ID);
   assert.equal(submissions(ctx.calls).length, 1);
 
-  const second = await (await handleAnnotate(post({ mode: "fasta", fasta_text: VARIANT_FASTA, route: "iprscan6" }),
+  const second = await (await handleAnnotate(post({ mode: "fasta", fasta_text: VARIANT_FASTA, route: "iprscan6", confirm: true }),
     ctx.env, options)).json();
   assert.equal(second.deduped, true);
   assert.equal(second.dedupe_route, "iprscan6");
