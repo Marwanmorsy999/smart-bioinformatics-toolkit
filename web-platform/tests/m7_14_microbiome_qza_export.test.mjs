@@ -1,4 +1,4 @@
-// M7.14.1 LABELLED STUBBED QZA-EXPORT TESTS — ZERO live calls.
+﻿// M7.14.1 LABELLED STUBBED QZA-EXPORT TESTS — ZERO live calls.
 //
 // Every Galaxy route is answered by an in-memory stub. The export tool id is the
 // one discovered from the live tool panel, never hardcoded in the engine. These
@@ -11,6 +11,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { handleRun, handleStatus, handleResult } from "../functions/api/ai/workflows/microbiome/engine.js";
 import { createFakeD1AI, makePostRequest, makeGetRequest, mockAIEnv } from "./helpers/fake-d1.mjs";
+import { withMicrobiomeConsent } from "./helpers/microbiome-consent.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const fixture = (name) => readFileSync(resolve(HERE, "fixtures/m7_14_microbiome", name), "utf8");
@@ -19,7 +20,7 @@ const PAYLOAD = {
   metadata_text: fixture("sample-metadata.tsv"),
   reads_filename: "sequences.fastq", barcodes_filename: "barcodes.fastq",
   metadata_filename: "sample-metadata.tsv", objective: "qza export regression test",
-  approval: true, consent_granted: true
+  approval: true
 };
 const EXPORT_TOOL = "toolshed.g2.bx.psu.edu/repos/q2d2/qiime2_core__tools__export/qiime2_core__tools__export/2026.1.0+dist.h02a552c2";
 // Legacy unit tests predate sessions: inject a verified human principal rather
@@ -247,7 +248,7 @@ async function withStub(stub, fn) {
 async function startAndDrive(stub, { polls = 60 } = {}) {
   const { db, state: d1 } = createFakeD1AI();
   const env = envFor(db, stub);
-  const started = await handleRun(makePostRequest(PAYLOAD, "/api/ai/workflows/microbiome/run"), env,
+  const started = await handleRun(makePostRequest(await withMicrobiomeConsent(db, PAYLOAD, env, "usr_legacy_test"), "/api/ai/workflows/microbiome/run"), env,
     { fetchImpl: stub.fetchImpl, ...LEGACY_OPTIONS });
   assert.equal(started.status, 202);
   const runId = (await started.json()).run_id;

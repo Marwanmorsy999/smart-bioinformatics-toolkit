@@ -1,4 +1,4 @@
-// M7.14.1 LABELLED STUBBED RETRY TESTS — ZERO live calls.
+﻿// M7.14.1 LABELLED STUBBED RETRY TESTS — ZERO live calls.
 //
 // Every Galaxy route and every public re-fetch is answered in-memory. No job is
 // submitted to a real provider, no public URL is fetched and no credential is
@@ -9,6 +9,7 @@ import { hashInput, parseJson } from "../functions/api/ai/_lib.js";
 import { handleRetry, handleRun } from "../functions/api/ai/workflows/microbiome/engine.js";
 import { PUBLIC_DATASETS } from "../public/js/microbiome-zip.js";
 import { createFakeD1AI, makePostRequest, mockAIEnv } from "./helpers/fake-d1.mjs";
+import { withMicrobiomeConsent } from "./helpers/microbiome-consent.mjs";
 
 const DESCRIPTOR = PUBLIC_DATASETS["moving-pictures-2026.10"];
 const RUN_ID = "job_a8817e35d7534d98";
@@ -405,17 +406,17 @@ test("LABELLED STUB / /run dedupe unchanged: a failed run is never a second retr
     reads_text: "@r\nACGT\n+\nIIII\n", barcodes_text: "@b\nACGT\n+\nIIII\n",
     metadata_text: "sample-id\tbarcode-sequence\nsampleA\tACGT\n",
     reads_filename: "sequences.fastq", barcodes_filename: "barcodes.fastq", metadata_filename: "sample-metadata.tsv",
-    approval: true, consent_granted: true
+    approval: true
   };
   await withStub(stub, async () => {
     const { db } = seededDb(failedState());
     const env = envFor(db, stub);
-    const first = await handleRun(makePostRequest(payload, "/api/ai/workflows/microbiome/run"), env,
+    const first = await handleRun(makePostRequest(await withMicrobiomeConsent(db, payload, env, "usr_legacy_test"), "/api/ai/workflows/microbiome/run"), env,
       { ...LEGACY_OPTIONS, fetchImpl: stub.fetchImpl, sleep: () => {} });
     assert.equal(first.status, 502);
     const run = await first.json();
     const submitsAfterFirst = stub.submitCount();
-    const second = await handleRun(makePostRequest(payload, "/api/ai/workflows/microbiome/run"), env,
+    const second = await handleRun(makePostRequest(await withMicrobiomeConsent(db, payload, env, "usr_legacy_test"), "/api/ai/workflows/microbiome/run"), env,
       { ...LEGACY_OPTIONS, fetchImpl: stub.fetchImpl, sleep: () => {} });
     assert.equal(second.status, 200);
     const deduped = await second.json();

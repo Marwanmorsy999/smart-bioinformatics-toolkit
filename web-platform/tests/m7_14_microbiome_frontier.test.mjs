@@ -1,4 +1,4 @@
-// M7.14.1 LABELLED STUBBED FRONTIER TESTS — ZERO live calls.
+﻿// M7.14.1 LABELLED STUBBED FRONTIER TESTS — ZERO live calls.
 //
 // Every Galaxy route is answered by an in-memory stub. These tests drive a real
 // run through dada2 denoising and assert that the retrieved feature-table dataset
@@ -11,6 +11,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { handleRun, handleStatus } from "../functions/api/ai/workflows/microbiome/engine.js";
 import { createFakeD1AI, makePostRequest, makeGetRequest, mockAIEnv } from "./helpers/fake-d1.mjs";
+import { withMicrobiomeConsent } from "./helpers/microbiome-consent.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const fixture = (name) => readFileSync(resolve(HERE, "fixtures/m7_14_microbiome", name), "utf8");
@@ -18,7 +19,7 @@ const PAYLOAD = {
   reads_text: fixture("sequences.fastq"), barcodes_text: fixture("barcodes.fastq"),
   metadata_text: fixture("sample-metadata.tsv"),
   reads_filename: "sequences.fastq", barcodes_filename: "barcodes.fastq",
-  metadata_filename: "sample-metadata.tsv", objective: "Frontier-key regression test", approval: true, consent_granted: true
+  metadata_filename: "sample-metadata.tsv", objective: "Frontier-key regression test", approval: true
 };
 
 const IDS = Object.freeze({
@@ -205,7 +206,7 @@ test("LABELLED STUB / one frontier key: alpha and beta receive the retrieved fea
   await runWith(stub, async () => {
     const { db, state: d1 } = createFakeD1AI();
     const env = envFor(db, stub);
-    const started = await handleRun(makePostRequest(PAYLOAD, "/api/ai/workflows/microbiome/run"), env,
+    const started = await handleRun(makePostRequest(await withMicrobiomeConsent(db, PAYLOAD, env, "usr_legacy_test"), "/api/ai/workflows/microbiome/run"), env,
       { fetchImpl: stub.fetchImpl, principalResolver: async () => ({ kind: "human", owner: "usr_legacy_test", userId: "legacy_test" }), governorFactory: async () => ({ initialize: async () => ({}), reserve: async () => ({ ok: true, reservation_id: "rsv_test_0000000000000000" }), consume: async () => ({ ok: true }), release: async () => ({ ok: true }) }) });
     assert.equal(started.status, 202);
     const runId = (await started.json()).run_id;
@@ -235,7 +236,7 @@ test("LABELLED STUB / pcoa receives the distance id, then the same feature-table
   await runWith(withDistance, async () => {
     const { db, state: d1 } = createFakeD1AI();
     const env = envFor(db, withDistance);
-    const started = await handleRun(makePostRequest(PAYLOAD, "/api/ai/workflows/microbiome/run"), env,
+    const started = await handleRun(makePostRequest(await withMicrobiomeConsent(db, PAYLOAD, env, "usr_legacy_test"), "/api/ai/workflows/microbiome/run"), env,
       { fetchImpl: withDistance.fetchImpl, principalResolver: async () => ({ kind: "human", owner: "usr_legacy_test", userId: "legacy_test" }), governorFactory: async () => ({ initialize: async () => ({}), reserve: async () => ({ ok: true, reservation_id: "rsv_test_0000000000000000" }), consume: async () => ({ ok: true }), release: async () => ({ ok: true }) }) });
     const runId = (await started.json()).run_id;
     const terminal = await driveToCompletion(withDistance, env, runId);
@@ -250,7 +251,7 @@ test("LABELLED STUB / pcoa receives the distance id, then the same feature-table
   await runWith(fallback, async () => {
     const { db, state: d1 } = createFakeD1AI();
     const env = envFor(db, fallback);
-    const started = await handleRun(makePostRequest(PAYLOAD, "/api/ai/workflows/microbiome/run"), env,
+    const started = await handleRun(makePostRequest(await withMicrobiomeConsent(db, PAYLOAD, env, "usr_legacy_test"), "/api/ai/workflows/microbiome/run"), env,
       { fetchImpl: fallback.fetchImpl, principalResolver: async () => ({ kind: "human", owner: "usr_legacy_test", userId: "legacy_test" }), governorFactory: async () => ({ initialize: async () => ({}), reserve: async () => ({ ok: true, reservation_id: "rsv_test_0000000000000000" }), consume: async () => ({ ok: true }), release: async () => ({ ok: true }) }) });
     const runId = (await started.json()).run_id;
     const terminal = await driveToCompletion(fallback, env, runId);

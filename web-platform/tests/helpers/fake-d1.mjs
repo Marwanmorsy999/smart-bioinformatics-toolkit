@@ -1,4 +1,4 @@
-// Minimal D1 stand-in implementing exactly prepare/bind/run/all, plus request helpers.
+﻿// Minimal D1 stand-in implementing exactly prepare/bind/run/all, plus request helpers.
 import { SQL, hashInput, issueBlastConsent } from "../../functions/api/blast/_lib.js";
 import { SQL_META } from "../../functions/api/ai/_lib.js";
 
@@ -190,6 +190,12 @@ export async function withConsent(payload = VALID_PAYLOAD, db, {
 
 // Generic D1 stand-in for the AI tables, driven by the SQL metadata exported
 // from functions/api/ai/_lib.js. Only prepare/bind/run/all are implemented.
+// provider_consents support (microbiome data-transfer consent). Not in
+// SQL_META; handled explicitly so consent flows can run offline.
+export const PROVIDER_CONSENT_SQL = Object.freeze({
+  insertConsentRecord: "INSERT INTO provider_consents (public_id, dataset_id, provider, destination, scope_json, granted, created_at, expires_at, owner, dataset_sha256, operation, transfer_scope) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  getConsentRecord: "SELECT * FROM provider_consents WHERE public_id = ?"
+});
 export function createFakeD1AI(initialRows = {}) {
   const state = { tables: {}, calls: [] };
   let nextId = 1;
@@ -203,7 +209,59 @@ export function createFakeD1AI(initialRows = {}) {
 
   const db = {
     prepare(sql) {
-      const meta = SQL_META[sql];
+      const providerConsentTable = ensure("provider_consents");
+      if (sql === PROVIDER_CONSENT_SQL.insertConsentRecord) {
+        const stmt = {
+          sql, values: [],
+          bind(...values) { stmt.values = values; return stmt; },
+          async run() {
+            state.calls.push({ sql, kind: "run", values: [...stmt.values] });
+            const [public_id, dataset_id, provider, destination, scope_json, granted, created_at, expires_at, owner, dataset_sha256, operation, transfer_scope] = stmt.values;
+            providerConsentTable.push({ public_id, dataset_id, provider, destination, scope_json, granted, created_at, expires_at, owner, dataset_sha256, operation, transfer_scope, used_at: null });
+            return { success: true, meta: { changes: 1 } };
+          },
+          async all() { return { success: true, results: [] }; }
+        };
+        return stmt;
+      }
+      if (sql === PROVIDER_CONSENT_SQL.getConsentRecord) {
+        const stmt = {
+          sql, values: [],
+          bind(publicId) { stmt.values = [publicId]; return stmt; },
+          async run() { return { success: true, meta: { changes: 0 } }; },
+          async all() {
+            state.calls.push({ sql, kind: "all", values: [...stmt.values] });
+            const [publicId] = stmt.values;
+            return { success: true, results: providerConsentTable.filter((row) => row.public_id === publicId).map((row) => ({ ...row })) };
+          }
+        };
+        return stmt;
+      }
+      if (sql.startsWith("UPDATE provider_consents SET granted = 0, used_at = ? WHERE public_id = ? AND provider = ? AND destination = ? AND operation = ?")) {
+        const stmt = {
+          sql, values: [],
+          bind(...values) { stmt.values = values; return stmt; },
+          async all() { return { success: true, results: [] }; },
+          async run() {
+            const [usedAt, publicId, provider, destination, operation, owner, datasetSha256, nowIso] = stmt.values;
+            state.calls.push({ sql, kind: "run", values: [...stmt.values] });
+            const row = providerConsentTable.find((existing) => (
+              existing.public_id === publicId
+              && existing.provider === provider
+              && existing.destination === destination
+              && existing.operation === operation
+              && existing.owner === owner
+              && String(existing.dataset_sha256 ?? "").toLowerCase() === String(datasetSha256 ?? "").toLowerCase()
+              && Number(existing.granted) === 1
+              && !existing.used_at
+              && Date.parse(existing.expires_at) > Date.parse(nowIso)
+            ));
+            if (row) { row.granted = 0; row.used_at = usedAt; }
+            return { success: true, meta: { changes: row ? 1 : 0 } };
+          }
+        };
+        return stmt;
+      }const meta = SQL_META[sql];
       if (!meta) throw new Error(`Unexpected AI SQL: ${sql}`);
       const statement = {
         sql,

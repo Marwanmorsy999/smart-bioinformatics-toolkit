@@ -1,4 +1,4 @@
-// M7.14 OFFLINE WORKFLOW TESTS — fixture-based, labelled, ZERO live calls.
+﻿// M7.14 OFFLINE WORKFLOW TESTS — fixture-based, labelled, ZERO live calls.
 // Every Galaxy route is answered by an in-memory stub fetch. No job is ever
 // submitted to a real provider, no IPS6 job is touched and no NCBI route is hit.
 import test from "node:test";
@@ -11,6 +11,7 @@ import { handlePlan, handleRun, handleStatus, handleResult } from "../functions/
 import { handleGetRun } from "../functions/api/ai/runs/[id]/index.js";
 import { handleGetRecovery } from "../functions/api/ai/runs/[id]/recovery.js";
 import { createFakeD1AI, makeGetRequest, makePostRequest, mockAIEnv } from "./helpers/fake-d1.mjs";
+import { withMicrobiomeConsent } from "./helpers/microbiome-consent.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const fixture = (name) => readFileSync(resolve(HERE, "fixtures/m7_14_microbiome", name), "utf8");
@@ -248,7 +249,8 @@ test("RUN+STATUS+RESULT: one dependent workflow, real parsed artifacts, no dupli
   try {
     const { db, state: d1 } = createFakeD1AI();
     const env = envFor(db, stub);
-    const started = await handleRun(makePostRequest(PAYLOAD, "/api/ai/workflows/microbiome/run"), env,
+    const payload = await withMicrobiomeConsent(db, PAYLOAD, env, "usr_legacy_test");
+    const started = await handleRun(makePostRequest(payload, "/api/ai/workflows/microbiome/run"), env,
       { ...LEGACY_OPTIONS, fetchImpl: stub.fetchImpl, idFactory: ((map) => (prefix) => {
         map.set(prefix, (map.get(prefix) ?? 0) + 1);
         return `${prefix}_${String(map.get(prefix)).padStart(16, "0")}`;
@@ -259,7 +261,8 @@ test("RUN+STATUS+RESULT: one dependent workflow, real parsed artifacts, no dupli
     assert.equal(run.deduped, false);
     assert.equal(stub.uploadCount(), 1);
     const beforeDuplicate = stub.uploadCount();
-    const again = await handleRun(makePostRequest(PAYLOAD, "/api/ai/workflows/microbiome/run"), env,
+    const againPayload = await withMicrobiomeConsent(db, PAYLOAD, env, "usr_legacy_test");
+    const again = await handleRun(makePostRequest(againPayload, "/api/ai/workflows/microbiome/run"), env,
       { ...LEGACY_OPTIONS, fetchImpl: stub.fetchImpl });
     const repeated = await again.json();
     assert.equal(repeated.run_id, run.run_id);

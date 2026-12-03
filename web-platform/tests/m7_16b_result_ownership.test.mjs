@@ -1,4 +1,4 @@
-// M7.16B owner gate for microbiome results, artifacts and recovery evidence.
+﻿// M7.16B owner gate for microbiome results, artifacts and recovery evidence.
 // Offline only: real in-memory SQLite with ALL migrations applied, real Better
 // Auth sessions signed in-process, and every request through the real Worker
 // router (createFetch). No provider call, no R2, no remote D1.
@@ -14,6 +14,7 @@ import { createFetch, handlers } from "../worker.js";
 import { createAuth } from "../functions/api/auth/config.js";
 import { hashInput } from "../functions/api/ai/_lib.js";
 import { PUBLIC_DEMO_RUN_ID } from "../functions/api/ai/workflows/microbiome/ownership.js";
+import { issueTestMicrobiomeConsent } from "./helpers/microbiome-consent.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BASE = "https://m7-16b-ownership.test";
@@ -368,6 +369,14 @@ test("session changes and unconfigured auth fail closed", async () => {
   assertNoResultData(await response.text());
 });
 
+
+// Issue a real server-side microbiome consent token for `owner` on `payload`.
+async function consentFor(db, env, payload, owner) {
+  const { consent_granted, consent_id, ...rest } = payload;
+  const issued = await issueTestMicrobiomeConsent(db, rest, env, owner);
+  return { ...rest, consent_id: issued.id };
+}
+
 // ---------------------------------------------------------------- dedupe /run
 
 test("dedupe POST cannot disclose a private result anonymously or cross-user", async () => {
@@ -379,7 +388,7 @@ test("dedupe POST cannot disclose a private result anonymously or cross-user", a
   seedRun(db, { runId: RUN, owner: owner.owner, state: "succeeded", ...DEDUPE_HASHES });
   const path = "/api/ai/workflows/microbiome/run";
   await readDenied(await call(env, "POST", path, DEDUPE_PAYLOAD), 401, "sign_in_required");
-  await readDenied(await call(env, "POST", path, DEDUPE_PAYLOAD,
+  await readDenied(await call(env, "POST", path, await consentFor(db, env, DEDUPE_PAYLOAD, other.owner),
     { cookie: other.cookie }), 403, "no_access");
   assert.deepEqual(providerCalls, [], "a dedupe hit must never submit to the provider");
 });
@@ -391,7 +400,7 @@ test("dedupe POST returns the stored result only to its verified owner", async (
   const owner = await signUp(env, "owner");
   seedRun(db, { runId: RUN, owner: owner.owner, state: "succeeded", ...DEDUPE_HASHES });
   const response = await call(env, "POST", "/api/ai/workflows/microbiome/run",
-    DEDUPE_PAYLOAD, { cookie: owner.cookie });
+    await consentFor(db, env, DEDUPE_PAYLOAD, owner.owner), { cookie: owner.cookie });
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.deduped, true);
@@ -424,11 +433,11 @@ test("running dedupe hit is guarded before any run id or urls are returned", asy
   seedRun(db, { runId: RUN, owner: owner.owner, state: "running", result: null, ...DEDUPE_HASHES });
   const path = "/api/ai/workflows/microbiome/run";
   await readDenied(await call(env, "POST", path, DEDUPE_PAYLOAD), 401, "sign_in_required");
-  const crossUser = await call(env, "POST", path, DEDUPE_PAYLOAD, { cookie: other.cookie });
+  const crossUser = await call(env, "POST", path, await consentFor(db, env, DEDUPE_PAYLOAD, other.owner), { cookie: other.cookie });
   assert.equal(crossUser.status, 403);
   assertNoResultData(await crossUser.text());
 
-  const allowed = await call(env, "POST", path, DEDUPE_PAYLOAD, { cookie: owner.cookie });
+  const allowed = await call(env, "POST", path, await consentFor(db, env, DEDUPE_PAYLOAD, owner.owner), { cookie: owner.cookie });
   assert.equal(allowed.status, 202);
   const body = await allowed.json();
   assert.equal(body.deduped, true);

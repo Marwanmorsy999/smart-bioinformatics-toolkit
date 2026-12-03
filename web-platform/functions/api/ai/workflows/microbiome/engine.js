@@ -45,10 +45,15 @@ import {
 import { authorizeMicrobiomeAccess } from "./ownership.js";
 import { authErrorResponse, requireHumanPrincipal } from "../../../auth/_lib.js";
 import {
-  getGovernor, isEnabled, rateLimit, verifyOwnedDataset
+  getGovernor, isEnabled, rateLimit
 } from "../../../providers/_lib.js";
-import { verifyConsent } from "../../../providers/galaxy-artifacts/_lib.js";
 import { auditDecision } from "../../run_ownership.js";
+import {
+  MICROBIOME_CONSENT_ERRORS,
+  buildMicrobiomeConsentCanonical,
+  consumeMicrobiomeConsent,
+  verifyMicrobiomeConsent
+} from "./microbiome-consent.js";
 
 export const STEP_IDS = Object.freeze([
   "import_reads", "demux", "qc_summary", "dada2_denoise", "taxonomy",
@@ -80,7 +85,7 @@ function ctxFor(env, options = {}) {
 
 // -------------------------------------------------------------- input bytes
 
-async function resolveInputs(payload, ctx, { sampleBytes = 0 } = {}) {
+export async function resolveInputs(payload, ctx, { sampleBytes = 0 } = {}) {
   const key = safeString(payload?.public_dataset, 80);
   if (key) {
     const dataset = PUBLIC_DATASETS[key];
@@ -928,13 +933,24 @@ export async function handleRun(request, env, options = {}) {
     return policyError(request, "approval_required", "Explicit approval is required for this request.", 403);
   }
 
-  // (4) Strict, dataset-bound consent (same style as phylo /run): exactly
-  // `consent_granted === true`, OR a `consent_id` verified by verifyConsent
-  // against a verified, owned `dataset_id` + owner + sha256. No external call.
-  const consent = await checkMicrobiomeConsent(request, env, payload, principal, db);
-  if (consent.response) return consent.response;
+  // (2) Validate the complete request BEFORE any external call: resolve the
+  // exact inputs and run full validation. No Galaxy network request happens here.
+  const ctx = ctxFor(env, options);
+  let resolved;
+  let inspection;
+  try {
+    resolved = await resolveInputs(payload, ctx, { sampleBytes: LIMITS.publicSampleBytes });
+    inspection = inspectInputs(resolved);
+  } catch (caught) {
+    return errorBody(caught, request);
+  }
+  const validation = validationOf(inspection);
+  if (validation.status !== "pass") {
+    return jsonResponse({ error: "Input validation failed; no workflow was submitted.", validation,
+      workflow_type: "microbiome", execution_mode: envExecutionMode(env) }, 400, request);
+  }
 
-  // (5) Galaxy must be explicitly enabled AND configured before any upload or
+  // Galaxy must be explicitly enabled AND configured before any upload or
   // submit. Fail closed; never issue network when off or unconfigured.
   if (!isEnabled(env, "galaxy")) {
     return policyError(request, "provider_disabled", "The Galaxy provider is disabled.", 503);
@@ -942,6 +958,39 @@ export async function handleRun(request, env, options = {}) {
   if (!safeString(env?.GALAXY_BASE_URL, 500).trim() || !safeString(env?.GALAXY_API_KEY, 500).trim()) {
     return policyError(request, "provider_unconfigured", "The Galaxy provider is not configured.", 503);
   }
+
+  // (3) The ONLY consent basis is a short-lived, owner-bound, single-use token
+  // issued by the microbiome consent preflight. A bare `consent_granted: true`,
+  // a truthy non-string, or a client-supplied digest is NEVER consent.
+  const consentId = typeof payload?.consent_id === "string" ? payload.consent_id.trim() : "";
+  if (!consentId) {
+    await auditDecision(env, { actor: owner, action: "microbiome_execution_denied",
+      target: null, decision: "deny", reason: "consent_required" });
+    return policyError(request, "consent_required", MICROBIOME_CONSENT_ERRORS.consent_missing, 403);
+  }
+
+  // (4) Verify consent: token belongs to this user; provider=galaxy; actual
+  // destination; exact operation; unexpired; unused; server-recomputed SHA-256
+  // fingerprint of ALL relevant inputs against the EXACT bytes to transfer.
+  const { canonical, fingerprint } = await buildMicrobiomeConsentCanonical(resolved, env);
+  const verification = await verifyMicrobiomeConsent(db, { consentId, owner, canonical, fingerprint });
+  if (!verification.ok) {
+    const code = verification.code ?? "consent_invalid";
+    await auditDecision(env, { actor: owner, action: "microbiome_execution_denied",
+      target: null, decision: "deny", reason: code });
+    return policyError(request, code, MICROBIOME_CONSENT_ERRORS[code] ?? MICROBIOME_CONSENT_ERRORS.consent_invalid, 403);
+  }
+
+  // (5) Atomically consume the single-use consent BEFORE any external request.
+  // Every binding is re-checked inside the same UPDATE; a lost race fails closed.
+  const claimed = await consumeMicrobiomeConsent(db, { consentId, owner, canonical, fingerprint });
+  if (!claimed) {
+    await auditDecision(env, { actor: owner, action: "microbiome_execution_denied",
+      target: null, decision: "deny", reason: "consent_used" });
+    return policyError(request, "consent_used", MICROBIOME_CONSENT_ERRORS.consent_used, 403);
+  }
+  await auditDecision(env, { actor: owner, action: "microbiome_execution_authorized",
+    target: fingerprint, decision: "allow", reason: "microbiome_consent" });
 
   // (6) Fail-closed budget control AFTER every policy check but BEFORE any
   // upload. Reserve one galaxy job; unknown budget refuses. Consume on success,
@@ -976,11 +1025,11 @@ export async function handleRun(request, env, options = {}) {
   const reservationId = reserve.reservation_id ?? null;
 
   // (7) Only now may the engine insert ownership (verified owner, never null)
-  // BEFORE any upload/submit and create an adapter.
-  const ctx = ctxFor(env, options);
+  // BEFORE any upload/submit and create an adapter. The exact `resolved` bytes
+  // whose fingerprints were just verified are passed through unchanged.
   let response;
   try {
-    response = await runReservedMicrobiome(request, env, options, { payload, principal, db, ctx });
+    response = await runReservedMicrobiome(request, env, options, { payload, principal, db, ctx, resolved, inspection, validation });
   } catch (caught) {
     if (reservationId) { try { await governor.release(reservationId); } catch { /* advisory */ } }
     return policyError(request, "execution_failed",
@@ -993,60 +1042,10 @@ export async function handleRun(request, env, options = {}) {
   return response;
 }
 
-// Dataset-bound, strict consent. Returns { response } on denial, else { basis }.
-async function checkMicrobiomeConsent(request, env, payload, principal, db) {
-  const owner = principal.owner;
-  const consentId = typeof payload?.consent_id === "string" ? payload.consent_id : "";
-  let consentBasis = null;
-  let target = null;
-  if (consentId) {
-    // A stored consent id can only verify against a verified, owned dataset.
-    const datasetId = typeof payload?.dataset_id === "string" ? payload.dataset_id : "";
-    let datasetSha256 = "";
-    if (datasetId) {
-      const owned = await verifyOwnedDataset(db, datasetId, owner);
-      if (owned.error) {
-        await auditDecision(env, { actor: owner, action: "microbiome_execution_denied",
-          target: null, decision: "deny", reason: "dataset_access_denied" });
-        return { response: policyError(request, "dataset_access_denied", "The dataset is not available to this principal.", 403) };
-      }
-      datasetSha256 = String(owned.dataset?.sha256 ?? "").toLowerCase();
-    }
-    try {
-      await verifyConsent(db, { consentId, datasetId, owner, datasetSha256 });
-      consentBasis = "stored_consent";
-      target = datasetSha256 || null;
-    } catch { consentBasis = null; }
-  } else if (payload?.consent_granted === true) {
-    // Strict equality: a truthy string/object is not consent.
-    consentBasis = "consent_granted_true";
-  }
-  if (!consentBasis) {
-    await auditDecision(env, { actor: owner, action: "microbiome_execution_denied",
-      target, decision: "deny", reason: "consent_required" });
-    return { response: policyError(request, "consent_required", "Explicit, dataset-bound consent is required for this request.", 403) };
-  }
-  await auditDecision(env, { actor: owner, action: "microbiome_execution_authorized",
-    target, decision: "allow", reason: consentBasis });
-  return { basis: consentBasis };
-}
-
-async function runReservedMicrobiome(request, env, options = {}, { payload, principal, db, ctx }) {
-  let resolved;
-  let inspection;
-  try {
-    // Only a bounded prefix is decoded; the original gzip bytes are kept for
-    // Galaxy upload and no full local FASTQ parse runs in the request path.
-    resolved = await resolveInputs(payload, ctx, { sampleBytes: LIMITS.publicSampleBytes });
-    inspection = inspectInputs(resolved);
-  } catch (caught) {
-    return errorBody(caught, request);
-  }
-  const validation = validationOf(inspection);
-  if (validation.status !== "pass") {
-    return jsonResponse({ error: "Input validation failed; no workflow was submitted.", validation,
-      workflow_type: "microbiome", execution_mode: envExecutionMode(env) }, 400, request);
-  }
+async function runReservedMicrobiome(request, env, options = {}, { payload, principal, db, ctx, resolved, inspection, validation }) {
+  // `resolved`, `inspection` and `validation` are computed once in handleRun
+  // BEFORE consent verification; the exact verified bytes are passed through
+  // unchanged so nothing different can reach Galaxy.
   // For public sources the verified checksums ARE the input identity; no full
   // FASTQ text exists locally to hash. Small uploads keep the previous hashing.
   const inputSha = resolved.mode === "public"

@@ -157,11 +157,21 @@ async function approve() {
   if (!state.payload) return;
   try {
     setStatus("Submitting the single approved workflow…");
+    // Server re-computes input fingerprints WITHOUT contacting Galaxy and
+    // issues a short-lived, owner-bound, single-use consent token. No raw
+    // inputs are sent anywhere before verified consent; `consent_granted`
+    // alone is never accepted by the server.
+    const preflight = await json("/api/ai/workflows/microbiome/consent", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(state.payload)
+    });
+    const consentId = preflight.body?.consent?.id ?? preflight.body?.consent?.token ?? null;
+    if (!consentId) throw new Error("Consent preflight did not return a token; nothing was submitted.");
     const { body } = await json("/api/ai/workflows/microbiome/run", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      // Server requires strict approval + consent; approve() runs only after
-      // validation=pass and an explicit user click. Additive fields only.
-      body: JSON.stringify({ ...state.payload, approval: true, consent_granted: true })
+      // Server requires strict approval + a verified, single-use consent
+      // token; approve() runs only after validation=pass + explicit click.
+      body: JSON.stringify({ ...state.payload, approval: true, consent_id: consentId })
     });
     state.run = body;
     ui.progress.hidden = false;
