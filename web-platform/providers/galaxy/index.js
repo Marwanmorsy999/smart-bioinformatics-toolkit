@@ -178,6 +178,10 @@ export function createAdapter(env = {}, deps = {}) {
   const configured = Boolean(baseUrl && apiKey);
   const defaultTimeout = timeoutFrom(env);
 
+  // Server-side env for verbatim secret redaction in safe diagnostics only;
+  // never emitted in provider responses or errors.
+  function providerRedactEnv() { return { ...env, GALAXY_API_KEY: apiKey }; }
+
   function availability() {
     if (!enabled) return AVAILABILITY.DISABLED;
     if (!configured) return AVAILABILITY.UNAVAILABLE;
@@ -218,7 +222,7 @@ export function createAdapter(env = {}, deps = {}) {
       signal: ctx?.signal ?? null,
       attempts: extra.attempts ?? 3,
       sleep: ctx?.sleep ?? null,
-      env: { GALAXY_API_KEY: apiKey }
+      env: providerRedactEnv()
     });
     return { body: parsed, response, attempts };
   }
@@ -240,7 +244,7 @@ export function createAdapter(env = {}, deps = {}) {
       signal: ctx?.signal ?? null,
       attempts: 2,
       sleep: ctx?.sleep ?? null,
-      env: { GALAXY_API_KEY: apiKey }
+      env: providerRedactEnv()
     });
     return { body: parsed, response, attempts };
   }
@@ -673,7 +677,7 @@ export function createAdapter(env = {}, deps = {}) {
           availability: AVAILABILITY.AVAILABLE
         };
       } catch (error) {
-        return { ...base, availability: AVAILABILITY.UNAVAILABLE, error: normalizeProviderError(PROVIDER, error, { at }) };
+        return { ...base, availability: AVAILABILITY.UNAVAILABLE, error: normalizeProviderError(PROVIDER, error, { at, env: providerRedactEnv() }) };
       }
     },
 
@@ -787,7 +791,7 @@ export function createAdapter(env = {}, deps = {}) {
       } catch (error) {
         return {
           provider: PROVIDER, provider_job_id: null, status: "failed", submitted_at: submittedAt,
-          output: {}, error: normalizeProviderError(PROVIDER, error, { at: submittedAt })
+          output: {}, error: normalizeProviderError(PROVIDER, error, { at: submittedAt, env: providerRedactEnv() })
         };
       }
     },
@@ -994,7 +998,7 @@ export function createAdapter(env = {}, deps = {}) {
         }
         return { provider: PROVIDER, datasets, histories, ok: true, at };
       } catch (error) {
-        return { ...empty, error: normalizeProviderError(PROVIDER, error, { at }) };
+        return { ...empty, error: normalizeProviderError(PROVIDER, error, { at, env: providerRedactEnv() }) };
       }
     },
 
@@ -1054,7 +1058,7 @@ export function createAdapter(env = {}, deps = {}) {
           }));
         return { provider: PROVIDER, artifacts, ok: true, at };
       } catch (error) {
-        return { ...empty, error: normalizeProviderError(PROVIDER, error, { at }) };
+        return { ...empty, error: normalizeProviderError(PROVIDER, error, { at, env: providerRedactEnv() }) };
       }
       });
     },
@@ -1078,7 +1082,7 @@ export function createAdapter(env = {}, deps = {}) {
           .map((tool) => ({ id: tool.id, name: tool.name, version: tool.version ?? null }));
         return { provider: PROVIDER, tools, ok: true, at };
       } catch (error) {
-        return { ...empty, error: normalizeProviderError(PROVIDER, error, { at }) };
+        return { ...empty, error: normalizeProviderError(PROVIDER, error, { at, env: providerRedactEnv() }) };
       }
     },
 
@@ -1117,7 +1121,7 @@ export function createAdapter(env = {}, deps = {}) {
           at
         };
       } catch (error) {
-        return { provider: PROVIDER, ok: false, usage: null, error: normalizeProviderError(PROVIDER, error, { at }), at };
+        return { provider: PROVIDER, ok: false, usage: null, error: normalizeProviderError(PROVIDER, error, { at, env: providerRedactEnv() }), at };
       }
     },
 
@@ -1153,7 +1157,7 @@ export function createAdapter(env = {}, deps = {}) {
           source: "galaxy:/api/datasets/:id"
         };
       } catch (error) {
-        return { ...empty, error: normalizeProviderError(PROVIDER, error, { at }) };
+        return { ...empty, error: normalizeProviderError(PROVIDER, error, { at, env: providerRedactEnv() }) };
       }
     },
 
@@ -1217,7 +1221,8 @@ export function createAdapter(env = {}, deps = {}) {
           timeoutMs: Number(ctx?.timeoutMs) > 0 ? Number(ctx.timeoutMs) : defaultTimeout,
           signal: ctx?.signal ?? null,
           attempts: 3,
-          sleep: ctx?.sleep ?? null
+          sleep: ctx?.sleep ?? null,
+          env: providerRedactEnv()
         });
         const payload = asObject(body);
         if (payload.truncated === true) {

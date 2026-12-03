@@ -94,8 +94,83 @@ export function sanitizeUpstreamExcerpt(body, env = {}, cap = 600) {
   return redactDiagnosticText(text, env).slice(0, Math.max(1, Math.min(Number(cap) || 600, 600)));
 }
 
+// Minimal safe upstream diagnostic, captured before error normalization.
+// Allowlisted keys only; every value is bounded, control-stripped, HTML-tag
+// stripped and redacted. Never carries raw HTML, secrets, Authorization,
+// cookies, API keys, private prompts or credential-bearing URLs. `code` /
+// `retryable` semantics are unaffected; absent diagnostic => no key.
+export const DIAGNOSTIC_KEYS = Object.freeze([
+  "cf-error-type", "cf-error-origin", "cf-ray", "content-type", "cloudflare_1xxx"
+]);
+
+const DIAGNOSTIC_VALUE_CAP = 200;
+
+// B1: mask credential-bearing URLs in ANY scheme and scheme-less userinfo,
+// while preserving non-credential values (e.g. plain `cf-error-origin`/`cf-ray`).
+// `scheme://user:pass@host`, `scheme://user@host`, `user:pass@host`, `userinfo@host`.
+const URL_USERINFO_SCHEME = /\b[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s"'<>@/]+(?::[^\s"'<>@/]*)?@[^\s"'<>]+/g;
+const URL_USERINFO_SCHEMELESS = /\b[a-zA-Z0-9][a-zA-Z0-9._~-]*(?::[^\s"'<>@/]+)?@[a-zA-Z0-9._~-]+(?::[0-9]+)?(?:\/[^\s"'<>]*)?/g;
+
+function maskUrlCredentials(text) {
+  return text
+    .replace(URL_USERINFO_SCHEME, "[url]")
+    .replace(URL_USERINFO_SCHEMELESS, "[url]");
+}
+
+// B2: mask Authorization material inside diagnostic values, not just `key=value`.
+// `Authorization`, `Bearer <token>`, `Basic <token>`.
+function maskAuthMaterial(text) {
+  return text
+    .replace(/\bauthorization\b\s*[:=]?\s*(?:Bearer\s+|Basic\s+)?\S+/gi, "Authorization [redacted]")
+    .replace(/\bBearer\s+[A-Za-z0-9\-._~+/=]+/gi, "Bearer [redacted]")
+    .replace(/\bBasic\s+[A-Za-z0-9\-._~+/=]+/gi, "Basic [redacted]");
+}
+
+export function sanitizeDiagnosticValue(value, env = {}, cap = DIAGNOSTIC_VALUE_CAP) {
+  try {
+    let text = String(value ?? "");
+    text = text.replace(/[\u0000-\u001f\u007f]+/g, " "); // no control/CR/LF
+    text = text.replace(/<!--[\s\S]*?-->/g, " "); // no HTML comments
+    text = text.replace(/<[^>]*>/g, " "); // no raw HTML markup
+    text = text.replace(/&(?:lt|#0*60|#x0*3c);/gi, " "); // entity-encoded <
+    text = text.replace(/&(?:gt|#0*62|#x0*3e);/gi, " "); // entity-encoded >
+    text = text.replace(/[<>]/g, " "); // no stray angle brackets
+    text = maskUrlCredentials(text); // B1: no raw URL credentials, any scheme
+    text = maskAuthMaterial(text); // B2: no Authorization/Bearer/Basic material
+    text = redactDiagnosticText(text, env); // secrets, key/token patterns, URLs, query strings
+    text = text.replace(/\s+/g, " ").trim();
+    return text.slice(0, Math.max(1, Math.min(Number(cap) || DIAGNOSTIC_VALUE_CAP, DIAGNOSTIC_VALUE_CAP)));
+  } catch {
+    return ""; // diagnostic reads/sanitization must never throw
+  }
+}
+
+export function sanitizeDiagnostic(diagnostic, env = {}) {
+  try {
+    if (!diagnostic || typeof diagnostic !== "object" || Array.isArray(diagnostic)) return null;
+    const out = {};
+    for (const key of DIAGNOSTIC_KEYS) {
+      const raw = diagnostic[key];
+      if (raw === undefined || raw === null || raw === "") continue;
+      if (key === "cloudflare_1xxx") {
+        // Only a sanitized Cloudflare 1xxx code (`cloudflare_1xxx`); never free text.
+        const value = String(raw).trim();
+        if (!/^cloudflare_1\d{3}$/.test(value)) continue;
+        out[key] = value;
+        continue;
+      }
+      const value = sanitizeDiagnosticValue(raw, env);
+      if (value) out[key] = value;
+    }
+    return Object.keys(out).length ? out : null;
+  } catch {
+    return null; // diagnostic reads/sanitization must never throw
+  }
+}
+
 // A normalized error. Never leak provider raw bodies/secrets to callers;
-// only the bounded, sanitized `upstream_excerpt` is allowlisted out.
+// only the bounded, sanitized `upstream_excerpt` and safe `diagnostic` are
+// allowlisted out.
 export function normalizeProviderError(provider, error, meta = {}) {
   const reason = error?.message ?? (typeof error === "string" ? error : "unknown error");
   const status = Number(error?.status ?? error?.response?.status ?? meta.status ?? 0) || 0;
@@ -110,6 +185,9 @@ export function normalizeProviderError(provider, error, meta = {}) {
   if (error?.upstream_excerpt) {
     normalized.upstream_excerpt = redactDiagnosticText(error.upstream_excerpt, meta.env).slice(0, 600);
   }
+  // Re-sanitize at the outward seam; verbatim env-secret redaction applies.
+  const diagnostic = sanitizeDiagnostic(error?.diagnostic ?? null, meta.env);
+  if (diagnostic) normalized.diagnostic = diagnostic;
   return normalized;
 }
 

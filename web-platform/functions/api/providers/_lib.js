@@ -188,9 +188,11 @@ export function typedProviderError(message, status, request, provider, detail = 
 
 export function normalizeForApi(provider, error, request, env = {}) {
   const normalized = normalizeProviderError(provider, error, { env });
-  return typedProviderError(normalized.message, normalized.status >= 400 && normalized.status < 600 ? normalized.status : 502, request, provider, {
-    code: normalized.code, retryable: normalized.retryable
-  });
+  const detail = { code: normalized.code, retryable: normalized.retryable };
+  // Safe upstream diagnostic (allowlisted, sanitized) rides along in
+  // X-Error-Detail; `code` semantics are unchanged. Absent => no key.
+  if (normalized.diagnostic) detail.diagnostic = normalized.diagnostic;
+  return typedProviderError(normalized.message, normalized.status >= 400 && normalized.status < 600 ? normalized.status : 502, request, provider, detail);
 }
 
 const ENABLED_FLAG = Object.freeze({

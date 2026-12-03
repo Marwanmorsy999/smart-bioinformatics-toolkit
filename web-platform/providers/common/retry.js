@@ -6,13 +6,13 @@
 // uniform. Retry policy: 408, 429 and 5xx (plus network errors only when the
 // request may safely be repeated). Nothing is retried forever.
 
-import { sanitizeUpstreamExcerpt } from "./contract.js";
+import { sanitizeDiagnostic, sanitizeDiagnosticValue, sanitizeUpstreamExcerpt } from "./contract.js";
 
 const RETRYABLE = new Set([408, 429]);
 
 export class ProviderHttpError extends Error {
   constructor({ status = 0, code = "network_error", message = "provider request failed",
-    retryable = false, retryAfterMs = 0, upstream_excerpt = "", name = "ProviderHttpError" } = {}) {
+    retryable = false, retryAfterMs = 0, upstream_excerpt = "", diagnostic = null, env = {}, name = "ProviderHttpError" } = {}) {
     super(message);
     this.name = name;
     this.status = Number(status) || 0;
@@ -20,6 +20,10 @@ export class ProviderHttpError extends Error {
     this.retryable = Boolean(retryable);
     this.retryAfterMs = Math.max(0, Number(retryAfterMs) || 0);
     this.upstream_excerpt = String(upstream_excerpt).slice(0, 600);
+    // Minimal safe upstream diagnostic captured before error normalization.
+    // Sanitized allowlisted fields only; null when nothing safe is available.
+    // `env` is used ONLY for verbatim secret redaction; never stored/emitted.
+    this.diagnostic = sanitizeDiagnostic(diagnostic, env);
   }
 }
 
@@ -106,16 +110,52 @@ function retryAfterMs(response) {
 // the allowlisted numeric code so the caller can distinguish tunnel/DNS
 // failures without exposing upstream HTML, hostnames, URLs or credentials.
 function cloudflareDiagnosticCode(response, body) {
-  const headerCode = String(response?.headers?.get?.("cf-error-type") ?? "").trim();
+  // header.get can throw on hostile headers; never let diagnostics break a call.
+  const header = (name) => {
+    try { return String(response?.headers?.get?.(name) ?? ""); } catch { return ""; }
+  };
+  const headerCode = header("cf-error-type").trim();
   if (/^1\d{3}$/.test(headerCode)) return `cloudflare_${headerCode}`;
 
-  const isCloudflare = /cloudflare/i.test(String(response?.headers?.get?.("server") ?? "")) ||
-    Boolean(response?.headers?.get?.("cf-ray"));
+  const isCloudflare = /cloudflare/i.test(header("server")) || Boolean(header("cf-ray"));
   if (!isCloudflare) return null;
 
-  const bodyText = typeof body === "string" ? body : JSON.stringify(body ?? "");
+  let bodyText;
+  try { bodyText = typeof body === "string" ? body : JSON.stringify(body ?? ""); }
+  catch { return null; } // unserializable body: no invented code
   const match = bodyText.match(/\bError\s+(1\d{3})\b/i);
   return match ? `cloudflare_${match[1]}` : null;
+}
+
+// Minimal safe upstream diagnostic capture, taken from the raw response
+// BEFORE error normalization for HTTP 530 (and every other provider HTTP
+// error). Allowlisted headers only; every value is bounded + redacted; no raw
+// HTML, secrets, Authorization, cookies, API keys, private prompts or
+// credential-bearing URLs. Absent fields are omitted; `null` when empty.
+const DIAGNOSTIC_HEADERS = Object.freeze(["cf-error-type", "cf-error-origin", "cf-ray", "content-type"]);
+
+function safeHeaderValue(headers, name, env) {
+  let raw = null;
+  try { raw = headers?.get?.(name) ?? null; } catch { return null; }
+  if (raw === null || raw === undefined || raw === "") return null;
+  const value = sanitizeDiagnosticValue(raw, env);
+  return value || null;
+}
+
+function captureUpstreamDiagnostic(response, body, env = {}, cloudflareCode = cloudflareDiagnosticCode(response, body)) {
+  // Diagnostic reads/sanitization must NEVER throw or break error normalization.
+  try {
+    const headers = response?.headers ?? null;
+    const out = {};
+    for (const name of DIAGNOSTIC_HEADERS) {
+      const value = safeHeaderValue(headers, name, env);
+      if (value !== null) out[name] = value;
+    }
+    if (cloudflareCode) out.cloudflare_1xxx = cloudflareCode;
+    return sanitizeDiagnostic(out, env);
+  } catch {
+    return null;
+  }
 }
 
 async function errorDetailsFrom(response, env = {}) {
@@ -131,7 +171,11 @@ async function errorDetailsFrom(response, env = {}) {
     else if (candidate && typeof candidate === "object" && typeof candidate.code === "string") code = candidate.code;
   }
   const cloudflareCode = cloudflareDiagnosticCode(response, body);
-  return { code: cloudflareCode || code, excerpt: sanitizeUpstreamExcerpt(body, env, 600) };
+  return {
+    code: cloudflareCode || code,
+    excerpt: sanitizeUpstreamExcerpt(body, env, 600),
+    diagnostic: captureUpstreamDiagnostic(response, body, env, cloudflareCode)
+  };
 }
 
 function defaultFetch() {
@@ -153,6 +197,9 @@ export async function requestResponse(provider, fetchImpl, url, options = {}, op
   const maxDelay = Math.max(baseDelay, Number(opts.maxDelayMs) || 2_000);
   const sleepFn = opts.sleep ?? null;
   const parentSignal = opts.signal ?? options.signal ?? null;
+  // Server-side env threaded ONLY for verbatim secret redaction in safe
+  // diagnostics; never stored on errors, never emitted, never logged.
+  const env = opts.env ?? {};
   const timer = withTimeout(parentSignal, timeoutMs);
   let handedOff = false;
   let lastError = null;
@@ -166,14 +213,16 @@ export async function requestResponse(provider, fetchImpl, url, options = {}, op
           return { response, cleanup: () => timer.cleanup(), attempts: attempt };
         }
         const status = Number(response?.status) || 0;
-        const details = await errorDetailsFrom(response, opts.env);
+        const details = await errorDetailsFrom(response, env);
         error = new ProviderHttpError({
           status,
           code: details.code || `http_${status || 0}`,
           message: `${provider} returned HTTP ${status || 0}`,
           retryable: isRetryableStatus(status),
           retryAfterMs: retryAfterMs(response),
-          upstream_excerpt: details.excerpt
+          upstream_excerpt: details.excerpt,
+          diagnostic: details.diagnostic,
+          env
         });
       } catch (caught) {
         if (timer.signal.aborted) throw abortError(parentSignal?.reason ?? caught?.reason ?? caught);

@@ -95,6 +95,12 @@ export function createAdapter(env = {}, deps = {}) {
   const active = enabled && authorized && configured;
   const defaultTimeout = timeoutFrom(env);
 
+  // Server-side env for verbatim secret redaction in safe diagnostics only;
+  // never emitted in provider responses or errors.
+  function providerRedactEnv(ctx = {}) {
+    return { ...env, ...(ctx?.env && typeof ctx.env === "object" ? ctx.env : {}), SMARTSBIO_API_KEY: apiKey };
+  }
+
   // Ephemeral per-adapter metadata. A Worker isolate can be recycled, so this
   // is best-effort only: durable job state belongs in D1 (provider_jobs).
   const jobMeta = new Map();
@@ -125,7 +131,8 @@ export function createAdapter(env = {}, deps = {}) {
       timeoutMs: Number(ctx?.timeoutMs) > 0 ? Number(ctx.timeoutMs) : defaultTimeout,
       signal: ctx?.signal ?? null,
       attempts: extra.attempts ?? 3,
-      sleep: ctx?.sleep ?? null
+      sleep: ctx?.sleep ?? null,
+      env: providerRedactEnv(ctx)
     };
     if (extra.parse === "text") opts.parse = "text";
     return requestJson(PROVIDER, fetcher(ctx), joinUrl(baseUrl, path), { method, headers, body: payload }, opts);
@@ -220,7 +227,7 @@ export function createAdapter(env = {}, deps = {}) {
     return result(request, null, "failed", {}, {
       submitted_at: submittedAt,
       ctx,
-      error: error === GATE_ERROR ? { ...GATE_ERROR, at: submittedAt } : normalizeProviderError(PROVIDER, error, { at: submittedAt })
+      error: error === GATE_ERROR ? { ...GATE_ERROR, at: submittedAt } : normalizeProviderError(PROVIDER, error, { at: submittedAt, env: providerRedactEnv(ctx) })
     });
   }
 
@@ -249,9 +256,7 @@ export function createAdapter(env = {}, deps = {}) {
       }, {
         timeoutMs: Number(ctx?.timeoutMs) > 0 ? Number(ctx.timeoutMs) : defaultTimeout,
         signal: ctx?.signal ?? null,
-        parse: "stream",
-        attempts: 2,
-        sleep: ctx?.sleep ?? null
+        parse: "stream", attempts: 2, sleep: ctx?.sleep ?? null, env: providerRedactEnv(ctx)
       });
       let text = "";
       let streamError = null;
@@ -335,7 +340,7 @@ export function createAdapter(env = {}, deps = {}) {
           at: makeNow(ctx)
         };
       } catch (error) {
-        return { provider: PROVIDER, ok: false, status: AVAILABILITY.UNAVAILABLE, error: normalizeProviderError(PROVIDER, error, { at: makeNow(ctx) }), at: makeNow(ctx) };
+        return { provider: PROVIDER, ok: false, status: AVAILABILITY.UNAVAILABLE, error: normalizeProviderError(PROVIDER, error, { at: makeNow(ctx), env: providerRedactEnv(ctx) }), at: makeNow(ctx) };
       }
     },
 
@@ -567,7 +572,7 @@ export function createAdapter(env = {}, deps = {}) {
         ].filter((item) => item.key);
         return { provider: PROVIDER, artifacts, ok: true, at };
       } catch (error) {
-        return { ...empty, error: normalizeProviderError(PROVIDER, error, { at }) };
+        return { ...empty, error: normalizeProviderError(PROVIDER, error, { at, env: providerRedactEnv(ctx) }) };
       }
     },
 
@@ -586,9 +591,7 @@ export function createAdapter(env = {}, deps = {}) {
         const { body } = await requestJson(PROVIDER, fetcher(ctx), url, { method: "GET" }, {
           timeoutMs: Number(ctx?.timeoutMs) > 0 ? Number(ctx.timeoutMs) : defaultTimeout,
           signal: ctx?.signal ?? null,
-          parse: "text",
-          attempts: 2,
-          sleep: ctx?.sleep ?? null
+          parse: "text", attempts: 2, sleep: ctx?.sleep ?? null, env: providerRedactEnv(ctx)
         });
         return { provider: PROVIDER, ok: true, key, content: body, at };
       } catch (error) {

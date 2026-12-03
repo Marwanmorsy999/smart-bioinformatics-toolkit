@@ -236,6 +236,15 @@ export function createAdapter(env = {}, deps = {}) {
     return inferenceAllowed(serverEnv(ctx)).satisfied;
   }
 
+  // Redaction-only env. `Authorization` always sends the construction-time
+  // `apiKey`; include it for verbatim secret redaction even when `ctx.env`
+  // REPLACES construction env (and omits NINEROUTER_API_KEY). Does NOT alter
+  // Authorization, zero-cost gating, enabled/configured, routing, or responses;
+  // this value is used ONLY to scrub emitted diagnostics, never logged/stored.
+  function redactEnv(ctx) {
+    return { ...serverEnv(ctx), NINEROUTER_API_KEY: apiKey };
+  }
+
   // Fail closed BEFORE any network call. No paid fallback; paid inference
   // requires explicit server-only paid-authorized mode.
   function requireZeroCost(ctx) {
@@ -287,7 +296,10 @@ export function createAdapter(env = {}, deps = {}) {
       timeoutMs: Number(ctx?.timeoutMs) > 0 ? Number(ctx.timeoutMs) : defaultTimeout,
       signal: ctx?.signal ?? null,
       attempts: extra.attempts ?? 3,
-      sleep: ctx?.sleep ?? null
+      sleep: ctx?.sleep ?? null,
+      // Server-side env for verbatim secret redaction in safe diagnostics only;
+      // never emitted in provider responses or errors.
+      env: redactEnv(ctx)
     };
     if (extra.parse) opts.parse = extra.parse;
     return requestJson(PROVIDER, fetcher(ctx), apiUrl(path), { method, headers, body: payload }, opts);
@@ -735,7 +747,7 @@ export function createAdapter(env = {}, deps = {}) {
           model_count: list.length, selected_model: selectedModel({}, ctx), at: makeNow(ctx)
         };
       } catch (error) {
-        return { provider: PROVIDER, ok: false, status: AVAILABILITY.UNAVAILABLE, error: normalizeProviderError(PROVIDER, error, { at: makeNow(ctx) }), at: makeNow(ctx) };
+        return { provider: PROVIDER, ok: false, status: AVAILABILITY.UNAVAILABLE, error: normalizeProviderError(PROVIDER, error, { at: makeNow(ctx), env: redactEnv(ctx) }), at: makeNow(ctx) };
       }
     },
 
@@ -861,7 +873,7 @@ export function createAdapter(env = {}, deps = {}) {
         completed.set(jobId, finalResult);
         return finalResult;
       } catch (error) {
-        const normalized = normalizeProviderError(PROVIDER, error, { at: submittedAt });
+        const normalized = normalizeProviderError(PROVIDER, error, { at: submittedAt, env: redactEnv(ctx) });
         return result(payload, null, "failed", {}, { submitted_at: submittedAt, ctx, error: normalized });
       }
     },
