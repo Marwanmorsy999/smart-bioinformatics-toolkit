@@ -284,6 +284,9 @@ export function createAdapter(env = {}, deps = {}) {
       payload = JSON.stringify(body);
     }
     const opts = {
+      // Keep configured secrets available to the shared redactor; values are
+      // never included in errors, logs, headers or response bodies.
+      env: serverEnv(ctx),
       timeoutMs: Number(ctx?.timeoutMs) > 0 ? Number(ctx.timeoutMs) : defaultTimeout,
       signal: ctx?.signal ?? null,
       attempts: extra.attempts ?? 3,

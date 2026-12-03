@@ -100,6 +100,24 @@ function retryAfterMs(response) {
 
 // Extract a bounded *code* plus a bounded, redacted excerpt. Raw provider
 // bodies are never surfaced; normalizeProviderError() is the only outward seam.
+
+
+// Cloudflare-generated 530 pages carry a specific 1xxx cause. Preserve only
+// the allowlisted numeric code so the caller can distinguish tunnel/DNS
+// failures without exposing upstream HTML, hostnames, URLs or credentials.
+function cloudflareDiagnosticCode(response, body) {
+  const headerCode = String(response?.headers?.get?.("cf-error-type") ?? "").trim();
+  if (/^1\\d{3}$/.test(headerCode)) return `cloudflare_${headerCode}`;
+
+  const isCloudflare = /cloudflare/i.test(String(response?.headers?.get?.("server") ?? "")) ||
+    Boolean(response?.headers?.get?.("cf-ray"));
+  if (!isCloudflare) return null;
+
+  const bodyText = typeof body === "string" ? body : JSON.stringify(body ?? "");
+  const match = bodyText.match(/\\bError\\s+(1\\d{3})\\b/i);
+  return match ? `cloudflare_${match[1]}` : null;
+}
+
 async function errorDetailsFrom(response, env = {}) {
   let body = null;
   try { body = await response.clone().json(); }
@@ -112,7 +130,8 @@ async function errorDetailsFrom(response, env = {}) {
     if (typeof candidate === "string" && candidate.length <= 120) code = candidate;
     else if (candidate && typeof candidate === "object" && typeof candidate.code === "string") code = candidate.code;
   }
-  return { code, excerpt: sanitizeUpstreamExcerpt(body, env, 600) };
+  const cloudflareCode = cloudflareDiagnosticCode(response, body);
+  return { code: cloudflareCode || code, excerpt: sanitizeUpstreamExcerpt(body, env, 600) };
 }
 
 function defaultFetch() {
