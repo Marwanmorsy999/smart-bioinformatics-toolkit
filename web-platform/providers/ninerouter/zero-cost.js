@@ -1,4 +1,4 @@
-// Strict zero-cost routing gate for the 9Router provider.
+﻿// Strict zero-cost routing gate for the 9Router provider.
 //
 // This is an ENFORCEABLE, FAIL-CLOSED gate in application code. It reads
 // SERVER-ONLY environment variables. Nothing here ever reads a request field,
@@ -74,5 +74,75 @@ export function zeroCostError() {
 export function requireZeroCost(env = {}) {
   const gate = zeroCostGate(env);
   if (!gate.satisfied) throw zeroCostError();
+  return gate;
+}
+
+// ---------------------------------------------------------------------------
+// EXPLICIT PAID-AUTHORIZED OPERATING MODE
+//
+// The project owner may grant standing authorization to spend. This is an
+// EXPLICIT, server-only flag. When ${PAID_AUTHORIZED_ENV} === "true", genuine
+// PAID inference is permitted; upstream zero-cost verification is NOT required
+// and no upstream billing disclosure is needed to establish that permission.
+//
+// This NEVER weakens anything else: provider must still be enabled +
+// configured, model selection stays server-owned uto, authenticated human
+// sessions are still required, request validation + timeouts + error handling +
+// usage accounting + governor are unchanged, no provider is silently switched,
+// no credential is exposed. Without EITHER verified zero-cost OR explicit
+// paid-authorized, inference stays FAIL-CLOSED. No paid fallback is added.
+export const PAID_AUTHORIZED_ENV = "NINEROUTER_PAID_AUTHORIZED";
+export const PAID_AUTHORIZED_REASON = "paid_authorization_unset";
+export const INFERENCE_BLOCKED_REASON = "inference_not_authorized";
+
+export function paidAuthorizedGate(env = {}) {
+  const source = env && typeof env === "object" ? env : {};
+  const paidAuthorized = source[PAID_AUTHORIZED_ENV] === "true";
+  return Object.freeze({
+    paid_authorized: paidAuthorized,
+    satisfied: paidAuthorized,
+    reason: paidAuthorized ? null : PAID_AUTHORIZED_REASON,
+    checks: Object.freeze({
+      paid_authorized: paidAuthorized,
+      model_auto: source[MODEL_ENV] === REQUIRED_MODEL
+    })
+  });
+}
+
+/**
+ * Inference is allowed if EITHER strict zero-cost is verified OR explicit
+ * paid-authorized mode is on. Server-only env; never any request data. No
+ * paid fallback; provider enable + configuration are checked separately.
+ */
+export function inferenceAllowed(env = {}) {
+  const zeroCost = zeroCostGate(env);
+  const paid = paidAuthorizedGate(env);
+  const satisfied = zeroCost.satisfied || paid.satisfied;
+  return Object.freeze({
+    satisfied,
+    reason: satisfied ? null : INFERENCE_BLOCKED_REASON,
+    zero_cost: zeroCost,
+    paid_authorized: paid.paid_authorized,
+    mode: zeroCost.satisfied ? "zero_cost" : (paid.satisfied ? "paid_authorized" : "blocked"),
+    checks: Object.freeze({ ...zeroCost.checks, paid_authorized: paid.paid_authorized })
+  });
+}
+
+/** Typed fail-closed error when neither zero-cost nor paid-authorized. */
+export function inferenceBlockedError() {
+  return new ProviderHttpError({
+    status: 0,
+    code: INFERENCE_BLOCKED_REASON,
+    message:
+      "9Router inference is not authorized. Set server-only " + PAID_AUTHORIZED_ENV + "=true for explicit paid-authorized mode, " +
+      "or satisfy the strict zero-cost gate (" + ZERO_COST_VERIFIED_ENV + "=true, " + MODEL_ENV + "=" + REQUIRED_MODEL + ", " + ZERO_COST_POLICY_ENV + "=" + ZERO_COST_POLICY_VALUE + "). No paid fallback exists.",
+    retryable: false
+  });
+}
+
+/** Throw unless inference is allowed (zero-cost verified OR paid-authorized). */
+export function requireInferenceAllowed(env = {}) {
+  const gate = inferenceAllowed(env);
+  if (!gate.satisfied) throw inferenceBlockedError();
   return gate;
 }

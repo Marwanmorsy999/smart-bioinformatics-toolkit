@@ -1,4 +1,4 @@
-// M7 provider API shared helpers.
+﻿// M7 provider API shared helpers.
 // No framework. All provider traffic is server-side; secrets never reach the
 // browser. Provider-specific formats are normalized by the adapters before
 // they reach this layer or the platform's validation/evidence gate.
@@ -15,7 +15,7 @@ import { createRegistry } from "../../../providers/registry.js";
 import { createGovernor, DEFAULT_ALLOCATION } from "../../../providers/common/governor.js";
 import { normalizeProviderError, PROVIDER_IDS, OPERATIONS, EXECUTION_MODE } from "../../../providers/common/contract.js";
 // Strict zero-cost routing gate for 9Router; server-only env, never request data.
-import { zeroCostGate, ZERO_COST_REASON, ZERO_COST_MESSAGE } from "../../../providers/ninerouter/zero-cost.js";
+import { zeroCostGate, inferenceAllowed, ZERO_COST_REASON, ZERO_COST_MESSAGE } from "../../../providers/ninerouter/zero-cost.js";
 
 // Cache-key component. `enabled` + the EXACT zero-cost gate are part of the
 // key so a cached health/capability result is NEVER reused when any gate
@@ -23,15 +23,35 @@ import { zeroCostGate, ZERO_COST_REASON, ZERO_COST_MESSAGE } from "../../../prov
 export function providerGateCacheKey(env, providerId) {
   if (providerId !== "ninerouter") return "n/a";
   const gate = zeroCostGate(env);
+  const inference = inferenceAllowed(env);
+  const apiKey = String(env?.NINEROUTER_API_KEY ?? "");
+  const baseUrl = String(env?.NINEROUTER_BASE_URL ?? "");
+  const configured = Boolean(baseUrl && apiKey);
   return [
     `enabled=${env?.NINEROUTER_ENABLED === "true"}`,
+    `configured=${configured}`,
     `model=${String(env?.NINEROUTER_MODEL ?? "")}`,
     `verified=${gate.checks.zero_cost_verified}`,
     `policy=${gate.checks.zero_cost_policy}`,
     `model_auto=${gate.checks.model_auto}`,
-    `satisfied=${gate.satisfied}`,
-    `base=${String(env?.NINEROUTER_BASE_URL ?? "")}`
+    `satisfied=${inference.satisfied}`,
+    `mode=${inference.mode}`,
+    `paid_authorized=${inference.paid_authorized}`,
+    `keyfp=${keyFingerprint(apiKey)}`,
+    `base=${baseUrl}`
   ].join(",");
+}
+
+// Non-secret, non-reversible fingerprint of a server-only key for cache
+// invalidation. NEVER returns or reveals the raw key. FNV-1a 32-bit.
+function keyFingerprint(secret) {
+  if (!secret) return "none";
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < secret.length; index += 1) {
+    hash ^= secret.charCodeAt(index);
+    hash = (hash + ((hash << 1) + (hash << 4) + (hash << 7) + (hash << 8) + (hash << 24))) >>> 0;
+  }
+  return `k${hash.toString(16).padStart(8, "0")}`;
 }
 
 export {
@@ -130,7 +150,7 @@ export async function getCachedCapabilities(registry, providerId, env) {
   const key = `${providerId}|${String(env?.GALAXY_BASE_URL ?? "")}|${String(env?.NINEROUTER_BASE_URL ?? "")}|${providerGateCacheKey(env, providerId)}`;
   // Never reuse a cached `available` when the zero-cost gate is not currently
   // satisfied; fail closed with no discovery and no stale tools.
-  if (providerId === "ninerouter" && !zeroCostGate(env).satisfied) {
+  if (providerId === "ninerouter" && !inferenceAllowed(env).satisfied) {
     return { provider: providerId, availability: "unavailable", reason: ZERO_COST_REASON, operations: [], tools: [], workflows: [], discovery_mode: "unavailable", executable: false };
   }
   const hit = registryCache.get(`caps:${key}`);
@@ -149,7 +169,7 @@ export async function getCachedHealth(provider, id, env) {
   const key = `health:${id}|${String(env?.GALAXY_BASE_URL ?? "")}|${String(env?.NINEROUTER_BASE_URL ?? "")}|${providerGateCacheKey(env, id)}`;
   // Never reuse cached health/available when the zero-cost gate is not
   // currently satisfied; no network call, honest blocked result.
-  if (id === "ninerouter" && !zeroCostGate(env).satisfied) {
+  if (id === "ninerouter" && !inferenceAllowed(env).satisfied) {
     return { provider: id, ok: false, status: "unavailable", reason: ZERO_COST_REASON, available: false, error: null };
   }
   const hit = registryCache.get(key);
@@ -166,8 +186,8 @@ export function typedProviderError(message, status, request, provider, detail = 
   });
 }
 
-export function normalizeForApi(provider, error, request) {
-  const normalized = normalizeProviderError(provider, error);
+export function normalizeForApi(provider, error, request, env = {}) {
+  const normalized = normalizeProviderError(provider, error, { env });
   return typedProviderError(normalized.message, normalized.status >= 400 && normalized.status < 600 ? normalized.status : 502, request, provider, {
     code: normalized.code, retryable: normalized.retryable
   });
@@ -222,11 +242,21 @@ export function requireEnabled(registry, providerId, request, env) {
   if (!isEnabled(env, providerId)) {
     return typedProviderError(`Provider '${providerId}' is disabled.`, 403, request, providerId, { reason: "feature_flag_disabled" });
   }
+  // Reviewer fix: a provider that is not CONFIGURED (missing base URL /
+  // credential) must not pass the gate or trigger a network attempt. Fresh
+  // check; no captured snapshot; no secret value is read or exposed.
+  if (typeof provider.config === "function") {
+    let providerConfigured = true;
+    try { providerConfigured = provider.config()?.configured !== false; } catch { providerConfigured = false; }
+    if (!providerConfigured) {
+      return typedProviderError(`Provider '${providerId}' is not configured.`, 503, request, providerId, { reason: "provider_unconfigured" });
+    }
+  }
   // Central strict zero-cost gate for 9Router. Applies to every chat / plan /
   // stream / job / model-discovery caller that goes through this gate AND to
   // orchestration. Blocked before any provider call; no paid fallback; a
   // request can never satisfy it. Honest typed reason `zero_cost_unverified`.
-  if (providerId === "ninerouter" && !zeroCostGate(env).satisfied) {
+  if (providerId === "ninerouter" && !inferenceAllowed(env).satisfied) {
     return typedProviderError(ZERO_COST_MESSAGE, 403, request, providerId, { reason: ZERO_COST_REASON, code: ZERO_COST_REASON });
   }
   return null;

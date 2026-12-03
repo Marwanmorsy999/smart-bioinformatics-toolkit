@@ -1,4 +1,4 @@
-// POST /api/providers/jobs/:id/cancel - cancel a job and release its reservation.
+﻿// POST /api/providers/jobs/:id/cancel - cancel a job and release its reservation.
 // M7.15: require an authenticated principal; provider_jobs.owner must match
 // principal.owner. Cancellation keeps operator/owner; a consent id is NEVER
 // accepted as proof of ownership. Cross-user cancellation is rejected.
@@ -44,6 +44,6 @@ export async function onRequest(context) {
       job: { id, provider: row.provider, status: JOB_STATUS.CANCELLED, cancelled: true, provider_result: result }
     }), 200, request);
   } catch (fail) {
-    return normalizeForApi(row.provider, fail, request);
+    return normalizeForApi(row.provider, fail, request, env);
   }
 }

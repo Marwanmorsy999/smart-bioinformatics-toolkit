@@ -1,4 +1,4 @@
-// M7 9Router provider adapter (remote OpenAI-compatible endpoint).
+﻿// M7 9Router provider adapter (remote OpenAI-compatible endpoint).
 //
 // The endpoint MUST be supplied by the operator through NINEROUTER_BASE_URL.
 // There is no loopback/default endpoint anywhere in this adapter. The key,
@@ -27,7 +27,7 @@ import {
 } from "../common/normalize.js";
 import { ProviderHttpError } from "../common/retry.js";
 import {
-  zeroCostGate, zeroCostError, ZERO_COST_REASON,
+  zeroCostGate, zeroCostError, ZERO_COST_REASON, inferenceAllowed, requireInferenceAllowed, inferenceBlockedError,
   REQUIRED_MODEL as REQUIRED_AUTO_MODEL,
   ZERO_COST_POLICY_VALUE as ZERO_COST_POLICY_VALUE_STR
 } from "./zero-cost.js";
@@ -233,10 +233,11 @@ export function createAdapter(env = {}, deps = {}) {
 
   // Fresh check on every call. No captured `zeroCost` snapshot.
   function zeroCostSatisfied(ctx) {
-    return zeroCostGate(serverEnv(ctx)).satisfied;
+    return inferenceAllowed(serverEnv(ctx)).satisfied;
   }
 
-  // Fail closed BEFORE any network call. There is no paid fallback.
+  // Fail closed BEFORE any network call. No paid fallback; paid inference
+  // requires explicit server-only paid-authorized mode.
   function requireZeroCost(ctx) {
     if (!zeroCostSatisfied(ctx)) throw zeroCostError();
   }

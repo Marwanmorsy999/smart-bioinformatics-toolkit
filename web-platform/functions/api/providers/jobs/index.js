@@ -1,4 +1,4 @@
-// POST /api/providers/jobs - submit a REAL governed, consent-gated provider job.
+﻿// POST /api/providers/jobs - submit a REAL governed, consent-gated provider job.
 // No silent third-party transmission: a matching consent record is mandatory.
 // M7.15: require an authenticated principal independently; re-verify session +
 // consent + ownership + scope; no submission before all checks; single-use
@@ -238,7 +238,7 @@ export async function onRequest(context) {
     });
   } catch (fail) {
     for (const entry of reservations) await governor.release(entry.reservation.reservation_id);
-    return normalizeForApi(providerId, fail, request);
+    return normalizeForApi(providerId, fail, request, env);
   }
 
   return jsonResponse(providerPayload(request, env, {

@@ -1,4 +1,4 @@
-// POST /api/providers/chat — AI research chat / controlled explanation phrasing.
+﻿// POST /api/providers/chat — AI research chat / controlled explanation phrasing.
 // 9Router is an orchestration reasoner, NOT a source of scientific measurements
 // or citations. Output is always marked unverified and never enters the
 // evidence gate as a finding.
@@ -106,7 +106,7 @@ export async function onRequest(context) {
     }), 200, request);
   } catch (error) {
     await governor.release(reservation.reservation_id);
-    return normalizeForApi(providerId, error, request);
+    return normalizeForApi(providerId, error, request, env);
   }
 }
 

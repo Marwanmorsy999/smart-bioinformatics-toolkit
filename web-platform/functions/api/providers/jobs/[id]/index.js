@@ -1,4 +1,4 @@
-// GET /api/providers/jobs/:id - live job status from the provider.
+﻿// GET /api/providers/jobs/:id - live job status from the provider.
 // M7.15: require an authenticated principal; provider_jobs.owner must match
 // principal.owner. Cross-user job access is rejected.
 
@@ -43,6 +43,6 @@ export async function onRequest(context) {
       }
     }), 200, request);
   } catch (error) {
-    return normalizeForApi(row.provider, error, request);
+    return normalizeForApi(row.provider, error, request, env);
   }
 }

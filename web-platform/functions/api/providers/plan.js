@@ -1,4 +1,4 @@
-// POST /api/providers/plan — structured, evidence-bounded workflow planning.
+﻿// POST /api/providers/plan — structured, evidence-bounded workflow planning.
 // Produces a PROPOSAL only. No job is submitted and no data leaves via this
 // endpoint. Every proposed tool MUST be in the advertised registry.
 
@@ -142,7 +142,7 @@ export async function onRequest(context) {
     }), 200, request);
   } catch (fail) {
     await governor.release(reservation.reservation_id);
-    return normalizeForApi(providerId, fail, request);
+    return normalizeForApi(providerId, fail, request, env);
   }
 }
 

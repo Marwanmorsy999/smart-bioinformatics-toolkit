@@ -1,4 +1,4 @@
-// GET /api/providers/jobs/:id/artifacts - discovered output artifacts only.
+﻿// GET /api/providers/jobs/:id/artifacts - discovered output artifacts only.
 // M7.15: require an authenticated principal; provider_jobs.owner must match
 // principal.owner. Cross-user artifact access is rejected. Artifacts are
 // normalized by the adapter and still pass the M6 evidence gate before any
@@ -42,6 +42,6 @@ export async function onRequest(context) {
       notice: "Outputs must pass the platform validation and evidence gate before use as findings."
     }), 200, request);
   } catch (error) {
-    return normalizeForApi(row.provider, error, request);
+    return normalizeForApi(row.provider, error, request, env);
   }
 }
