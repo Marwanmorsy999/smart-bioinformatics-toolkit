@@ -107,14 +107,14 @@ function retryAfterMs(response) {
 // failures without exposing upstream HTML, hostnames, URLs or credentials.
 function cloudflareDiagnosticCode(response, body) {
   const headerCode = String(response?.headers?.get?.("cf-error-type") ?? "").trim();
-  if (/^1\\d{3}$/.test(headerCode)) return `cloudflare_${headerCode}`;
+  if (/^1\d{3}$/.test(headerCode)) return `cloudflare_${headerCode}`;
 
   const isCloudflare = /cloudflare/i.test(String(response?.headers?.get?.("server") ?? "")) ||
     Boolean(response?.headers?.get?.("cf-ray"));
   if (!isCloudflare) return null;
 
   const bodyText = typeof body === "string" ? body : JSON.stringify(body ?? "");
-  const match = bodyText.match(/\\bError\\s+(1\\d{3})\\b/i);
+  const match = bodyText.match(/\bError\s+(1\d{3})\b/i);
   return match ? `cloudflare_${match[1]}` : null;
 }
 
