@@ -1,0 +1,51 @@
+# Evidence report — harden AI integration + verify scientific tools
+
+Repo `Marwanmorsy999/smart-bioinformatics-toolkit`, branch `phase-1-robustness-safety`.
+**Final code commit (tested + pushed): `1e8a3029010ff652e4e999415104a9dc4ab58bdf`.** Base `fbe85a8db5dcef6c23294e06a80e9a0106551b4e`.
+This report is committed separately (`[skip ci]`, evidence-only); production is untouched; no external jobs were submitted; no secrets are included; no paid inference was used or proven.
+
+## Evidence levels
+LOCAL (pure/local, no external) · MOCKED INTEGRATION (stubbed provider/fetch/governor/adapter; no live calls) · REAL STAGING EXECUTION (verified live on staging) · NOT VERIFIED.
+
+## Build / CI / staging
+- **Local, exact commit `1e8a302`:** `web-platform npm test` **1450/1450** (0 fail/skip); `python-engine python -m pytest -q` **244 passed**; `python scripts/check_plugins.py` **OK**; plugin pytest **24 passed**. Reviewer: **PASS WITH NOTES** (no blocking). Tester: full suites + Playwright (desktop+mobile).
+- **Playwright (local, mocked):** repo e2e — homepage validator, 16S, protein, phylo, microbiome, research-assistant, workspace, workbench, results, microbiome-studio, history; `capture-playwright-evidence` **14/14 (7 pages × desktop+mobile), 0 app console errors, 0 page errors, 0 failed requests, 0 overflow, 0 external hosts** (only accounted local-worker 404 ×2 + explicitly-tested 401/403/404); evidence under `web-platform/evidence-playwright-*`, `evidence*`, `test-results`, `docs/acceptance`. **0 app-code console/network regressions.**
+- **GitHub Actions:** run `https://github.com/Marwanmorsy999/smart-bioinformatics-toolkit/actions/runs/47012880178` (`tests`, run_number 79, `push`, `head_sha` `1e8a3029010ff652e4e999415104a9dc4ab58bdf`); **in progress at check time; conclusion not yet observed**. On green, `deploy-staging` runs `npx wrangler@4.170.0 deploy --env staging --keep-vars --message "GitHub $GITHUB_SHA"`.
+- **Staging (existing only):** `https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev`, Worker `smart-bioinformatics-toolkit-staging` (`wrangler.toml` `[env.staging]`; staging-only D1; production `NINEROUTER_ENABLED=false` etc. untouched). 
+- **NOT VERIFIED here (honest blocker):** no local Cloudflare token → cannot run `wrangler deployments list` / confirm the **active Cloudflare deployment annotation names `1e8a302…`**; cannot read which secrets are set on staging; cannot confirm CI `deploy-staging` success. CI emits `Requested GitHub commit` + `npx wrangler … deployments list`. See limits. **Production untouched.**
+
+## What changed (D1–D5; minimal; no redesign; no checks weakened; no scientific output change)
+- **D1** `microbiome /api/ai/workflows/microbiome/run`: verified human; strict `approval===true`; strict consent (`consent_granted===true` or verified owned dataset-bound `consent_id`); `GALAXY_ENABLED`+configured; fail-closed governor reserve (consume/release); ownership before upload (never null); UI sends approval+consent. 
+- **D2** Galaxy `submitJob`/`getJobStatus` + `call`/`callFetch`/`ensureHistory`: no network when `GALAXY_ENABLED!=="true"`/unconfigured. 
+- **D3** `POST /api/ai/requests`: verified human; project ownership; rate limit; assigns owner; raw `fasta_text` kept owner-scoped for consent-gated 16S; additive migration `0017_ai_requests_plans_owner.sql` **(not applied)**. 
+- **D4** protein Route B `iprscan6`: strict server `confirm===true`; keep human + contact email + single protein + attempts:1; Route A unaffected; UI sends `confirm`; D11. 
+- **D5** model-facing chat tool outputs minimized (`_model-minimize.js`); raw sequence/fasta/metadata/`raw_provider_response`/`storage_ref`/owner/tokens/credential-URLs stripped + size-capped; **human UI + exports unchanged**. 
+- **+49 tests** (d1–d5); 2 pre-existing e2e assertion mismatches fixed openly. 
+
+## AI integration (9Router) — evidence
+- **Verified in code + mocked tests:** registry; `ninerouter` provider; status `/api/assistant/status`,`/api/assistant/orchestration/status`; `POST /api/assistant/chat`(+SSE),`/api/assistant/orchestration/reason`,`/api/providers/chat`,`/api/providers/plan`,`/api/providers/jobs`,`/api/providers/consent`,`/api/ai/plans/:id/approve`. **Fail-closed `zero_cost_unverified`** before any network. **No paid inference/fallback; no hard-coded model; `NINEROUTER_MODEL=auto`; model selection owned by 9Router; `max_tokens` server-only; bounded retries+timeouts+retry-after; strict output validation; `app_state` vs `generated`; `executable:false`,`requires_approval:true`,`submitted:false`.** Errors/timeouts/malformed/unavailable/auth tested. 
+- **Live AI = NOT VERIFIED.** Cannot prove from repo that staging `NINEROUTER_ENABLED`+`NINEROUTER_BASE_URL`+`NINEROUTER_API_KEY`+`NINEROUTER_MODEL=auto`+`NINEROUTER_ZERO_COST_VERIFIED=true`+`NINEROUTER_ZERO_COST_POLICY=zero-cost-only` are set, nor that upstream 9Router denies paid providers / no paid fallback / actual `cost=0`. **No paid test was run.** `wrangler.toml` staging does not commit `NINEROUTER_ZERO_COST_*`. Repo `docs/ZERO_COST_ROUTING_EVIDENCE.md` (claims) vs `STAGING_ACCEPTANCE_REPORT.md` (free `auto` not provable + HTTP 530) **not re-verified**. **Conclusion: keep live inference fail-closed; assistant honestly `unavailable`; completed integration contract + mocked tests.** `app_state` deterministic facts separate from `generated` unverified phrasing. 
+- **Data minimization:** nothing raw to model by default; exceptions addressed (D5); user-pasted FASTA in `message` + own `system` on `/api/providers/chat` noted; no tokens/identity/storage refs to model. 
+
+## Per-tool status
+| Tool | Evidence | Status | Notes |
+|---|---|---|---|
+| Homepage local validator + stats | LOCAL + MOCKED | WORKING-LOCAL | pure `fasta.js`/`statistics.js`; no backend; exports JSON/CSV/FASTA; `sequence-stats.*` reuse; no external. |
+| 16S (NCBI BLASTN `rRNA_typestrains/16S_ribosomal_RNA`, `blastn`) | LOCAL + MOCKED + REAL-EVIDENCE-PRESENT | PARTIAL / NOT READY full live | FASTA→plan→**explicit consent**→single-use token→submit(1 try)→RID→poll→parse→provenance→export; **no auto NCBI submit**; `MOCK_NCBI` labeled; known NCBI `No alias or index file found for nucleotide database [16S_ribosomal_RNA]`; canonical db; **no new NCBI submission; no live authorized real-TSV retrieval**; auth+ownership. |
+| Protein | LOCAL + MOCKED + REAL-EVIDENCE-PRESENT | PARTIAL | validate(accession/FASTA), route A precomputed + **route B iprscan6 `confirm`+email+human+single**, retrieval+exports+provenance; live EBI/UniProt + Route B NOT VERIFIED; chat can't trigger Route B. |
+| Phylogenetics | LOCAL + MOCKED + REAL-EVIDENCE-PRESENT | PARTIAL / NOT READY prod | validation; MAFFT+IQ-TREE; correct Galaxy HDA/uuid; parse real `.iqtree`; tree display; provenance; export; human+approval+consent+governor; synthetic-only NOT live-ready; one real MAFFT; full staging NOT VERIFIED; `production_ready:false`. |
+| Microbiome | LOCAL + MOCKED + REAL-EVIDENCE-PRESENT | PARTIAL / NOT READY prod | FASTQ/barcode/metadata; tool checks; **explicit approval + consent + human + governor + Galaxy-enabled (D1)**; progress; real artifacts; taxonomy/diversity/ordination; provenance; exports; no synthetic; live staging NOT VERIFIED; **governor `totals.galaxy.jobs` seeding + `GALAXY_*` required**. |
+| Research workspace / workbench / Results / Studio / history-resume / assistant run refs | LOCAL + MOCKED + REAL-EVIDENCE-PRESENT | WORKING-LOCAL | ownership; `proj_/ds_/run_/job_`; genuine ids/links; recovery/provenance/report; `is_demo` labeled; no cross-owner; live staging NOT VERIFIED. |
+
+## Honest limits / remaining risks (not hidden)
+1. **Staging not verified here:** no local Cloudflare token; cannot confirm active deployment annotation==`1e8a302`, secrets, governor seeding, or `GALAXY_*`; CI in progress; **migration `0017` not applied to staging** + CI `deploy-staging` does not apply migrations → `/api/ai/requests` needs staging `owner` columns; production untouched. 
+2. **Live AI / zero-cost NOT VERIFIED** (above); `NINEROUTER_*`, **`NINEROUTER_ZERO_COST_*` not committed**; no paid test. 
+3. **D1 e2e requires** verified human + `approval===true`+`consent===...` + `GALAXY_ENABLED=true`+`GALAXY_BASE_URL`+`GALAXY_API_KEY` + **`provider_governor_state.totals.galaxy.jobs` with room** (nothing seeds it); `consent_granted===true` branch not dataset-bound (message wording); not a separate consent checkbox in microbiome; ownership insert before upload (Galaxy `discover` read can occur after checks, before ownership insert; not before checks). 
+4. **Pre-existing e2e not blocking** `npm test`/CI but not hidden: `m7_18` ~174 `#ra-composer-help` `No answer is generated` vs `Live model chat requires an authorized provider.`; `m7_4_2` (1) nav contract + (8) contrast 4.39<4.5; my two assertion fixes applied; CI does not gate `.e2e.mjs`. 
+5. **Reviewer non-blocking:** `galaxy.downloadArtifact` not fail-closed; `protein.validate` accession raw `sequence`; `scrub` doesn't deny `sequence` key; `protein.get_domain_details` + `microbiome.validate/annotate` not `sanitizeForModel`; `audit.target NOT NULL`; `proteinPlan` anonymous UniProt/InterPro fetch. 
+6. **`rateLimit` in-memory/non-durable; `not_durable` job recovery; `msa-phylogenetics`/`ncbi.blastn` `production_ready:false`; `SMARTSBIO` off; `ARTIFACTS` fail-closed.** 
+7. **D9 `python-engine` (separate local agent, not staging worker):** optional `AI_LLM_PROVIDER=ninerouter`, **no zero-cost gate**, `model` not forced `auto`, **`DEFAULT_BASE_URL=http://127.0.0.1:20128/v1`**, no `max_tokens`, single attempt → not proven zero-cost; output still `check_explanation` + deterministic fallback; **not enabled here**. 
+8. **No live external scientific execution, no NCBI submission, no paid services, no production changes, no secret changes; no raw data to model beyond documented minimized paths.** 
+
+## Reproduce (no external jobs; no secrets)
+`cd web-platform && npm test`; `cd python-engine && python -m pytest -q`; `python scripts/check_plugins.py`; `npx playwright install chromium && node capture-playwright-evidence.mjs`; `node tests/<e2e>.mjs`. **Live AI/staging require operator to verify `NINEROUTER_*`+zero-cost + `GALAXY_*` + governor + auth + migration `0017` + Cloudflare token; not done here.**
