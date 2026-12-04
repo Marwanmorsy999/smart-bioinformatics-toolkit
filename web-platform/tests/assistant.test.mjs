@@ -191,7 +191,7 @@ test("the server-side system instruction is present and keeps the scientific gua
   for (const fragment of [
     "NOT an autonomous", "Never invent, estimate or compute results",
     "Keep consent and approval separate from conversation",
-    "AI-generated phrasing only", "msa-phylogenetics", "microbiome-16s.taxonomy",
+    "AI-generated phrasing only", "LIVE SITE CAPABILITIES", "Only exact function definitions",
     "never grant consent", "The proposal is never executable on its own"
   ]) {
     assert.equal(ASSISTANT_SYSTEM_INSTRUCTION.includes(fragment), true, fragment);
