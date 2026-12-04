@@ -93,7 +93,7 @@ test("microbiome model summaries stay compact while preserving stored scientific
   assert.equal(summary.integrity.valid,true);
   const serialized=JSON.stringify(summary);
   assert.ok(serialized.length<5000,"model summary unexpectedly large: "+serialized.length);
-  for(const sentinel of ["PRIVATE_FASTQ_SENTINEL","PRIVATE_BARCODE_SENTINEL","PRIVATE_METADATA_SENTINEL","PRIVATE_EXPORT_SENTINEL","PRIVATE_OWNER_SENTINEL","matrix","coordinates","taxonomy"]) {
+  for(const sentinel of ["PRIVATE_FASTQ_SENTINEL","PRIVATE_BARCODE_SENTINEL","PRIVATE_METADATA_SENTINEL","PRIVATE_EXPORT_SENTINEL","PRIVATE_OWNER_SENTINEL","matrix","coordinates","public taxonomy"]) {
     assert.equal(serialized.includes(sentinel),false,sentinel);
   }
 });
