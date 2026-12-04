@@ -228,8 +228,8 @@ function providerContext(env, request) {
 function safeChatText(value, maxLength = MAX_MESSAGE_CHARS) {
   if (typeof value !== "string") return "";
   return value
-    .replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g, " ")
-    .replace(/\\r\\n?/g, "\\n")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ")
+    .replace(/\r\n?/g, "\n")
     .trim()
     .slice(0, maxLength);
 }
