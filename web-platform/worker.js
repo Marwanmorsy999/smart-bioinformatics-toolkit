@@ -381,7 +381,11 @@ async function serveAsset(request, env) {
     if (!NO_STORE_ASSET_PATHS.has(pathname)) return response;
     const headers = new Headers(response.headers);
     headers.set("Cache-Control", "no-store");
-    return new Response(response.body, {
+    // Buffer only these small HTML/JS assets so the outgoing response is
+    // Worker-generated rather than a pass-through static-asset response.
+    // This ensures the browser-facing Cache-Control header is preserved.
+    const body = response.body ? await response.arrayBuffer() : null;
+    return new Response(body, {
       status: response.status,
       statusText: response.statusText,
       headers
