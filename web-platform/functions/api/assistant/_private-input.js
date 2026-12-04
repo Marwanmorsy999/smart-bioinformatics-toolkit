@@ -7,6 +7,7 @@
 const SECTION_LABEL = /^\s*(reads(?:_text)?|barcodes(?:_text)?|metadata(?:_text)?)\s*[:=]\s*(.*)$/i;
 const DNA_LINE = /^[ACGTUNRYKMSWBDHV]+$/i;
 const PROTEIN_LINE = /^[ACDEFGHIKLMNPQRSTVWYBXZJUO*.-]+$/i;
+const INLINE_SEQUENCE_LABEL = /^\s*(?:sequence|dna|rna|nucleotide(?: sequence)?|protein sequence|amino[- ]acid sequence)\s*[:=]\s*(.*?)\s*$/i;
 
 function findFastaBlock(text) {
   const lines = String(text ?? "").split("\n");
@@ -58,13 +59,37 @@ function findRawSequenceLines(text) {
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index].trim();
     if (!line || line.startsWith(">")) continue;
+    const inlineLabel = INLINE_SEQUENCE_LABEL.exec(lines[index]);
+    if (inlineLabel && inlineLabel[1] && (DNA_LINE.test(inlineLabel[1]) || PROTEIN_LINE.test(inlineLabel[1]))) {
+      ranges.push({ start: index, end: index + 1 });
+      continue;
+    }
+    // An unlabelled FASTQ record is four lines: header, bases, plus, quality.
+    // Redact whole consecutive records even when the user omitted a Reads: label.
+    if (/^@[^\s]+/.test(line) && index + 3 < lines.length) {
+      const bases = lines[index + 1]?.trim() ?? "";
+      const plus = lines[index + 2]?.trim() ?? "";
+      const quality = lines[index + 3]?.trim() ?? "";
+      if (DNA_LINE.test(bases) && plus.startsWith("+") && quality.length === bases.length) {
+        let end = index + 4;
+        while (end + 3 < lines.length && /^@[^\s]+/.test(lines[end].trim())) {
+          const nextBases = lines[end + 1]?.trim() ?? "";
+          const nextPlus = lines[end + 2]?.trim() ?? "";
+          const nextQuality = lines[end + 3]?.trim() ?? "";
+          if (!DNA_LINE.test(nextBases) || !nextPlus.startsWith("+") || nextQuality.length !== nextBases.length) break;
+          end += 4;
+        }
+        ranges.push({ start: index, end });
+        index = end - 1;
+        continue;
+      }
+    }
     const nucleotide = DNA_LINE.test(line) && line.length >= (hasSequenceIntent ? 8 : 12);
     const protein = PROTEIN_LINE.test(line) && line.length >= (hasSequenceIntent ? 16 : 28);
     if (nucleotide || protein) ranges.push({ start: index, end: index + 1 });
   }
   return ranges;
 }
-
 function redactRanges(text, ranges) {
   const lines = String(text ?? "").split("\n");
   const ordered = [...ranges].sort((a, b) => a.start - b.start);
