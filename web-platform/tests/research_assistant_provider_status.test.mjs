@@ -243,18 +243,19 @@ test("loadProviderStatus does not leave dom.sendModel.disabled=true", () => {
 // ------------------------------------------------- backend NOT weakened
 
 test("backend auth/authorization checks are NOT removed", () => {
-  // status: human-only live status + zero-cost gate + auth-unconfigured fail closed
+  // status: human-only live status + shared inference authorization + auth-unconfigured fail closed
+  assert.match(assistantBackend, /import \{ inferenceAllowed, ZERO_COST_REASON, ZERO_COST_MESSAGE \}/);
   assert.match(assistantBackend, /requireHumanPrincipal\(context\.request, env\)/);
-  assert.match(assistantBackend, /zeroCostGate\(env\)\.satisfied/);
+  assert.match(assistantBackend, /inferenceAllowed\(env\)\.satisfied/);
   assert.match(assistantBackend, /human_session_required/);
   assert.match(assistantBackend, /isAuthUnconfigured\(principal\)/);
   assert.match(assistantBackend, /UNAVAILABLE_REASON = "no_enabled_llm_provider"/);
-  // chat: human-only, method check, provider gate, zero-cost gate, no client provider/model
+  // chat: human-only, method check, shared inference authorization, no client provider/model
   assert.match(assistantBackend, /export async function onChat/);
   assert.match(assistantBackend, /requireMethod\(context\.request, "POST", "POST"\)/);
   assert.match(assistantBackend, /createVerifiedToolContext\(request, env\)/);
   assert.match(assistantBackend, /!config\.enabled \|\| !config\.configured/);
-  assert.match(assistantBackend, /zeroCostGate\(env \?\? \{\}\)\.satisfied/);
+  assert.match(assistantBackend, /inferenceAllowed\(env \?\? \{\}\)\.satisfied/);
   assert.match(assistantBackend, /Unsupported field: \$\{field\}\./);
   assert.doesNotMatch(assistantBackend, /NINEROUTER_API_KEY\s*=\s*payload/);
   // identity: human-only + unconfigured fail closed + opaque scope
