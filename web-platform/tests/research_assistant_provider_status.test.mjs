@@ -197,8 +197,11 @@ test("sendToModel: fail-closed No response... + nothing generated", () => {
   const fn = js.slice(js.indexOf("async function sendToModel"), js.indexOf("// ------------------------------------------------- URL-referenced result panel"));
   assert.match(fn, /No response/);
   assert.match(fn, /Nothing was generated\./);
-  // kind==='error' path
-  assert.match(fn, /kind === "error"[\s\S]*?No response/);
+  // The dedicated SSE parser classifies event:error; the controller
+  // turns that typed result into a fail-closed, non-generated response.
+  assert.match(fn, /parseAssistantSsePayload\(raw, kind\)/);
+  assert.match(fn, /parsed\.type === "error"/);
+  assert.match(fn, /streamError/);
 });
 
 test("sendToModel: distinct loading; rely on server; no provider inference; no provider/model selector", () => {
