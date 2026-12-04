@@ -92,6 +92,23 @@ test("protein summaries exclude accession, sequence, FASTA and digest", () => {
   assert.doesNotMatch(wire, /P_PRIVATE|private-digest|MEEPQSDPSVEPPLSQETFSD|md5/);
 });
 
+test("short explicitly labelled sequences and unlabelled FASTQ records are redacted", () => {
+  const labelled = redactBiologicalPayloads("Validate this input:\nSequence: ACGT");
+  assert.doesNotMatch(labelled, /Sequence: ACGT/);
+  assert.match(labelled, /withheld from 9Router/);
+
+  const fastq = [
+    "Please inspect this read:",
+    "@private_read_01",
+    "ACGTACGT",
+    "+",
+    "!!!!!!!!"
+  ].join("\n");
+  const redactedFastq = redactBiologicalPayloads(fastq);
+  assert.doesNotMatch(redactedFastq, /private_read_01|ACGTACGT|!!!!!!!!/);
+  assert.match(redactedFastq, /withheld from 9Router/);
+});
+
 test("unsupported or approval-gated private inputs are redacted without an executable tool request", () => {
   const input = "Submit an InterProScan job for this protein:\n>P_PRIVATE\nMEEPQSDPSVEPPLSQETFSD";
   const prepared = preparePrivateToolInput(input, null);
