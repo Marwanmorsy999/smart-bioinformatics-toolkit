@@ -187,7 +187,7 @@ export function summarizePrivateToolResult(toolName, result) {
     ok: result?.ok === true,
     tool_id: typeof result?.tool_id === "string" ? result.tool_id : toolName,
     status: typeof card.status === "string" ? card.status : (result?.ok ? "completed" : "error"),
-    summary: typeof card.summary === "string" ? card.summary.slice(0, 500) : "No Worker summary was returned.",
+    summary: result?.ok ? "Worker completed a private-input operation." : "Worker could not complete the private-input operation.",
     evidence: result?.ok ? "actual tool output" : null
   };
   if (!result?.ok) {
@@ -196,7 +196,14 @@ export function summarizePrivateToolResult(toolName, result) {
   }
 
   if (toolName === "sequence-stats.validate" || toolName === "sequence-stats.profile") {
-    if (card.counts && typeof card.counts === "object") summary.counts = card.counts;
+    if (card.counts && typeof card.counts === "object") {
+      summary.counts = {
+        total_records: Number.isFinite(card.counts.total_records) ? card.counts.total_records : null,
+        valid_records: Number.isFinite(card.counts.valid_records) ? card.counts.valid_records : null,
+        invalid_records: Number.isFinite(card.counts.invalid_records) ? card.counts.invalid_records : null
+      };
+      summary.summary = `Worker validated ${summary.counts.valid_records ?? "an unknown number of"} of ${summary.counts.total_records ?? "an unknown number of"} sequence records; ${summary.counts.invalid_records ?? "unknown"} invalid.`;
+    }
     if (card.statistics && typeof card.statistics === "object") summary.statistics = card.statistics;
   } else if (toolName === "protein.validate") {
     const validation = result.output?.validation ?? {};
@@ -211,6 +218,7 @@ export function summarizePrivateToolResult(toolName, result) {
           ambiguous: Number.isFinite(record?.ambiguous) ? record.ambiguous : null
         }))
     };
+    summary.summary = `Worker-side protein FASTA validation ${validation.valid === true ? "passed" : "did not pass"} for ${summary.validation.record_count} record(s), with ${summary.validation.error_count} validation error(s).`;
   } else if (toolName === "microbiome.validate") {
     const output = result.output ?? {};
     const validation = output.validation ?? {};
@@ -226,6 +234,7 @@ export function summarizePrivateToolResult(toolName, result) {
       trim_left: Number.isFinite(params.trim_left) ? params.trim_left : null,
       trunc_len: Number.isFinite(params.trunc_len) ? params.trunc_len : null
     };
+    summary.summary = `Worker-side 16S input validation status: ${summary.validation.status ?? "not reported"}; samples: ${summary.validation.sample_count ?? "not reported"}. No Galaxy job was submitted.`;
   }
   return summary;
 }
