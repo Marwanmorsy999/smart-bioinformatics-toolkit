@@ -116,3 +116,21 @@ test("unsupported or approval-gated private inputs are redacted without an execu
   assert.equal(prepared.toolRequest, null);
   assert.doesNotMatch(prepared.message, /P_PRIVATE|MEEPQSDPSVEPPLSQETFSD/);
 });
+
+test("redacts independent unlabelled sequences when labelled input sections are also present", () => {
+  const mixed = [
+    "Please inspect this additional sequence:",
+    "ACGTACGTACGTACGT",
+    "Reads:",
+    "@sample_read",
+    "ACGT",
+    "+",
+    "!!!!",
+    "Metadata:",
+    "#SampleID\\tGroup",
+    "sample_read\\tcase"
+  ].join("\\n");
+  const redacted = redactBiologicalPayloads(mixed);
+  assert.doesNotMatch(redacted, /ACGTACGTACGTACGT|sample_read|!!!!|case/);
+  assert.match(redacted, /withheld from 9Router/);
+});
