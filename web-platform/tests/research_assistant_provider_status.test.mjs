@@ -182,12 +182,14 @@ test("storage listener re-runs loadProviderStatus", () => {
 
 // --------------------------------------------------------- sendToModel
 
-test("sendToModel: refresh after chat success AND kind==='error' AND network error", () => {
+test("sendToModel: refresh after chat success AND typed stream error AND network error", () => {
   const fn = js.slice(js.indexOf("async function sendToModel"), js.indexOf("// ------------------------------------------------- URL-referenced result panel"));
-  assert.match(fn, /kind === "error"/);
+  assert.match(fn, /parseAssistantSsePayload\(raw, kind\)/);
+  assert.match(fn, /parsed\.type === "error"/);
+  assert.match(fn, /streamError/);
   assert.match(fn, /catch \(error\)/);
   assert.match(fn, /finally/);
-  // awaited loadProviderStatus() in finally runs on success + failure + kind==='error'
+  // awaited loadProviderStatus() in finally runs on success + typed stream error + network error
   assert.match(fn, /finally \{[\s\S]*await loadProviderStatus\(\)/);
   // no stale warning left
   assert.doesNotMatch(fn, /Live model chat requires an authorized provider/);
