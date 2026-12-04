@@ -471,6 +471,7 @@ test("chat automatically executes a supported pasted-FASTA profile request", asy
   assert.equal(body.iterations, 2);
   assert.equal(body.result_card.counts.total_records, 1);
   const outgoing = JSON.parse(calls[1].init.body);
+  assert.equal(outgoing.tool_choice, "auto", "the model must be allowed to explain the real tool result");
   assert.equal(outgoing.messages.at(-1).role, "tool");
   assert.equal(JSON.parse(outgoing.messages.at(-1).content).ok, true);
 });
