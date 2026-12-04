@@ -48,6 +48,11 @@ jobs:
         env:
           STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
         run: node tests/live-staging-assistant-tool.e2e.mjs
+      - name: Exercise live protein annotation function-call loop + owner-scoped result retrieval
+        working-directory: web-platform
+        env:
+          STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
+        run: node tests/live-staging-assistant-tool-loop.e2e.mjs
       - name: Exercise live 16S FASTQ/barcode/metadata validation through Research Assistant
         working-directory: web-platform
         env:
