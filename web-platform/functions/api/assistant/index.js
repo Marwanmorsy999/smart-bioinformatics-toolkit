@@ -704,12 +704,8 @@ export async function onChat(context) {
       (typeof payload.project_context !== "string" || !/^(proj|ds)_[0-9a-f]{16}$/.test(payload.project_context))) {
     return typedError("project_context must be a public project or dataset id.", 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
   }
-  const historyContainsPrivateInput = Array.isArray(payload.history) && payload.history.some((item) =>
-    item && typeof item.content === "string"
-      && redactBiologicalPayloads(safeChatText(item.content, MAX_MESSAGE_CHARS))
-        !== safeChatText(item.content, MAX_MESSAGE_CHARS)
-  );
-  if (historyContainsPrivateInput) privateInput.hasPayload = true;
+  // History is always redacted by validateHistory(), but private data in an
+  // earlier turn must not disable safe tools for this new user request.
   const history = validateHistory(payload);
   if (history.error) {
     return typedError(history.error, 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
