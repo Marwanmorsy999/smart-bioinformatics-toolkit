@@ -355,6 +355,7 @@ export function requiredAssistantTool(request) {
   const proteinIntent = /\b(protein|amino[- ]acid|uniprot|interpro)\b/i.test(text);
   const dnaIntent = /\b(dna|nucleotide)\b/i.test(text);
   const accession = /\b(?:uniprot(?:\s+accession)?|protein accession|accession)\s*[:#=]?\s*([A-Z0-9]{6,10}(?:-\d+)?)\b/i.exec(text)?.[1] ?? null;
+  const interproAccession = /\bIPR\d{6,8}\b/i.exec(text)?.[0] ?? null;
   const runId = /\b(job_[0-9a-f]{16})\b/i.exec(text)?.[1] ?? null;
   const hasReads = /(?:^|\n)\s*(?:reads|reads_text)\s*[:=]/i.test(text);
   const hasBarcodes = /(?:^|\n)\s*(?:barcodes|barcodes_text)\s*[:=]/i.test(text);
@@ -365,6 +366,10 @@ export function requiredAssistantTool(request) {
   // Matches are available through the approved protein.annotate Route A.
   if (/\b(interproscan|iprscan\s*6|executed scan|submit.*scan)\b/i.test(text)) return null;
 
+  if (runId && proteinIntent && (interproAccession || accession)
+      && /\b(domain|family|site|feature|coordinates|location|entry)\b/i.test(text)) {
+    return "protein.get_domain_details";
+  }
   if (runId && STORED_RESULT_PATTERN.test(text)) {
     if (proteinIntent && /\b(protein|interpro|annotation|domain)\b/i.test(text)) return "protein.get_result";
     if (/\b(16s|microbiome|galaxy|amplicon)\b/i.test(text)) return "microbiome.get_result";
