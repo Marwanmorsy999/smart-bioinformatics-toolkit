@@ -102,6 +102,28 @@ test("static paths are delegated to the ASSETS binding and its response is retur
   assert.equal(seen.length, 0, "static requests must not reach API handlers");
 });
 
+test("Research Assistant assets receive no-store from the Worker while preserving asset headers and body", async () => {
+  const assetCalls = [];
+  const env = makeEnv(makeAssets(assetCalls));
+  const workerFetch = createFetch();
+
+  for (const path of [
+    "/research-assistant.html",
+    "/js/research-assistant.js",
+    "/js/assistant-sse.js",
+    "/js/provider-status.js"
+  ]) {
+    const response = await workerFetch(new Request(`${ORIGIN}${path}`), env, {});
+    assert.equal(response.status, 200, path);
+    assert.equal(response.headers.get("Cache-Control"), "no-store", path);
+    assert.equal(response.headers.get("Content-Type"), "text/html; charset=utf-8", path);
+    assert.equal(response.headers.get("X-Asset-Served"), "1", path);
+    assert.match(await response.text(), /Static page/, path);
+  }
+
+  assert.equal(assetCalls.length, 4);
+});
+
 test("unknown /api paths return the error envelope and are never served as static HTML", async () => {
   const assetCalls = [];
   const env = makeEnv(makeAssets(assetCalls));
