@@ -123,13 +123,16 @@ export function redactBiologicalPayloads(value) {
         replacement: section.label + ": [biological input withheld from 9Router; retained on the Worker]"
       });
     }
-  } else if (!fasta) {
-    for (const range of findRawSequenceLines(text)) {
-      ranges.push({
-        ...range,
-        replacement: "[raw sequence payload withheld from 9Router; no local FASTA action was selected]"
-      });
-    }
+  }
+  // Redact independent sequence-like lines even when another labelled input
+  // section is present. Overlapping ranges inside an already-redacted FASTA or
+  // section are discarded by redactRanges(), while earlier outside lines stay
+  // protected.
+  for (const range of findRawSequenceLines(text)) {
+    ranges.push({
+      ...range,
+      replacement: "[raw sequence payload withheld from 9Router; no local FASTA action was selected]"
+    });
   }
   return redactRanges(text, ranges);
 }
