@@ -85,13 +85,21 @@ jobs:
             echo "PASS: staging homepage"
           else
             echo "::error::Staging homepage marker missing"
+            wc -c "$RUNNER_TEMP/staging-index.html"
             head -c 800 "$RUNNER_TEMP/staging-index.html"
             exit 1
           fi
 
-          # Use a fresh page URL and versioned module URLs so this test reads
-          # complete current bodies rather than a conditional 304 response.
-          curl --fail --silent --show-error --retry 3 --retry-delay 2 "$BASE_URL/research-assistant.html?verify=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-research-assistant.html"
+          # Clear conditional request headers so the verifier must receive a full body.
+          PAGE_URL="$BASE_URL/research-assistant.html?verify=$GITHUB_SHA"
+          PAGE_HTTP="$(curl --silent --show-error --retry 3 --retry-delay 2 --header "Cache-Control: no-cache, no-store" --header "If-None-Match:" --header "If-Modified-Since:" -o "$RUNNER_TEMP/staging-research-assistant.html" -w "%{http_code}" "$PAGE_URL")"
+          PAGE_BYTES="$(wc -c < "$RUNNER_TEMP/staging-research-assistant.html")"
+          echo "Research Assistant page GET: HTTP $PAGE_HTTP, $PAGE_BYTES bytes"
+          if [ "$PAGE_HTTP" != "200" ] || [ "$PAGE_BYTES" -eq 0 ]; then
+            echo "::error::Research Assistant page did not return a full 200 body"
+            head -c 1400 "$RUNNER_TEMP/staging-research-assistant.html"
+            exit 1
+          fi
           if grep -q 'What chat can actually do' "$RUNNER_TEMP/staging-research-assistant.html"; then
             echo "PASS: Research Assistant capability guide"
           else
@@ -107,7 +115,8 @@ jobs:
             exit 1
           fi
 
-          curl --fail --silent --show-error --retry 3 --retry-delay 2 "$BASE_URL/js/research-assistant.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-research-assistant.js"
+          curl --silent --show-error --retry 3 --retry-delay 2 --header "Cache-Control: no-cache, no-store" --header "If-None-Match:" --header "If-Modified-Since:" "$BASE_URL/js/research-assistant.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-research-assistant.js"
+          echo "Research Assistant controller bytes: $(wc -c < "$RUNNER_TEMP/staging-research-assistant.js")"
           if grep -q 'chatHistoryForRequest' "$RUNNER_TEMP/staging-research-assistant.js" && grep -q 'renderToolActivity' "$RUNNER_TEMP/staging-research-assistant.js"; then
             echo "PASS: versioned controller includes conversation context and tool activity"
           else
@@ -116,7 +125,8 @@ jobs:
             exit 1
           fi
 
-          curl --fail --silent --show-error --retry 3 --retry-delay 2 "$BASE_URL/js/assistant-sse.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-assistant-sse.js"
+          curl --silent --show-error --retry 3 --retry-delay 2 --header "Cache-Control: no-cache, no-store" --header "If-None-Match:" --header "If-Modified-Since:" "$BASE_URL/js/assistant-sse.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-assistant-sse.js"
+          echo "Research Assistant SSE parser bytes: $(wc -c < "$RUNNER_TEMP/staging-assistant-sse.js")"
           if grep -q 'eventName === "tool"' "$RUNNER_TEMP/staging-assistant-sse.js"; then
             echo "PASS: versioned SSE parser exposes safe tool events"
           else
