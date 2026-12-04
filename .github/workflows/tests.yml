@@ -105,38 +105,77 @@ jobs:
             head -c 1400 "$RUNNER_TEMP/staging-research-assistant.html"
             exit 1
           fi
-          if grep -q 'What chat can actually do' "$RUNNER_TEMP/staging-research-assistant.html"; then
-            echo "PASS: Research Assistant capability guide"
+          if grep -q 'Connected bioinformatics toolkit' "$RUNNER_TEMP/staging-research-assistant.html" && grep -q 'ra-tool-library' "$RUNNER_TEMP/staging-research-assistant.html"; then
+            echo "PASS: Research Assistant exposes the live connected toolkit library"
           else
-            echo "::error::Research Assistant capability marker missing"
-            head -c 1400 "$RUNNER_TEMP/staging-research-assistant.html"
-            exit 1
-          fi
-          if grep -q 'js/research-assistant.js?v=ra-tools-20261204-1' "$RUNNER_TEMP/staging-research-assistant.html"; then
-            echo "PASS: versioned Research Assistant controller reference"
-          else
-            echo "::error::Research Assistant controller reference is stale"
-            grep -n 'research-assistant.js' "$RUNNER_TEMP/staging-research-assistant.html" || true
+            echo "::error::Research Assistant connected-toolkit marker missing"
+            grep -n 'tool-library\|capability-guide' "$RUNNER_TEMP/staging-research-assistant.html" || true
             exit 1
           fi
 
-          curl --silent --show-error --retry 3 --retry-delay 2 --header "Cache-Control: no-cache, no-store" --header "If-None-Match:" --header "If-Modified-Since:" "$BASE_URL/js/research-assistant.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-research-assistant.js"
+          # Verify the public capability catalogue is actually served from the deployed Worker.
+          curl --fail --silent --show-error --retry 3 --retry-delay 2 "$BASE_URL/api/tools/catalog" -o "$RUNNER_TEMP/staging-tool-catalog.json"
+          node - "$RUNNER_TEMP/staging-tool-catalog.json" <<'NODE'
+          const fs = require("node:fs");
+          const payload = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          if (typeof payload.catalog_version !== "string" || !Array.isArray(payload.tools) || payload.tools.length === 0) {
+            throw new Error("The public tool catalogue is empty or malformed.");
+          }
+          const ids = new Set(payload.tools.map((tool) => tool && tool.id).filter((id) => typeof id === "string"));
+          for (const id of ["sequence-stats.profile", "ncbi.blastn"]) {
+            if (!ids.has(id)) throw new Error("The live catalogue is missing expected registered capability: " + id);
+          }
+          console.log("PASS: live capability catalogue " + payload.catalog_version + " (" + payload.tools.length + " tools)");
+          NODE
+
+          # Read cache-busted asset URLs from the deployed HTML/module graph instead of
+          # hard-coding a version string that becomes stale on the next assistant change.
+          CONTROLLER_ASSET="$(grep -oE 'js/research-assistant\\.js\\?v=[^"]+' "$RUNNER_TEMP/staging-research-assistant.html" | head -n 1)"
+          if [ -z "$CONTROLLER_ASSET" ]; then
+            echo "::error::Research Assistant controller reference missing"
+            exit 1
+          fi
+          curl --fail --silent --show-error --retry 3 --retry-delay 2 --header "Cache-Control: no-cache, no-store" --header "If-None-Match:" --header "If-Modified-Since:" "$BASE_URL/$CONTROLLER_ASSET" -o "$RUNNER_TEMP/staging-research-assistant.js"
           echo "Research Assistant controller bytes: $(wc -c < "$RUNNER_TEMP/staging-research-assistant.js")"
-          if grep -q 'chatHistoryForRequest' "$RUNNER_TEMP/staging-research-assistant.js" && grep -q 'renderToolActivity' "$RUNNER_TEMP/staging-research-assistant.js"; then
-            echo "PASS: versioned controller includes conversation context and tool activity"
+          if grep -q 'chatHistoryForRequest' "$RUNNER_TEMP/staging-research-assistant.js" \\
+              && grep -q 'renderToolActivity' "$RUNNER_TEMP/staging-research-assistant.js" \\
+              && grep -q 'loadToolLibrary' "$RUNNER_TEMP/staging-research-assistant.js" \\
+              && grep -q '/api/tools/catalog' "$RUNNER_TEMP/staging-research-assistant.js" \\
+              && grep -q 'renderAssistantVisualization' "$RUNNER_TEMP/staging-research-assistant.js"; then
+            echo "PASS: controller contains conversation context, tool activity, live catalogue and scientific chart rendering"
           else
-            echo "::error::Research Assistant controller asset is stale"
-            grep -n 'chatHistoryForRequest\|renderToolActivity' "$RUNNER_TEMP/staging-research-assistant.js" || true
+            echo "::error::Research Assistant controller is missing a required live feature"
+            grep -n 'chatHistoryForRequest\\|renderToolActivity\\|loadToolLibrary\\|api/tools/catalog\\|renderAssistantVisualization' "$RUNNER_TEMP/staging-research-assistant.js" || true
             exit 1
           fi
 
-          curl --silent --show-error --retry 3 --retry-delay 2 --header "Cache-Control: no-cache, no-store" --header "If-None-Match:" --header "If-Modified-Since:" "$BASE_URL/js/assistant-sse.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-assistant-sse.js"
+          SSE_ASSET="$(grep -oE 'assistant-sse\\.js\\?v=[^"]+' "$RUNNER_TEMP/staging-research-assistant.js" | head -n 1)"
+          if [ -z "$SSE_ASSET" ]; then
+            echo "::error::Versioned assistant SSE parser import missing"
+            exit 1
+          fi
+          curl --fail --silent --show-error --retry 3 --retry-delay 2 --header "Cache-Control: no-cache, no-store" --header "If-None-Match:" --header "If-Modified-Since:" "$BASE_URL/js/$SSE_ASSET" -o "$RUNNER_TEMP/staging-assistant-sse.js"
           echo "Research Assistant SSE parser bytes: $(wc -c < "$RUNNER_TEMP/staging-assistant-sse.js")"
-          if grep -q 'eventName === "tool"' "$RUNNER_TEMP/staging-assistant-sse.js"; then
-            echo "PASS: versioned SSE parser exposes safe tool events"
+          if grep -q 'eventName === "tool"' "$RUNNER_TEMP/staging-assistant-sse.js" && grep -q 'sanitizeVisualization' "$RUNNER_TEMP/staging-assistant-sse.js"; then
+            echo "PASS: deployed SSE parser exposes bounded scientific visualization events"
           else
-            echo "::error::Research Assistant SSE parser asset is stale"
-            grep -n 'eventName' "$RUNNER_TEMP/staging-assistant-sse.js" || true
+            echo "::error::Research Assistant SSE parser asset is stale or incomplete"
+            grep -n 'eventName\\|sanitizeVisualization' "$RUNNER_TEMP/staging-assistant-sse.js" || true
+            exit 1
+          fi
+
+          VISUALIZATION_ASSET="$(grep -oE 'assistant-visualizations\\.js\\?v=[^"]+' "$RUNNER_TEMP/staging-research-assistant.js" | head -n 1)"
+          if [ -z "$VISUALIZATION_ASSET" ]; then
+            echo "::error::Versioned scientific visualization module import missing"
+            exit 1
+          fi
+          curl --fail --silent --show-error --retry 3 --retry-delay 2 --header "Cache-Control: no-cache, no-store" --header "If-None-Match:" --header "If-Modified-Since:" "$BASE_URL/js/$VISUALIZATION_ASSET" -o "$RUNNER_TEMP/staging-assistant-visualizations.js"
+          echo "Scientific visualization module bytes: $(wc -c < "$RUNNER_TEMP/staging-assistant-visualizations.js")"
+          if grep -q 'renderAssistantVisualization' "$RUNNER_TEMP/staging-assistant-visualizations.js" && grep -q 'heatmap' "$RUNNER_TEMP/staging-assistant-visualizations.js"; then
+            echo "PASS: deployed scientific visualization module includes the renderer and heatmap support"
+          else
+            echo "::error::Scientific visualization module is stale or incomplete"
+            grep -n 'renderAssistantVisualization\\|heatmap' "$RUNNER_TEMP/staging-assistant-visualizations.js" || true
             exit 1
           fi
       - name: Record actual staging deployment
