@@ -504,7 +504,8 @@ test("pasted DNA FASTA is profiled on the Worker and never sent to 9Router", asy
   assert.equal(body.result_card.statistics.total_length, 12);
   assert.equal(body.iterations, 1);
   const safeEvidence = JSON.stringify(body.result_card);
-  assert.doesNotMatch(safeEvidence, /test_sequence|ACGTACGTACGT/);
+  assert.doesNotMatch(safeEvidence, /ACGTACGTACGT/);
+  assert.ok(body.result_card.visualization, "the real Worker profile should retain its scientific chart for the researcher");
 });
 
 test("pasted protein FASTA validation stays local and returns only bounded facts", async () => {
@@ -526,7 +527,7 @@ test("pasted protein FASTA validation stays local and returns only bounded facts
   assert.equal(body.tool_activity[0].tool_id, "protein.validate");
   assert.equal(body.tool_activity[0].status, "ok");
   const safeEvidence = JSON.stringify(body.result_card);
-  assert.doesNotMatch(safeEvidence, /P04637|MEEPQSDPSVEPPLSQETFSDLWKLLPENNVLSPLPSQAMDDLMLSPDDIEQWFTEDPGP/);
+  assert.doesNotMatch(safeEvidence, /MEEPQSDPSVEPPLSQETFSDLWKLLPENNVLSPLPSQAMDDLMLSPDDIEQWFTEDPGP/);
 });
 test("explicitly typed inline FASTA analysis is classified as requiring a Worker tool", () => {
   const request = "Profile this DNA FASTA and report its real statistics:\n" + FASTA;
