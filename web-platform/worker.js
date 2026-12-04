@@ -323,6 +323,16 @@ const ASSET_UNAVAILABLE_HEADERS = {
   "Content-Type": "text/plain; charset=utf-8"
 };
 
+// With assets.run_worker_first enabled, these paths are returned through this
+// Worker via ASSETS.fetch(). Cloudflare's static _headers rules do not apply to
+// responses returned by Worker code, so attach the browser cache policy here.
+const NO_STORE_ASSET_PATHS = new Set([
+  "/research-assistant.html",
+  "/js/research-assistant.js",
+  "/js/assistant-sse.js",
+  "/js/provider-status.js"
+]);
+
 function makeContext(request, env, params) {
   return {
     request,
@@ -356,11 +366,26 @@ async function serveAsset(request, env) {
       headers: ASSET_UNAVAILABLE_HEADERS
     });
   }
-  // Hand the original request to the Workers assets binding so static paths,
-  // legacy pages, JS/CSS and their _headers security policy are served as-is.
+  let pathname = "";
+  try {
+    pathname = new URL(request.url).pathname;
+  } catch {
+    return new Response("Invalid asset request URL.", {
+      status: 400,
+      headers: ASSET_UNAVAILABLE_HEADERS
+    });
+  }
   // A binding fault must still fail closed with our own security headers.
   try {
-    return await assets.fetch(request);
+    const response = await assets.fetch(request);
+    if (!NO_STORE_ASSET_PATHS.has(pathname)) return response;
+    const headers = new Headers(response.headers);
+    headers.set("Cache-Control", "no-store");
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers
+    });
   } catch {
     return new Response("Static assets are unavailable.", {
       status: 503,
