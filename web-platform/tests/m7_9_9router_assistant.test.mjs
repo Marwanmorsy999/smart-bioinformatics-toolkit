@@ -450,10 +450,11 @@ test("chat automatically executes a supported pasted-FASTA profile request", asy
     completion({ text: "The FASTA profile was computed from the pasted sequence." })
   ]);
   const response = await onChat(post(JSON.stringify({
-    message: "Profile this DNA FASTA and report its real statistics.",
+    message: "Profile this DNA FASTA and report its real statistics:\\n" + FASTA,
     project_context: undefined
   }), env(fetchImpl)));
   assert.equal(response.status, 200);
+  assert.equal(JSON.parse(calls[0].init.body).tool_choice, "required");
   const body = await response.json();
   assert.equal(body.reply, "The FASTA profile was computed from the pasted sequence.");
   assert.equal(body.tool_activity.length, 1);
