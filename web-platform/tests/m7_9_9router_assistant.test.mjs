@@ -483,41 +483,51 @@ test("every chat request receives the live site capability catalogue", async () 
   assert.match(catalogMessage.content, /approval_handoff/);
 });
 
-test("supported DNA FASTA request fails closed when the model ignores the required tool", async () => {
+test("pasted DNA FASTA is profiled on the Worker and never sent to 9Router", async () => {
   const request = "Profile this DNA FASTA and report its real statistics:\n" + FASTA;
-  const { calls, fetchImpl } = modelFetch(completion({ text: "A prose-only answer without running a tool." }));
+  const { calls, fetchImpl } = modelFetch(completion({ text: "The Worker profile is ready." }));
   const response = await onChat(post(JSON.stringify({ message: request }), env(fetchImpl)));
-  assert.equal(response.status, 502);
+  assert.equal(response.status, 200);
   const firstRequest = JSON.parse(calls[0].init.body);
-  assert.deepEqual(firstRequest.tool_choice, { type: "function", function: { name: "sequence-stats.profile" } });
+  assert.equal(firstRequest.tools?.length ?? 0, 0, "private-input turns must not expose provider-callable functions");
+  assert.equal(firstRequest.tool_choice, undefined);
+  const providerMessages = JSON.stringify(firstRequest.messages);
+  assert.equal(providerMessages.includes(FASTA), false);
+  assert.equal(providerMessages.includes("test_sequence"), false);
+  assert.match(providerMessages, /payload withheld from 9Router/);
   const body = await response.json();
-  assert.equal(body.reason, "required_tool_not_called");
-  assert.equal(body.generated, false);
-  assert.equal(Object.hasOwn(body, "reply"), false);
-  assert.match(body.error, /did not invoke the required Worker tool/i);
+  assert.equal(body.reply, "The Worker profile is ready.");
+  assert.equal(body.tool_activity.length, 1);
+  assert.equal(body.tool_activity[0].tool_id, "sequence-stats.profile");
+  assert.equal(body.tool_activity[0].status, "ok");
+  assert.equal(body.result_card.counts.total_records, 1);
+  assert.equal(body.result_card.statistics.total_length, 12);
+  assert.equal(body.iterations, 1);
+  const safeEvidence = JSON.stringify(body.result_card);
+  assert.doesNotMatch(safeEvidence, /ACGTACGTACGT/);
+  assert.ok(body.result_card.visualization, "the real Worker profile should retain its scientific chart for the researcher");
 });
 
-test("protein FASTA validation is routed to and executed by the real Worker tool", async () => {
+test("pasted protein FASTA validation stays local and returns only bounded facts", async () => {
   const proteinFasta = ">P04637\nMEEPQSDPSVEPPLSQETFSDLWKLLPENNVLSPLPSQAMDDLMLSPDDIEQWFTEDPGP";
-  const call = { name: "protein.validate", args: { mode: "fasta", fasta_text: proteinFasta } };
-  const { calls, fetchImpl } = modelFetch([
-    completion({ toolCalls: [call] }),
-    completion({ text: "The Worker validated the supplied protein FASTA." })
-  ]);
+  const { calls, fetchImpl } = modelFetch(completion({ text: "The Worker validated the protein FASTA." }));
   const response = await onChat(post(JSON.stringify({
     message: "Validate this protein FASTA:\n" + proteinFasta
   }), env(fetchImpl)));
   assert.equal(response.status, 200);
   const firstRequest = JSON.parse(calls[0].init.body);
-  assert.deepEqual(firstRequest.tool_choice, { type: "function", function: { name: "protein.validate" } });
+  assert.equal(firstRequest.tools?.length ?? 0, 0, "private-input turns must not expose provider-callable functions");
+  assert.equal(firstRequest.tool_choice, undefined);
+  const providerMessages = JSON.stringify(firstRequest.messages);
+  assert.equal(providerMessages.includes(proteinFasta), false);
+  assert.equal(providerMessages.includes("P04637"), false);
+  assert.match(providerMessages, /payload withheld from 9Router/);
   const body = await response.json();
   assert.equal(body.tool_activity.length, 1);
   assert.equal(body.tool_activity[0].tool_id, "protein.validate");
   assert.equal(body.tool_activity[0].status, "ok");
-  assert.equal(body.iterations, 2);
-  const toolMessage = JSON.parse(JSON.parse(calls[1].init.body).messages.at(-1).content);
-  assert.equal(toolMessage.ok, true);
-  assert.equal(toolMessage.output.validation.valid, true);
+  const safeEvidence = JSON.stringify(body.result_card);
+  assert.doesNotMatch(safeEvidence, /MEEPQSDPSVEPPLSQETFSDLWKLLPENNVLSPLPSQAMDDLMLSPDDIEQWFTEDPGP/);
 });
 test("explicitly typed inline FASTA analysis is classified as requiring a Worker tool", () => {
   const request = "Profile this DNA FASTA and report its real statistics:\n" + FASTA;
@@ -525,32 +535,22 @@ test("explicitly typed inline FASTA analysis is classified as requiring a Worker
   assert.equal(requiresSequenceToolCall("Hi, explain FASTA format."), false);
 });
 
-test("chat automatically executes a supported pasted-FASTA profile request", async () => {
-  const tool = toolArgs("sequence-stats.profile");
-  delete tool.args.dataset_id;
-  const { calls, fetchImpl } = modelFetch([
-    completion({ toolCalls: [tool] }),
-    completion({ text: "The FASTA profile was computed from the pasted sequence." })
-  ]);
+test("conversation history FASTA is redacted without disabling safe tools for the new turn", async () => {
+  const priorFasta = ">history_private_sample\nGGCCTTAAGGCCTTAA";
+  const { calls, fetchImpl } = modelFetch(completion({ text: "I can help interpret the previous result if its verified measurements are available." }));
   const response = await onChat(post(JSON.stringify({
-    message: "Profile this DNA FASTA and report its real statistics:\n" + FASTA,
-    project_context: undefined
+    message: "Can you explain what I provided earlier?",
+    history: [{ role: "user", content: "Please keep this sequence in mind:\n" + priorFasta }]
   }), env(fetchImpl)));
   assert.equal(response.status, 200);
   const firstRequest = JSON.parse(calls[0].init.body);
-  assert.deepEqual(firstRequest.tool_choice, { type: "function", function: { name: "sequence-stats.profile" } });
-  assert.equal(firstRequest.messages.at(-1).content.includes("\n"), true);
+  assert.ok(firstRequest.tools?.length > 0, "safe tools must remain available to this new request");
+  const providerMessages = JSON.stringify(firstRequest.messages);
+  assert.equal(providerMessages.includes(priorFasta), false);
+  assert.equal(providerMessages.includes("history_private_sample"), false);
+  assert.match(providerMessages, /payload withheld from 9Router/);
   const body = await response.json();
-  assert.equal(body.reply, "The FASTA profile was computed from the pasted sequence.");
-  assert.equal(body.tool_activity.length, 1);
-  assert.equal(body.tool_activity[0].tool_id, "sequence-stats.profile");
-  assert.equal(body.tool_activity[0].status, "ok");
-  assert.equal(body.iterations, 2);
-  assert.equal(body.result_card.counts.total_records, 1);
-  const outgoing = JSON.parse(calls[1].init.body);
-  assert.equal(outgoing.tool_choice, "auto", "the model must be allowed to explain the real tool result");
-  assert.equal(outgoing.messages.at(-1).role, "tool");
-  assert.equal(JSON.parse(outgoing.messages.at(-1).content).ok, true);
+  assert.equal(body.tool_activity.length, 0);
 });
 
 // ------------------------------------------------------------------ SSE
