@@ -328,7 +328,7 @@ function toolCallId(call, index) {
   return safeString(call.id, 200) || `local_tool_call_${index}`;
 }
 
-function requiresSequenceToolCall(messages) {
+export function requiresSequenceToolCall(messages) {
   const latestUser = [...messages].reverse().find((item) => item?.role === "user");
   const request = typeof latestUser?.content === "string" ? latestUser.content : "";
   const hasFastaRecord = /(?:^|\n)\s*>[^\r\n]+\r?\n[ \t]*[A-Za-z*.-]+/i.test(request);
