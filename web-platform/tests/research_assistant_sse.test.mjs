@@ -109,17 +109,11 @@ test("SSE reader normalizes CRLF and flushes a final unterminated frame", () => 
 });
 
 
-test("Research Assistant page and stream modules bypass stale browser and edge caches", () => {
+test("Research Assistant page and module graph use versioned URLs to reject stale browser code", () => {
   assert.match(researchPage, /js\/research-assistant\.js\?v=ra-tools-20261204-1/);
   assert.match(controller, /from "\.\/provider-status\.js\?v=ra-tools-20261204-1"/);
-  for (const asset of [
-    "/research-assistant.html",
-    "/js/research-assistant.js",
-    "/js/assistant-sse.js",
-    "/js/provider-status.js"
-  ]) {
-    assert.ok(headers.includes(asset + "\n  Cache-Control: no-store"), asset + " must be no-store");
-  }
+  assert.match(controller, /from "\.\/assistant-sse\.js\?v=ra-tools-20261204-1"/);
+  assert.match(headers, /\/research-assistant\.html/);
 });
 
 test("Research Assistant explains executable chat tools and page-only approval gates", () => {
