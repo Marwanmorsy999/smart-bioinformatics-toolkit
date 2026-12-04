@@ -89,7 +89,7 @@ try {
 
   // Wait for the gateway tool event to be parsed, rendered, and retained in the UI.
   await page.waitForFunction(() => {
-    const message = document.querySelector("#ra-message-list li.ra-message.chat");
+    const message = [...document.querySelectorAll("#ra-message-list li.ra-message.chat")].at(-1);
     const tool = message?.querySelector(".ra-tool-success strong");
     const visualization = message?.querySelector(".ra-visualization");
     const body = message?.querySelector(".ra-message-body");
@@ -98,7 +98,7 @@ try {
   }, null, { timeout: 150000 });
 
   const uiEvidence = await page.evaluate(() => {
-    const message = document.querySelector("#ra-message-list li.ra-message.chat");
+    const message = [...document.querySelectorAll("#ra-message-list li.ra-message.chat")].at(-1);
     const text = message?.querySelector(".ra-message-body")?.textContent ?? "";
     const label = message?.querySelector(".ra-message-label")?.textContent ?? "";
     const activity = message?.querySelector(".ra-tool-success");
@@ -137,6 +137,63 @@ try {
   assert.ok(uiEvidence.charts.includes("GC content by record"));
   assert.ok(uiEvidence.charts.includes("Nucleotide composition"));
 
+  // Repeat through the same live assistant session with a synthetic protein FASTA.
+  // protein.validate is local Worker validation only; no UniProt lookup or InterProScan job.
+  const proteinFasta = ">sbio_qa_protein_01\nMEEPQSDPSVEPPLSQETFSD";
+  const proteinPrompt = "Please validate this protein FASTA and report its record count and residue length:\n" + proteinFasta;
+  await page.waitForFunction(() => {
+    const input = document.getElementById("ra-model-input");
+    return input && !input.disabled;
+  }, null, { timeout: 60000 });
+  const proteinResponsePromise = page.waitForResponse((candidate) => {
+    try {
+      return new URL(candidate.url()).pathname === "/api/assistant/chat"
+        && candidate.request().method() === "POST";
+    } catch { return false; }
+  }, { timeout: 150000 });
+  await page.fill("#ra-model-input", proteinPrompt);
+  await page.click("#ra-send-model");
+  const proteinResponse = await proteinResponsePromise;
+  assert.equal(proteinResponse.status(), 200);
+  assert.match(proteinResponse.headers()["content-type"] || "", /text\/event-stream/i);
+  await page.waitForFunction(() => {
+    const message = [...document.querySelectorAll("#ra-message-list li.ra-message.chat")].at(-1);
+    const tool = message?.querySelector(".ra-tool-success strong");
+    const visualization = message?.querySelector(".ra-visualization");
+    return tool?.textContent.trim() === "protein.validate" && visualization;
+  }, null, { timeout: 150000 });
+
+  const proteinEvidence = await page.evaluate(() => {
+    const message = [...document.querySelectorAll("#ra-message-list li.ra-message.chat")].at(-1);
+    const label = message?.querySelector(".ra-message-label")?.textContent ?? "";
+    const body = message?.querySelector(".ra-message-body")?.textContent ?? "";
+    const activity = message?.querySelector(".ra-tool-success");
+    const metrics = [...(message?.querySelectorAll(".ra-viz-metric") ?? [])].map((node) => ({
+      label: node.querySelector(".ra-viz-metric-label")?.textContent ?? "",
+      value: node.querySelector(".ra-viz-metric-value")?.textContent ?? "",
+      unit: node.querySelector(".ra-viz-metric-unit")?.textContent ?? ""
+    }));
+    const charts = [...(message?.querySelectorAll(".ra-viz-chart h5") ?? [])].map((node) => node.textContent ?? "");
+    return {
+      assistant_label: label,
+      reply_present: body.trim().length > 0,
+      tool_id: activity?.querySelector("strong")?.textContent.trim() ?? "",
+      tool_location: activity?.querySelector("span")?.textContent ?? "",
+      tool_summary: activity?.querySelector("p")?.textContent ?? "",
+      metrics, charts,
+      visualization: message?.querySelector(".ra-visualization")?.getAttribute("aria-label") ?? ""
+    };
+  });
+  assert.match(proteinEvidence.assistant_label, /model response.*real provider/i);
+  assert.equal(proteinEvidence.reply_present, true);
+  assert.equal(proteinEvidence.tool_id, "protein.validate");
+  assert.match(proteinEvidence.tool_location, /Completed in Worker/i);
+  assert.match(proteinEvidence.tool_summary, /1 record\(s\); 0 error\(s\)/i);
+  const proteinMetric = (name) => proteinEvidence.metrics.find((item) => item.label === name);
+  assert.equal(proteinMetric("Protein records")?.value, "1");
+  assert.equal(proteinMetric("Total residues")?.value, "21");
+  assert.ok(proteinEvidence.charts.includes("Protein length by record"));
+
   // The exact raw input is not included in this report, any CI output, or an artifact.
   // Report only aggregate measurements and UI/API status.
   console.log("LIVE_STAGING_ASSISTANT_TOOL_ACCEPTANCE " + JSON.stringify({
@@ -151,7 +208,16 @@ try {
     },
     scientific_metrics: uiEvidence.metrics,
     chart_titles: uiEvidence.charts,
-    visualization: uiEvidence.visualization_kind
+    visualization: uiEvidence.visualization_kind,
+    protein_tool: {
+      http_status: proteinResponse.status(),
+      id: proteinEvidence.tool_id,
+      execution_location: "Worker",
+      status: "ok",
+      summary: proteinEvidence.tool_summary,
+      metrics: proteinEvidence.metrics,
+      chart_titles: proteinEvidence.charts
+    }
   }));
 } finally {
   await context.close();
