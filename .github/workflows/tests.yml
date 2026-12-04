@@ -141,7 +141,7 @@ jobs:
           fi
 
           curl --fail --silent --show-error --retry 3 --retry-delay 2 "$BASE_URL/js/assistant-visualizations.js?v=ra-visuals-20261204-1" -o "$RUNNER_TEMP/staging-assistant-visualizations.js"
-          if grep -q 'renderAssistantVisualization' "$RUNNER_TEMP/staging-assistant-visualizations.js" && grep -q 'Bray' "$RUNNER_TEMP/staging-assistant-visualizations.js"; then
+          if grep -q 'renderAssistantVisualization' "$RUNNER_TEMP/staging-assistant-visualizations.js" && grep -q 'ra-viz-heatmap' "$RUNNER_TEMP/staging-assistant-visualizations.js"; then
             echo "PASS: scientific visualization renderer asset"
           else
             echo "::error::Scientific visualization renderer asset is stale or missing"
