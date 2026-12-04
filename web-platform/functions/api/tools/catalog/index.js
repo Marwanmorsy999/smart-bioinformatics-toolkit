@@ -9,5 +9,11 @@ export async function onRequest(context) {
   const { request } = context;
   const rejected = requireMethod(request, "GET", "GET, OPTIONS");
   if (rejected) return rejected;
-  return jsonResponse(buildAssistantCatalogPayload(), 200, request);
+  const payload = buildAssistantCatalogPayload();
+  // Preserve the public v1 top-level contract; execution classifications live
+  // on each tool entry and chat_tool_ids stays private to the model context.
+  return jsonResponse({
+    catalog_version: payload.catalog_version,
+    tools: payload.tools
+  }, 200, request);
 }
