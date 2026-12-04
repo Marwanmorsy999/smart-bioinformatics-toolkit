@@ -1,0 +1,176 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { chromium } from "playwright";
+
+const BASE = String(process.env.STAGING_BASE_URL || "").replace(/\/+$/, "");
+if (BASE !== "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev") {
+  throw new Error("Refusing to run against anything except the approved staging Worker.");
+}
+
+const ACCESSION = "P04637"; // Public UniProt accession; no private sequence is supplied.
+const email = "sba-orch-" + randomBytes(10).toString("hex") + "@example.com";
+const password = randomBytes(24).toString("base64url") + "Aa1!";
+const browser = await chromium.launch({ headless: true });
+const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const page = await context.newPage();
+const prohibitedSubmissions = [];
+
+page.on("request", (request) => {
+  if (request.method() !== "POST") return;
+  let path = "";
+  try { path = new URL(request.url()).pathname; } catch { return; }
+  if (
+    /\/api\/providers\/jobs\/?$/.test(path)
+    || /\/api\/ai\/workflows\/protein\/run\/?$/.test(path)
+    || /\/api\/ai\/workflows\/protein\/iprscan6\/?$/.test(path)
+  ) prohibitedSubmissions.push(path);
+});
+
+async function sendChat(message, expectedTool) {
+  await page.waitForFunction(() => {
+    const input = document.getElementById("ra-model-input");
+    return input && !input.disabled;
+  }, null, { timeout: 60000 });
+
+  const responsePromise = page.waitForResponse((response) => {
+    try {
+      return new URL(response.url()).pathname === "/api/assistant/chat"
+        && response.request().method() === "POST";
+    } catch { return false; }
+  }, { timeout: 180000 });
+
+  await page.fill("#ra-model-input", message);
+  await page.click("#ra-send-model");
+  const response = await responsePromise;
+  assert.equal(response.status(), 200, "Authenticated Research Assistant chat must return HTTP 200.");
+  assert.match(response.headers()["content-type"] || "", /text\/event-stream/i);
+
+  await page.waitForFunction((toolId) => {
+    const messages = [...document.querySelectorAll("#ra-message-list li.ra-message.chat")];
+    const latest = messages.at(-1);
+    const tool = latest?.querySelector(".ra-tool-success strong");
+    const body = latest?.querySelector(".ra-message-body");
+    return tool?.textContent.trim() === toolId && body?.textContent.trim().length > 0;
+  }, expectedTool, { timeout: 180000 });
+
+  return page.evaluate(() => {
+    const message = [...document.querySelectorAll("#ra-message-list li.ra-message.chat")].at(-1);
+    const body = message?.querySelector(".ra-message-body")?.textContent ?? "";
+    const label = message?.querySelector(".ra-message-label")?.textContent ?? "";
+    const activity = message?.querySelector(".ra-tool-success");
+    return {
+      assistant_label: label,
+      reply_present: body.trim().length > 0,
+      tool_id: activity?.querySelector("strong")?.textContent.trim() ?? "",
+      execution_location: activity?.querySelector("span")?.textContent ?? "",
+      tool_summary: activity?.querySelector("p")?.textContent ?? "",
+      visualization_present: Boolean(message?.querySelector(".ra-visualization"))
+    };
+  });
+}
+
+try {
+  // Existing first-party Better Auth flow. Temporary identity only; password and cookie never logged.
+  await page.goto(BASE + "/workbench.html", { waitUntil: "domcontentloaded" });
+  await page.locator("#wb-access").evaluate((element) => { element.open = true; });
+  await page.waitForSelector("#wb-auth-email", { timeout: 30000 });
+  await page.fill("#wb-auth-email", email);
+  await page.fill("#wb-auth-name", "Staging Protein Orchestration QA");
+  await page.fill("#wb-auth-password", password);
+  await page.click("#wb-auth-signup");
+  await page.waitForFunction(() => /Signed in as .*server-verified/.test(
+    document.getElementById("wb-session-identity")?.textContent || ""
+  ), null, { timeout: 30000 });
+
+  const auth = await page.evaluate(async () => {
+    const [sessionResponse, identityResponse] = await Promise.all([
+      fetch("/api/auth/get-session", { credentials: "same-origin" }),
+      fetch("/api/assistant/identity", { credentials: "same-origin" })
+    ]);
+    const session = await sessionResponse.json();
+    const identity = await identityResponse.json();
+    return {
+      session_http: sessionResponse.status,
+      session_verified: typeof session?.user?.id === "string",
+      identity_http: identityResponse.status,
+      authenticated: identity?.authenticated === true
+    };
+  });
+  assert.equal(auth.session_http, 200);
+  assert.equal(auth.session_verified, true);
+  assert.equal(auth.identity_http, 200);
+  assert.equal(auth.authenticated, true);
+
+  const provider = await page.evaluate(async () => {
+    const response = await fetch("/api/assistant/status", { credentials: "same-origin" });
+    const body = await response.json();
+    return {
+      http_status: response.status,
+      available: body?.available === true,
+      selected_model: body?.selected_model ?? null,
+      model_count: body?.model_count ?? null
+    };
+  });
+  assert.equal(provider.http_status, 200);
+  assert.equal(provider.available, true);
+  assert.equal(provider.selected_model, "auto");
+  assert.ok(provider.model_count > 0);
+
+  await page.goto(BASE + "/research-assistant.html", { waitUntil: "domcontentloaded" });
+  const annotation = await sendChat(
+    "Please annotate UniProt accession " + ACCESSION
+      + " using precomputed InterPro Matches only. Do not submit InterProScan.",
+    "protein.annotate"
+  );
+  assert.match(annotation.assistant_label, /model response.*real provider/i);
+  assert.equal(annotation.reply_present, true);
+  assert.equal(annotation.tool_id, "protein.annotate");
+  assert.match(annotation.execution_location, /Completed in Worker/i);
+  assert.match(annotation.tool_summary, /Persisted a protein run record/i);
+  assert.match(annotation.tool_summary, /No executed job was submitted/i);
+  const runId = annotation.tool_summary.match(/job_[0-9a-f]{16}/)?.[0] ?? null;
+  assert.ok(runId, "The Worker must return the genuine persisted protein run id.");
+
+  // The result id is now supplied back through chat. The Worker performs the
+  // independent human-owner gate before it reads the stored protein_runs row.
+  const retrieval = await sendChat(
+    "Retrieve and summarize the stored InterPro protein annotation result for " + runId
+      + ". Use the existing stored result only; do not launch another annotation.",
+    "protein.get_result"
+  );
+  assert.match(retrieval.assistant_label, /model response.*real provider/i);
+  assert.equal(retrieval.reply_present, true);
+  assert.equal(retrieval.tool_id, "protein.get_result");
+  assert.match(retrieval.execution_location, /Completed in Worker/i);
+  assert.match(retrieval.tool_summary, new RegExp(runId));
+  assert.match(retrieval.tool_summary, /Stored .* result read from run/i);
+  assert.deepEqual(prohibitedSubmissions, [],
+    "Chat must not submit an InterProScan job or any provider scientific job.");
+
+  console.log("LIVE_STAGING_ASSISTANT_TOOL_LOOP " + JSON.stringify({
+    auth: { session_http: auth.session_http, session_verified: auth.session_verified,
+      identity_http: auth.identity_http, authenticated: auth.authenticated },
+    provider,
+    annotation: {
+      http_status: 200,
+      tool_id: annotation.tool_id,
+      execution_location: "Worker",
+      status: "completed",
+      route_policy: "precomputed InterPro Matches only",
+      stored_run_id: runId,
+      summary: annotation.tool_summary,
+      visualization_present: annotation.visualization_present
+    },
+    retrieval: {
+      http_status: 200,
+      tool_id: retrieval.tool_id,
+      execution_location: "Worker",
+      status: "completed",
+      summary: retrieval.tool_summary
+    },
+    prohibited_job_submissions: prohibitedSubmissions.length
+  }));
+} finally {
+  await context.close();
+  await browser.close();
+}

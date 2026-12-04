@@ -1,0 +1,60 @@
+name: staging-post-deploy-scientific-tool-acceptance
+
+# Run only after the canonical base-branch test workflow completes. That workflow
+# includes the staging Worker deploy + asset checks, so these tests always hit
+# the SHA that is actually active on the approved staging Worker.
+on:
+  workflow_run:
+    workflows: ["tests"]
+    types: [completed]
+    branches:
+      - phase-1-robustness-safety
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-post-deploy-scientific-tool-acceptance
+  cancel-in-progress: false
+
+jobs:
+  live-scientific-tool-acceptance:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'phase-1-robustness-safety' }}
+    name: Live sequence, protein, and 16S Worker tool acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install locked dependencies
+        working-directory: web-platform
+        run: npm ci
+      - name: Install Chromium
+        working-directory: web-platform
+        run: npx playwright install --with-deps chromium
+      - name: Verify checkout matches the successful base workflow SHA
+        env:
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          test "$ACTUAL_SHA" = "$EXPECTED_SHA"
+          echo "Testing deployed staging build from GitHub SHA: $ACTUAL_SHA"
+      - name: Exercise live sequence profile + protein validation through Research Assistant
+        working-directory: web-platform
+        env:
+          STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
+        run: node tests/live-staging-assistant-tool.e2e.mjs
+      - name: Exercise live protein annotation function-call loop + owner-scoped result retrieval
+        working-directory: web-platform
+        env:
+          STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
+        run: node tests/live-staging-assistant-tool-loop.e2e.mjs
+      - name: Exercise live 16S FASTQ/barcode/metadata validation through Research Assistant
+        working-directory: web-platform
+        env:
+          STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
+        run: node tests/live-staging-microbiome-validation.e2e.mjs
