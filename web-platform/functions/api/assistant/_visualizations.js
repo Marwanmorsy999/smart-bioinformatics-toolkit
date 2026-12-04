@@ -125,7 +125,10 @@ export function buildMicrobiomeResultVisualization(result) {
   }
   return metrics.length || charts.length ? {
     version: 1, kind: "microbiome_result", title: "Microbiome result overview",
-    subtitle: "Visual summaries from the owner-authorized stored result", metrics, charts,
+    subtitle: result.is_demo === true
+      ? "Allowlisted public demo · stored run output (no new execution)"
+      : "Owner-authorized stored result · values read from stored output",
+    metrics, charts,
     note: "Distances and ordination are shown as stored. They do not establish group separation or statistical significance."
   } : null;
 }
