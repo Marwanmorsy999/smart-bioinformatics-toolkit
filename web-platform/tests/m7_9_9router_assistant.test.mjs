@@ -489,7 +489,8 @@ test("pasted DNA FASTA is profiled on the Worker and never sent to 9Router", asy
   const response = await onChat(post(JSON.stringify({ message: request }), env(fetchImpl)));
   assert.equal(response.status, 200);
   const firstRequest = JSON.parse(calls[0].init.body);
-  assert.deepEqual(firstRequest.tools, []);
+  assert.equal(firstRequest.tools?.length ?? 0, 0, "private-input turns must not expose provider-callable functions");
+  assert.equal(firstRequest.tool_choice, undefined);
   const providerMessages = JSON.stringify(firstRequest.messages);
   assert.equal(providerMessages.includes(FASTA), false);
   assert.equal(providerMessages.includes("test_sequence"), false);
@@ -514,7 +515,8 @@ test("pasted protein FASTA validation stays local and returns only bounded facts
   }), env(fetchImpl)));
   assert.equal(response.status, 200);
   const firstRequest = JSON.parse(calls[0].init.body);
-  assert.deepEqual(firstRequest.tools, []);
+  assert.equal(firstRequest.tools?.length ?? 0, 0, "private-input turns must not expose provider-callable functions");
+  assert.equal(firstRequest.tool_choice, undefined);
   const providerMessages = JSON.stringify(firstRequest.messages);
   assert.equal(providerMessages.includes(proteinFasta), false);
   assert.equal(providerMessages.includes("P04637"), false);
@@ -541,7 +543,8 @@ test("conversation history FASTA is redacted before model inference", async () =
   }), env(fetchImpl)));
   assert.equal(response.status, 200);
   const firstRequest = JSON.parse(calls[0].init.body);
-  assert.deepEqual(firstRequest.tools, []);
+  assert.equal(firstRequest.tools?.length ?? 0, 0, "private-input turns must not expose provider-callable functions");
+  assert.equal(firstRequest.tool_choice, undefined);
   const providerMessages = JSON.stringify(firstRequest.messages);
   assert.equal(providerMessages.includes(priorFasta), false);
   assert.equal(providerMessages.includes("history_private_sample"), false);
