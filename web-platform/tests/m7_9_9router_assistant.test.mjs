@@ -267,9 +267,11 @@ test("browser history is accepted and bounded; browser-supplied model/messages a
   const response = await onChat(post(JSON.stringify({ message: "And now?", history }), env(fetchImpl)));
   assert.equal(response.status, 200);
   const outgoing = JSON.parse(calls[0].init.body);
-  assert.deepEqual(outgoing.messages.slice(1).map((item) => item.role), ["system", "user", "assistant", "user"]);
-  assert.equal(outgoing.messages[2].content, "Earlier question");
-  assert.equal(outgoing.messages[3].content, "Earlier answer");
+  const conversation = outgoing.messages.filter((item) => item.role === "user" || item.role === "assistant");
+  assert.deepEqual(conversation.map((item) => item.role), ["user", "assistant", "user"]);
+  assert.equal(conversation[0].content, "Earlier question");
+  assert.equal(conversation[1].content, "Earlier answer");
+  assert.ok(outgoing.messages.some((item) => item.role === "system" && item.content.includes("LIVE SITE CAPABILITY CATALOG")));
 
   for (const field of ["model", "messages", "system", "provider"]) {
     const bad = await onChat(post(JSON.stringify({ message: "hi", [field]: field === "messages" ? [] : "x" }), env(fetchImpl)));
