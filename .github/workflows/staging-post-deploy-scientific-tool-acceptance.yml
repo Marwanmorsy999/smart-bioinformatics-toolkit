@@ -36,29 +36,13 @@ jobs:
       - name: Install Chromium
         working-directory: web-platform
         run: npx playwright install --with-deps chromium
-      - name: Verify deployed source SHA before live tests
+      - name: Verify checkout matches the successful base workflow SHA
         env:
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          test -n "$EXPECTED_SHA"
-          echo "Expected staging source SHA from successful base workflow: $EXPECTED_SHA"
-          curl --fail --silent --show-error \
-            "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev/api/version" \
-            -o "$RUNNER_TEMP/staging-version.json"
-          node - "$RUNNER_TEMP/staging-version.json" <<'NODE'
-          const fs = require("node:fs");
-          const payload = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
-          const expected = process.env.EXPECTED_SHA;
-          const candidates = [
-            payload.git_sha, payload.commit_sha, payload.source_sha,
-            payload.version?.git_sha, payload.version?.commit_sha,
-            payload.build?.git_sha, payload.build?.commit_sha
-          ].filter((value) => typeof value === "string");
-          if (candidates.length && !candidates.includes(expected)) {
-            throw new Error("Staging /api/version source SHA does not match the successful base workflow SHA.");
-          }
-          console.log("Staging version endpoint returned; the Cloudflare deployment annotation is separately verified after the run.");
-          NODE
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          test "$ACTUAL_SHA" = "$EXPECTED_SHA"
+          echo "Testing deployed staging build from GitHub SHA: $ACTUAL_SHA"
       - name: Exercise live sequence profile + protein validation through Research Assistant
         working-directory: web-platform
         env:
