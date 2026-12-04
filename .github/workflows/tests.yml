@@ -95,12 +95,12 @@ jobs:
 
           # Inspect the actual GET response used by browsers; HEAD is not
           # guaranteed to follow the same Workers Static Assets header path.
-          curl --fail --silent --show-error --output /dev/null --dump-header "$RUNNER_TEMP/staging-ra-headers.txt" "$BASE_URL/research-assistant.html"
+          RA_HEADERS="$(curl --fail --silent --show-error --output /dev/null --dump-header - "$BASE_URL/research-assistant.html")"
           echo "Research Assistant GET response headers:"
-          cat "$RUNNER_TEMP/staging-ra-headers.txt"
-          if grep -Eqi '^cache-control:.*no-store' "$RUNNER_TEMP/staging-ra-headers.txt"; then
+          printf '%s\n' "$RA_HEADERS"
+          if printf '%s\n' "$RA_HEADERS" | grep -Eqi '^cache-control:.*no-store'; then
             echo "Cache policy: no-store"
-          elif grep -Eqi '^cache-control:.*max-age=0.*must-revalidate' "$RUNNER_TEMP/staging-ra-headers.txt"; then
+          elif printf '%s\n' "$RA_HEADERS" | grep -Eqi '^cache-control:.*max-age=0.*must-revalidate'; then
             echo "Cache policy: browser revalidation before reuse"
           else
             echo "::error::Research Assistant response lacks no-store or max-age=0,must-revalidate."
