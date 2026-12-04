@@ -89,8 +89,9 @@ jobs:
             exit 1
           fi
 
-          # Request revalidation and verify the page and versioned browser modules.
-          curl --fail --silent --show-error --retry 3 --retry-delay 2 --header "Cache-Control: no-cache" "$BASE_URL/research-assistant.html" -o "$RUNNER_TEMP/staging-research-assistant.html"
+          # Use a fresh page URL and versioned module URLs so this test reads
+          # complete current bodies rather than a conditional 304 response.
+          curl --fail --silent --show-error --retry 3 --retry-delay 2 "$BASE_URL/research-assistant.html?verify=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-research-assistant.html"
           if grep -q 'What chat can actually do' "$RUNNER_TEMP/staging-research-assistant.html"; then
             echo "PASS: Research Assistant capability guide"
           else
@@ -106,7 +107,7 @@ jobs:
             exit 1
           fi
 
-          curl --fail --silent --show-error --retry 3 --retry-delay 2 --header "Cache-Control: no-cache" "$BASE_URL/js/research-assistant.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-research-assistant.js"
+          curl --fail --silent --show-error --retry 3 --retry-delay 2 "$BASE_URL/js/research-assistant.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-research-assistant.js"
           if grep -q 'chatHistoryForRequest' "$RUNNER_TEMP/staging-research-assistant.js" && grep -q 'renderToolActivity' "$RUNNER_TEMP/staging-research-assistant.js"; then
             echo "PASS: versioned controller includes conversation context and tool activity"
           else
@@ -115,7 +116,7 @@ jobs:
             exit 1
           fi
 
-          curl --fail --silent --show-error --retry 3 --retry-delay 2 --header "Cache-Control: no-cache" "$BASE_URL/js/assistant-sse.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-assistant-sse.js"
+          curl --fail --silent --show-error --retry 3 --retry-delay 2 "$BASE_URL/js/assistant-sse.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-assistant-sse.js"
           if grep -q 'eventName === "tool"' "$RUNNER_TEMP/staging-assistant-sse.js"; then
             echo "PASS: versioned SSE parser exposes safe tool events"
           else
