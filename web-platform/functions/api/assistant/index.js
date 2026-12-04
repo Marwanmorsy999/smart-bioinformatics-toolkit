@@ -339,7 +339,7 @@ function toolCallId(call, index) {
 
 const FASTA_RECORD_PATTERN = /(?:^|\n)\s*>[^\r\n]+\r?\n[ \t]*[A-Za-z*.-]+/i;
 const RESEARCH_ACTION_PATTERN = /\b(validate|validation|profile|profiling|analyse|analyze|analysis|calculate|compute|statistics|stats|n50|sequence length|gc(?: content| percentage|%)?)\b/i;
-const PROTEIN_ANNOTATION_PATTERN = /\b(annotat|functional annotation|interpro|domain analysis|protein families|go terms)\b/i;
+const PROTEIN_ANNOTATION_PATTERN = /\b(annotat(?:e|ion|ing)?|functional annotation|interpro|domain analysis|protein families|go terms)\b/i;
 const STORED_RESULT_PATTERN = /\b(result|report|output|stored|retrieve|explain|interpret|summari[sz]e|review)\b/i;
 
 // Return an exact, server-allowlisted function for supported requests with
@@ -355,6 +355,10 @@ export function requiredAssistantTool(request) {
   const dnaIntent = /\b(dna|nucleotide)\b/i.test(text);
   const accession = /\b(?:uniprot(?:\s+accession)?|protein accession|accession)\s*[:#=]?\s*([A-Z0-9]{6,10}(?:-\d+)?)\b/i.exec(text)?.[1] ?? null;
   const runId = /\b(job_[0-9a-f]{16})\b/i.exec(text)?.[1] ?? null;
+  const hasReads = /(?:^|\n)\s*(?:reads|reads_text)\s*[:=]/i.test(text);
+  const hasBarcodes = /(?:^|\n)\s*(?:barcodes|barcodes_text)\s*[:=]/i.test(text);
+  const hasMetadata = /(?:^|\n)\s*(?:metadata|metadata_text)\s*[:=]/i.test(text);
+  const publicDataset = /\b(?:public dataset|dataset)\s*[:=]\s*([a-z0-9_.-]{1,80})/i.exec(text)?.[1] ?? null;
 
   // Executed InterProScan is not a chat operation. Only precomputed InterPro
   // Matches are available through the approved protein.annotate Route A.
@@ -365,6 +369,9 @@ export function requiredAssistantTool(request) {
     if (/\b(16s|microbiome|galaxy|amplicon)\b/i.test(text)) return "microbiome.get_result";
   }
 
+  const microbiomeIntent = /\b(16s|microbiome|fastq|amplicon)\b/i.test(text);
+  if (microbiomeIntent && hasAction && hasReads && hasBarcodes && hasMetadata) return "microbiome.validate";
+  if (microbiomeIntent && /\b(plan|review|readiness|workflow plan)\b/i.test(text) && publicDataset) return "microbiome.annotate";
   if (proteinIntent && (hasFasta || accession) && hasAction) {
     if (PROTEIN_ANNOTATION_PATTERN.test(text)) return "protein.annotate";
     return "protein.validate";
