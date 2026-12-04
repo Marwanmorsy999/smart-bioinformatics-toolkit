@@ -267,9 +267,11 @@ test("browser history is accepted and bounded; browser-supplied model/messages a
   const response = await onChat(post(JSON.stringify({ message: "And now?", history }), env(fetchImpl)));
   assert.equal(response.status, 200);
   const outgoing = JSON.parse(calls[0].init.body);
-  assert.deepEqual(outgoing.messages.slice(1).map((item) => item.role), ["system", "user", "assistant", "user"]);
-  assert.equal(outgoing.messages[2].content, "Earlier question");
-  assert.equal(outgoing.messages[3].content, "Earlier answer");
+  const conversation = outgoing.messages.filter((item) => item.role === "user" || item.role === "assistant");
+  assert.deepEqual(conversation.map((item) => item.role), ["user", "assistant", "user"]);
+  assert.equal(conversation[0].content, "Earlier question");
+  assert.equal(conversation[1].content, "Earlier answer");
+  assert.ok(outgoing.messages.some((item) => item.role === "system" && item.content.includes("LIVE SITE CAPABILITY CATALOG")));
 
   for (const field of ["model", "messages", "system", "provider"]) {
     const bad = await onChat(post(JSON.stringify({ message: "hi", [field]: field === "messages" ? [] : "x" }), env(fetchImpl)));
@@ -458,6 +460,27 @@ test("supported chat requests select one exact, registered Worker tool", () => {
   assert.equal(requiredAssistantTool("Run BLASTN for this sequence."), null, "external BLAST stays on its approval page");
   assert.equal(requiredAssistantTool("Build a phylogenetic tree."), null, "phylogenetics stays on its workflow page");
   assert.equal(requiredAssistantTool("Hi, explain FASTA format."), null);
+});
+
+test("stored InterPro domain-detail requests select the exact Worker feature lookup", () => {
+  assert.equal(requiredAssistantTool(
+    "Explain the stored protein result job_0123456789abcdef and show domain coordinates for IPR000001"
+  ), "protein.get_domain_details");
+});
+
+test("every chat request receives the live site capability catalogue", async () => {
+  const { calls, fetchImpl } = modelFetch(completion({ text: "I can explain the registered tools and workflows." }));
+  const response = await onChat(post(JSON.stringify({ message: "What bioinformatics tools are connected to this site?" }), env(fetchImpl)));
+  assert.equal(response.status, 200);
+  const chatCall = calls.find((item) => item.url.endsWith("/chat/completions"));
+  assert.ok(chatCall, "the mocked provider chat call should be made");
+  const requestBody = JSON.parse(chatCall.init.body);
+  const catalogMessage = requestBody.messages.find((item) =>
+    item.role === "system" && item.content.includes("LIVE SITE CAPABILITY CATALOG"));
+  assert.ok(catalogMessage);
+  assert.match(catalogMessage.content, /sequence-stats.profile/);
+  assert.match(catalogMessage.content, /msa-phylogenetics/);
+  assert.match(catalogMessage.content, /approval_handoff/);
 });
 
 test("supported DNA FASTA request fails closed when the model ignores the required tool", async () => {

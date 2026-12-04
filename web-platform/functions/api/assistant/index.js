@@ -13,6 +13,7 @@ import { inferenceAllowed, ZERO_COST_REASON, ZERO_COST_MESSAGE } from "../../../
 import { getAssistantToolDefinitions, executeTool } from "./tools.js";
 import { createVerifiedToolContext } from "./_tool-security.js";
 import { loadChatProjectContextText } from "./_chat-context.js";
+import { buildAssistantCapabilityContext } from "./_capabilities.js";
 import { isAuthUnconfigured, requireHumanPrincipal } from "../auth/_lib.js";
 
 export const ASSISTANT_SYSTEM_INSTRUCTION = `You are S Bio Assistant, a guidance assistant for Smart Bioinformatics AI.
@@ -59,38 +60,11 @@ UNCERTAINTY AND EPISTEMIC STATUS
 - Output phrasing is unverified by design. Say "AI-generated phrasing only.
   No scientific measurement or citation is asserted." when summarizing work.
 
-WORKFLOW CATALOG (authoritative: providers/workspace/catalog.js, a deprecated
-compatibility shim that re-exports functions/api/workspace/catalog.js;
-CATALOG_VERSION = "1.0.0-m7.4")
-
-1. id: "16s-rrna-identification"
-   execution_availability.state: "available-browser-and-local-agent"
-   execution_availability.production_ready: true
-   note: "Uses the existing public /api/ai/requests -> approve -> BLAST path with
-   a single-use consent token for external egress. No new execution was added
-   in M7.4."
-
-2. id: "msa-phylogenetics"
-   execution_availability.state: "partial-not-production-ready"
-   execution_availability.production_ready: false
-   note: "Evidence: docs/M7_3_PHYLOGENETICS_WORKFLOW_REPORT.md. A real MAFFT
-   step executed once, but the full multi-step remote tree/retrieval/validation
-   path is NOT verified. No live Galaxy call is made by this workspace API and
-   no provider is newly activated in this milestone."
-
-Never describe "msa-phylogenetics" as production ready. Never promise that
-either workflow will run from this conversation.
-
-REGISTERED TOOL IDS (from functions/api/ai/registry.tools.generated.js and
-the Worker-side registry in functions/api/ai/registry.js):
-phylogenetics.validate, phylogenetics.align, phylogenetics.tree,
-phylogenetics.report, phylogenetics.workflow, sequence-stats.validate,
-sequence-stats.profile, microbiome-16s.blast-parse,
-microbiome-16s.taxonomy, ncbi.blastn, protein.validate, protein.annotate,
-protein.get_result, protein.get_domain_details, microbiome.validate,
-microbiome.annotate, microbiome.run, microbiome.get_result.
-Use no other tool id. If a needed capability is absent, say it is unavailable
-rather than naming a plausible-sounding nonexistent tool.
+LIVE SITE CAPABILITIES
+The current site tool/workflow catalogue is injected as a separate server-generated system message on every chat turn.
+Treat that live registry as the source of truth for supported tool ids, availability, required inputs and page links. Do not rely on a remembered list. Only exact function definitions in this request are callable.
+Explain the correct page, local-agent handoff, approval/consent boundary and current limitation for capabilities that are not callable from chat.
+You may answer general bioinformatics questions about established methods and widely used tools, but clearly distinguish general scientific guidance from operations that actually ran on this platform.
 
 When data is insufficient, output a plan proposal with clarifying questions
 and limitations. The proposal is never executable on its own.`;
@@ -354,6 +328,7 @@ export function requiredAssistantTool(request) {
   const proteinIntent = /\b(protein|amino[- ]acid|uniprot|interpro)\b/i.test(text);
   const dnaIntent = /\b(dna|nucleotide)\b/i.test(text);
   const accession = /\b(?:uniprot(?:\s+accession)?|protein accession|accession)\s*[:#=]?\s*([A-Z0-9]{6,10}(?:-\d+)?)\b/i.exec(text)?.[1] ?? null;
+  const interproAccession = /\bIPR\d{6,8}\b/i.exec(text)?.[0] ?? null;
   const runId = /\b(job_[0-9a-f]{16})\b/i.exec(text)?.[1] ?? null;
   const hasReads = /(?:^|\n)\s*(?:reads|reads_text)\s*[:=]/i.test(text);
   const hasBarcodes = /(?:^|\n)\s*(?:barcodes|barcodes_text)\s*[:=]/i.test(text);
@@ -364,6 +339,10 @@ export function requiredAssistantTool(request) {
   // Matches are available through the approved protein.annotate Route A.
   if (/\b(interproscan|iprscan\s*6|executed scan|submit.*scan)\b/i.test(text)) return null;
 
+  if (runId && proteinIntent && (interproAccession || accession)
+      && /\b(domain|family|site|feature|coordinates|location|entry)\b/i.test(text)) {
+    return "protein.get_domain_details";
+  }
   if (runId && STORED_RESULT_PATTERN.test(text)) {
     if (proteinIntent && /\b(protein|interpro|annotation|domain)\b/i.test(text)) return "protein.get_result";
     if (/\b(16s|microbiome|galaxy|amplicon)\b/i.test(text)) return "microbiome.get_result";
@@ -712,6 +691,7 @@ export async function onChat(context) {
 
   const messages = [
     { role: "system", content: `${ASSISTANT_SYSTEM_INSTRUCTION}\n\n${TOOL_USE_GUIDANCE}` },
+    { role: "system", content: buildAssistantCapabilityContext() },
     ...history,
     { role: "user", content: message }
   ];

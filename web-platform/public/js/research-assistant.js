@@ -20,7 +20,8 @@ const RUN_ID = /^job_[0-9a-f]{16}$/;
 const ACCOUNT_SCOPE = /^[A-Za-z0-9_-]{6,128}$/;
 
 import { PROVIDER_STATUS, classifyProviderStatus, providerHelpText } from "./provider-status.js?v=ra-tools-20261204-1";
-import { parseAssistantSsePayload } from "./assistant-sse.js?v=ra-tools-20261204-1";
+import { parseAssistantSsePayload } from "./assistant-sse.js?v=ra-visuals-20261204-1";
+import { renderAssistantVisualization } from "./assistant-visualizations.js?v=ra-visuals-20261204-1";
 
 const byId = (id) => document.getElementById(id);
 const dom = {
@@ -76,7 +77,8 @@ const dom = {
   orchChip: byId("ra-orch-provider-chip"),
   orchOutput: byId("ra-orch-output"),
   orchGenerated: byId("ra-orch-generated"),
-  orchApp: byId("ra-orch-app")
+  orchApp: byId("ra-orch-app"),
+  toolLibrary: byId("ra-tool-library")
 };
 
 const state = {
@@ -605,6 +607,60 @@ function renderInterpret(payload) {
   return root;
 }
 
+
+const TOOL_MODE_LABELS = Object.freeze({
+  worker_chat: "Runs in chat",
+  approval_handoff: "Workflow approval",
+  tool_page: "Open tool page",
+  partial: "Partial / not verified",
+  unavailable: "Unavailable"
+});
+
+async function loadToolLibrary() {
+  if (!dom.toolLibrary) return;
+  dom.toolLibrary.replaceChildren(el("p", "ra-tool-library-state", "Loading current site catalogue…"));
+  try {
+    const response = await fetch("/api/tools/catalog", {
+      method: "GET", credentials: "same-origin", headers: { Accept: "application/json" }
+    });
+    if (!response.ok) throw new Error("Catalogue request failed (" + response.status + ").");
+    const payload = await response.json();
+    const tools = Array.isArray(payload?.tools) ? payload.tools : [];
+    if (!tools.length) throw new Error("The site returned no registered capabilities.");
+    const grid = el("div", "ra-tool-library-grid");
+    for (const tool of tools) {
+      if (!tool || typeof tool.id !== "string") continue;
+      const mode = Object.hasOwn(TOOL_MODE_LABELS, tool.chat_execution) ? tool.chat_execution : "unavailable";
+      const card = el("article", "ra-tool-library-card");
+      const head = el("div", "ra-tool-library-card-head");
+      head.append(el("code", "ra-tool-library-id", tool.id));
+      const badge = el("span", "ra-tool-library-mode", TOOL_MODE_LABELS[mode]);
+      badge.dataset.mode = mode;
+      head.append(badge);
+      card.append(head);
+      card.append(el("p", "ra-tool-library-purpose",
+        typeof tool.scientific_purpose === "string" ? tool.scientific_purpose : "Registered site capability."));
+      const meta = [];
+      if (tool.kind === "workflow") meta.push("workflow");
+      if (tool.availability) meta.push("availability: " + tool.availability);
+      if (typeof tool.production_ready === "boolean") meta.push(tool.production_ready ? "production-ready" : "not production-ready");
+      if (meta.length) card.append(el("p", "ra-tool-library-meta", meta.join(" · ")));
+      const href = tool.entry_point?.href;
+      if (typeof href === "string" && /^[a-z0-9][a-z0-9./#_-]{0,159}$/i.test(href)) {
+        const link = el("a", "ra-tool-library-link",
+          typeof tool.entry_point.label === "string" ? tool.entry_point.label : "Open tool page");
+        link.href = href;
+        card.append(link);
+      }
+      grid.append(card);
+    }
+    dom.toolLibrary.replaceChildren(grid);
+  } catch (error) {
+    dom.toolLibrary.replaceChildren(el("p", "ra-tool-library-state",
+      "The live tool catalogue could not be loaded. " + String(error?.message ?? "Refresh the page to retry.")));
+  }
+}
+
 function renderToolActivity(parent, activity) {
   if (!Array.isArray(activity) || activity.length === 0) return;
   const section = el("section", "ra-tool-activity");
@@ -621,6 +677,8 @@ function renderToolActivity(parent, activity) {
       : "Not completed"));
     const detail = ok ? item.summary : item.error;
     if (typeof detail === "string" && detail) li.append(el("p", "", detail));
+    const visualization = ok ? renderAssistantVisualization(item.visualization) : null;
+    if (visualization) li.append(visualization);
     list.append(li);
   }
   if (list.childElementCount) {
@@ -1489,6 +1547,7 @@ function wireControls() {
 async function init() {
   const params = new URL(window.location.href).searchParams;
   wireControls();
+  void loadToolLibrary();
   // Account scope comes only from the server. Until it resolves, no stored
   // conversations from any previous browser user may be displayed.
   await refreshIdentity();

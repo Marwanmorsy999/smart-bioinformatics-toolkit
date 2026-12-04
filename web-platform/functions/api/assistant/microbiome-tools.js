@@ -8,6 +8,7 @@ import { SQL, getDb, getRow, hashInput, parseJson } from "../ai/_lib.js";
 import { handlePlan } from "../ai/workflows/microbiome/engine.js";
 import { authorizeStoredResultAccess } from "./_tool-security.js";
 import { sanitizeForModel, stripExportContent } from "./_model-minimize.js";
+import { buildMicrobiomeResultVisualization } from "./_visualizations.js";
 
 export const MICROBIOME_ASSISTANT_TOOL_IDS = Object.freeze([
   "microbiome.validate", "microbiome.annotate", "microbiome.run", "microbiome.get_result"
@@ -71,7 +72,8 @@ async function envelope(tool, output, details = {}) {
     output,
     result_card: { title: tool.name, tool_id: tool.id, status: details.status ?? "ok",
       summary: details.summary ?? "Worker-reviewed microbiome evidence; no value was inferred by chat.",
-      evidence: "actual tool output", execution_location: "worker" }
+      evidence: "actual tool output", execution_location: "worker",
+      ...(details.visualization ? { visualization: details.visualization } : {}) }
   };
 }
 
@@ -131,7 +133,8 @@ export async function executeMicrobiomeTool(name, args, deps = {}) {
       }
       return envelope(tool, { result: modelResult, reason },
         { basis: "stored_microbiome_run", status: result ? "ok" : "unavailable",
-          summary: result ? `Stored microbiome result ${args.run_id} read from AI D1.` : (reason ?? "No stored result.") });
+          summary: result ? `Stored microbiome result ${args.run_id} read from AI D1.` : (reason ?? "No stored result."),
+          visualization: modelResult ? buildMicrobiomeResultVisualization(modelResult) : null });
     }
     if ((name === "microbiome.annotate" || name === "microbiome.run") && args.action === "run") {
       return refusal(name, "submission_requires_approval_gate",

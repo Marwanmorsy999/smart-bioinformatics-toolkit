@@ -16,6 +16,7 @@ import {
   authorizeStoredResultAccess, isTrustedToolContext
 } from "./_tool-security.js";
 import { sanitizeForModel } from "./_model-minimize.js";
+import { buildProteinValidationVisualization, buildProteinAnnotationVisualization } from "./_visualizations.js";
 
 export const PROTEIN_ASSISTANT_TOOL_IDS = Object.freeze([
   "protein.validate", "protein.annotate", "protein.get_result", "protein.get_domain_details"
@@ -105,7 +106,8 @@ async function envelope(tool, output, details = {}) {
     result_card: {
       title: tool.name, tool_id: tool.id, status: details.status ?? "ok",
       summary: details.summary ?? "Worker-computed protein evidence; no value was inferred by chat.",
-      evidence: "actual tool output", execution_location: "worker"
+      evidence: "actual tool output", execution_location: "worker",
+      ...(details.visualization ? { visualization: details.visualization } : {})
     }
   };
 }
@@ -141,14 +143,16 @@ export async function executeProteinTool(name, args, deps = {}) {
         const resolved = await resolveAccession(args.accession, { ctx, cache: createProviderCache() });
         return envelope(tool, { validation: { valid: true, mode: "accession", record: resolved.record,
           uniprot: resolved.uniprot, interpro_metadata_present: Boolean(resolved.interpro_metadata) } },
-        { basis: "uniprot_rest_record", summary: `Validated ${resolved.accession}; length ${resolved.record.length}.` });
+        { basis: "uniprot_rest_record", summary: `Validated ${resolved.accession}; length ${resolved.record.length}.`,
+          visualization: buildProteinValidationVisualization([{ id: resolved.accession, length: resolved.record.length }]) });
       }
       const parsed = parseProteinFasta(args.fasta_text);
       return envelope(tool, { validation: { valid: parsed.valid, mode: parsed.mode,
         records: parsed.records.map((record) => ({ id: record.id, length: record.length,
           md5: record.md5, ambiguous: record.ambiguous })), errors: parsed.errors } },
       { basis: "local_protein_validator", status: parsed.valid ? "ok" : "invalid",
-        summary: `${parsed.records.length} record(s); ${parsed.errors.length} error(s).` });
+        summary: `${parsed.records.length} record(s); ${parsed.errors.length} error(s).`,
+        visualization: buildProteinValidationVisualization(parsed.records) });
     }
 
     if (name === "protein.annotate") {
@@ -174,16 +178,17 @@ export async function executeProteinTool(name, args, deps = {}) {
         principalKind: verifiedContext?.principalKind ?? null
       });
       const body = await response.json();
+      const safeBody = sanitizeForModel(body);
       // D5 model-facing minimization: raw provider payloads, raw FASTA input,
-      // storage refs, owner and tokens are never forwarded to the model. The
-      // genuine stored result for human/export paths is written beforehand.
-      return envelope(tool, { result: { status: response.status, body: sanitizeForModel(body) } }, {
+      // storage refs, owner and tokens are never forwarded to the model.
+      return envelope(tool, { result: { status: response.status, body: safeBody } }, {
         basis: "precomputed_matches_api", route_label: body?.route_label ?? null,
         status: response.ok ? "ok" : "error",
         summary: response.ok
           ? `Persisted a protein run record (write side-effect in AI D1): ${body?.run_id ?? "unknown"} ` +
             `with ${(body?.proteins ?? []).length} protein(s). No executed job was submitted.`
-          : `Annotation unavailable: ${body?.error ?? `HTTP ${response.status}`}`
+          : `Annotation unavailable: ${body?.error ?? `HTTP ${response.status}`}`,
+        visualization: response.ok ? buildProteinAnnotationVisualization(safeBody) : null
       });
     }
 
@@ -214,7 +219,8 @@ export async function executeProteinTool(name, args, deps = {}) {
         reason: result ? null : "No stored result is present; no values were reconstructed." },
       { basis: "stored_protein_run", route_label: result?.route_label ?? null,
         status: result ? "ok" : "unavailable",
-        summary: result ? `Stored ${result.route_label} result read from run ${runId}.` : "No stored result for this run." });
+        summary: result ? `Stored ${result.route_label} result read from run ${runId}.` : "No stored result for this run.",
+        visualization: result ? buildProteinAnnotationVisualization(result) : null });
     }
     const response = await handleDomains(new Request(
       `https://worker.internal/api/ai/workflows/protein/domains?run_id=${encodeURIComponent(runId)}&accession=${encodeURIComponent(args.accession)}`,
