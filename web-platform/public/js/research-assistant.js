@@ -20,6 +20,7 @@ const RUN_ID = /^job_[0-9a-f]{16}$/;
 const ACCOUNT_SCOPE = /^[A-Za-z0-9_-]{6,128}$/;
 
 import { PROVIDER_STATUS, classifyProviderStatus, providerHelpText } from "./provider-status.js";
+import { parseAssistantSsePayload } from "./assistant-sse.js";
 
 const byId = (id) => document.getElementById(id);
 const dom = {
@@ -1242,33 +1243,51 @@ async function sendToModel(message) {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
+    let streamError = "";
+    let doneMarkerReceived = false;
+    const handleFrame = (frame) => {
+      const kind = /^event:\s*(.+)$/m.exec(frame)?.[1] ?? "message";
+      const raw = frame.split(/\r?\n/).filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).replace(/^ /, "")).join("\n");
+      if (!raw) return;
+      const parsed = parseAssistantSsePayload(raw, kind);
+      if (parsed.type === "done") {
+        doneMarkerReceived = true;
+      } else if (parsed.type === "error") {
+        streamError = parsed.message || "The model provider returned an error.";
+      } else if (parsed.type === "text" && parsed.text) {
+        received = true;
+        text.textContent += parsed.text;
+      }
+      // Metadata, tool events, usage-only chunks, finish reasons, malformed
+      // JSON and unknown frames are intentionally never rendered as chat.
+    };
+
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      buffer += decoder.decode(value, { stream: true });
+      buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, "\n");
       let boundary;
       while ((boundary = buffer.indexOf("\n\n")) !== -1) {
         const frame = buffer.slice(0, boundary);
         buffer = buffer.slice(boundary + 2);
-        const kind = /^event:\s*(.+)$/m.exec(frame)?.[1] ?? "message";
-        const raw = frame.split(/\r?\n/).filter((line) => line.startsWith("data:"))
-          .map((line) => line.slice(5).trim()).join("\n");
-        if (!raw || raw === "[DONE]") continue;
-        if (kind === "error") {
-          // Fail closed: no generated text is claimed; status is re-checked.
-          text.textContent = `No response was generated. Nothing was generated. (provider error: ${raw.slice(0, 400)})`;
-          return; // finally still re-checks provider status + re-enables send
-        }
-        let displayed = raw;
-        try {
-          const parsed = JSON.parse(raw);
-          displayed = typeof parsed.delta === "string" ? parsed.delta
-            : typeof parsed.reply === "string" ? parsed.reply : raw;
-        } catch { /* plain text frame */ }
-        if (displayed) { received = true; text.textContent += displayed; }
+        handleFrame(frame);
+        if (streamError || doneMarkerReceived) break;
+      }
+      if (streamError || doneMarkerReceived) {
+        try { await reader.cancel(); } catch { /* stream already closed */ }
+        break;
       }
     }
-    if (!received) text.textContent = "No response text was received. Nothing was generated.";
+    // Flush decoder state and the last frame if the provider closes without
+    // a final blank line. A malformed trailing frame remains ignored.
+    buffer += decoder.decode();
+    if (!streamError && !doneMarkerReceived && buffer.trim()) handleFrame(buffer);
+    if (streamError) {
+      text.textContent = `No response was generated. Nothing was generated. (${streamError})`;
+    } else if (!received) {
+      text.textContent = "No response text was received. Nothing was generated.";
+    }
   } catch (error) {
     // Network/provider failure: no stale "available" warning is kept.
     text.textContent = `No response was received. Nothing was generated. (${error.message})`;
