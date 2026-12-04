@@ -121,3 +121,14 @@ test("Research Assistant page and stream modules bypass stale browser and edge c
     assert.ok(headers.includes(asset + "\n  Cache-Control: no-store"), asset + " must be no-store");
   }
 });
+
+test("Research Assistant explains executable chat tools and page-only approval gates", () => {
+  assert.match(researchPage, /What chat can actually do/);
+  assert.match(researchPage, /DNA\/protein FASTA validation and profiling/);
+  assert.match(researchPage, /does not submit a Galaxy job/);
+  assert.match(researchPage, /16s\.html/);
+  assert.match(researchPage, /microbiome\.html/);
+  assert.match(researchPage, /protein\.html/);
+  assert.match(researchPage, /phylo\.html/);
+  assert.match(researchPage, /stored file bytes are not silently sent to the model/);
+});
