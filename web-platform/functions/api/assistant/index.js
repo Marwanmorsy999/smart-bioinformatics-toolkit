@@ -337,12 +337,51 @@ function toolCallId(call, index) {
   return safeString(call.id, 200) || `local_tool_call_${index}`;
 }
 
-export function requiresSequenceToolCall(request) {
+const FASTA_RECORD_PATTERN = /(?:^|\n)\s*>[^\r\n]+\r?\n[ \t]*[A-Za-z*.-]+/i;
+const RESEARCH_ACTION_PATTERN = /\b(validate|validation|profile|profiling|analyse|analyze|analysis|calculate|compute|statistics|stats|n50|sequence length|gc(?: content| percentage|%)?)\b/i;
+const PROTEIN_ANNOTATION_PATTERN = /\b(annotat|functional annotation|interpro|domain analysis|protein families|go terms)\b/i;
+const STORED_RESULT_PATTERN = /\b(result|report|output|stored|retrieve|explain|interpret|summari[sz]e|review)\b/i;
+
+// Return an exact, server-allowlisted function for supported requests with
+// concrete inputs. This prevents the model's auto choice from turning a
+// request the Worker can perform into a prose-only answer.
+export function requiredAssistantTool(request) {
   const text = typeof request === "string" ? request : "";
-  const hasFastaRecord = /(?:^|\n)\s*>[^\r\n]+\r?\n[ \t]*[A-Za-z*.-]+/i.test(text);
-  const hasExplicitType = /\b(dna|nucleotide|protein|amino[- ]acid)\b/i.test(text);
-  const asksForWork = /\b(validate|validation|profile|profiling|analyse|analyze|analysis|calculate|compute|statistics|stats|n50|sequence length|gc(?: content| percentage|%)?)\b/i.test(text);
-  return hasFastaRecord && hasExplicitType && asksForWork;
+  if (!text) return null;
+
+  const hasFasta = FASTA_RECORD_PATTERN.test(text);
+  const hasAction = RESEARCH_ACTION_PATTERN.test(text);
+  const proteinIntent = /\b(protein|amino[- ]acid|uniprot|interpro)\b/i.test(text);
+  const dnaIntent = /\b(dna|nucleotide)\b/i.test(text);
+  const accession = /\b(?:uniprot(?:\s+accession)?|protein accession|accession)\s*[:#=]?\s*([A-Z0-9]{6,10}(?:-\d+)?)\b/i.exec(text)?.[1] ?? null;
+  const runId = /\b(job_[0-9a-f]{16})\b/i.exec(text)?.[1] ?? null;
+
+  // Executed InterProScan is not a chat operation. Only precomputed InterPro
+  // Matches are available through the approved protein.annotate Route A.
+  if (/\b(interproscan|iprscan\s*6|executed scan|submit.*scan)\b/i.test(text)) return null;
+
+  if (runId && STORED_RESULT_PATTERN.test(text)) {
+    if (proteinIntent && /\b(protein|interpro|annotation|domain)\b/i.test(text)) return "protein.get_result";
+    if (/\b(16s|microbiome|galaxy|amplicon)\b/i.test(text)) return "microbiome.get_result";
+  }
+
+  if (proteinIntent && (hasFasta || accession) && hasAction) {
+    if (PROTEIN_ANNOTATION_PATTERN.test(text)) return "protein.annotate";
+    return "protein.validate";
+  }
+
+  if (hasFasta && dnaIntent && hasAction) {
+    const validationOnly = /\b(validate|validation|check format|check alphabet)\b/i.test(text)
+      && !/\b(profile|profiling|analyse|analyze|analysis|calculate|compute|statistics|stats|n50|gc(?: content| percentage|%)?)\b/i.test(text);
+    return validationOnly ? "sequence-stats.validate" : "sequence-stats.profile";
+  }
+
+  return null;
+}
+
+// Kept as a compatibility predicate for existing callers/tests.
+export function requiresSequenceToolCall(request) {
+  return ["sequence-stats.validate", "sequence-stats.profile"].includes(requiredAssistantTool(request));
 }
 
 // Shared by the JSON and SSE paths. Every tool result is a real Worker
@@ -350,7 +389,7 @@ export function requiresSequenceToolCall(request) {
 // A clearly typed pasted FASTA plus an explicit analysis request is not
 // allowed to degrade into prose-only chat: at least one declared tool must
 // be selected. Ambiguous or non-computational questions remain tool_choice=auto.
-async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink, mustUseTool = false }) {
+async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink, requiredToolName = null }) {
   const definitions = getAssistantToolDefinitions();
   const toolActivity = [];
   const states = [];
@@ -363,10 +402,12 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
   let metaSent = false;
 
   for (let iteration = 0; iteration < MAX_TOOL_ITERATIONS; iteration += 1) {
-    // Force a tool only for the first round of a clearly supported request.
-    // Once its real result is returned, the model must be free to explain it.
+    // Select the exact Worker function for a clearly supported request.
+    // Once its real result is returned, the model may explain that result.
     const toolChoice = definitions.length
-      ? (mustUseTool && iteration === 0 ? "required" : "auto")
+      ? (requiredToolName && iteration === 0
+        ? { type: "function", function: { name: requiredToolName } }
+        : "auto")
       : undefined;
     const request = { messages, tools: definitions, tool_choice: toolChoice };
     let round;
@@ -381,6 +422,9 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
           if (event.kind !== "chunk") continue;
           // Tool-call fragments become tool events, never browser text frames.
           if (typeof event.raw === "string" && !event.has_tool_delta) {
+            // Do not stream a prose answer for a request whose Worker tool is
+            // mandatory. The first round is control-plane selection only.
+            if (requiredToolName && iteration === 0) continue;
             if (!metaSent) {
               sink.meta({ model: event.model ?? session.summary().model });
               metaSent = true;
@@ -404,6 +448,13 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
 
     const calls = round.tool_calls ?? [];
     if (!calls.length) {
+      if (requiredToolName && iteration === 0) {
+        throw new AssistantError(
+          "required_tool_not_called",
+          `The provider did not invoke the required Worker tool (${requiredToolName}). No analysis was run; please retry or use the tool's workflow page.`,
+          502
+        );
+      }
       // Streaming frames were already delivered while iterating upstream.
       if (!useStream) reply = safeString(round.text, 20_000);
       return {
@@ -413,6 +464,14 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
       };
     }
 
+    if (requiredToolName && iteration === 0
+        && calls.some((call) => call.function?.name !== requiredToolName)) {
+      throw new AssistantError(
+        "required_tool_mismatch",
+        `The provider selected a different function instead of the required Worker tool (${requiredToolName}). No tool was executed.`,
+        502
+      );
+    }
     if (iteration === MAX_TOOL_ITERATIONS - 1) {
       throw new AssistantError("tool_loop_limit", "The model requested more tool rounds than permitted. No reply was fabricated.", 502);
     }
@@ -600,7 +659,7 @@ export async function onChat(context) {
   }
   // Classify explicit FASTA intent before safeString deliberately replaces
   // control characters/newlines in all model-bound user text.
-  const mustUseTool = requiresSequenceToolCall(payload.message);
+  const requiredToolName = requiredAssistantTool(payload.message);
   const message = safeChatText(payload.message, MAX_MESSAGE_CHARS);
   if (!message) {
     return typedError("message must be non-empty text.", 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
@@ -668,7 +727,7 @@ export async function onChat(context) {
 
   if (useStream) {
     return streamResponse(request, async (sink) => {
-      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, mustUseTool });
+      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, requiredToolName });
       if (!out.meta_sent) sink.meta({ model: out.model });
       // Exactly one terminator for the whole loop. If upstream sent [DONE]
       // this relays it; otherwise it is a protocol terminator only — no text
@@ -678,7 +737,7 @@ export async function onChat(context) {
   }
 
   try {
-    const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: false, sink: null, mustUseTool });
+    const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: false, sink: null, requiredToolName });
     return jsonResponse(chatPayload(out, conversationId), 200, request);
   } catch (caught) {
     const classified = classifyError(caught);
