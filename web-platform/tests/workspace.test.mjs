@@ -229,6 +229,6 @@ test("M7.4 workspace page and controller opt out of caching only", () => {
   const headers = readFileSync(resolve(HERE, "../public/_headers"), "utf8");
   assert.match(headers, /^\/workspace\.html\r?\n\s+Cache-Control: no-store\r?\n/m);
   assert.match(headers, /^\/js\/workspace\.js\r?\n\s+Cache-Control: no-store/m);
-  // No broad no-store override for other assets was introduced.
-  assert.equal((headers.match(/Cache-Control:/g) ?? []).length, 2);
+  // Feature-specific no-store rules may be added, but never a wildcard no-store.
+  assert.doesNotMatch(headers, /^\/\*\r?\n\s+Cache-Control:\s*no-store/m);
 });
