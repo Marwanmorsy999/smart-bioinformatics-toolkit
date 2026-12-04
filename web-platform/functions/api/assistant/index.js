@@ -126,6 +126,12 @@ const TOOL_USE_GUIDANCE = `TOOL USE (server-side guidance; the browser cannot ch
 - InterPro route labels are distinct: precomputed_reference_annotation is NOT an executed analysis. Member database releases come from source responses; no InterPro release version or job id may be guessed.
 - microbiome.validate reads/validates a 16S FASTQ + metadata pair; microbiome.annotate and its alias microbiome.run only REVIEW the live-discovered workflow plan. Chat never submits a Galaxy workflow: an executed 16S run requires the explicit approval gate on the Microbiome page. microbiome.get_result reads a stored run only.
 - Microbiome taxonomy is reported exactly as the discovered live classifier option is labelled; no SILVA release or identifier may be guessed. Relative abundance comes only from retrieved feature-table counts and unclassified reads are retained. No significance claim is made.
+- When a user explicitly asks to validate or profile a FASTA sequence included in the conversation, call sequence-stats.validate or sequence-stats.profile using the exact sequence and the stated sequence_type. For a transient inline FASTA, filename may be "inline.fasta" and dataset_id is optional; NEVER invent a dataset id. Prefer sequence-stats.profile when the user asks to analyse, summarize or calculate statistics, because it also validates.
+- When a user supplies a UniProt accession or protein FASTA and asks for validation, call protein.validate with the correct mode. Do not merely describe how to validate it.
+- When a user supplies a genuine job_<16 hex> run id and asks about an existing result, call the matching protein.get_result or microbiome.get_result tool when the result type is known. Ownership is checked by the Worker; never infer or bypass it.
+- microbiome.validate may be called only when the required FASTQ/metadata inputs are actually present in the request. microbiome.annotate or microbiome.run with action "plan" may review the discovered Galaxy plan; never use action "run" and never claim a workflow was submitted.
+- Do not call tools for greetings, general definitions or requests without the required inputs. For a supported operation with sufficient inputs, a tool call is mandatory: execute the permitted tool first, then explain only its actual result. Tool activity is returned to the researcher and must not be omitted from your final explanation.
+- Phylogenetics tools, NCBI BLAST submission, Galaxy workflow submission and executed InterProScan jobs are NOT callable from this chat. For those, state that the operation was not run and direct the researcher to the appropriate page: /phylo.html, /16s.html, /microbiome.html or /protein.html. External execution still requires its existing approval/consent step.
 - If a requested value was not returned by a tool, say you cannot determine it. Do not fill gaps with plausible-sounding values.`;
 
 class AssistantError extends Error {
@@ -219,6 +225,15 @@ function providerContext(env, request) {
   };
 }
 
+function safeChatText(value, maxLength = MAX_MESSAGE_CHARS) {
+  if (typeof value !== "string") return "";
+  return value
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ")
+    .replace(/\r\n?/g, "\n")
+    .trim()
+    .slice(0, maxLength);
+}
+
 function validateHistory(payload) {
   if (payload.history === undefined) return [];
   if (!Array.isArray(payload.history) || payload.history.length > MAX_HISTORY_MESSAGES) {
@@ -231,7 +246,7 @@ function validateHistory(payload) {
     if (typeof item.content !== "string" || item.content.length > MAX_MESSAGE_CHARS) {
       return { error: "history content must be text within the message limit." };
     }
-    history.push({ role: item.role, content: safeString(item.content, MAX_MESSAGE_CHARS) });
+    history.push({ role: item.role, content: safeChatText(item.content, MAX_MESSAGE_CHARS) });
   }
   return history;
 }
@@ -322,11 +337,21 @@ function toolCallId(call, index) {
   return safeString(call.id, 200) || `local_tool_call_${index}`;
 }
 
+export function requiresSequenceToolCall(request) {
+  const text = typeof request === "string" ? request : "";
+  const hasFastaRecord = /(?:^|\n)\s*>[^\r\n]+\r?\n[ \t]*[A-Za-z*.-]+/i.test(text);
+  const hasExplicitType = /\b(dna|nucleotide|protein|amino[- ]acid)\b/i.test(text);
+  const asksForWork = /\b(validate|validation|profile|profiling|analyse|analyze|analysis|calculate|compute|statistics|stats|n50|sequence length|gc(?: content| percentage|%)?)\b/i.test(text);
+  return hasFastaRecord && hasExplicitType && asksForWork;
+}
+
 // Shared by the JSON and SSE paths. Every tool result is a real Worker
 // computation; tool failure is reported to the model as data, never faked.
-async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink }) {
+// A clearly typed pasted FASTA plus an explicit analysis request is not
+// allowed to degrade into prose-only chat: at least one declared tool must
+// be selected. Ambiguous or non-computational questions remain tool_choice=auto.
+async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink, mustUseTool = false }) {
   const definitions = getAssistantToolDefinitions();
-  const toolChoice = definitions.length ? "auto" : undefined;
   const toolActivity = [];
   const states = [];
   let usage;
@@ -338,6 +363,11 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
   let metaSent = false;
 
   for (let iteration = 0; iteration < MAX_TOOL_ITERATIONS; iteration += 1) {
+    // Force a tool only for the first round of a clearly supported request.
+    // Once its real result is returned, the model must be free to explain it.
+    const toolChoice = definitions.length
+      ? (mustUseTool && iteration === 0 ? "required" : "auto")
+      : undefined;
     const request = { messages, tools: definitions, tool_choice: toolChoice };
     let round;
     if (useStream) {
@@ -568,7 +598,10 @@ export async function onChat(context) {
   if (payload.message.length > MAX_MESSAGE_CHARS) {
     return typedError(`message is too long (${MAX_MESSAGE_CHARS} character limit).`, 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
   }
-  const message = safeString(payload.message, MAX_MESSAGE_CHARS);
+  // Classify explicit FASTA intent before safeString deliberately replaces
+  // control characters/newlines in all model-bound user text.
+  const mustUseTool = requiresSequenceToolCall(payload.message);
+  const message = safeChatText(payload.message, MAX_MESSAGE_CHARS);
   if (!message) {
     return typedError("message must be non-empty text.", 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
   }
@@ -635,7 +668,7 @@ export async function onChat(context) {
 
   if (useStream) {
     return streamResponse(request, async (sink) => {
-      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink });
+      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, mustUseTool });
       if (!out.meta_sent) sink.meta({ model: out.model });
       // Exactly one terminator for the whole loop. If upstream sent [DONE]
       // this relays it; otherwise it is a protocol terminator only — no text
@@ -645,7 +678,7 @@ export async function onChat(context) {
   }
 
   try {
-    const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: false, sink: null });
+    const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: false, sink: null, mustUseTool });
     return jsonResponse(chatPayload(out, conversationId), 200, request);
   } catch (caught) {
     const classified = classifyError(caught);

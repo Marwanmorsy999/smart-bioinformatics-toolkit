@@ -116,9 +116,13 @@ test("tool definitions come only from the registry and stay within the allowlist
   // The strict wire-shape assertions stay on the two long-standing tools; the
   // four M7.13 protein manifests are asserted in m7_13_protein_tool.test.mjs.
   for (const definition of definitions.filter((item) => item.function.name.startsWith("sequence-stats."))) {
+    // In chat, inline FASTA is a transient Worker calculation and does not
+    // require a workspace dataset identifier. The manifest's optional
+    // dataset_id property remains declared for compatibility.
     assert.deepEqual(definition.function.parameters.required, [
-      "sequence_type", "dataset_id", "fasta_text", "filename"
+      "sequence_type", "fasta_text", "filename"
     ]);
+    assert.equal(definition.function.parameters.properties.dataset_id.type, "string");
     assert.equal(definition.function.parameters.additionalProperties, false);
     assert.equal(definition.function.parameters.properties.fasta_text.maxLength, 65536);
   }

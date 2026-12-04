@@ -76,10 +76,25 @@ jobs:
       - name: Deploy existing staging Worker (never production)
         working-directory: web-platform
         run: npx wrangler@4.170.0 deploy --env staging --keep-vars --message "GitHub $GITHUB_SHA"
-      - name: Verify deployed application
+      - name: Verify deployed application and Research Assistant assets
         run: |
-          curl --fail --silent --show-error --retry 5 --retry-delay 3 https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev/ -o "$RUNNER_TEMP/staging-index.html"
+          BASE_URL="https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev"
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 "$BASE_URL/" -o "$RUNNER_TEMP/staging-index.html"
           grep -q 'Smart Bioinformatics AI' "$RUNNER_TEMP/staging-index.html"
+
+          curl --fail --silent --show-error "$BASE_URL/research-assistant.html" -o "$RUNNER_TEMP/staging-research-assistant.html"
+          grep -q 'What chat can actually do' "$RUNNER_TEMP/staging-research-assistant.html"
+          grep -q 'js/research-assistant.js?v=ra-tools-20261204-1' "$RUNNER_TEMP/staging-research-assistant.html"
+
+          curl --fail --silent --show-error "$BASE_URL/js/research-assistant.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-research-assistant.js"
+          grep -q 'chatHistoryForRequest' "$RUNNER_TEMP/staging-research-assistant.js"
+          grep -q 'renderToolActivity' "$RUNNER_TEMP/staging-research-assistant.js"
+
+          curl --fail --silent --show-error "$BASE_URL/js/assistant-sse.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-assistant-sse.js"
+          grep -q 'eventName === "tool"' "$RUNNER_TEMP/staging-assistant-sse.js"
+
+          curl --silent --show-error --head "$BASE_URL/research-assistant.html" -o /dev/null -D "$RUNNER_TEMP/staging-ra-headers.txt"
+          grep -Eqi '^cache-control:.*no-store' "$RUNNER_TEMP/staging-ra-headers.txt"
       - name: Record actual staging deployment
         working-directory: web-platform
         run: |

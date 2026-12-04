@@ -54,12 +54,20 @@ export function getAssistantToolDefinitions() {
   for (const id of [...ASSISTANT_TOOL_IDS, ...PROTEIN_ASSISTANT_TOOL_IDS, ...MICROBIOME_ASSISTANT_TOOL_IDS]) {
     const tool = getTool(id);
     if (!tool) continue; // registry drift: never fabricate a definition
+    const parameters = mergedParameters(tool);
+    // The registry's dataset_id requirement belongs to persisted local-agent
+    // jobs. This assistant tool runs the same pure FASTA functions transiently
+    // in the Worker and stores no dataset, so inline FASTA is valid without a
+    // fabricated dataset identifier.
+    if (ASSISTANT_TOOL_IDS.includes(id)) {
+      parameters.required = parameters.required.filter((field) => field !== "dataset_id");
+    }
     definitions.push({
       type: "function",
       function: {
         name: tool.id,
         description: tool.description,
-        parameters: mergedParameters(tool)
+        parameters
       }
     });
   }
@@ -76,7 +84,13 @@ function validateToolInput(tool, args) {
     if (!Object.hasOwn(allowed, key)) return { valid: false, error: `Unsupported input: ${key}` };
   }
   for (const key of schema.required ?? []) {
-    if (!Object.hasOwn(args, key)) return { valid: false, error: `Missing required input: ${key}` };
+    // Inline FASTA chat calls are transient computations, not dataset jobs.
+    // "dataset_id" is therefore optional only for this assistant allowlist;
+    // every other manifest requirement remains enforced.
+    const inlineSequenceStats = ASSISTANT_TOOL_IDS.includes(tool.id)
+      && typeof args.fasta_text === "string";
+    if (key === "dataset_id" && inlineSequenceStats) continue;
+    if (!Object.hasOwn(args, key)) return { valid: false, error: "Missing required input: " + key };
   }
   for (const [key, value] of Object.entries(args)) {
     const rule = allowed[key] ?? {};

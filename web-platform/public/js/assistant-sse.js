@@ -1,28 +1,29 @@
-/* Parse only user-visible assistant text from the Research Assistant SSE stream.
+/* Parse only user-visible assistant text and safe activity metadata from SSE.
  *
- * The server relays OpenAI-compatible chunks unchanged. Metadata, tool events,
- * usage, finish reasons, malformed frames and [DONE] are protocol data, not
- * conversation text. Never fall back to rendering a raw JSON frame.
+ * Upstream OpenAI-compatible chunks are relayed verbatim. Tool and provider
+ * events are structured control-plane data: expose only bounded, allowlisted
+ * fields so researchers can see what the Worker actually did without ever
+ * rendering raw JSON, credentials, or arbitrary provider payloads.
  */
 
+function safeText(value, max = 240) {
+  if (typeof value !== "string") return "";
+  return value.replace(/[\x00-\x1f\x7f]/g, " ").trim().slice(0, max);
+}
+
 function safeErrorMessage(value) {
-  if (typeof value !== "string") return "The model provider returned an error.";
-  const cleaned = value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 300);
-  return cleaned || "The model provider returned an error.";
+  return safeText(value, 300) || "The model provider returned an error.";
 }
 
 /**
  * @param {string} payload The joined SSE data field(s), excluding "data:".
  * @param {string} eventName The SSE event name ("message", "meta", "tool", "error").
- * @returns {{type:"ignore"|"done"|"text"|"error", text?:string, message?:string}}
+ * @returns {{type:"ignore"|"done"|"text"|"error"|"meta"|"tool", text?:string, message?:string, meta?:object, tool?:object}}
  */
 export function parseAssistantSsePayload(payload, eventName = "message") {
   const raw = typeof payload === "string" ? payload.trim() : "";
   if (!raw) return { type: "ignore" };
   if (raw === "[DONE]") return { type: "done" };
-
-  // These are structured control-plane events; they must never enter chat.
-  if (eventName === "meta" || eventName === "tool") return { type: "ignore" };
 
   let data;
   try {
@@ -37,6 +38,35 @@ export function parseAssistantSsePayload(payload, eventName = "message") {
     return {
       type: "error",
       message: safeErrorMessage(data?.error ?? data?.message)
+    };
+  }
+
+  if (eventName === "meta") {
+    return {
+      type: "meta",
+      meta: {
+        provider: safeText(data?.provider, 40),
+        model: safeText(data?.model, 120),
+        evidence_status: data?.evidence_status === "unverified" ? "unverified" : "",
+        generated: data?.generated === true
+      }
+    };
+  }
+
+  if (eventName === "tool") {
+    const toolId = safeText(data?.tool_id, 120);
+    if (!/^[a-z0-9][a-z0-9_.-]{0,119}$/i.test(toolId)) return { type: "ignore" };
+    const status = data?.status === "ok" ? "ok" : data?.status === "error" ? "error" : "";
+    if (!status) return { type: "ignore" };
+    return {
+      type: "tool",
+      tool: {
+        tool_id: toolId,
+        status,
+        execution_location: data?.execution_location === "worker" ? "worker" : "unreported",
+        summary: safeText(data?.result_card?.summary, 240),
+        error: status === "error" ? safeErrorMessage(data?.error?.message) : ""
+      }
     };
   }
 

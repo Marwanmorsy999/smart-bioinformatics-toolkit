@@ -19,8 +19,8 @@ const RUN_ID = /^job_[0-9a-f]{16}$/;
 // it never constructs or infers an identity from client data.
 const ACCOUNT_SCOPE = /^[A-Za-z0-9_-]{6,128}$/;
 
-import { PROVIDER_STATUS, classifyProviderStatus, providerHelpText } from "./provider-status.js?v=ra-sse-20261204-1";
-import { parseAssistantSsePayload } from "./assistant-sse.js?v=ra-sse-20261204-1";
+import { PROVIDER_STATUS, classifyProviderStatus, providerHelpText } from "./provider-status.js?v=ra-tools-20261204-1";
+import { parseAssistantSsePayload } from "./assistant-sse.js?v=ra-tools-20261204-1";
 
 const byId = (id) => document.getElementById(id);
 const dom = {
@@ -605,6 +605,30 @@ function renderInterpret(payload) {
   return root;
 }
 
+function renderToolActivity(parent, activity) {
+  if (!Array.isArray(activity) || activity.length === 0) return;
+  const section = el("section", "ra-tool-activity");
+  section.append(el("p", "ra-tool-activity-title", "Worker tool activity"));
+  const list = el("ul", "ra-tool-activity-list");
+  for (const item of activity.slice(0, 12)) {
+    if (!item || typeof item !== "object") continue;
+    const toolId = typeof item.tool_id === "string" ? item.tool_id : "unknown tool";
+    const ok = item.status === "ok";
+    const li = el("li", ok ? "ra-tool-success" : "ra-tool-error");
+    li.append(el("strong", "", toolId));
+    li.append(el("span", "", ok
+      ? `Completed in ${item.execution_location === "worker" ? "Worker" : "reported location"}`
+      : "Not completed"));
+    const detail = ok ? item.summary : item.error;
+    if (typeof detail === "string" && detail) li.append(el("p", "", detail));
+    list.append(li);
+  }
+  if (list.childElementCount) {
+    section.append(list);
+    parent.append(section);
+  }
+}
+
 function renderTimeline() {
   dom.messages.replaceChildren();
   const conversation = activeConversation();
@@ -625,7 +649,11 @@ function renderTimeline() {
       if (message.payload.classification) {
         li.append(chip(message.payload.classification.label, message.payload.classification.tone));
       }
-    } else li.append(el("p", "ra-message-body", message.payload.text ?? ""));
+      renderToolActivity(li, message.payload.tool_activity);
+    } else {
+      li.append(el("p", "ra-message-body", message.payload.text ?? ""));
+      if (message.kind === "chat") renderToolActivity(li, message.payload.tool_activity);
+    }
     dom.messages.append(li);
   }
 }
@@ -1216,34 +1244,82 @@ async function explainResult(runIdOverride) {
   }
 }
 
-// Only reachable when /api/assistant/status reported a real provider. No text
-// is simulated if the stream is empty or fails. No provider state is inferred
-// from a chat response; after success OR failure we re-check server status and
-// re-derive sendModel. Fail-closed "No response…" text; nothing is generated.
+function chatHistoryForRequest() {
+  const conversation = activeConversation();
+  if (!conversation) return [];
+  return conversation.messages
+    .filter((entry) => entry && (
+      entry.kind === "user" ||
+      (entry.kind === "chat" && entry.payload?.provider_response === true)
+    ))
+    .map((entry) => ({
+      role: entry.kind === "user" ? "user" : "assistant",
+      content: typeof entry.payload?.text === "string" ? entry.payload.text.slice(0, 4000) : ""
+    }))
+    .filter((entry) => entry.content)
+    .slice(-8);
+}
+
+function chatProjectContextForRequest() {
+  const selectedDataset = String(dom.planDataset?.value ?? "").trim();
+  if (/^ds_[0-9a-f]{16}$/.test(selectedDataset)) return selectedDataset;
+  const selectedProject = String(state.projectId ?? "").trim();
+  return /^proj_[0-9a-f]{16}$/.test(selectedProject) ? selectedProject : null;
+}
+
+// Only reachable when /api/assistant/status reports a real provider. Supported
+// requests carry bounded conversation history + owner-scoped project metadata.
+// The Worker returns explicit tool events; they are displayed and retained
+// with the answer so users can distinguish an actual computation from prose.
 async function sendToModel(message) {
   if (!state.providerAvailable || !message) return;
+  const history = chatHistoryForRequest();
+  const projectContext = chatProjectContextForRequest();
   appendEntry("user", { text: message });
+  const conversationId = activeConversation()?.id ?? null;
+
   const li = el("li", "ra-message chat");
   li.append(el("p", "ra-message-label", "Model response · real provider"));
-  const text = el("p", "ra-message-body", "");
-  li.append(text);
+  const textNode = el("p", "ra-message-body", "");
+  const activityRoot = el("div", "ra-tool-activity-live");
+  li.append(textNode, activityRoot);
   dom.messages.append(li);
   dom.timelineNote.hidden = true;
+
   let received = false;
-  setBusy(true); // distinct sending/loading state; sendModel re-derived
+  let providerMeta = null;
+  let streamError = "";
+  const toolActivity = [];
+  setBusy(true);
   if (dom.chatState) dom.chatState.textContent = "Sending…";
   recomputeSendModel();
+
+  const renderLiveActivity = () => {
+    activityRoot.replaceChildren();
+    renderToolActivity(activityRoot, toolActivity);
+  };
+
   try {
+    const body = { message, history, stream: true };
+    if (conversationId) body.conversation_id = conversationId;
+    if (projectContext) body.project_context = projectContext;
     const response = await fetch("/api/assistant/chat", {
       method: "POST", credentials: "same-origin",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-      body: JSON.stringify({ message, stream: true })
+      body: JSON.stringify(body)
     });
-    if (!response.ok || !response.body) throw new Error("provider chat unavailable");
+    if (!response.ok || !response.body) {
+      let detail = "";
+      try {
+        const payload = await response.json();
+        detail = typeof payload?.error === "string" ? payload.error : "";
+      } catch { /* no JSON error body */ }
+      throw new Error(detail || `provider chat unavailable (${response.status})`);
+    }
+
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
-    let streamError = "";
     let doneMarkerReceived = false;
     const handleFrame = (frame) => {
       const kind = /^event:\s*(.+)$/m.exec(frame)?.[1] ?? "message";
@@ -1255,12 +1331,16 @@ async function sendToModel(message) {
         doneMarkerReceived = true;
       } else if (parsed.type === "error") {
         streamError = parsed.message || "The model provider returned an error.";
+      } else if (parsed.type === "meta") {
+        providerMeta = parsed.meta ?? null;
+      } else if (parsed.type === "tool" && parsed.tool) {
+        toolActivity.push(parsed.tool);
+        renderLiveActivity();
       } else if (parsed.type === "text" && parsed.text) {
         received = true;
-        text.textContent += parsed.text;
+        textNode.textContent += parsed.text;
       }
-      // Metadata, tool events, usage-only chunks, finish reasons, malformed
-      // JSON and unknown frames are intentionally never rendered as chat.
+      // Unknown JSON, malformed frames, usage and finish metadata never enter chat.
     };
 
     while (true) {
@@ -1279,22 +1359,34 @@ async function sendToModel(message) {
         break;
       }
     }
-    // Flush decoder state and the last frame if the provider closes without
-    // a final blank line. A malformed trailing frame remains ignored.
     buffer += decoder.decode();
     if (!streamError && !doneMarkerReceived && buffer.trim()) handleFrame(buffer);
+
     if (streamError) {
-      text.textContent = `No response was generated. Nothing was generated. (${streamError})`;
+      const errorMessage = `No response was generated. (${streamError})`;
+      appendEntry("error", { message: errorMessage, tool_activity: toolActivity });
     } else if (!received) {
-      text.textContent = "No response text was received. Nothing was generated.";
+      appendEntry("error", {
+        message: "No response text was received. Nothing was generated.",
+        tool_activity: toolActivity
+      });
+    } else {
+      appendEntry("chat", {
+        text: textNode.textContent,
+        provider_response: true,
+        provider: providerMeta?.provider || "ninerouter",
+        model: providerMeta?.model || null,
+        evidence_status: providerMeta?.evidence_status || "unverified",
+        tool_activity
+      });
     }
   } catch (error) {
-    // Network/provider failure: no stale "available" warning is kept.
-    text.textContent = `No response was received. Nothing was generated. (${error.message})`;
+    appendEntry("error", {
+      message: `No response was received. Nothing was generated. (${error.message})`,
+      tool_activity: toolActivity
+    });
   } finally {
     setBusy(false);
-    // Success AND failure (kind==='error' / network error): rely on the server,
-    // clear any stale authorization warning, re-derive sendModel.
     await loadProviderStatus();
     recomputeSendModel();
   }
