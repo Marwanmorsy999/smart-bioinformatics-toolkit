@@ -162,6 +162,10 @@ try {
     const visualization = message?.querySelector(".ra-visualization");
     return tool?.textContent.trim() === "protein.validate" && visualization;
   }, null, { timeout: 150000 });
+  await page.waitForFunction(() => {
+    const message = [...document.querySelectorAll("#ra-message-list li.ra-message.chat")].at(-1);
+    return (message?.querySelector(".ra-message-body")?.textContent ?? "").trim().length > 0;
+  }, null, { timeout: 150000 });
 
   const proteinEvidence = await page.evaluate(() => {
     const message = [...document.querySelectorAll("#ra-message-list li.ra-message.chat")].at(-1);
