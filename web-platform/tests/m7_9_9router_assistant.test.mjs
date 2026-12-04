@@ -460,7 +460,9 @@ test("chat automatically executes a supported pasted-FASTA profile request", asy
     project_context: undefined
   }), env(fetchImpl)));
   assert.equal(response.status, 200);
-  assert.equal(JSON.parse(calls[0].init.body).tool_choice, "required");
+  const firstRequest = JSON.parse(calls[0].init.body);
+  assert.equal(firstRequest.tool_choice, "required");
+  assert.equal(firstRequest.messages.at(-1).content.includes("\n"), true);
   const body = await response.json();
   assert.equal(body.reply, "The FASTA profile was computed from the pasted sequence.");
   assert.equal(body.tool_activity.length, 1);
