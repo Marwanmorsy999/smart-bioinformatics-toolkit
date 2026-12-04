@@ -323,16 +323,6 @@ const ASSET_UNAVAILABLE_HEADERS = {
   "Content-Type": "text/plain; charset=utf-8"
 };
 
-// With assets.run_worker_first enabled, these paths are returned through this
-// Worker via ASSETS.fetch(). Cloudflare's static _headers rules do not apply to
-// responses returned by Worker code, so attach the browser cache policy here.
-const NO_STORE_ASSET_PATHS = new Set([
-  "/research-assistant.html",
-  "/js/research-assistant.js",
-  "/js/assistant-sse.js",
-  "/js/provider-status.js"
-]);
-
 function makeContext(request, env, params) {
   return {
     request,
@@ -366,30 +356,12 @@ async function serveAsset(request, env) {
       headers: ASSET_UNAVAILABLE_HEADERS
     });
   }
-  let pathname = "";
-  try {
-    pathname = new URL(request.url).pathname;
-  } catch {
-    return new Response("Invalid asset request URL.", {
-      status: 400,
-      headers: ASSET_UNAVAILABLE_HEADERS
-    });
-  }
+  // Hand the original request to Workers Static Assets. Browser-visible
+  // Research Assistant JS entry points are versioned in HTML/import URLs so a
+  // code update gets a new module URL even when an old tab remains open.
   // A binding fault must still fail closed with our own security headers.
   try {
-    const response = await assets.fetch(request);
-    if (!NO_STORE_ASSET_PATHS.has(pathname)) return response;
-    const headers = new Headers(response.headers);
-    headers.set("Cache-Control", "no-store");
-    // Buffer only these small HTML/JS assets so the outgoing response is
-    // Worker-generated rather than a pass-through static-asset response.
-    // This ensures the browser-facing Cache-Control header is preserved.
-    const body = response.body ? await response.arrayBuffer() : null;
-    return new Response(body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers
-    });
+    return await assets.fetch(request);
   } catch {
     return new Response("Static assets are unavailable.", {
       status: 503,
