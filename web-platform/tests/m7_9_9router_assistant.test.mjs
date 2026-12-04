@@ -410,15 +410,60 @@ test("reported usage is never invented when the provider omits it", async () => 
   assert.equal(Object.hasOwn(body, "total_tokens"), false);
 });
 
-test("tool definitions expose the allowlisted registry functions", async () => {
-  assert.deepEqual(getAssistantToolDefinitions().map((item) => item.function.name), [
+test("tool definitions expose the allowlist and permit transient inline FASTA", async () => {
+  const definitions = getAssistantToolDefinitions();
+  assert.deepEqual(definitions.map((item) => item.function.name), [
     "sequence-stats.validate", "sequence-stats.profile",
     "protein.validate", "protein.annotate", "protein.get_result", "protein.get_domain_details",
     "microbiome.validate", "microbiome.annotate", "microbiome.run", "microbiome.get_result"
   ]);
+  for (const id of ["sequence-stats.validate", "sequence-stats.profile"]) {
+    const definition = definitions.find((item) => item.function.name === id);
+    assert.equal(definition.function.parameters.required.includes("dataset_id"), false);
+    assert.equal(definition.function.parameters.properties.dataset_id.type, "string");
+    assert.equal(definition.function.parameters.required.includes("filename"), true);
+    assert.equal(definition.function.parameters.required.includes("fasta_text"), true);
+  }
   for (const name of ["unknown.tool", "phylogenetics.tree", "microbiome-16s.taxonomy", "ncbi.blastn"]) {
     assert.equal((await executeTool(name, {})).ok, false, name);
   }
+});
+
+test("a pasted FASTA is profiled by the real Worker function without a fabricated dataset id", async () => {
+  const result = await executeTool("sequence-stats.profile", {
+    sequence_type: "dna", filename: "inline.fasta", fasta_text: FASTA
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.execution_location, "worker");
+  assert.equal(result.evidence, "actual tool output");
+  assert.equal(result.result_card.counts.total_records, 1);
+  assert.equal(result.result_card.counts.valid_records, 1);
+  assert.ok(result.output.statistics);
+  assert.equal(Object.hasOwn(result, "dataset_id"), false);
+});
+
+test("chat automatically executes a supported pasted-FASTA profile request", async () => {
+  const tool = toolArgs("sequence-stats.profile");
+  delete tool.args.dataset_id;
+  const { calls, fetchImpl } = modelFetch([
+    completion({ toolCalls: [tool] }),
+    completion({ text: "The FASTA profile was computed from the pasted sequence." })
+  ]);
+  const response = await onChat(post(JSON.stringify({
+    message: "Profile this DNA FASTA and report its real statistics.",
+    project_context: undefined
+  }), env(fetchImpl)));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.reply, "The FASTA profile was computed from the pasted sequence.");
+  assert.equal(body.tool_activity.length, 1);
+  assert.equal(body.tool_activity[0].tool_id, "sequence-stats.profile");
+  assert.equal(body.tool_activity[0].status, "ok");
+  assert.equal(body.iterations, 2);
+  assert.equal(body.result_card.counts.total_records, 1);
+  const outgoing = JSON.parse(calls[1].init.body);
+  assert.equal(outgoing.messages.at(-1).role, "tool");
+  assert.equal(JSON.parse(outgoing.messages.at(-1).content).ok, true);
 });
 
 // ------------------------------------------------------------------ SSE
