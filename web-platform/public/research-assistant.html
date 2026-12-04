@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Project-aware research assistant: verified project briefs, model-authored explanations labelled unverified, catalog-checked plan proposals and interpretations of genuine stored results. Nothing is executed from this page.">
+  <meta name="description" content="Project-aware AI research assistant with bounded Worker-side sequence/protein tools, owner-checked stored-result reads and explicit approval handoffs for external workflows.">
   <meta name="theme-color" content="#F5F7F6">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <title>Research assistant · Smart Bioinformatics AI</title>
@@ -167,6 +167,31 @@
             <button id="ra-send-model" class="secondary-button small-button" type="submit" disabled>Send</button>
           </div>
         </form>
+
+        <details class="ra-capability-guide">
+          <summary>What chat can actually do</summary>
+          <div class="ra-capability-grid">
+            <section>
+              <h3>Can run from this chat</h3>
+              <ul>
+                <li><strong>DNA/protein FASTA validation and profiling.</strong> Paste the sequence and ask for validation or statistics. These bounded calculations run in the Worker; they do not create a dataset.</li>
+                <li><strong>Protein input validation.</strong> A pasted protein FASTA or UniProt accession can be checked. Asking for precomputed InterPro evidence can create a stored protein-run record; that is not an executed InterProScan job.</li>
+                <li><strong>Existing result reads.</strong> A genuine stored protein or microbiome run can be read only after the server verifies that the signed-in researcher owns it.</li>
+                <li><strong>16S input checks and plan review.</strong> The chat can validate supplied inputs or review the live-discovered plan. Plan review does not submit a Galaxy job.</li>
+              </ul>
+            </section>
+            <section>
+              <h3>Requires its workflow page</h3>
+              <ul>
+                <li><a href="16s.html">16S identification</a>: NCBI BLAST submission requires the existing approval and single-use consent flow.</li>
+                <li><a href="microbiome.html">Microbiome analysis</a>: a Galaxy workflow is submitted only after explicit approval on that page.</li>
+                <li><a href="protein.html">Executed InterProScan</a>: submission requires the Protein page action and server-configured contact email.</li>
+                <li><a href="phylo.html">Phylogenetics</a>: use the dedicated workflow page. The full remote MSA/tree/retrieval path is not production-ready.</li>
+              </ul>
+            </section>
+          </div>
+          <p class="ra-capability-note">The selected project/dataset contributes owner-scoped metadata only; stored file bytes are not silently sent to the model. A pasted sequence is sent as the explicit message input for the requested local check. AI wording is not scientific evidence.</p>
+        </details>
 
         <p class="ra-footnote ra-visually-hidden">Project facts are server-sourced. Plans are proposals; external execution requires the existing approval and consent controls.</p>
       </section>
