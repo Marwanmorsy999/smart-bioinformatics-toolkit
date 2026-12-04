@@ -7,7 +7,7 @@
 
 function safeErrorMessage(value) {
   if (typeof value !== "string") return "The model provider returned an error.";
-  const cleaned = value.replace(/[\\u0000-\\u001f\\u007f]/g, " ").trim().slice(0, 300);
+  const cleaned = value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 300);
   return cleaned || "The model provider returned an error.";
 }
 
