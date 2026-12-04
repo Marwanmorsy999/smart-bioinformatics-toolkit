@@ -171,7 +171,7 @@ try {
   assert.match(await page.locator("#ra-provider-title").innerText(), /Model unavailable/i);
   assert.equal(await page.locator("#ra-model-input").isDisabled(), true);
   assert.equal(await page.locator("#ra-send-model").isDisabled(), true);
-  assert.match(await page.locator("#ra-composer-help").innerText(), /No answer is generated/i);
+  assert.match(await page.locator("#ra-composer-help").innerText(), /Model provider is unavailable/i);
   assert.match(await page.locator("#ra-active-name").innerText(), /TEST DOUBLE: Moving Pictures/);
   assert.match(await page.locator("#ra-active-description").innerText(), /TEST DOUBLE/);
   assert.match(await page.locator("#ra-active-meta").innerText(), /operator_token/);

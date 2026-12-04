@@ -19,6 +19,8 @@ const RUN_ID = /^job_[0-9a-f]{16}$/;
 // it never constructs or infers an identity from client data.
 const ACCOUNT_SCOPE = /^[A-Za-z0-9_-]{6,128}$/;
 
+import { PROVIDER_STATUS, classifyProviderStatus, providerHelpText } from "./provider-status.js";
+
 const byId = (id) => document.getElementById(id);
 const dom = {
   badge: byId("ra-backend-badge"),
@@ -62,6 +64,7 @@ const dom = {
   modelInput: byId("ra-model-input"),
   chatState: byId("ra-chat-state"),
   sendModel: byId("ra-send-model"),
+  composerHelp: byId("ra-composer-help"),
   // M7.21 orchestration panel. It never appends to localStorage conversations.
   orchForm: byId("ra-orch-form"),
   orchQuestion: byId("ra-orch-question"),
@@ -82,7 +85,16 @@ const state = {
   projectId: null,
   context: null,
   runId: null,
+  // Provider availability (server-reported model chat readiness) is DISTINCT
+  // from user authorization (a verified human session). Neither is inferred
+  // from the other, and neither is carried over from a previous request.
   providerAvailable: false,
+  providerStatus: PROVIDER_STATUS.LOADING,
+  providerStatusView: null,
+  providerLoading: true,
+  providerNotice: "",
+  providerReason: "",
+  userAuthorized: false,
   busy: false,
   renamingId: null,
   deleteConfirmId: null,
@@ -640,8 +652,13 @@ function clearStateForScopeChange() {
 
 function applyScope(scope, mode = "unknown") {
   const next = typeof scope === "string" && ACCOUNT_SCOPE.test(scope) ? scope : null;
+  // User authorization is server-derived (a verified human session scope) and
+  // is NEVER inferred from provider availability/status.
+  state.userAuthorized = next !== null;
   if (next === state.accountScope && mode === state.identityMode) {
     renderIdentityNote();
+    // Auth/scope inputs changed; re-check provider status server-side.
+    void loadProviderStatus();
     return;
   }
   state.accountScope = next;
@@ -654,9 +671,13 @@ function applyScope(scope, mode = "unknown") {
   renderConversations();
   renderTimeline();
   renderIdentityNote();
+  // Provider status is re-evaluated against the server after any scope change;
+  // prior authorization/availability is not retained.
+  void loadProviderStatus();
 }
 
 async function refreshIdentity() {
+  let identity;
   try {
     const data = await api("/api/assistant/identity");
     const scope = typeof data?.account_scope === "string" && ACCOUNT_SCOPE.test(data.account_scope)
@@ -664,12 +685,19 @@ async function refreshIdentity() {
     const mode = typeof data?.mode === "string" ? data.mode
       : (data?.authenticated === true ? "human_session" : "anonymous");
     applyScope(scope, mode);
-    return { scope, mode, authenticated: data?.authenticated === true, notice: data?.notice ?? "" };
+    // Authorization comes from the server, never from provider status.
+    state.userAuthorized = scope !== null && data?.authenticated === true;
+    identity = { scope, mode, authenticated: data?.authenticated === true, notice: data?.notice ?? "" };
   } catch (error) {
     const mode = error?.status === 503 ? "unconfigured" : "anonymous";
     applyScope(null, mode);
-    return { scope: null, mode, authenticated: false, notice: "" };
+    state.userAuthorized = false;
+    identity = { scope: null, mode, authenticated: false, notice: "" };
   }
+  // Re-check provider status against the server after identity re-resolution;
+  // nothing is inferred from the identity result or any prior provider state.
+  await loadProviderStatus();
+  return identity;
 }
 
 // A 401 means the server did not accept this session for the requested data.
@@ -686,6 +714,10 @@ async function handleUnauthorized() {
     renderTimeline();
     renderIdentityNote();
   }
+  // A 401 means the previous session was not accepted; drop any stale
+  // authorization/provider view and re-check against the server.
+  state.userAuthorized = Boolean(identity.scope) && identity.authenticated === true;
+  await loadProviderStatus();
 }
 
 window.addEventListener("m718:account-change", (event) => {
@@ -696,11 +728,18 @@ window.addEventListener("m718:account-change", (event) => {
       try { localStorage.removeItem(oldKey); } catch { /* nothing persisted */ }
     }
     applyScope(null, "anonymous");
+    state.userAuthorized = false;
   } else if (detail.reason === "login") {
     // Never trust a client-supplied identity; ask the server again.
     refreshIdentity();
   }
+  // Login/logout changes provider eligibility; re-check server-side.
+  void loadProviderStatus();
 });
+
+// Provider-relevant settings changes (this tab or another) re-check status.
+window.addEventListener("m718:provider-change", () => { void loadProviderStatus(); });
+window.addEventListener("storage", () => { void loadProviderStatus(); });
 
 // ---------------------------------------------------------- projects / context
 
@@ -715,9 +754,21 @@ function setBusy(busy) {
   // gated in renderConversations(); this covers the currently rendered rows.
   for (const control of dom.list.querySelectorAll("button, input")) control.disabled = busy;
   for (const button of dom.suggested.querySelectorAll("button")) button.disabled = busy;
-  if (state.providerAvailable) {
-    dom.sendModel.disabled = busy || !dom.modelInput.value.trim();
-  }
+  // sendModel is re-derived, never forced permanently disabled/enabled.
+  recomputeSendModel();
+}
+
+// Send is enabled only when the server reports an available provider, nothing
+// is loading/busy, and there is non-empty input. No client-side inference.
+function recomputeSendModel() {
+  if (!dom.sendModel) return;
+  const ready = state.providerAvailable === true
+    && state.providerLoading !== true
+    && state.busy !== true
+    && Boolean(dom.modelInput)
+    && !dom.modelInput.disabled
+    && dom.modelInput.value.trim().length > 0;
+  dom.sendModel.disabled = !ready;
 }
 
 function renderProjectOptions() {
@@ -760,6 +811,8 @@ async function loadContext(projectId) {
     dom.description.textContent = "Select an owned project to ground question briefs and plan proposals in real project metadata.";
     dom.meta.textContent = "Access: not determined · no context loaded";
     applyDatasetOptions();
+    // Opening/relevant context changes re-check provider status server-side.
+    await loadProviderStatus();
     return;
   }
   setBusy(true);
@@ -785,7 +838,15 @@ async function loadContext(projectId) {
     showError(`Project context could not be loaded: ${error.message}`);
   } finally {
     setBusy(false);
+    // Nothing is inferred from the context payload; re-check provider status.
+    await loadProviderStatus();
   }
+}
+
+// Reload current context AND re-check provider status.
+async function reloadContext() {
+  await loadContext(state.projectId);
+  await loadProviderStatus();
 }
 
 async function selectProject(projectId) {
@@ -794,36 +855,111 @@ async function selectProject(projectId) {
   await loadContext(state.projectId);
 }
 
-async function loadProviderStatus() {
-  try {
-    const data = await api("/api/assistant/status");
-    state.providerAvailable = data.available === true;
-    if (state.providerAvailable) {
-      dom.banner.classList.add("available");
-      dom.bannerTitle.textContent = "Model available";
-      dom.bannerDetail.textContent = "Chat is enabled by the configured provider. Generated phrasing is unverified.";
+// Sequence + in-flight tracking so out-of-order responses can't resurrect a
+// stale "available"/authorized view, and `providerLoading` ends only when the
+// latest check has finished.
+let providerStatusSeq = 0;
+let providerStatusInFlight = 0;
+
+// Apply a raw GET /api/assistant/status payload. Classification is pure and
+// server-sourced; nothing is inferred from user authorization or prior state.
+// `null`/malformed data => UNAVAILABLE (never UNAUTHORIZED). Fail closed.
+function applyProviderStatus(data) {
+  const view = classifyProviderStatus(data);
+  state.providerStatusView = view;
+  state.providerStatus = view.status;
+  state.providerAvailable = view.available === true; // keep providerAvailable working
+  state.providerNotice = view.notice ?? "";
+  state.providerReason = view.reason ?? "";
+  state.providerLoading = false;
+  renderProviderStatus();
+  recomputeSendModel();
+}
+
+// Render the current provider view. Clears stale warnings: text is rebuilt
+// from the latest server-confirmed state every time.
+function renderProviderStatus() {
+  const providerLoading = state.providerLoading === true;
+  const status = providerLoading
+    ? PROVIDER_STATUS.LOADING
+    : (state.providerStatus ?? PROVIDER_STATUS.UNAVAILABLE);
+  const base = state.providerStatusView ?? {};
+  const view = {
+    ...base,
+    status,
+    available: !providerLoading && state.providerAvailable === true,
+    reason: state.providerReason ?? base.reason ?? "",
+    notice: state.providerNotice ?? base.notice ?? ""
+  };
+  const help = providerHelpText(view);
+  const available = !providerLoading && status === PROVIDER_STATUS.AVAILABLE && state.providerAvailable === true;
+
+  if (dom.composerHelp) dom.composerHelp.textContent = help; // ra-composer-help
+
+  if (dom.chatState) {
+    if (providerLoading) {
+      dom.chatState.textContent = "Checking…";
+    } else if (available) {
       dom.chatState.textContent = "Available";
+    } else if (status === PROVIDER_STATUS.UNAUTHORIZED) {
+      dom.chatState.textContent = "Sign in required";
+    } else {
+      dom.chatState.textContent = "Unavailable";
+    }
+  }
+
+  if (dom.banner) dom.banner.classList.toggle("available", available);
+  if (dom.bannerTitle) {
+    if (providerLoading) {
+      dom.bannerTitle.textContent = "Checking provider…";
+    } else if (available) {
+      dom.bannerTitle.textContent = "Model available";
+    } else {
+      dom.bannerTitle.textContent = "Model unavailable";
+    }
+  }
+  if (dom.bannerDetail) dom.bannerDetail.textContent = help; // message
+  if (dom.badge) dom.badge.textContent = available ? "Model available" : "Model unavailable";
+
+  if (dom.modelInput) {
+    if (available) {
       dom.modelInput.disabled = false;
       dom.modelInput.placeholder = "Ask a research question…";
     } else {
-      dom.banner.classList.remove("available");
-      dom.bannerTitle.textContent = "Model unavailable";
-      dom.bannerDetail.textContent = data.notice || "Use quick actions for project briefs, plans and stored-result interpretation.";
-      dom.chatState.textContent = "Unavailable";
       dom.modelInput.disabled = true;
       dom.modelInput.placeholder = "Model chat unavailable";
     }
-  } catch (error) {
-    state.providerAvailable = false;
-    dom.banner.classList.remove("available");
-    dom.bannerTitle.textContent = "Provider status unavailable";
-    dom.bannerDetail.textContent = `Provider status could not be checked (${error.message}). Chat remains disabled.`;
-    dom.chatState.textContent = "Unavailable";
-    dom.modelInput.disabled = true;
-    dom.modelInput.placeholder = "Model chat unavailable";
   }
-  dom.sendModel.disabled = true;
-  dom.badge.textContent = state.providerAvailable ? "Model available" : "Model unavailable";
+
+  // ra-send-model re-derived from current server-confirmed state.
+  recomputeSendModel();
+}
+
+async function loadProviderStatus() {
+  const seq = ++providerStatusSeq;
+  providerStatusInFlight += 1;
+  state.providerLoading = true;
+  state.providerStatus = PROVIDER_STATUS.LOADING; // distinct loading state
+  try {
+    renderProviderStatus();
+    recomputeSendModel();
+  } catch { /* rendering never breaks status checks */ }
+  try {
+    const data = await api("/api/assistant/status"); // authenticated provider-status API
+    if (seq === providerStatusSeq) applyProviderStatus(data); // apply
+  } catch {
+    // A check failure is UNAVAILABLE (not an authorization signal); stale warnings clear.
+    if (seq === providerStatusSeq) {
+      try { applyProviderStatus(null); } catch { state.providerAvailable = false; state.providerStatus = PROVIDER_STATUS.UNAVAILABLE; }
+    }
+  } finally {
+    providerStatusInFlight -= 1;
+    if (providerStatusInFlight < 0) providerStatusInFlight = 0;
+    if (seq === providerStatusSeq) {
+      state.providerLoading = providerStatusInFlight > 0; // end loading
+      try { renderProviderStatus(); recomputeSendModel(); } catch { /* ignore render */ }
+    }
+  }
 }
 
 // --------------------------------------------------------- M7.21 orchestration
@@ -1079,8 +1215,10 @@ async function explainResult(runIdOverride) {
   }
 }
 
-// Dormant path: only reachable when /api/assistant/status reported a real
-// provider. No text is simulated if the stream is empty or fails.
+// Only reachable when /api/assistant/status reported a real provider. No text
+// is simulated if the stream is empty or fails. No provider state is inferred
+// from a chat response; after success OR failure we re-check server status and
+// re-derive sendModel. Fail-closed "No response…" text; nothing is generated.
 async function sendToModel(message) {
   if (!state.providerAvailable || !message) return;
   appendEntry("user", { text: message });
@@ -1091,6 +1229,9 @@ async function sendToModel(message) {
   dom.messages.append(li);
   dom.timelineNote.hidden = true;
   let received = false;
+  setBusy(true); // distinct sending/loading state; sendModel re-derived
+  if (dom.chatState) dom.chatState.textContent = "Sending…";
+  recomputeSendModel();
   try {
     const response = await fetch("/api/assistant/chat", {
       method: "POST", credentials: "same-origin",
@@ -1114,8 +1255,9 @@ async function sendToModel(message) {
           .map((line) => line.slice(5).trim()).join("\n");
         if (!raw || raw === "[DONE]") continue;
         if (kind === "error") {
-          text.textContent = `Provider error: ${raw.slice(0, 400)}`;
-          return;
+          // Fail closed: no generated text is claimed; status is re-checked.
+          text.textContent = `No response was generated. Nothing was generated. (provider error: ${raw.slice(0, 400)})`;
+          return; // finally still re-checks provider status + re-enables send
         }
         let displayed = raw;
         try {
@@ -1128,7 +1270,14 @@ async function sendToModel(message) {
     }
     if (!received) text.textContent = "No response text was received. Nothing was generated.";
   } catch (error) {
-    text.textContent = `Provider request failed (${error.message}). Nothing was generated.`;
+    // Network/provider failure: no stale "available" warning is kept.
+    text.textContent = `No response was received. Nothing was generated. (${error.message})`;
+  } finally {
+    setBusy(false);
+    // Success AND failure (kind==='error' / network error): rely on the server,
+    // clear any stale authorization warning, re-derive sendModel.
+    await loadProviderStatus();
+    recomputeSendModel();
   }
 }
 
@@ -1190,7 +1339,7 @@ function wireControls() {
   });
   dom.picker.addEventListener("change", () => { selectProject(dom.picker.value); });
   dom.reloadProjects.addEventListener("click", () => { loadProjects(); });
-  dom.reloadContext.addEventListener("click", () => { loadContext(state.projectId); });
+  dom.reloadContext.addEventListener("click", () => { void reloadContext(); });
   dom.draftPlan.addEventListener("click", () => { draftPlan(); });
   dom.explainResult.addEventListener("click", () => { explainResult(); });
   dom.referencedExplain.addEventListener("click", () => { explainResult(state.referencedRunId); });
@@ -1219,9 +1368,7 @@ function wireControls() {
     dom.modelInput.value = "";
     sendToModel(message);
   });
-  dom.modelInput.addEventListener("input", () => {
-    if (state.providerAvailable && !state.busy) dom.sendModel.disabled = !dom.modelInput.value.trim();
-  });
+  dom.modelInput.addEventListener("input", () => { recomputeSendModel(); });
   dom.orchForm.addEventListener("submit", (event) => {
     event.preventDefault();
     runOrchestration();

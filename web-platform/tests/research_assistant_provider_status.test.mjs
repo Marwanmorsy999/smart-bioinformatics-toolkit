@@ -1,0 +1,281 @@
+// Regression tests: provider-status rendering + refresh wiring in the
+// research-assistant controller. node:test + assert + readFileSync source
+// assertions (matching existing test style); no provider, no browser, no
+// secrets. Server-side auth/authorization is NOT weakened.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+import { PROVIDER_STATUS, classifyProviderStatus } from "../public/js/provider-status.js";
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const js = read("../public/js/research-assistant.js");
+const html = read("../public/research-assistant.html");
+const providerStatusSrc = read("../public/js/provider-status.js");
+const assistantBackend = read("../functions/api/assistant/index.js");
+const researchBackend = read("../functions/api/assistant/research.js");
+
+// ----------------------------------------------------------------- imports
+
+test("imports pure provider-status helpers from ./provider-status.js", () => {
+  assert.match(js, /from "\.\/provider-status\.js"/);
+  assert.match(js, /PROVIDER_STATUS/);
+  assert.match(js, /classifyProviderStatus/);
+  assert.match(js, /providerHelpText/);
+});
+
+test("no provider/model selector added; no provider inference", () => {
+  assert.doesNotMatch(js, /provider-select|model-select|providerSelector|modelSelector/i);
+  // Provider availability is only set from a classified server payload.
+  assert.match(js, /applyProviderStatus\(data\)/);
+  assert.doesNotMatch(js, /providerAvailable\s*=\s*true/);
+});
+
+// ------------------------------------------------------------------- DOM
+
+test("dom.composerHelp bound to ra-composer-help", () => {
+  assert.match(js, /composerHelp:\s*byId\("ra-composer-help"\)/);
+  assert.match(js, /dom\.composerHelp/);
+});
+
+test("ra-composer-help initial text is loading; aria-describedby kept; no security change", () => {
+  assert.match(html, /id="ra-composer-help"[^>]*>Checking provider status…</);
+  assert.match(html, /aria-describedby="ra-composer-help"/);
+  // The old stale standalone warning is no longer the initial rendered text.
+  assert.doesNotMatch(html, /id="ra-composer-help"[^>]*>Live model chat requires an authorized provider\.</);
+});
+
+test("ra-composer-help updated and stale cleared after success", () => {
+  // renderProviderStatus rebuilds text from latest server-confirmed state.
+  assert.match(js, /function renderProviderStatus\(\)/);
+  assert.match(js, /dom\.composerHelp\.textContent = help/);
+  assert.match(js, /function applyProviderStatus\(data\)/);
+  assert.match(js, /providerHelpText\(view\)/);
+  // Available branch no longer carries the stale authorization warning.
+  const render = js.slice(js.indexOf("function renderProviderStatus"), js.indexOf("async function loadProviderStatus"));
+  assert.doesNotMatch(render, /Live model chat requires an authorized provider/);
+  assert.doesNotMatch(render, /Live model chat requires a verified signed-in session/);
+});
+
+test("renders ra-chat-state, banner, message, ra-model-input.disabled, ra-send-model", () => {
+  const render = js.slice(js.indexOf("function renderProviderStatus"), js.indexOf("async function loadProviderStatus"));
+  assert.match(render, /dom\.chatState\.textContent/);
+  assert.match(render, /dom\.banner/);
+  assert.match(render, /dom\.bannerTitle\.textContent/);
+  assert.match(render, /dom\.bannerDetail\.textContent/);
+  assert.match(render, /dom\.modelInput\.disabled/);
+  assert.match(render, /recomputeSendModel\(\)/); // updates ra-send-model
+});
+
+test("loading vs available vs unauthorized vs unavailable are distinct", () => {
+  assert.match(js, /PROVIDER_STATUS\.LOADING/);
+  assert.match(js, /PROVIDER_STATUS\.AVAILABLE/);
+  assert.match(js, /PROVIDER_STATUS\.UNAUTHORIZED/);
+  assert.match(js, /PROVIDER_STATUS\.UNAVAILABLE/);
+  // Known existing honest labels preserved.
+  assert.match(js, /dom\.bannerTitle\.textContent = "Model available"/);
+  assert.match(js, /dom\.bannerTitle\.textContent = "Model unavailable"/);
+  assert.match(js, /dom\.chatState\.textContent = "Unavailable"/);
+});
+
+// ------------------------------------------------------------------ state
+
+test("provider availability DISTINCT from user authorization; providerLoading added", () => {
+  assert.match(js, /providerAvailable:\s*false/); // kept for other callers
+  assert.match(js, /providerStatus:\s*PROVIDER_STATUS\.LOADING/);
+  assert.match(js, /providerLoading:\s*true/);
+  assert.match(js, /userAuthorized:\s*false/);
+  // userAuthorized is never derived from providerAvailable/providerStatus.
+  const scope = js.slice(js.indexOf("function applyScope"), js.indexOf("async function refreshIdentity"));
+  assert.doesNotMatch(scope, /userAuthorized\s*=.*provider/);
+});
+
+test("state.userAuthorized set in applyScope / refreshIdentity, NOT inferred from provider", () => {
+  const scope = js.slice(js.indexOf("function applyScope"), js.indexOf("async function refreshIdentity"));
+  assert.match(scope, /state\.userAuthorized\s*=\s*next !== null/);
+  const identity = js.slice(js.indexOf("async function refreshIdentity"), js.indexOf("// A 401"));
+  assert.match(identity, /state\.userAuthorized\s*=\s*scope !== null && data\?\.authenticated === true/);
+  assert.doesNotMatch(identity, /userAuthorized\s*=\s*.*providerAvailable/);
+});
+
+test("providerAvailable still readable; providerStatus set too", () => {
+  assert.match(js, /state\.providerAvailable\s*=\s*view\.available === true/);
+  assert.match(js, /state\.providerStatus\s*=\s*view\.status/);
+  assert.match(js, /state\.providerAvailable/);
+});
+
+// ----------------------------------------------------- loadProviderStatus
+
+test("loadProviderStatus: loading; authenticated api; apply; render; recompute; error->UNAVAILABLE; end loading", () => {
+  const fn = js.slice(js.indexOf("async function loadProviderStatus"), js.indexOf("// --------------------------------------------------------- M7.21 orchestration"));
+  assert.match(fn, /state\.providerLoading = true/);
+  assert.match(fn, /PROVIDER_STATUS\.LOADING/);
+  assert.match(fn, /api\("\/api\/assistant\/status"\)/);
+  assert.match(fn, /applyProviderStatus\(data\)/);
+  assert.match(fn, /renderProviderStatus\(\)/);
+  assert.match(fn, /recomputeSendModel\(\)/);
+  // on error -> UNAVAILABLE, not unauthorized
+  assert.match(fn, /applyProviderStatus\(null\)/);
+  assert.doesNotMatch(fn, /UNAUTHORIZED/);
+  // end loading
+  assert.match(fn, /state\.providerLoading = providerStatusInFlight > 0/);
+});
+
+test("no hardcode: availability not inferred from client state", () => {
+  assert.doesNotMatch(js, /providerAvailable\s*=\s*true/);
+  assert.doesNotMatch(providerStatusSrc, /available:\s*true/);
+  assert.doesNotMatch(js, /state\.providerStatus\s*=\s*PROVIDER_STATUS\.AVAILABLE/);
+});
+
+// -------------------------------------------- refresh after auth changes
+
+test("loadProviderStatus re-invoked on init", () => {
+  const init = js.slice(js.indexOf("async function init()"));
+  assert.match(init, /loadProviderStatus\(\)/);
+});
+
+test("loadProviderStatus re-invoked after refreshIdentity", () => {
+  const identity = js.slice(js.indexOf("async function refreshIdentity"), js.indexOf("// A 401"));
+  assert.match(identity, /await loadProviderStatus\(\)/);
+});
+
+test("loadProviderStatus re-invoked on m718:account-change login AND logout", () => {
+  const block = js.slice(js.indexOf('window.addEventListener("m718:account-change"'), js.indexOf("// Provider-relevant settings changes"));
+  assert.match(block, /detail\.reason === "logout"/);
+  assert.match(block, /detail\.reason === "login"/);
+  assert.match(block, /loadProviderStatus\(\)/);
+  // logout clears authorization
+  assert.match(block, /state\.userAuthorized = false/);
+});
+
+test("loadProviderStatus re-invoked after applyScope", () => {
+  const scope = js.slice(js.indexOf("function applyScope"), js.indexOf("async function refreshIdentity"));
+  assert.match(scope, /loadProviderStatus\(\)/);
+});
+
+test("loadProviderStatus re-invoked in handleUnauthorized after identity re-check", () => {
+  const fn = js.slice(js.indexOf("async function handleUnauthorized"), js.indexOf('window.addEventListener("m718:account-change"'));
+  assert.match(fn, /await refreshIdentity\(\)/);
+  assert.match(fn, /await loadProviderStatus\(\)/);
+});
+
+test("loadProviderStatus re-invoked on loadContext", () => {
+  const fn = js.slice(js.indexOf("async function loadContext"), js.indexOf("// Reload current context"));
+  assert.match(fn, /await loadProviderStatus\(\)/);
+});
+
+test("loadProviderStatus re-invoked on reloadContext", () => {
+  const fn = js.slice(js.indexOf("async function reloadContext"), js.indexOf("async function selectProject"));
+  assert.match(fn, /await loadContext\(state\.projectId\)/);
+  assert.match(fn, /await loadProviderStatus\(\)/);
+  assert.match(js, /dom\.reloadContext\.addEventListener\("click", \(\) => \{ void reloadContext\(\); \}\)/);
+});
+
+test("m718:provider-change listener re-runs loadProviderStatus", () => {
+  assert.match(js, /window\.addEventListener\("m718:provider-change", \(\) => \{ void loadProviderStatus\(\); \}\)/);
+});
+
+test("storage listener re-runs loadProviderStatus", () => {
+  assert.match(js, /window\.addEventListener\("storage", \(\) => \{ void loadProviderStatus\(\); \}\)/);
+});
+
+// --------------------------------------------------------- sendToModel
+
+test("sendToModel: refresh after chat success AND kind==='error' AND network error", () => {
+  const fn = js.slice(js.indexOf("async function sendToModel"), js.indexOf("// ------------------------------------------------- URL-referenced result panel"));
+  assert.match(fn, /kind === "error"/);
+  assert.match(fn, /catch \(error\)/);
+  assert.match(fn, /finally/);
+  // awaited loadProviderStatus() in finally runs on success + failure + kind==='error'
+  assert.match(fn, /finally \{[\s\S]*await loadProviderStatus\(\)/);
+  // no stale warning left
+  assert.doesNotMatch(fn, /Live model chat requires an authorized provider/);
+});
+
+test("sendToModel: fail-closed No response... + nothing generated", () => {
+  const fn = js.slice(js.indexOf("async function sendToModel"), js.indexOf("// ------------------------------------------------- URL-referenced result panel"));
+  assert.match(fn, /No response/);
+  assert.match(fn, /Nothing was generated\./);
+  // kind==='error' path
+  assert.match(fn, /kind === "error"[\s\S]*?No response/);
+});
+
+test("sendToModel: distinct loading; rely on server; no provider inference; no provider/model selector", () => {
+  const fn = js.slice(js.indexOf("async function sendToModel"), js.indexOf("// ------------------------------------------------- URL-referenced result panel"));
+  assert.match(fn, /setBusy\(true\)/);
+  assert.match(fn, /setBusy\(false\)/);
+  assert.match(fn, /recomputeSendModel\(\)/);
+  // chat success does NOT itself mark providerAvailable
+  assert.doesNotMatch(fn, /providerAvailable\s*=\s*true/);
+});
+
+// ------------------------------------------------------------ setBusy
+
+test("setBusy re-derives sendModel; never forces permanently disabled", () => {
+  const fn = js.slice(js.indexOf("function setBusy"), js.indexOf("// Send is enabled only when"));
+  assert.match(fn, /recomputeSendModel\(\)/);
+  assert.doesNotMatch(fn, /dom\.sendModel\.disabled = true/);
+});
+
+test("recomputeSendModel: enabled only when server-available, not loading/busy, non-empty input", () => {
+  const fn = js.slice(js.indexOf("function recomputeSendModel"), js.indexOf("function renderProjectOptions"));
+  assert.match(fn, /state\.providerAvailable === true/);
+  assert.match(fn, /state\.providerLoading !== true/);
+  assert.match(fn, /state\.busy !== true/);
+  assert.match(fn, /value\.trim\(\)\.length > 0/);
+  assert.match(fn, /dom\.sendModel\.disabled = !ready/);
+  assert.doesNotMatch(fn, /dom\.sendModel\.disabled = true/);
+});
+
+// loadProviderStatus no longer force-disables sendModel permanently.
+test("loadProviderStatus does not leave dom.sendModel.disabled=true", () => {
+  const fn = js.slice(js.indexOf("async function loadProviderStatus"), js.indexOf("// --------------------------------------------------------- M7.21 orchestration"));
+  assert.doesNotMatch(fn, /dom\.sendModel\.disabled = true/);
+  assert.doesNotMatch(fn, /dom\.sendModel\.disabled\s*=\s*true\s*;?\s*$/);
+});
+
+// ------------------------------------------------- backend NOT weakened
+
+test("backend auth/authorization checks are NOT removed", () => {
+  // status: human-only live status + zero-cost gate + auth-unconfigured fail closed
+  assert.match(assistantBackend, /requireHumanPrincipal\(context\.request, env\)/);
+  assert.match(assistantBackend, /zeroCostGate\(env\)\.satisfied/);
+  assert.match(assistantBackend, /human_session_required/);
+  assert.match(assistantBackend, /isAuthUnconfigured\(principal\)/);
+  assert.match(assistantBackend, /UNAVAILABLE_REASON = "no_enabled_llm_provider"/);
+  // chat: human-only, method check, provider gate, zero-cost gate, no client provider/model
+  assert.match(assistantBackend, /export async function onChat/);
+  assert.match(assistantBackend, /requireMethod\(context\.request, "POST", "POST"\)/);
+  assert.match(assistantBackend, /createVerifiedToolContext\(request, env\)/);
+  assert.match(assistantBackend, /!config\.enabled \|\| !config\.configured/);
+  assert.match(assistantBackend, /zeroCostGate\(env \?\? \{\}\)\.satisfied/);
+  assert.match(assistantBackend, /Unsupported field: \$\{field\}\./);
+  assert.doesNotMatch(assistantBackend, /NINEROUTER_API_KEY\s*=\s*payload/);
+  // identity: human-only + unconfigured fail closed + opaque scope
+  assert.match(researchBackend, /requireHumanPrincipal\(request, env\)/);
+  assert.match(researchBackend, /isAuthUnconfigured\(principal\)/);
+  assert.match(researchBackend, /principal\.kind !== "human"/);
+  assert.match(researchBackend, /opaqueAccountScope/);
+  // research context: ownership + verified owner
+  assert.match(researchBackend, /requireHumanPrincipal\(request, env\)/);
+});
+
+test("no secrets printed; no provider added; no model routing changed", () => {
+  assert.doesNotMatch(js, /NINEROUTER_API_KEY/);
+  assert.doesNotMatch(js, /authorization\s*:/i);
+  assert.doesNotMatch(js, /Bearer\s/);
+  assert.doesNotMatch(js, /console\.(log|info|debug|warn|error)/);
+  // No new provider/model selector elements.
+  assert.doesNotMatch(html, /provider-select|model-select/i);
+});
+
+// ----------------------------------------------------- pure classify used
+
+test("applyProviderStatus classifies via pure classifyProviderStatus", () => {
+  assert.match(js, /classifyProviderStatus\(data\)/);
+  // Sanity on the pure mapping used by the controller.
+  assert.equal(classifyProviderStatus({ available: true, auth_ok: true }).status, PROVIDER_STATUS.AVAILABLE);
+  assert.equal(classifyProviderStatus({ available: false, reason: "human_session_required" }).status, PROVIDER_STATUS.UNAUTHORIZED);
+  assert.equal(classifyProviderStatus({ available: false, reason: "feature_flag_disabled" }).status, PROVIDER_STATUS.UNAVAILABLE);
+});
