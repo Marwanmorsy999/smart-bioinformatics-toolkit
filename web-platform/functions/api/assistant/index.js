@@ -8,8 +8,8 @@ import {
   safeString, nowIso
 } from "../ai/_lib.js";
 import { createAdapter } from "../../../providers/ninerouter/index.js";
-// Strict zero-cost routing gate; server-only env, never request data.
-import { zeroCostGate, ZERO_COST_REASON, ZERO_COST_MESSAGE } from "../../../providers/ninerouter/zero-cost.js";
+// Server-authorized inference gate: verified zero-cost OR explicit paid authorization.
+import { inferenceAllowed, ZERO_COST_REASON, ZERO_COST_MESSAGE } from "../../../providers/ninerouter/zero-cost.js";
 import { getAssistantToolDefinitions, executeTool } from "./tools.js";
 import { createVerifiedToolContext } from "./_tool-security.js";
 import { loadChatProjectContextText } from "./_chat-context.js";
@@ -102,6 +102,9 @@ export const MAX_CHAT_BODY_CHARS = 16 * 1024;
 
 export const UNAVAILABLE_NOTICE =
   "AI chat is unavailable: no authorized model provider is configured for this deployment.";
+
+const INFERENCE_NOT_AUTHORIZED_MESSAGE =
+  "9Router inference is not authorized. Configure explicit paid authorization or verify the zero-cost-only routing policy. No response was generated.";
 
 export const ACTIVITY_STAGES = [
   "understanding", "preparing", "reviewing_evidence", "preparing_plan",
@@ -248,14 +251,14 @@ export async function onStatus(context) {
       configured: config.configured
     }, 200, context.request);
   }
-  // Strict zero-cost routing: model discovery is blocked before any network
-  // call when not established. Honest `zero_cost_unverified`; no paid fallback.
-  if (!zeroCostGate(env).satisfied) {
+  // Server-only inference authorization: allow either verified zero-cost routing
+  // OR the operator's explicit paid-authorized mode. Never infer it from request data.
+  if (!inferenceAllowed(env).satisfied) {
     return jsonResponse({
       ...unavailablePayload(ZERO_COST_REASON, ZERO_COST_REASON),
       enabled: config.enabled,
       configured: config.configured,
-      notice: UNAVAILABLE_NOTICE + " Model discovery is blocked until zero-cost routing is verified."
+      notice: UNAVAILABLE_NOTICE + " " + INFERENCE_NOT_AUTHORIZED_MESSAGE
     }, 200, context.request);
   }
   // Live model discovery is a provider request. Anonymous callers get a
@@ -593,18 +596,18 @@ export async function onChat(context) {
       detail: config.enabled ? "Provider credentials or base URL are not configured." : "The provider feature flag is disabled."
     });
   }
-  // Strict zero-cost routing: all chat / stream paths blocked before any
-  // network call. Honest `zero_cost_unverified`; no paid fallback; request
-  // fields can never satisfy the gate (server-only env).
-  if (!zeroCostGate(env ?? {}).satisfied) {
-    return typedError(ZERO_COST_MESSAGE, 503, request, {
+  // Keep inference authorization consistent with the shared 9Router adapter:
+  // verified zero-cost routing OR explicit paid-authorized mode. This is
+  // server-only; request fields can never satisfy the gate.
+  if (!inferenceAllowed(env ?? {}).satisfied) {
+    return typedError(INFERENCE_NOT_AUTHORIZED_MESSAGE, 503, request, {
       "X-Assistant-Error": UNAVAILABLE_TYPE
     }, {
       type: UNAVAILABLE_TYPE,
       reason: ZERO_COST_REASON,
       notice: UNAVAILABLE_NOTICE,
-      detail: `No response was generated. ${ZERO_COST_MESSAGE}`,
-      extra: { provider: PROVIDER_ID, zero_cost_unverified: true }
+      detail: INFERENCE_NOT_AUTHORIZED_MESSAGE,
+      extra: { provider: PROVIDER_ID, inference_not_authorized: true }
     });
   }
 
