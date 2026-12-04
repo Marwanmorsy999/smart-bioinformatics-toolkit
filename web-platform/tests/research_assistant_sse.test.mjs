@@ -115,7 +115,7 @@ test("returns a bounded sanitized error event, not its raw JSON frame", () => {
 });
 
 test("controller uses the parser, sends context/history and persists actual model turns", () => {
-  assert.match(controller, /from "\.\/assistant-sse\.js\?v=ra-tools-20261204-1"/);
+  assert.match(controller, /from "\.\/assistant-sse\.js\?v=ra-visuals-20261204-1"/);
   assert.match(controller, /parseAssistantSsePayload\(raw, kind\)/);
   assert.match(controller, /history, stream: true/);
   assert.match(controller, /body\.project_context = projectContext/);
@@ -133,9 +133,9 @@ test("SSE reader normalizes CRLF and flushes a final unterminated frame", () => 
 
 
 test("Research Assistant page and module graph use versioned URLs to reject stale browser code", () => {
-  assert.match(researchPage, /js\/research-assistant\.js\?v=ra-tools-20261204-1/);
+  assert.match(researchPage, /js\/research-assistant\.js\?v=ra-visuals-20261204-1/);
   assert.match(controller, /from "\.\/provider-status\.js\?v=ra-tools-20261204-1"/);
-  assert.match(controller, /from "\.\/assistant-sse\.js\?v=ra-tools-20261204-1"/);
+  assert.match(controller, /from "\.\/assistant-sse\.js\?v=ra-visuals-20261204-1"/);
 });
 
 test("Research Assistant explains executable chat tools and page-only approval gates", () => {
