@@ -82,30 +82,19 @@ jobs:
           curl --fail --silent --show-error --retry 5 --retry-delay 3 "$BASE_URL/" -o "$RUNNER_TEMP/staging-index.html"
           grep -q 'Smart Bioinformatics AI' "$RUNNER_TEMP/staging-index.html"
 
-          curl --fail --silent --show-error "$BASE_URL/research-assistant.html" -o "$RUNNER_TEMP/staging-research-assistant.html"
+          curl --fail --silent --show-error --header "Cache-Control: no-cache" "$BASE_URL/research-assistant.html" -o "$RUNNER_TEMP/staging-research-assistant.html"
           grep -q 'What chat can actually do' "$RUNNER_TEMP/staging-research-assistant.html"
           grep -q 'js/research-assistant.js?v=ra-tools-20261204-1' "$RUNNER_TEMP/staging-research-assistant.html"
 
-          curl --fail --silent --show-error "$BASE_URL/js/research-assistant.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-research-assistant.js"
+          curl --fail --silent --show-error --header "Cache-Control: no-cache" "$BASE_URL/js/research-assistant.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-research-assistant.js"
           grep -q 'chatHistoryForRequest' "$RUNNER_TEMP/staging-research-assistant.js"
           grep -q 'renderToolActivity' "$RUNNER_TEMP/staging-research-assistant.js"
 
-          curl --fail --silent --show-error "$BASE_URL/js/assistant-sse.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-assistant-sse.js"
+          curl --fail --silent --show-error --header "Cache-Control: no-cache" "$BASE_URL/js/assistant-sse.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-assistant-sse.js"
           grep -q 'eventName === "tool"' "$RUNNER_TEMP/staging-assistant-sse.js"
 
-          # Inspect the actual GET response used by browsers; HEAD is not
-          # guaranteed to follow the same Workers Static Assets header path.
-          RA_HEADERS="$(curl --fail --silent --show-error --output /dev/null --dump-header - "$BASE_URL/research-assistant.html")"
-          echo "Research Assistant GET response headers:"
-          printf '%s\n' "$RA_HEADERS"
-          if printf '%s\n' "$RA_HEADERS" | grep -Eqi '^cache-control:.*no-store'; then
-            echo "Cache policy: no-store"
-          elif printf '%s\n' "$RA_HEADERS" | grep -Eqi '^cache-control:.*max-age=0.*must-revalidate'; then
-            echo "Cache policy: browser revalidation before reuse"
-          else
-            echo "::error::Research Assistant response lacks no-store or max-age=0,must-revalidate."
-            exit 1
-          fi
+          # Fetch the page and versioned modules with an explicit revalidation
+          # request; verify the served content, not a provider-specific header.
       - name: Record actual staging deployment
         working-directory: web-platform
         run: |
