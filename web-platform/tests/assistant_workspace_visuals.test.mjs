@@ -8,6 +8,7 @@ import {
   buildMicrobiomeResultVisualization
 } from "../functions/api/assistant/_visualizations.js";
 import { buildAssistantCatalogPayload, buildAssistantCapabilityContext } from "../functions/api/assistant/_capabilities.js";
+import { buildMicrobiomeModelSummary } from "../functions/api/assistant/microbiome-tools.js";
 import { getAssistantToolDefinitions } from "../functions/api/assistant/tools.js";
 import { listCatalog } from "../providers/tools/registry.js";
 import { parseAssistantSsePayload } from "../public/js/assistant-sse.js";
@@ -60,6 +61,41 @@ test("public demo microbiome visualizations are labelled as allowlisted public s
   });
   assert.equal(visual.kind,"microbiome_result");
   assert.equal(visual.subtitle,"Allowlisted public demo · stored run output (no new execution)");
+});
+
+test("microbiome model summaries stay compact while preserving stored scientific facts",()=>{
+  const alphaSamples=Array.from({length:34},(_,i)=>({sample_id:"sample_"+i,shannon:1.2+i/100}));
+  const byFeature=Object.fromEntries(Array.from({length:702},(_,i)=>["ASV_"+i,{taxonomy:"public taxonomy "+i}]));
+  const matrix=Array.from({length:34},(_,i)=>Array.from({length:34},(_,j)=>i===j?0:0.25));
+  const coordinates=Array.from({length:34},(_,i)=>({sample_id:"sample_"+i,values:{PC1:i/100,PC2:-i/100,PC3:i/200}}));
+  const summary=buildMicrobiomeModelSummary({
+    run_id:"job_a8817e35d7534d98",status:"succeeded",state:"succeeded",is_demo:true,execution_mode:"real",
+    asv:{feature_count:702,sample_count:34,total_assignable_reads:134820},
+    alpha:{samples:alphaSamples},beta:{metric:"bray_curtis",samples:alphaSamples.map(x=>x.sample_id),matrix},
+    pcoa:{axes:["PC1","PC2","PC3"],variance_explained:{PC1:0.506088,PC2:0.344931,PC3:0.148981},coordinates},
+    taxonomy:{by_feature:byFeature},integrity:{valid:true,errors:[],warnings:[]},
+    limitations:["Stored output; no new execution."],
+    input:{reads_text:"PRIVATE_FASTQ_SENTINEL",barcodes_text:"PRIVATE_BARCODE_SENTINEL",metadata_text:"PRIVATE_METADATA_SENTINEL"},
+    exports:[{filename:"feature-table.tsv",content:"PRIVATE_EXPORT_SENTINEL"}],
+    owner:"PRIVATE_OWNER_SENTINEL"
+  });
+  assert.equal(summary.is_demo,true);
+  assert.equal(summary.execution_mode,"real");
+  assert.equal(summary.new_execution,false);
+  assert.deepEqual(summary.asv,{feature_count:702,sample_count:34,total_assignable_reads:134820});
+  assert.equal(summary.alpha.sample_count,34);
+  assert.equal(summary.alpha.sample_values.length,6);
+  assert.equal(summary.beta.metric,"bray_curtis");
+  assert.equal(summary.beta.sample_count,34);
+  assert.equal(summary.pcoa.axes.length,3);
+  assert.equal(summary.pcoa.variance_explained.PC1,0.506088);
+  assert.equal(summary.taxonomy.assignment_count,702);
+  assert.equal(summary.integrity.valid,true);
+  const serialized=JSON.stringify(summary);
+  assert.ok(serialized.length<5000,"model summary unexpectedly large: "+serialized.length);
+  for(const sentinel of ["PRIVATE_FASTQ_SENTINEL","PRIVATE_BARCODE_SENTINEL","PRIVATE_METADATA_SENTINEL","PRIVATE_EXPORT_SENTINEL","PRIVATE_OWNER_SENTINEL","matrix","coordinates","taxonomy"]) {
+    assert.equal(serialized.includes(sentinel),false,sentinel);
+  }
 });
 
 test("stored microbiome evidence generates alpha diversity, PCoA and Bray-Curtis charts",()=>{
