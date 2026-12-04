@@ -16,6 +16,7 @@ import {
   MICROBIOME_ASSISTANT_TOOL_IDS, executeMicrobiomeTool, getMicrobiomeToolDefinitions
 } from "./microbiome-tools.js";
 import { minimizeSequenceStatsValidation, minimizeStatRecords } from "./_model-minimize.js";
+import { buildSequenceProfileVisualization } from "./_visualizations.js";
 
 export const ASSISTANT_TOOL_IDS = Object.freeze([
   "sequence-stats.validate",
@@ -138,6 +139,7 @@ function resultCard(tool, validation, statistics) {
     card.statistics = statistics.summary;
     // D5 model-facing: bounded scalars only; raw `sequence` is never returned.
     card.records = minimizeStatRecords(statistics.records);
+    card.visualization = buildSequenceProfileVisualization(statistics);
   }
   return card;
 }
