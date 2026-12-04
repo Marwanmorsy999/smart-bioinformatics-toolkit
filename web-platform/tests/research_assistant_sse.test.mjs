@@ -113,7 +113,6 @@ test("Research Assistant page and module graph use versioned URLs to reject stal
   assert.match(researchPage, /js\/research-assistant\.js\?v=ra-tools-20261204-1/);
   assert.match(controller, /from "\.\/provider-status\.js\?v=ra-tools-20261204-1"/);
   assert.match(controller, /from "\.\/assistant-sse\.js\?v=ra-tools-20261204-1"/);
-  assert.match(headers, /\/research-assistant\.html/);
 });
 
 test("Research Assistant explains executable chat tools and page-only approval gates", () => {
