@@ -19,8 +19,8 @@ const RUN_ID = /^job_[0-9a-f]{16}$/;
 // it never constructs or infers an identity from client data.
 const ACCOUNT_SCOPE = /^[A-Za-z0-9_-]{6,128}$/;
 
-import { PROVIDER_STATUS, classifyProviderStatus, providerHelpText } from "./provider-status.js?v=ra-sse-20261204-1";
-import { parseAssistantSsePayload } from "./assistant-sse.js?v=ra-sse-20261204-1";
+import { PROVIDER_STATUS, classifyProviderStatus, providerHelpText } from "./provider-status.js?v=ra-tools-20261204-1";
+import { parseAssistantSsePayload } from "./assistant-sse.js?v=ra-tools-20261204-1";
 
 const byId = (id) => document.getElementById(id);
 const dom = {
