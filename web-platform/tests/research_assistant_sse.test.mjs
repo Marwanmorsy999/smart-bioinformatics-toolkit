@@ -70,6 +70,29 @@ test("exposes a bounded Worker tool outcome without raw provider fields", () => 
   );
 });
 
+test("SSE tool events retain safe scientific chart values and discard untrusted fields", () => {
+  const parsed = parseAssistantSsePayload(JSON.stringify({
+    tool_id: "microbiome.get_result", status: "ok", execution_location: "worker",
+    result_card: { visualization: {
+      kind: "microbiome_result", title: "Ordination",
+      metrics: [{ label: "Samples", value: 2, unit: "samples" }],
+      charts: [{ type: "scatter", title: "PCoA", data: [{ label: "S1", x: -0.2, y: 0.1 }] }],
+      private_ref: "must-not-escape"
+    } },
+    owner: "must-not-escape"
+  }), "tool");
+  assert.equal(parsed.tool.visualization.kind, "microbiome_result");
+  assert.equal(parsed.tool.visualization.charts[0].data[0].x, -0.2);
+  assert.equal(JSON.stringify(parsed).includes("must-not-escape"), false);
+  const rejected = parseAssistantSsePayload(JSON.stringify({
+    tool_id: "sequence-stats.profile", status: "ok",
+    result_card: { visualization: { kind: "sequence_profile", charts: [
+      { type: "bar", title: "Unsafe", data: [{ label: "record", value: "url(javascript:bad)" }] }
+    ] } }
+  }), "tool");
+  assert.equal(rejected.tool.visualization, undefined);
+});
+
 test("keeps [DONE] and malformed JSON out of the conversation", () => {
   assert.deepEqual(parseAssistantSsePayload("[DONE]"), { type: "done" });
   assert.deepEqual(parseAssistantSsePayload("{not valid json"), { type: "ignore" });
@@ -116,7 +139,7 @@ test("Research Assistant page and module graph use versioned URLs to reject stal
 });
 
 test("Research Assistant explains executable chat tools and page-only approval gates", () => {
-  assert.match(researchPage, /What chat can actually do/);
+  assert.match(researchPage, /Connected bioinformatics toolkit/);
   assert.match(researchPage, /DNA\/protein FASTA validation and profiling/);
   assert.match(researchPage, /never submits a Galaxy job/);
   assert.match(researchPage, /16s\.html/);
