@@ -328,12 +328,11 @@ function toolCallId(call, index) {
   return safeString(call.id, 200) || `local_tool_call_${index}`;
 }
 
-export function requiresSequenceToolCall(messages) {
-  const latestUser = [...messages].reverse().find((item) => item?.role === "user");
-  const request = typeof latestUser?.content === "string" ? latestUser.content : "";
-  const hasFastaRecord = /(?:^|\n)\s*>[^\r\n]+\r?\n[ \t]*[A-Za-z*.-]+/i.test(request);
-  const hasExplicitType = /\b(dna|nucleotide|protein|amino[- ]acid)\b/i.test(request);
-  const asksForWork = /\b(validate|validation|profile|profiling|analyse|analyze|analysis|calculate|compute|statistics|stats|n50|sequence length|gc(?: content| percentage|%)?)\b/i.test(request);
+export function requiresSequenceToolCall(request) {
+  const text = typeof request === "string" ? request : "";
+  const hasFastaRecord = /(?:^|\n)\s*>[^\r\n]+\r?\n[ \t]*[A-Za-z*.-]+/i.test(text);
+  const hasExplicitType = /\b(dna|nucleotide|protein|amino[- ]acid)\b/i.test(text);
+  const asksForWork = /\b(validate|validation|profile|profiling|analyse|analyze|analysis|calculate|compute|statistics|stats|n50|sequence length|gc(?: content| percentage|%)?)\b/i.test(text);
   return hasFastaRecord && hasExplicitType && asksForWork;
 }
 
@@ -342,10 +341,10 @@ export function requiresSequenceToolCall(messages) {
 // A clearly typed pasted FASTA plus an explicit analysis request is not
 // allowed to degrade into prose-only chat: at least one declared tool must
 // be selected. Ambiguous or non-computational questions remain tool_choice=auto.
-async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink }) {
+async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink, mustUseTool = false }) {
   const definitions = getAssistantToolDefinitions();
   const toolChoice = definitions.length
-    ? (requiresSequenceToolCall(messages) ? "required" : "auto")
+    ? (mustUseTool ? "required" : "auto")
     : undefined;
   const toolActivity = [];
   const states = [];
@@ -588,6 +587,9 @@ export async function onChat(context) {
   if (payload.message.length > MAX_MESSAGE_CHARS) {
     return typedError(`message is too long (${MAX_MESSAGE_CHARS} character limit).`, 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
   }
+  // Classify explicit FASTA intent before safeString deliberately replaces
+  // control characters/newlines in all model-bound user text.
+  const mustUseTool = requiresSequenceToolCall(payload.message);
   const message = safeString(payload.message, MAX_MESSAGE_CHARS);
   if (!message) {
     return typedError("message must be non-empty text.", 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
@@ -655,7 +657,7 @@ export async function onChat(context) {
 
   if (useStream) {
     return streamResponse(request, async (sink) => {
-      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink });
+      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, mustUseTool });
       if (!out.meta_sent) sink.meta({ model: out.model });
       // Exactly one terminator for the whole loop. If upstream sent [DONE]
       // this relays it; otherwise it is a protocol terminator only — no text
@@ -665,7 +667,7 @@ export async function onChat(context) {
   }
 
   try {
-    const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: false, sink: null });
+    const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: false, sink: null, mustUseTool });
     return jsonResponse(chatPayload(out, conversationId), 200, request);
   } catch (caught) {
     const classified = classifyError(caught);
