@@ -84,7 +84,7 @@ function findRawSequenceLines(text) {
         continue;
       }
     }
-    const nucleotide = DNA_LINE.test(line) && line.length >= (hasSequenceIntent ? 8 : 12);
+    const nucleotide = DNA_LINE.test(line) && line.length >= (hasSequenceIntent ? 4 : 12);
     const protein = PROTEIN_LINE.test(line) && line.length >= (hasSequenceIntent ? 16 : 28);
     if (nucleotide || protein) ranges.push({ start: index, end: index + 1 });
   }
