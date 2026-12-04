@@ -460,6 +460,27 @@ test("supported chat requests select one exact, registered Worker tool", () => {
   assert.equal(requiredAssistantTool("Hi, explain FASTA format."), null);
 });
 
+test("stored InterPro domain-detail requests select the exact Worker feature lookup", () => {
+  assert.equal(requiredAssistantTool(
+    "Explain the stored protein result job_0123456789abcdef and show domain coordinates for IPR000001"
+  ), "protein.get_domain_details");
+});
+
+test("every chat request receives the live site capability catalogue", async () => {
+  const { calls, fetchImpl } = modelFetch(completion({ text: "I can explain the registered tools and workflows." }));
+  const response = await onChat(post(JSON.stringify({ message: "What bioinformatics tools are connected to this site?" }), env(fetchImpl)));
+  assert.equal(response.status, 200);
+  const chatCall = calls.find((item) => item.url.endsWith("/chat/completions"));
+  assert.ok(chatCall, "the mocked provider chat call should be made");
+  const requestBody = JSON.parse(chatCall.init.body);
+  const catalogMessage = requestBody.messages.find((item) =>
+    item.role === "system" && item.content.includes("LIVE SITE CAPABILITY CATALOG"));
+  assert.ok(catalogMessage);
+  assert.match(catalogMessage.content, /sequence-stats.profile/);
+  assert.match(catalogMessage.content, /msa-phylogenetics/);
+  assert.match(catalogMessage.content, /approval_handoff/);
+});
+
 test("supported DNA FASTA request fails closed when the model ignores the required tool", async () => {
   const request = "Profile this DNA FASTA and report its real statistics:\n" + FASTA;
   const { calls, fetchImpl } = modelFetch(completion({ text: "A prose-only answer without running a tool." }));
