@@ -4,6 +4,11 @@ on:
   push:
   pull_request:
 
+# Prevent two rapid pushes from racing staging deployments. The newest run owns staging.
+concurrency:
+  group: smart-bioinformatics-toolkit-staging-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   python-tests:
     runs-on: ubuntu-latest
