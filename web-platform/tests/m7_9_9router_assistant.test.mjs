@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { onStatus, onChat, MAX_TOOL_ITERATIONS } from "../functions/api/assistant/index.js";
+import { onStatus, onChat, MAX_TOOL_ITERATIONS, requiresSequenceToolCall } from "../functions/api/assistant/index.js";
 import { executeTool, getAssistantToolDefinitions } from "../functions/api/assistant/tools.js";
 import { createFetch } from "../worker.js";
 import { humanSession, humanHeaders } from "./helpers/human-session.js";
@@ -440,6 +440,12 @@ test("a pasted FASTA is profiled by the real Worker function without a fabricate
   assert.equal(result.result_card.counts.valid_records, 1);
   assert.ok(result.output.statistics);
   assert.equal(Object.hasOwn(result, "dataset_id"), false);
+});
+
+test("explicitly typed inline FASTA analysis is classified as requiring a Worker tool", () => {
+  const request = "Profile this DNA FASTA and report its real statistics:\n" + FASTA;
+  assert.equal(requiresSequenceToolCall([{ role: "user", content: request }]), true);
+  assert.equal(requiresSequenceToolCall([{ role: "user", content: "Hi, explain FASTA format." }]), false);
 });
 
 test("chat automatically executes a supported pasted-FASTA profile request", async () => {
