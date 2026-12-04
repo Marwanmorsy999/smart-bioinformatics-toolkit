@@ -79,22 +79,50 @@ jobs:
       - name: Verify deployed application and Research Assistant assets
         run: |
           BASE_URL="https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev"
+
           curl --fail --silent --show-error --retry 5 --retry-delay 3 "$BASE_URL/" -o "$RUNNER_TEMP/staging-index.html"
-          grep -q 'Smart Bioinformatics AI' "$RUNNER_TEMP/staging-index.html"
+          if grep -q 'Smart Bioinformatics AI' "$RUNNER_TEMP/staging-index.html"; then
+            echo "PASS: staging homepage"
+          else
+            echo "::error::Staging homepage marker missing"
+            head -c 800 "$RUNNER_TEMP/staging-index.html"
+            exit 1
+          fi
 
-          curl --fail --silent --show-error --header "Cache-Control: no-cache" "$BASE_URL/research-assistant.html" -o "$RUNNER_TEMP/staging-research-assistant.html"
-          grep -q 'What chat can actually do' "$RUNNER_TEMP/staging-research-assistant.html"
-          grep -q 'js/research-assistant.js?v=ra-tools-20261204-1' "$RUNNER_TEMP/staging-research-assistant.html"
+          # Request revalidation and verify the page and versioned browser modules.
+          curl --fail --silent --show-error --retry 3 --retry-delay 2 --header "Cache-Control: no-cache" "$BASE_URL/research-assistant.html" -o "$RUNNER_TEMP/staging-research-assistant.html"
+          if grep -q 'What chat can actually do' "$RUNNER_TEMP/staging-research-assistant.html"; then
+            echo "PASS: Research Assistant capability guide"
+          else
+            echo "::error::Research Assistant capability marker missing"
+            head -c 1400 "$RUNNER_TEMP/staging-research-assistant.html"
+            exit 1
+          fi
+          if grep -q 'js/research-assistant.js?v=ra-tools-20261204-1' "$RUNNER_TEMP/staging-research-assistant.html"; then
+            echo "PASS: versioned Research Assistant controller reference"
+          else
+            echo "::error::Research Assistant controller reference is stale"
+            grep -n 'research-assistant.js' "$RUNNER_TEMP/staging-research-assistant.html" || true
+            exit 1
+          fi
 
-          curl --fail --silent --show-error --header "Cache-Control: no-cache" "$BASE_URL/js/research-assistant.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-research-assistant.js"
-          grep -q 'chatHistoryForRequest' "$RUNNER_TEMP/staging-research-assistant.js"
-          grep -q 'renderToolActivity' "$RUNNER_TEMP/staging-research-assistant.js"
+          curl --fail --silent --show-error --retry 3 --retry-delay 2 --header "Cache-Control: no-cache" "$BASE_URL/js/research-assistant.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-research-assistant.js"
+          if grep -q 'chatHistoryForRequest' "$RUNNER_TEMP/staging-research-assistant.js" && grep -q 'renderToolActivity' "$RUNNER_TEMP/staging-research-assistant.js"; then
+            echo "PASS: versioned controller includes conversation context and tool activity"
+          else
+            echo "::error::Research Assistant controller asset is stale"
+            grep -n 'chatHistoryForRequest\|renderToolActivity' "$RUNNER_TEMP/staging-research-assistant.js" || true
+            exit 1
+          fi
 
-          curl --fail --silent --show-error --header "Cache-Control: no-cache" "$BASE_URL/js/assistant-sse.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-assistant-sse.js"
-          grep -q 'eventName === "tool"' "$RUNNER_TEMP/staging-assistant-sse.js"
-
-          # Fetch the page and versioned modules with an explicit revalidation
-          # request; verify the served content, not a provider-specific header.
+          curl --fail --silent --show-error --retry 3 --retry-delay 2 --header "Cache-Control: no-cache" "$BASE_URL/js/assistant-sse.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-assistant-sse.js"
+          if grep -q 'eventName === "tool"' "$RUNNER_TEMP/staging-assistant-sse.js"; then
+            echo "PASS: versioned SSE parser exposes safe tool events"
+          else
+            echo "::error::Research Assistant SSE parser asset is stale"
+            grep -n 'eventName' "$RUNNER_TEMP/staging-assistant-sse.js" || true
+            exit 1
+          fi
       - name: Record actual staging deployment
         working-directory: web-platform
         run: |
