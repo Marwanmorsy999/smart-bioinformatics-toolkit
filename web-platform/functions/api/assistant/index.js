@@ -352,9 +352,6 @@ export function requiresSequenceToolCall(request) {
 // be selected. Ambiguous or non-computational questions remain tool_choice=auto.
 async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink, mustUseTool = false }) {
   const definitions = getAssistantToolDefinitions();
-  const toolChoice = definitions.length
-    ? (mustUseTool ? "required" : "auto")
-    : undefined;
   const toolActivity = [];
   const states = [];
   let usage;
@@ -366,6 +363,11 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
   let metaSent = false;
 
   for (let iteration = 0; iteration < MAX_TOOL_ITERATIONS; iteration += 1) {
+    // Force a tool only for the first round of a clearly supported request.
+    // Once its real result is returned, the model must be free to explain it.
+    const toolChoice = definitions.length
+      ? (mustUseTool && iteration === 0 ? "required" : "auto")
+      : undefined;
     const request = { messages, tools: definitions, tool_choice: toolChoice };
     let round;
     if (useStream) {
