@@ -331,9 +331,9 @@ function toolCallId(call, index) {
 function requiresSequenceToolCall(messages) {
   const latestUser = [...messages].reverse().find((item) => item?.role === "user");
   const request = typeof latestUser?.content === "string" ? latestUser.content : "";
-  const hasFastaRecord = /^\\s*>[^\\r\\n]+\\r?\\n[ \\t]*[A-Za-z*.-]+/m.test(request);
-  const hasExplicitType = /\\b(dna|nucleotide|protein|amino[- ]acid)\\b/i.test(request);
-  const asksForWork = /\\b(validate|validation|profile|profiling|analyse|analyze|analysis|calculate|compute|statistics|stats|n50|sequence length|gc%)\\b/i.test(request);
+  const hasFastaRecord = /^\s*>[^\r\n]+\r?\n[ \t]*[A-Za-z*.-]+/m.test(request);
+  const hasExplicitType = /\b(dna|nucleotide|protein|amino[- ]acid)\b/i.test(request);
+  const asksForWork = /\b(validate|validation|profile|profiling|analyse|analyze|analysis|calculate|compute|statistics|stats|n50|sequence length|gc%)\b/i.test(request);
   return hasFastaRecord && hasExplicitType && asksForWork;
 }
 
