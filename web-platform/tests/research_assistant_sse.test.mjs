@@ -87,6 +87,6 @@ test("Research Assistant page and stream modules bypass stale browser and edge c
     "/js/assistant-sse.js",
     "/js/provider-status.js"
   ]) {
-    assert.ok(headers.includes(asset + "\\n  Cache-Control: no-store"), asset + " must be no-store");
+    assert.ok(headers.includes(asset + "\n  Cache-Control: no-store"), asset + " must be no-store");
   }
 });
