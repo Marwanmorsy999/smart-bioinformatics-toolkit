@@ -131,9 +131,15 @@ export async function executeMicrobiomeTool(name, args, deps = {}) {
         modelResult.is_demo = result.is_demo === true || access.demo === true;
         // `execution_mode` (real/mock) is preserved when stored; nothing invented.
       }
+      const publicDemo = modelResult?.is_demo === true;
       return envelope(tool, { result: modelResult, reason },
-        { basis: "stored_microbiome_run", status: result ? "ok" : "unavailable",
-          summary: result ? `Stored microbiome result ${args.run_id} read from AI D1.` : (reason ?? "No stored result."),
+        { basis: publicDemo ? "allowlisted_public_demo_stored_microbiome_run" : "owner_authorized_stored_microbiome_run",
+          status: result ? "ok" : "unavailable",
+          summary: result
+            ? (publicDemo
+              ? `Allowlisted public demo result ${args.run_id} read from AI D1; stored output only, no new execution.`
+              : `Owner-authorized stored microbiome result ${args.run_id} read from AI D1.`)
+            : (reason ?? "No stored result."),
           visualization: modelResult ? buildMicrobiomeResultVisualization(modelResult) : null });
     }
     if ((name === "microbiome.annotate" || name === "microbiome.run") && args.action === "run") {
