@@ -13,6 +13,7 @@ import { inferenceAllowed, ZERO_COST_REASON, ZERO_COST_MESSAGE } from "../../../
 import { getAssistantToolDefinitions, executeTool } from "./tools.js";
 import { createVerifiedToolContext } from "./_tool-security.js";
 import { loadChatProjectContextText } from "./_chat-context.js";
+import { buildAssistantCapabilityContext } from "./_capabilities.js";
 import { isAuthUnconfigured, requireHumanPrincipal } from "../auth/_lib.js";
 
 export const ASSISTANT_SYSTEM_INSTRUCTION = `You are S Bio Assistant, a guidance assistant for Smart Bioinformatics AI.
@@ -712,6 +713,7 @@ export async function onChat(context) {
 
   const messages = [
     { role: "system", content: `${ASSISTANT_SYSTEM_INSTRUCTION}\n\n${TOOL_USE_GUIDANCE}` },
+    { role: "system", content: buildAssistantCapabilityContext() },
     ...history,
     { role: "user", content: message }
   ];
