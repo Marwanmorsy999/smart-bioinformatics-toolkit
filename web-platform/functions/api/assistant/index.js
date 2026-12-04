@@ -350,7 +350,7 @@ export function requiredAssistantTool(request) {
   if (!text) return null;
 
   const hasFasta = FASTA_RECORD_PATTERN.test(text);
-  const hasAction = RESEARCH_ACTION_PATTERN.test(text);
+  const hasAction = RESEARCH_ACTION_PATTERN.test(text) || PROTEIN_ANNOTATION_PATTERN.test(text);
   const proteinIntent = /\b(protein|amino[- ]acid|uniprot|interpro)\b/i.test(text);
   const dnaIntent = /\b(dna|nucleotide)\b/i.test(text);
   const accession = /\b(?:uniprot(?:\s+accession)?|protein accession|accession)\s*[:#=]?\s*([A-Z0-9]{6,10}(?:-\d+)?)\b/i.exec(text)?.[1] ?? null;
