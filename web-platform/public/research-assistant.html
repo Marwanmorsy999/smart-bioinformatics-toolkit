@@ -177,7 +177,7 @@
                 <li><strong>DNA/protein FASTA validation and profiling.</strong> Paste the sequence and ask for validation or statistics. These bounded calculations run in the Worker; they do not create a dataset.</li>
                 <li><strong>Protein input validation.</strong> A pasted protein FASTA or UniProt accession can be checked. Asking for precomputed InterPro evidence can create a stored protein-run record; that is not an executed InterProScan job.</li>
                 <li><strong>Existing result reads.</strong> A genuine stored protein or microbiome run can be read only after the server verifies that the signed-in researcher owns it.</li>
-                <li><strong>16S input checks and plan review.</strong> The chat can validate supplied inputs or review the live-discovered plan. Plan review does not submit a Galaxy job.</li>
+                <li><strong>Small 16S input checks and plan review.</strong> FASTQ/metadata snippets can be validated only when all required text fits the 4,000-character chat limit. Full-size reads belong in the <a href="microbiome.html">Microbiome workflow</a>. Chat can review a live-discovered plan, but never submits a Galaxy job.</li>
               </ul>
             </section>
             <section>
