@@ -20,6 +20,64 @@ function message(value, fallback) {
   return typeof value === "string" && value ? value.slice(0, 500) : fallback;
 }
 
+/**
+ * Compact model-facing projection for a stored microbiome result.
+ *
+ * The browser visualization is built separately from the minimized stored
+ * result and remains chart-ready. The model receives only the fields needed
+ * for a bounded explanation: observed counts, diversity sample summaries,
+ * distance metric, PCoA axis variances, taxonomy assignment count and
+ * integrity flags. Full coordinates, distance matrices, taxonomy maps,
+ * per-feature observations and exports are not sent back to 9Router.
+ */
+export function buildMicrobiomeModelSummary(result) {
+  if (!result || typeof result !== "object") return null;
+  const alphaSamples = Array.isArray(result.alpha?.samples) ? result.alpha.samples : [];
+  const betaSamples = Array.isArray(result.beta?.samples) ? result.beta.samples : [];
+  const axes = Array.isArray(result.pcoa?.axes)
+    ? result.pcoa.axes.filter((axis) => typeof axis === "string").slice(0, 3) : [];
+  const storedVariance = result.pcoa?.variance_explained ?? {};
+  const variance = Object.fromEntries(axes
+    .filter((axis) => Number.isFinite(storedVariance[axis]))
+    .map((axis) => [axis, storedVariance[axis]]));
+  const byFeature = result.taxonomy?.by_feature;
+  const taxonomyAssignments = byFeature && typeof byFeature === "object" && !Array.isArray(byFeature)
+    ? Object.keys(byFeature).length : null;
+  const alphaValues = alphaSamples.slice(0, 6).filter((sample) =>
+    sample && typeof sample.sample_id === "string" && Number.isFinite(sample.shannon))
+    .map((sample) => ({ sample_id: sample.sample_id.slice(0, 72), shannon: sample.shannon }));
+  const integrity = result.integrity ?? {};
+  return {
+    run_id: typeof result.run_id === "string" ? result.run_id : null,
+    status: typeof result.status === "string" ? result.status
+      : (typeof result.state === "string" ? result.state : null),
+    is_demo: result.is_demo === true,
+    execution_mode: typeof result.execution_mode === "string" ? result.execution_mode : null,
+    source: "stored_result",
+    new_execution: false,
+    asv: {
+      feature_count: Number.isFinite(result.asv?.feature_count) ? result.asv.feature_count : null,
+      sample_count: Number.isFinite(result.asv?.sample_count) ? result.asv.sample_count : null,
+      total_assignable_reads: Number.isFinite(result.asv?.total_assignable_reads)
+        ? result.asv.total_assignable_reads : null
+    },
+    alpha: { metric: "Shannon", sample_count: alphaSamples.length, sample_values: alphaValues },
+    beta: {
+      metric: typeof result.beta?.metric === "string" ? result.beta.metric : null,
+      sample_count: betaSamples.length
+    },
+    pcoa: { axes, variance_explained: variance },
+    taxonomy: { assignment_count: taxonomyAssignments },
+    integrity: {
+      valid: integrity.valid === true,
+      error_count: Array.isArray(integrity.errors) ? integrity.errors.length : null,
+      warning_count: Array.isArray(integrity.warnings) ? integrity.warnings.length : null
+    },
+    limitations: (Array.isArray(result.limitations) ? result.limitations : [])
+      .filter((item) => typeof item === "string").slice(0, 6).map((item) => item.slice(0, 200))
+  };
+}
+
 function parameters(tool) {
   return {
     type: "object", additionalProperties: false,
@@ -132,7 +190,8 @@ export async function executeMicrobiomeTool(name, args, deps = {}) {
         // `execution_mode` (real/mock) is preserved when stored; nothing invented.
       }
       const publicDemo = modelResult?.is_demo === true;
-      return envelope(tool, { result: modelResult, reason },
+      const modelSummary = modelResult ? buildMicrobiomeModelSummary(modelResult) : null;
+      return envelope(tool, { result: modelSummary, reason },
         { basis: publicDemo ? "allowlisted_public_demo_stored_microbiome_run" : "owner_authorized_stored_microbiome_run",
           status: result ? "ok" : "unavailable",
           summary: result
