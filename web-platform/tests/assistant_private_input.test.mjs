@@ -57,7 +57,7 @@ test("private tool summaries retain only bounded measurements, never identifiers
     tool_id: "sequence-stats.profile",
     result_card: {
       status: "valid",
-      summary: "1 of 1 record valid.",
+      summary: "private_sample ACGTACGTACGT private-digest",
       counts: { total_records: 1, valid_records: 1, invalid_records: 0 },
       statistics: { total_length: 12, gc_percent_mean: 50 },
       records: [{ id: "private_sample", sequence: "ACGTACGTACGT", md5: "private-digest" }]
