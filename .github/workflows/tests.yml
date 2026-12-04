@@ -130,26 +130,26 @@ jobs:
 
           # Read cache-busted asset URLs from the deployed HTML/module graph instead of
           # hard-coding a version string that becomes stale on the next assistant change.
-          CONTROLLER_ASSET="$(grep -oE 'js/research-assistant\\.js\\?v=[^"]+' "$RUNNER_TEMP/staging-research-assistant.html" | head -n 1)"
+          CONTROLLER_ASSET="$(grep -oE 'js/research-assistant\.js\?v=[^"]+' "$RUNNER_TEMP/staging-research-assistant.html" | head -n 1)"
           if [ -z "$CONTROLLER_ASSET" ]; then
             echo "::error::Research Assistant controller reference missing"
             exit 1
           fi
           curl --fail --silent --show-error --retry 3 --retry-delay 2 --header "Cache-Control: no-cache, no-store" --header "If-None-Match:" --header "If-Modified-Since:" "$BASE_URL/$CONTROLLER_ASSET" -o "$RUNNER_TEMP/staging-research-assistant.js"
           echo "Research Assistant controller bytes: $(wc -c < "$RUNNER_TEMP/staging-research-assistant.js")"
-          if grep -q 'chatHistoryForRequest' "$RUNNER_TEMP/staging-research-assistant.js" \\
-              && grep -q 'renderToolActivity' "$RUNNER_TEMP/staging-research-assistant.js" \\
-              && grep -q 'loadToolLibrary' "$RUNNER_TEMP/staging-research-assistant.js" \\
-              && grep -q '/api/tools/catalog' "$RUNNER_TEMP/staging-research-assistant.js" \\
+          if grep -q 'chatHistoryForRequest' "$RUNNER_TEMP/staging-research-assistant.js" \
+              && grep -q 'renderToolActivity' "$RUNNER_TEMP/staging-research-assistant.js" \
+              && grep -q 'loadToolLibrary' "$RUNNER_TEMP/staging-research-assistant.js" \
+              && grep -q '/api/tools/catalog' "$RUNNER_TEMP/staging-research-assistant.js" \
               && grep -q 'renderAssistantVisualization' "$RUNNER_TEMP/staging-research-assistant.js"; then
             echo "PASS: controller contains conversation context, tool activity, live catalogue and scientific chart rendering"
           else
             echo "::error::Research Assistant controller is missing a required live feature"
-            grep -n 'chatHistoryForRequest\\|renderToolActivity\\|loadToolLibrary\\|api/tools/catalog\\|renderAssistantVisualization' "$RUNNER_TEMP/staging-research-assistant.js" || true
+            grep -n 'chatHistoryForRequest\|renderToolActivity\|loadToolLibrary\|api/tools/catalog\|renderAssistantVisualization' "$RUNNER_TEMP/staging-research-assistant.js" || true
             exit 1
           fi
 
-          SSE_ASSET="$(grep -oE 'assistant-sse\\.js\\?v=[^"]+' "$RUNNER_TEMP/staging-research-assistant.js" | head -n 1)"
+          SSE_ASSET="$(grep -oE 'assistant-sse\.js\?v=[^"]+' "$RUNNER_TEMP/staging-research-assistant.js" | head -n 1)"
           if [ -z "$SSE_ASSET" ]; then
             echo "::error::Versioned assistant SSE parser import missing"
             exit 1
@@ -160,11 +160,11 @@ jobs:
             echo "PASS: deployed SSE parser exposes bounded scientific visualization events"
           else
             echo "::error::Research Assistant SSE parser asset is stale or incomplete"
-            grep -n 'eventName\\|sanitizeVisualization' "$RUNNER_TEMP/staging-assistant-sse.js" || true
+            grep -n 'eventName\|sanitizeVisualization' "$RUNNER_TEMP/staging-assistant-sse.js" || true
             exit 1
           fi
 
-          VISUALIZATION_ASSET="$(grep -oE 'assistant-visualizations\\.js\\?v=[^"]+' "$RUNNER_TEMP/staging-research-assistant.js" | head -n 1)"
+          VISUALIZATION_ASSET="$(grep -oE 'assistant-visualizations\.js\?v=[^"]+' "$RUNNER_TEMP/staging-research-assistant.js" | head -n 1)"
           if [ -z "$VISUALIZATION_ASSET" ]; then
             echo "::error::Versioned scientific visualization module import missing"
             exit 1
@@ -175,7 +175,7 @@ jobs:
             echo "PASS: deployed scientific visualization module includes the renderer and heatmap support"
           else
             echo "::error::Scientific visualization module is stale or incomplete"
-            grep -n 'renderAssistantVisualization\\|heatmap' "$RUNNER_TEMP/staging-assistant-visualizations.js" || true
+            grep -n 'renderAssistantVisualization\|heatmap' "$RUNNER_TEMP/staging-assistant-visualizations.js" || true
             exit 1
           fi
       - name: Record actual staging deployment
