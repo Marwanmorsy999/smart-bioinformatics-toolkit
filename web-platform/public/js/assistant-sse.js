@@ -15,6 +15,48 @@ function safeErrorMessage(value) {
   return safeText(value, 300) || "The model provider returned an error.";
 }
 
+function finiteNumber(value, limit = 1e15) {
+  return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= limit;
+}
+
+function sanitizeVisualization(input) {
+  const kinds = ["sequence_profile", "protein_validation", "protein_annotation", "microbiome_result"];
+  if (!input || typeof input !== "object" || !kinds.includes(input.kind)) return null;
+  const metrics = (Array.isArray(input.metrics) ? input.metrics : []).slice(0, 4)
+    .filter((item) => item && typeof item.label === "string" && finiteNumber(item.value))
+    .map((item) => ({ label: safeText(item.label, 60), value: item.value, unit: safeText(item.unit, 18) }));
+  const charts = [];
+  for (const chart of (Array.isArray(input.charts) ? input.charts : []).slice(0, 4)) {
+    if (!chart || typeof chart !== "object") continue;
+    const title = safeText(chart.title, 100);
+    if (!title) continue;
+    if (chart.type === "bar" || chart.type === "donut") {
+      const count = chart.type === "donut" ? 8 : 18;
+      const data = (Array.isArray(chart.data) ? chart.data : []).slice(0, count)
+        .filter((item) => item && typeof item.label === "string" && finiteNumber(item.value) && item.value >= 0)
+        .map((item) => ({ label: safeText(item.label, 72), value: item.value }));
+      if (data.length) charts.push({ type: chart.type, title, unit: safeText(chart.unit, 18), data });
+    } else if (chart.type === "scatter") {
+      const data = (Array.isArray(chart.data) ? chart.data : []).slice(0, 24)
+        .filter((item) => item && typeof item.label === "string" && finiteNumber(item.x, 1e12) && finiteNumber(item.y, 1e12))
+        .map((item) => ({ label: safeText(item.label, 72), x: item.x, y: item.y }));
+      if (data.length) charts.push({ type: "scatter", title, x_label: safeText(chart.x_label, 100),
+        y_label: safeText(chart.y_label, 100), data });
+    } else if (chart.type === "heatmap") {
+      const labels = (Array.isArray(chart.labels) ? chart.labels : []).slice(0, 12)
+        .filter((value) => typeof value === "string").map((value) => safeText(value, 72));
+      const matrix = (Array.isArray(chart.matrix) ? chart.matrix : []).slice(0, 12)
+        .map((row) => Array.isArray(row) ? row.slice(0, 12) : []);
+      const valid = labels.length > 1 && matrix.length === labels.length
+        && matrix.every((row) => row.length === labels.length && row.every((value) => finiteNumber(value, 1) && value >= 0 && value <= 1));
+      if (valid) charts.push({ type: "heatmap", title, labels, matrix, note: safeText(chart.note, 180) });
+    }
+  }
+  if (!metrics.length && !charts.length) return null;
+  return { version: 1, kind: input.kind, title: safeText(input.title, 100),
+    subtitle: safeText(input.subtitle, 180), metrics, charts, note: safeText(input.note, 260) };
+}
+
 /**
  * @param {string} payload The joined SSE data field(s), excluding "data:".
  * @param {string} eventName The SSE event name ("message", "meta", "tool", "error").
@@ -58,16 +100,16 @@ export function parseAssistantSsePayload(payload, eventName = "message") {
     if (!/^[a-z0-9][a-z0-9_.-]{0,119}$/i.test(toolId)) return { type: "ignore" };
     const status = data?.status === "ok" ? "ok" : data?.status === "error" ? "error" : "";
     if (!status) return { type: "ignore" };
-    return {
-      type: "tool",
-      tool: {
-        tool_id: toolId,
-        status,
-        execution_location: data?.execution_location === "worker" ? "worker" : "unreported",
-        summary: safeText(data?.result_card?.summary, 240),
-        error: status === "error" ? safeErrorMessage(data?.error?.message) : ""
-      }
+    const tool = {
+      tool_id: toolId,
+      status,
+      execution_location: data?.execution_location === "worker" ? "worker" : "unreported",
+      summary: safeText(data?.result_card?.summary, 240),
+      error: status === "error" ? safeErrorMessage(data?.error?.message) : ""
     };
+    const visualization = sanitizeVisualization(data?.result_card?.visualization);
+    if (visualization) tool.visualization = visualization;
+    return { type: "tool", tool };
   }
 
   // OpenAI-compatible streaming response: this is the actual provider format.
