@@ -534,17 +534,16 @@ test("explicitly typed inline FASTA analysis is classified as requiring a Worker
   assert.equal(requiresSequenceToolCall("Hi, explain FASTA format."), false);
 });
 
-test("conversation history FASTA is redacted before model inference", async () => {
+test("conversation history FASTA is redacted without disabling safe tools for the new turn", async () => {
   const priorFasta = ">history_private_sample\nGGCCTTAAGGCCTTAA";
-  const { calls, fetchImpl } = modelFetch(completion({ text: "I can help interpret the prior sample after local analysis." }));
+  const { calls, fetchImpl } = modelFetch(completion({ text: "I can help interpret the previous result if its verified measurements are available." }));
   const response = await onChat(post(JSON.stringify({
     message: "Can you explain what I provided earlier?",
     history: [{ role: "user", content: "Please keep this sequence in mind:\n" + priorFasta }]
   }), env(fetchImpl)));
   assert.equal(response.status, 200);
   const firstRequest = JSON.parse(calls[0].init.body);
-  assert.equal(firstRequest.tools?.length ?? 0, 0, "private-input turns must not expose provider-callable functions");
-  assert.equal(firstRequest.tool_choice, undefined);
+  assert.ok(firstRequest.tools?.length > 0, "safe tools must remain available to this new request");
   const providerMessages = JSON.stringify(firstRequest.messages);
   assert.equal(providerMessages.includes(priorFasta), false);
   assert.equal(providerMessages.includes("history_private_sample"), false);
