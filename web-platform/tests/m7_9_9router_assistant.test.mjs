@@ -444,8 +444,8 @@ test("a pasted FASTA is profiled by the real Worker function without a fabricate
 
 test("explicitly typed inline FASTA analysis is classified as requiring a Worker tool", () => {
   const request = "Profile this DNA FASTA and report its real statistics:\n" + FASTA;
-  assert.equal(requiresSequenceToolCall([{ role: "user", content: request }]), true);
-  assert.equal(requiresSequenceToolCall([{ role: "user", content: "Hi, explain FASTA format." }]), false);
+  assert.equal(requiresSequenceToolCall(request), true);
+  assert.equal(requiresSequenceToolCall("Hi, explain FASTA format."), false);
 });
 
 test("chat automatically executes a supported pasted-FASTA profile request", async () => {
