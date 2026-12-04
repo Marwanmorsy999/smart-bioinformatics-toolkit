@@ -117,6 +117,13 @@ test("unsupported or approval-gated private inputs are redacted without an execu
   assert.doesNotMatch(prepared.message, /P_PRIVATE|MEEPQSDPSVEPPLSQETFSD/);
 });
 
+test("redacts short unlabelled nucleotide lines when sequence intent is explicit", () => {
+  const input = "Please inspect this DNA sequence:\nACGT\nGGTA";
+  const redacted = redactBiologicalPayloads(input);
+  assert.doesNotMatch(redacted, /ACGT|GGTA/);
+  assert.match(redacted, /withheld from 9Router/);
+});
+
 test("redacts independent unlabelled sequences when labelled input sections are also present", () => {
   const mixed = [
     "Please inspect this additional sequence:",
