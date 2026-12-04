@@ -19,7 +19,7 @@ const researchBackend = read("../functions/api/assistant/research.js");
 // ----------------------------------------------------------------- imports
 
 test("imports pure provider-status helpers from ./provider-status.js", () => {
-  assert.match(js, /from "\.\/provider-status\.js"/);
+  assert.match(js, /from "\.\/provider-status\.js\?v=ra-sse-20261204-1"/);
   assert.match(js, /PROVIDER_STATUS/);
   assert.match(js, /classifyProviderStatus/);
   assert.match(js, /providerHelpText/);
