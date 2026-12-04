@@ -6,6 +6,8 @@ import { parseAssistantSsePayload } from "../public/js/assistant-sse.js";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const controller = read("../public/js/research-assistant.js");
+const researchPage = read("../public/research-assistant.html");
+const headers = read("../public/_headers");
 
 test("extracts only choices[0].delta.content from OpenAI-compatible chunks", () => {
   const frame = JSON.stringify({
@@ -64,7 +66,7 @@ test("returns a bounded sanitized error event, not its raw JSON frame", () => {
 });
 
 test("controller uses the parser and never displays unknown raw JSON frames", () => {
-  assert.match(controller, /from "\.\/assistant-sse\.js"/);
+  assert.match(controller, /from "\.\/assistant-sse\.js\?v=ra-sse-20261204-1"/);
   assert.match(controller, /parseAssistantSsePayload\(raw, kind\)/);
   assert.doesNotMatch(controller, /let displayed = raw/);
   assert.doesNotMatch(controller, /displayed = .*\? .* : raw/);
@@ -73,4 +75,18 @@ test("controller uses the parser and never displays unknown raw JSON frames", ()
 test("SSE reader normalizes CRLF and flushes a final unterminated frame", () => {
   assert.match(controller, /replace\(\/\\r\\n\/g, "\\n"\)/);
   assert.match(controller, /decoder\.decode\(\)/);
+});
+
+
+test("Research Assistant page and stream modules bypass stale browser and edge caches", () => {
+  assert.match(researchPage, /js\/research-assistant\.js\?v=ra-sse-20261204-1/);
+  assert.match(controller, /from "\.\/provider-status\.js\?v=ra-sse-20261204-1"/);
+  for (const asset of [
+    "/research-assistant.html",
+    "/js/research-assistant.js",
+    "/js/assistant-sse.js",
+    "/js/provider-status.js"
+  ]) {
+    assert.ok(headers.includes(asset + "\\n  Cache-Control: no-store"), asset + " must be no-store");
+  }
 });
