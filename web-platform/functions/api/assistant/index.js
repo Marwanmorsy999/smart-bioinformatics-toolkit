@@ -328,11 +328,25 @@ function toolCallId(call, index) {
   return safeString(call.id, 200) || `local_tool_call_${index}`;
 }
 
+function requiresSequenceToolCall(messages) {
+  const latestUser = [...messages].reverse().find((item) => item?.role === "user");
+  const request = typeof latestUser?.content === "string" ? latestUser.content : "";
+  const hasFastaRecord = /^\\s*>[^\\r\\n]+\\r?\\n[ \\t]*[A-Za-z*.-]+/m.test(request);
+  const hasExplicitType = /\\b(dna|nucleotide|protein|amino[- ]acid)\\b/i.test(request);
+  const asksForWork = /\\b(validate|validation|profile|profiling|analyse|analyze|analysis|calculate|compute|statistics|stats|n50|sequence length|gc%)\\b/i.test(request);
+  return hasFastaRecord && hasExplicitType && asksForWork;
+}
+
 // Shared by the JSON and SSE paths. Every tool result is a real Worker
 // computation; tool failure is reported to the model as data, never faked.
+// A clearly typed pasted FASTA plus an explicit analysis request is not
+// allowed to degrade into prose-only chat: at least one declared tool must
+// be selected. Ambiguous or non-computational questions remain tool_choice=auto.
 async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink }) {
   const definitions = getAssistantToolDefinitions();
-  const toolChoice = definitions.length ? "auto" : undefined;
+  const toolChoice = definitions.length
+    ? (requiresSequenceToolCall(messages) ? "required" : "auto")
+    : undefined;
   const toolActivity = [];
   const states = [];
   let usage;
