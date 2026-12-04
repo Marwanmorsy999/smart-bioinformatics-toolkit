@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { onStatus, onChat, MAX_TOOL_ITERATIONS, requiresSequenceToolCall } from "../functions/api/assistant/index.js";
+import { onStatus, onChat, MAX_TOOL_ITERATIONS, requiredAssistantTool, requiresSequenceToolCall } from "../functions/api/assistant/index.js";
 import { executeTool, getAssistantToolDefinitions } from "../functions/api/assistant/tools.js";
 import { createFetch } from "../worker.js";
 import { humanSession, humanHeaders } from "./helpers/human-session.js";
@@ -442,6 +442,60 @@ test("a pasted FASTA is profiled by the real Worker function without a fabricate
   assert.equal(Object.hasOwn(result, "dataset_id"), false);
 });
 
+test("supported chat requests select one exact, registered Worker tool", () => {
+  const dna = "Profile this DNA FASTA and report its real statistics:\n" + FASTA;
+  const validateDna = "Validate this DNA FASTA format:\n" + FASTA;
+  const protein = "Validate this protein FASTA:\n>P04637\nMEEPQSDPSVEPPLSQETFSDLWKLLPENNVLSPLPSQAMDDLMLSPDDIEQWFTEDPGP";
+  assert.equal(requiredAssistantTool(dna), "sequence-stats.profile");
+  assert.equal(requiredAssistantTool(validateDna), "sequence-stats.validate");
+  assert.equal(requiredAssistantTool(protein), "protein.validate");
+  assert.equal(requiredAssistantTool("Annotate this UniProt accession P04637 using precomputed InterPro evidence."), "protein.annotate");
+  assert.equal(requiredAssistantTool("Explain this stored protein result job_0123456789abcdef."), "protein.get_result");
+  assert.equal(requiredAssistantTool("Summarize this 16S microbiome result job_0123456789abcdef."), "microbiome.get_result");
+  const small16s = "Validate this 16S input:\nReads:\n@sample\nACGT\n+\n!!!!\nBarcodes:\n#SampleID\tBarcodeSequence\nsample\tAAAA\nMetadata:\n#SampleID\tGroup\nsample\tcase";
+  assert.equal(requiredAssistantTool(small16s), "microbiome.validate");
+  assert.equal(requiredAssistantTool("Review the 16S plan for public dataset: moving-pictures."), "microbiome.annotate");
+  assert.equal(requiredAssistantTool("Run BLASTN for this sequence."), null, "external BLAST stays on its approval page");
+  assert.equal(requiredAssistantTool("Build a phylogenetic tree."), null, "phylogenetics stays on its workflow page");
+  assert.equal(requiredAssistantTool("Hi, explain FASTA format."), null);
+});
+
+test("supported DNA FASTA request fails closed when the model ignores the required tool", async () => {
+  const request = "Profile this DNA FASTA and report its real statistics:\n" + FASTA;
+  const { calls, fetchImpl } = modelFetch(completion({ text: "A prose-only answer without running a tool." }));
+  const response = await onChat(post(JSON.stringify({ message: request }), env(fetchImpl)));
+  assert.equal(response.status, 502);
+  const firstRequest = JSON.parse(calls[0].init.body);
+  assert.deepEqual(firstRequest.tool_choice, { type: "function", function: { name: "sequence-stats.profile" } });
+  const body = await response.json();
+  assert.equal(body.reason, "required_tool_not_called");
+  assert.equal(body.generated, false);
+  assert.equal(Object.hasOwn(body, "reply"), false);
+  assert.match(body.error, /did not invoke the required Worker tool/i);
+});
+
+test("protein FASTA validation is routed to and executed by the real Worker tool", async () => {
+  const proteinFasta = ">P04637\nMEEPQSDPSVEPPLSQETFSDLWKLLPENNVLSPLPSQAMDDLMLSPDDIEQWFTEDPGP";
+  const call = { name: "protein.validate", args: { mode: "fasta", fasta_text: proteinFasta } };
+  const { calls, fetchImpl } = modelFetch([
+    completion({ toolCalls: [call] }),
+    completion({ text: "The Worker validated the supplied protein FASTA." })
+  ]);
+  const response = await onChat(post(JSON.stringify({
+    message: "Validate this protein FASTA:\n" + proteinFasta
+  }), env(fetchImpl)));
+  assert.equal(response.status, 200);
+  const firstRequest = JSON.parse(calls[0].init.body);
+  assert.deepEqual(firstRequest.tool_choice, { type: "function", function: { name: "protein.validate" } });
+  const body = await response.json();
+  assert.equal(body.tool_activity.length, 1);
+  assert.equal(body.tool_activity[0].tool_id, "protein.validate");
+  assert.equal(body.tool_activity[0].status, "ok");
+  assert.equal(body.iterations, 2);
+  const toolMessage = JSON.parse(JSON.parse(calls[1].init.body).messages.at(-1).content);
+  assert.equal(toolMessage.ok, true);
+  assert.equal(toolMessage.output.validation.valid, true);
+});
 test("explicitly typed inline FASTA analysis is classified as requiring a Worker tool", () => {
   const request = "Profile this DNA FASTA and report its real statistics:\n" + FASTA;
   assert.equal(requiresSequenceToolCall(request), true);
@@ -461,7 +515,7 @@ test("chat automatically executes a supported pasted-FASTA profile request", asy
   }), env(fetchImpl)));
   assert.equal(response.status, 200);
   const firstRequest = JSON.parse(calls[0].init.body);
-  assert.equal(firstRequest.tool_choice, "required");
+  assert.deepEqual(firstRequest.tool_choice, { type: "function", function: { name: "sequence-stats.profile" } });
   assert.equal(firstRequest.messages.at(-1).content.includes("\n"), true);
   const body = await response.json();
   assert.equal(body.reply, "The FASTA profile was computed from the pasted sequence.");
