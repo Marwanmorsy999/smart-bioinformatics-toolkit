@@ -447,6 +447,11 @@ test("15 public demo boundaries: stored is_demo=1 row grants only the literal de
   const demo = await executeTool("microbiome.get_result", { run_id: DEMO_RUN }, { env: f.envA, context: contextA });
   assert.equal(demo.ok, true);
   assert.equal(demo.output.result.synthetic_marker, SENTINEL.demo);
+  assert.match(demo.result_card.summary, /^Allowlisted public demo result /);
+  assert.match(demo.result_card.summary, /stored output only, no new execution/);
+  assert.equal(demo.result_card.visualization.subtitle,
+    "Allowlisted public demo · stored run output (no new execution)");
+  assert.equal(demo.provenance.basis, "allowlisted_public_demo_stored_microbiome_run");
   // The demo id is NOT a protein result.
   const proteinDemo = await executeTool("protein.get_result", { run_id: DEMO_RUN }, { env: f.envA, context: contextA });
   assert.equal(proteinDemo.ok, false);
