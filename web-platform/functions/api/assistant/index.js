@@ -11,6 +11,7 @@ import { createAdapter } from "../../../providers/ninerouter/index.js";
 // Server-authorized inference gate: verified zero-cost OR explicit paid authorization.
 import { inferenceAllowed, ZERO_COST_REASON, ZERO_COST_MESSAGE } from "../../../providers/ninerouter/zero-cost.js";
 import { getAssistantToolDefinitions, executeTool } from "./tools.js";
+import { preparePrivateToolInput, summarizePrivateToolResult, redactBiologicalPayloads } from "./_private-input.js";
 import { createVerifiedToolContext } from "./_tool-security.js";
 import { loadChatProjectContextText } from "./_chat-context.js";
 import { buildAssistantCapabilityContext } from "./_capabilities.js";
@@ -100,13 +101,14 @@ const TOOL_USE_GUIDANCE = `TOOL USE (server-side guidance; the browser cannot ch
 - InterPro route labels are distinct: precomputed_reference_annotation is NOT an executed analysis. Member database releases come from source responses; no InterPro release version or job id may be guessed.
 - microbiome.validate reads/validates a 16S FASTQ + metadata pair; microbiome.annotate and its alias microbiome.run only REVIEW the live-discovered workflow plan. Chat never submits a Galaxy workflow: an executed 16S run requires the explicit approval gate on the Microbiome page. microbiome.get_result reads a stored run only.
 - Microbiome taxonomy is reported exactly as the discovered live classifier option is labelled; no SILVA release or identifier may be guessed. Relative abundance comes only from retrieved feature-table counts and unclassified reads are retained. No significance claim is made.
-- When a user explicitly asks to validate or profile a FASTA sequence included in the conversation, call sequence-stats.validate or sequence-stats.profile using the exact sequence and the stated sequence_type. For a transient inline FASTA, filename may be "inline.fasta" and dataset_id is optional; NEVER invent a dataset id. Prefer sequence-stats.profile when the user asks to analyse, summarize or calculate statistics, because it also validates.
-- When a user supplies a UniProt accession or protein FASTA and asks for validation, call protein.validate with the correct mode. Do not merely describe how to validate it.
+- When a user explicitly asks to validate or profile a FASTA sequence included in the conversation, the gateway extracts it and runs the exact sequence-stats validator on the Worker. The sequence itself is withheld from the provider. For a transient inline FASTA, filename is "inline.fasta" and dataset_id is optional; NEVER invent a dataset id. Prefer sequence-stats.profile when the user asks to analyse, summarize or calculate statistics, because it also validates.
+- When a user supplies a UniProt accession and asks for validation, call protein.validate with accession mode. Pasted protein FASTA is extracted and validated on the Worker; never request the raw sequence in a provider tool call. Do not merely describe how to validate it.
 - When a user supplies a genuine job_<16 hex> run id and asks about an existing result, call the matching protein.get_result or microbiome.get_result tool when the result type is known. Ownership is checked by the Worker; never infer or bypass it.
 - microbiome.validate may be called only when the required FASTQ/metadata inputs are actually present in the request. microbiome.annotate or microbiome.run with action "plan" may review the discovered Galaxy plan; never use action "run" and never claim a workflow was submitted.
 - Do not call tools for greetings, general definitions or requests without the required inputs. For a supported operation with sufficient inputs, a tool call is mandatory: execute the permitted tool first, then explain only its actual result. Tool activity is returned to the researcher and must not be omitted from your final explanation.
 - Phylogenetics tools, NCBI BLAST submission, Galaxy workflow submission and executed InterProScan jobs are NOT callable from this chat. For those, state that the operation was not run and direct the researcher to the appropriate page: /phylo.html, /16s.html, /microbiome.html or /protein.html. External execution still requires its existing approval/consent step.
-- If a requested value was not returned by a tool, say you cannot determine it. Do not fill gaps with plausible-sounding values.`;
+- If a requested value was not returned by a tool, say you cannot determine it. Do not fill gaps with plausible-sounding values.
+- Raw FASTA, raw sequence lines, FASTQ reads, barcode tables and metadata blocks are withheld from every model-bound user/history message. The gateway may execute only an exact, allowlisted local Worker validator and provide a bounded summary. Never ask a tool call to echo private biological inputs or claim an operation ran without a Worker tool event.`;
 
 class AssistantError extends Error {
   constructor(code, message, status = 502, reason = code) {
@@ -220,7 +222,7 @@ function validateHistory(payload) {
     if (typeof item.content !== "string" || item.content.length > MAX_MESSAGE_CHARS) {
       return { error: "history content must be text within the message limit." };
     }
-    history.push({ role: item.role, content: safeChatText(item.content, MAX_MESSAGE_CHARS) });
+    history.push({ role: item.role, content: redactBiologicalPayloads(safeChatText(item.content, MAX_MESSAGE_CHARS)) });
   }
   return history;
 }
@@ -375,8 +377,11 @@ export function requiresSequenceToolCall(request) {
 // A clearly typed pasted FASTA plus an explicit analysis request is not
 // allowed to degrade into prose-only chat: at least one declared tool must
 // be selected. Ambiguous or non-computational questions remain tool_choice=auto.
-async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink, requiredToolName = null }) {
-  const definitions = getAssistantToolDefinitions();
+async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink, requiredToolName = null, privateInput = null, privateToolResult = null }) {
+  // A turn containing inline biological data never gives 9Router a function
+  // schema that could request the original payload back from the model.
+  const definitions = privateInput?.hasPayload ? [] : getAssistantToolDefinitions();
+  if (privateInput?.hasPayload) requiredToolName = null;
   const toolActivity = [];
   const states = [];
   let usage;
@@ -386,6 +391,42 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
   let resultCard = null;
   let sawDone = false;
   let metaSent = false;
+
+  if (privateInput?.hasPayload) {
+    if (privateToolResult && privateInput.toolRequest) {
+      const result = privateToolResult;
+      const event = {
+        tool_id: result.tool_id ?? privateInput.toolRequest.name,
+        tool_name: privateInput.toolRequest.name,
+        status: result.ok ? "ok" : "error",
+        execution_location: "worker",
+        at: nowIso()
+      };
+      if (result.ok) {
+        event.evidence = result.evidence ?? "actual tool output";
+        event.result_card = result.result_card ?? null;
+        resultCard = event.result_card;
+      } else {
+        event.error = {
+          code: result.error?.code ?? "tool_execution_failed",
+          message: "Worker-side processing did not complete. Raw biological input was withheld from 9Router."
+        };
+      }
+      toolActivity.push(event);
+      states.push("reviewing_evidence", "validating");
+      if (sink) sink.tool(event);
+      messages.push({
+        role: "system",
+        content: "WORKER-EXECUTED BIOLOGICAL INPUT RESULT (bounded model-safe summary; raw inputs, identifiers and digests are withheld):\n"
+          + JSON.stringify(summarizePrivateToolResult(privateInput.toolRequest.name, result))
+      });
+    } else {
+      messages.push({
+        role: "system",
+        content: "PRIVATE BIOLOGICAL INPUT BOUNDARY: The researcher supplied raw biological input, which was withheld from 9Router. No local Worker operation was run for this input. Do not infer or invent a result. Direct the researcher to the relevant dedicated validation/workflow page, where the input can be processed under its existing controls."
+      });
+    }
+  }
 
   for (let iteration = 0; iteration < MAX_TOOL_ITERATIONS; iteration += 1) {
     // Select the exact Worker function for a clearly supported request.
@@ -432,6 +473,9 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
       finishReason = round.finish_reason ?? null;
     }
 
+    if (privateInput?.hasPayload && (round.tool_calls ?? []).length) {
+      throw new AssistantError("private_input_tool_call_blocked", "The provider attempted a tool call after biological input was withheld. No tool was executed.", 502);
+    }
     const calls = round.tool_calls ?? [];
     if (!calls.length) {
       if (requiredToolName && iteration === 0) {
@@ -643,10 +687,12 @@ export async function onChat(context) {
   if (payload.message.length > MAX_MESSAGE_CHARS) {
     return typedError(`message is too long (${MAX_MESSAGE_CHARS} character limit).`, 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
   }
-  // Classify explicit FASTA intent before safeString deliberately replaces
-  // control characters/newlines in all model-bound user text.
-  const requiredToolName = requiredAssistantTool(payload.message);
-  const message = safeChatText(payload.message, MAX_MESSAGE_CHARS);
+  // Classify while the original payload is still available to the Worker, then
+  // redact all biological bytes before any model-bound message is assembled.
+  const normalizedMessage = safeChatText(payload.message, MAX_MESSAGE_CHARS);
+  const requiredToolName = requiredAssistantTool(normalizedMessage);
+  const privateInput = preparePrivateToolInput(normalizedMessage, requiredToolName);
+  const message = privateInput.message;
   if (!message) {
     return typedError("message must be non-empty text.", 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
   }
@@ -658,6 +704,12 @@ export async function onChat(context) {
       (typeof payload.project_context !== "string" || !/^(proj|ds)_[0-9a-f]{16}$/.test(payload.project_context))) {
     return typedError("project_context must be a public project or dataset id.", 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
   }
+  const historyContainsPrivateInput = Array.isArray(payload.history) && payload.history.some((item) =>
+    item && typeof item.content === "string"
+      && redactBiologicalPayloads(safeChatText(item.content, MAX_MESSAGE_CHARS))
+        !== safeChatText(item.content, MAX_MESSAGE_CHARS)
+  );
+  if (historyContainsPrivateInput) privateInput.hasPayload = true;
   const history = validateHistory(payload);
   if (history.error) {
     return typedError(history.error, 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
@@ -689,6 +741,21 @@ export async function onChat(context) {
     });
   }
 
+  let privateToolResult = null;
+  if (privateInput.toolRequest) {
+    try {
+      privateToolResult = await executeTool(privateInput.toolRequest.name, privateInput.toolRequest.args, {
+        env: env ?? {}, context: toolContext
+      });
+    } catch {
+      privateToolResult = {
+        ok: false,
+        tool_id: privateInput.toolRequest.name,
+        error: { code: "tool_execution_failed", message: "Worker-side processing did not complete." }
+      };
+    }
+  }
+
   const messages = [
     { role: "system", content: `${ASSISTANT_SYSTEM_INSTRUCTION}\n\n${TOOL_USE_GUIDANCE}` },
     { role: "system", content: buildAssistantCapabilityContext() },
@@ -714,7 +781,7 @@ export async function onChat(context) {
 
   if (useStream) {
     return streamResponse(request, async (sink) => {
-      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, requiredToolName });
+      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, requiredToolName, privateInput, privateToolResult });
       if (!out.meta_sent) sink.meta({ model: out.model });
       // Exactly one terminator for the whole loop. If upstream sent [DONE]
       // this relays it; otherwise it is a protocol terminator only — no text
@@ -724,7 +791,7 @@ export async function onChat(context) {
   }
 
   try {
-    const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: false, sink: null, requiredToolName });
+    const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: false, sink: null, requiredToolName, privateInput, privateToolResult });
     return jsonResponse(chatPayload(out, conversationId), 200, request);
   } catch (caught) {
     const classified = classifyError(caught);
