@@ -93,7 +93,9 @@ jobs:
           curl --fail --silent --show-error "$BASE_URL/js/assistant-sse.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-assistant-sse.js"
           grep -q 'eventName === "tool"' "$RUNNER_TEMP/staging-assistant-sse.js"
 
-          curl --silent --show-error --head "$BASE_URL/research-assistant.html" -o /dev/null -D "$RUNNER_TEMP/staging-ra-headers.txt"
+          # Inspect the actual GET response used by browsers; HEAD is not
+          # guaranteed to follow the same Workers Static Assets header path.
+          curl --fail --silent --show-error --output /dev/null --dump-header "$RUNNER_TEMP/staging-ra-headers.txt" "$BASE_URL/research-assistant.html"
           grep -Eqi '^cache-control:.*no-store' "$RUNNER_TEMP/staging-ra-headers.txt"
       - name: Record actual staging deployment
         working-directory: web-platform
