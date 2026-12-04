@@ -30,17 +30,3 @@
 /css/workbench.css
   cache-control: no-store
 
-# M7.25B: force the Research Assistant to receive its current stream parser.
-# This page and all modules that render provider SSE data must never be reused
-# from an older browser or edge cache.
-/research-assistant.html
-  Cache-Control: no-store
-
-/js/research-assistant.js
-  Cache-Control: no-store
-
-/js/assistant-sse.js
-  Cache-Control: no-store
-
-/js/provider-status.js
-  Cache-Control: no-store
