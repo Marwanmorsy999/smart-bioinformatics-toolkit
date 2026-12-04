@@ -92,11 +92,53 @@ jobs:
 
           # Clear conditional request headers so the verifier must receive a full body.
           PAGE_URL="$BASE_URL/research-assistant.html?verify=$GITHUB_SHA"
-          PAGE_HTTP="$(curl --silent --show-error --retry 3 --retry-delay 2 --header "Cache-Control: no-cache, no-store" --header "If-None-Match:" --header "If-Modified-Since:" -o "$RUNNER_TEMP/staging-research-assistant.html" -w "%{http_code}" "$PAGE_URL")"
+          PAGE_REPORT="$(curl --silent --show-error --location --retry 3 --retry-delay 2 --header "Cache-Control: no-cache, no-store" --header "If-None-Match:" --header "If-Modified-Since:" --dump-header - -o "$RUNNER_TEMP/staging-research-assistant.html" --write-out 
+          if grep -q 'What chat can actually do' "$RUNNER_TEMP/staging-research-assistant.html"; then
+            echo "PASS: Research Assistant capability guide"
+          else
+            echo "::error::Research Assistant capability marker missing"
+            head -c 1400 "$RUNNER_TEMP/staging-research-assistant.html"
+            exit 1
+          fi
+          if grep -q 'js/research-assistant.js?v=ra-tools-20261204-1' "$RUNNER_TEMP/staging-research-assistant.html"; then
+            echo "PASS: versioned Research Assistant controller reference"
+          else
+            echo "::error::Research Assistant controller reference is stale"
+            grep -n 'research-assistant.js' "$RUNNER_TEMP/staging-research-assistant.html" || true
+            exit 1
+          fi
+
+          curl --silent --show-error --retry 3 --retry-delay 2 --header "Cache-Control: no-cache, no-store" --header "If-None-Match:" --header "If-Modified-Since:" "$BASE_URL/js/research-assistant.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-research-assistant.js"
+          echo "Research Assistant controller bytes: $(wc -c < "$RUNNER_TEMP/staging-research-assistant.js")"
+          if grep -q 'chatHistoryForRequest' "$RUNNER_TEMP/staging-research-assistant.js" && grep -q 'renderToolActivity' "$RUNNER_TEMP/staging-research-assistant.js"; then
+            echo "PASS: versioned controller includes conversation context and tool activity"
+          else
+            echo "::error::Research Assistant controller asset is stale"
+            grep -n 'chatHistoryForRequest\|renderToolActivity' "$RUNNER_TEMP/staging-research-assistant.js" || true
+            exit 1
+          fi
+
+          curl --silent --show-error --retry 3 --retry-delay 2 --header "Cache-Control: no-cache, no-store" --header "If-None-Match:" --header "If-Modified-Since:" "$BASE_URL/js/assistant-sse.js?v=ra-tools-20261204-1" -o "$RUNNER_TEMP/staging-assistant-sse.js"
+          echo "Research Assistant SSE parser bytes: $(wc -c < "$RUNNER_TEMP/staging-assistant-sse.js")"
+          if grep -q 'eventName === "tool"' "$RUNNER_TEMP/staging-assistant-sse.js"; then
+            echo "PASS: versioned SSE parser exposes safe tool events"
+          else
+            echo "::error::Research Assistant SSE parser asset is stale"
+            grep -n 'eventName' "$RUNNER_TEMP/staging-assistant-sse.js" || true
+            exit 1
+          fi
+      - name: Record actual staging deployment
+        working-directory: web-platform
+        run: |
+          echo "Requested GitHub commit: $GITHUB_SHA"
+          echo "Target Worker: smart-bioinformatics-toolkit-staging (env.staging)"
+          npx wrangler@4.170.0 deployments list --env staging\\nFINAL_HTTP=%{http_code} FINAL_URL=%{url_effective} FINAL_REDIRECT=%{redirect_url}\\n' "$PAGE_URL")"
+          printf '%s\\n' "$PAGE_REPORT"
+          PAGE_HTTP="$(printf '%s\\n' "$PAGE_REPORT" | sed -n 's/^FINAL_HTTP=\\([0-9][0-9][0-9]\\).*/\\1/p' | tail -n 1)"
           PAGE_BYTES="$(wc -c < "$RUNNER_TEMP/staging-research-assistant.html")"
-          echo "Research Assistant page GET: HTTP $PAGE_HTTP, $PAGE_BYTES bytes"
+          echo "Research Assistant final GET: HTTP $PAGE_HTTP, $PAGE_BYTES bytes"
           if [ "$PAGE_HTTP" != "200" ] || [ "$PAGE_BYTES" -eq 0 ]; then
-            echo "::error::Research Assistant page did not return a full 200 body"
+            echo "::error::Research Assistant page did not return a full 200 body after redirects"
             head -c 1400 "$RUNNER_TEMP/staging-research-assistant.html"
             exit 1
           fi
