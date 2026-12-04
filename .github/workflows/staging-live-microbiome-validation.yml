@@ -1,0 +1,35 @@
+name: staging-live-microbiome-validation
+
+on:
+  push:
+    branches:
+      - work/live-assistant-microbiome-validation
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-live-microbiome-validation
+  cancel-in-progress: false
+
+jobs:
+  authenticated-validation-acceptance:
+    name: Live Research Assistant microbiome validation acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install locked dependencies
+        working-directory: web-platform
+        run: npm ci
+      - name: Install Chromium
+        working-directory: web-platform
+        run: npx playwright install --with-deps chromium
+      - name: Run authenticated staging-only microbiome validation
+        working-directory: web-platform
+        env:
+          STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
+        run: node tests/live-staging-microbiome-validation.e2e.mjs
