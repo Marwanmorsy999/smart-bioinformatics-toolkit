@@ -125,7 +125,7 @@ test("Research Assistant page and stream modules bypass stale browser and edge c
 test("Research Assistant explains executable chat tools and page-only approval gates", () => {
   assert.match(researchPage, /What chat can actually do/);
   assert.match(researchPage, /DNA\/protein FASTA validation and profiling/);
-  assert.match(researchPage, /does not submit a Galaxy job/);
+  assert.match(researchPage, /never submits a Galaxy job/);
   assert.match(researchPage, /16s\.html/);
   assert.match(researchPage, /microbiome\.html/);
   assert.match(researchPage, /protein\.html/);
