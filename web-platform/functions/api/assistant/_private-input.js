@@ -135,8 +135,9 @@ export function redactBiologicalPayloads(value) {
 }
 
 /**
- * Parse a supported inline payload for direct Worker execution. Only pure/local
- * validators are eligible: no external job, approval, or consent path is run.
+ * Parse a supported inline payload for Worker-side validation/plan review.
+ * Only non-submitting operations are eligible: no scientific job is launched and
+ * no approval or consent path is bypassed.
  */
 export function preparePrivateToolInput(value, toolName) {
   const text = typeof value === "string" ? value : "";
