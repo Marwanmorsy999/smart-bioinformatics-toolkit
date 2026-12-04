@@ -92,7 +92,19 @@ jobs:
 
           # Clear conditional request headers so the verifier must receive a full body.
           PAGE_URL="$BASE_URL/research-assistant.html?verify=$GITHUB_SHA"
-          PAGE_REPORT="$(curl --silent --show-error --location --retry 3 --retry-delay 2 --header "Cache-Control: no-cache, no-store" --header "If-None-Match:" --header "If-Modified-Since:" --dump-header - -o "$RUNNER_TEMP/staging-research-assistant.html" --write-out 
+          curl --silent --show-error --location --retry 3 --retry-delay 2 --header "Cache-Control: no-cache, no-store" --header "If-None-Match:" --header "If-Modified-Since:" --dump-header "$RUNNER_TEMP/staging-ra-response-headers.txt" --output "$RUNNER_TEMP/staging-research-assistant.html" --write-out "%{http_code}\n%{url_effective}\n%{redirect_url}" "$PAGE_URL" > "$RUNNER_TEMP/staging-ra-response-status.txt"
+          PAGE_HTTP="$(sed -n '1p' "$RUNNER_TEMP/staging-ra-response-status.txt")"
+          echo "Final URL: $(sed -n '2p' "$RUNNER_TEMP/staging-ra-response-status.txt")"
+          echo "Redirect URL (if any): $(sed -n '3p' "$RUNNER_TEMP/staging-ra-response-status.txt")"
+          echo "Response headers (including redirects):"
+          cat "$RUNNER_TEMP/staging-ra-response-headers.txt"
+          PAGE_BYTES="$(wc -c < "$RUNNER_TEMP/staging-research-assistant.html")"
+          echo "Research Assistant final GET: HTTP $PAGE_HTTP, $PAGE_BYTES bytes"
+          if [ "$PAGE_HTTP" != "200" ] || [ "$PAGE_BYTES" -eq 0 ]; then
+            echo "::error::Research Assistant page did not return a full 200 body after redirects"
+            head -c 1400 "$RUNNER_TEMP/staging-research-assistant.html"
+            exit 1
+          fi
           if grep -q 'What chat can actually do' "$RUNNER_TEMP/staging-research-assistant.html"; then
             echo "PASS: Research Assistant capability guide"
           else
