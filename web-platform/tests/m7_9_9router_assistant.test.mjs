@@ -452,7 +452,7 @@ test("supported chat requests select one exact, registered Worker tool", () => {
   assert.equal(requiredAssistantTool("Annotate this UniProt accession P04637 using precomputed InterPro evidence."), "protein.annotate");
   assert.equal(requiredAssistantTool("Explain this stored protein result job_0123456789abcdef."), "protein.get_result");
   assert.equal(requiredAssistantTool("Summarize this 16S microbiome result job_0123456789abcdef."), "microbiome.get_result");
-  const small16s = "Validate this 16S input:\\nReads:\\n@sample\\nACGT\\n+\\n!!!!\\nBarcodes:\\n#SampleID\\tBarcodeSequence\\nsample\\tAAAA\\nMetadata:\\n#SampleID\\tGroup\\nsample\\tcase";
+  const small16s = "Validate this 16S input:\nReads:\n@sample\nACGT\n+\n!!!!\nBarcodes:\n#SampleID\tBarcodeSequence\nsample\tAAAA\nMetadata:\n#SampleID\tGroup\nsample\tcase";
   assert.equal(requiredAssistantTool(small16s), "microbiome.validate");
   assert.equal(requiredAssistantTool("Review the 16S plan for public dataset: moving-pictures."), "microbiome.annotate");
   assert.equal(requiredAssistantTool("Run BLASTN for this sequence."), null, "external BLAST stays on its approval page");
