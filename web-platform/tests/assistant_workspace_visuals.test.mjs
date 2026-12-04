@@ -52,6 +52,16 @@ test("protein input and precomputed InterPro results provide honest visual summa
   assert.match(annotation.note,/not a newly submitted or executed InterProScan/);
 });
 
+test("public demo microbiome visualizations are labelled as allowlisted public stored output",()=>{
+  const visual=buildMicrobiomeResultVisualization({
+    is_demo:true,
+    asv:{feature_count:702,sample_count:34},
+    alpha:{samples:[{sample_id:"S1",shannon:2.1}]}
+  });
+  assert.equal(visual.kind,"microbiome_result");
+  assert.equal(visual.subtitle,"Allowlisted public demo · stored run output (no new execution)");
+});
+
 test("stored microbiome evidence generates alpha diversity, PCoA and Bray-Curtis charts",()=>{
   const visual=buildMicrobiomeResultVisualization({
     asv:{feature_count:702,sample_count:2},
@@ -62,6 +72,7 @@ test("stored microbiome evidence generates alpha diversity, PCoA and Bray-Curtis
     ]}
   });
   assert.equal(visual.kind,"microbiome_result");
+  assert.equal(visual.subtitle,"Owner-authorized stored result · values read from stored output");
   assert.deepEqual(visual.charts.map(x=>x.type),["bar","scatter","heatmap"]);
   assert.equal(visual.charts[1].data.length,2);
   assert.equal(visual.charts[2].matrix[0][1],0.4);
