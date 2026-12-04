@@ -225,6 +225,15 @@ function providerContext(env, request) {
   };
 }
 
+function safeChatText(value, maxLength = MAX_MESSAGE_CHARS) {
+  if (typeof value !== "string") return "";
+  return value
+    .replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g, " ")
+    .replace(/\\r\\n?/g, "\\n")
+    .trim()
+    .slice(0, maxLength);
+}
+
 function validateHistory(payload) {
   if (payload.history === undefined) return [];
   if (!Array.isArray(payload.history) || payload.history.length > MAX_HISTORY_MESSAGES) {
@@ -237,7 +246,7 @@ function validateHistory(payload) {
     if (typeof item.content !== "string" || item.content.length > MAX_MESSAGE_CHARS) {
       return { error: "history content must be text within the message limit." };
     }
-    history.push({ role: item.role, content: safeString(item.content, MAX_MESSAGE_CHARS) });
+    history.push({ role: item.role, content: safeChatText(item.content, MAX_MESSAGE_CHARS) });
   }
   return history;
 }
@@ -590,7 +599,7 @@ export async function onChat(context) {
   // Classify explicit FASTA intent before safeString deliberately replaces
   // control characters/newlines in all model-bound user text.
   const mustUseTool = requiresSequenceToolCall(payload.message);
-  const message = safeString(payload.message, MAX_MESSAGE_CHARS);
+  const message = safeChatText(payload.message, MAX_MESSAGE_CHARS);
   if (!message) {
     return typedError("message must be non-empty text.", 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
   }
