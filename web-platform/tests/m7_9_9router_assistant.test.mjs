@@ -444,6 +444,28 @@ test("a pasted FASTA is profiled by the real Worker function without a fabricate
   assert.equal(Object.hasOwn(result, "dataset_id"), false);
 });
 
+test("server-derived stored protein run id is restored when the provider omits the argument", async () => {
+  const runId = "job_0123456789abcdef";
+  const { calls, fetchImpl } = modelFetch([
+    completion({ toolCalls: [{ name: "protein.get_result", args: {} }] }),
+    completion({ text: "The stored result is not accessible to this session." })
+  ]);
+  const response = await onChat(post(JSON.stringify({
+    message: `Explain this stored protein result ${runId}.`
+  }), env(fetchImpl)));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.tool_activity[0].tool_id, "protein.get_result");
+  assert.equal(body.tool_activity[0].status, "error");
+  assert.notEqual(body.tool_activity[0].error.code, "invalid_arguments",
+    "the Worker must receive the server-extracted run id before authorization");
+  const second = JSON.parse(calls[1].init.body);
+  const assistantCall = second.messages.find((item) => item.role === "assistant" && Array.isArray(item.tool_calls));
+  assert.deepEqual(JSON.parse(assistantCall.tool_calls[0].function.arguments), { run_id: runId });
+  const toolMessage = second.messages.find((item) => item.role === "tool");
+  assert.equal(JSON.parse(toolMessage.content).ok, false);
+});
+
 test("supported chat requests select one exact, registered Worker tool", () => {
   const dna = "Profile this DNA FASTA and report its real statistics:\n" + FASTA;
   const validateDna = "Validate this DNA FASTA format:\n" + FASTA;
