@@ -14,9 +14,6 @@ const BASE = "https://router.example.invalid/v1";
 const KEY = "mock-key-not-a-real-secret";
 const FASTA = ">test_sequence\nACGTACGTACGT";
 const DATASET = "ds_0123456789abcdef";
-const INTERPRO_UNIPROT = JSON.parse(readFileSync(new URL("./fixtures/m7_13_protein/uniprot-P04637.json", import.meta.url), "utf8"));
-const INTERPRO_PROTEIN = JSON.parse(readFileSync(new URL("./fixtures/m7_13_protein/interpro-protein-P04637.json", import.meta.url), "utf8"));
-const INTERPRO_MATCHES = JSON.parse(readFileSync(new URL("./fixtures/m7_13_protein/matches-P04637.json", import.meta.url), "utf8"));
 const MODELS = {
   data: [
     { id: "auto", name: "Auto router" },
