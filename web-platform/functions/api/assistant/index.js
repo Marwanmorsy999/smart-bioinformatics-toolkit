@@ -384,9 +384,9 @@ export function requiredAssistantTool(request) {
 export function requiredAssistantToolArguments(request, toolName = requiredAssistantTool(request)) {
   const text = typeof request === "string" ? request : "";
   if (!text || !toolName) return {};
-  const accession = /\\b(?:uniprot(?:\\s+accession)?|protein accession|accession)\\s*[:#=]?\\s*([A-Z0-9]{6,10}(?:-\\d+)?)\\b/i.exec(text)?.[1]?.toUpperCase() ?? null;
-  const runId = /\\b(job_[0-9a-f]{16})\\b/i.exec(text)?.[1] ?? null;
-  const interproAccession = /\\b(IPR\\d{6,8})\\b/i.exec(text)?.[1]?.toUpperCase() ?? null;
+  const accession = /\b(?:uniprot(?:\s+accession)?|protein accession|accession)\s*[:#=]?\s*([A-Z0-9]{6,10}(?:-\d+)?)\b/i.exec(text)?.[1]?.toUpperCase() ?? null;
+  const runId = /\b(job_[0-9a-f]{16})\b/i.exec(text)?.[1] ?? null;
+  const interproAccession = /\b(IPR\d{6,8})\b/i.exec(text)?.[1]?.toUpperCase() ?? null;
   if (toolName === "protein.annotate" && accession) {
     return { route: "precomputed", mode: "accession", accession };
   }
@@ -401,7 +401,6 @@ export function requiredAssistantToolArguments(request, toolName = requiredAssis
   }
   return {};
 }
-
 // Kept as a compatibility predicate for existing callers/tests.
 export function requiresSequenceToolCall(request) {
   return ["sequence-stats.validate", "sequence-stats.profile"].includes(requiredAssistantTool(request));
