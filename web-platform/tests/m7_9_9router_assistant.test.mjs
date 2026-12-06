@@ -588,7 +588,10 @@ test("server-derived stored protein run id is restored when the provider omits t
   const evidence = second.messages.find((item) => item.role === "system"
     && item.content.includes("AUTHORITATIVE WORKER TOOL RESULT"));
   assert.match(evidence.content, /protein.get_result/);
-  assert.match(evidence.content, new RegExp(runId));
+  assert.match(evidence.content, /result_access_denied/,
+    "the Worker must deny an unowned run instead of fabricating or exposing its result");
+  assert.equal(evidence.content.includes(runId), false,
+    "an authorization denial must not echo the private stored-run identifier");
 });
 
 test("supported chat requests select one exact, registered Worker tool", () => {
