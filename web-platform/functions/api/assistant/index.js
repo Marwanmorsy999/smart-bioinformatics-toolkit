@@ -274,7 +274,7 @@ function isPseudoToolDirectiveHistory(content) {
   let parsed;
   try { parsed = JSON.parse(content.trim()); } catch { return false; }
   const items = Array.isArray(parsed) ? parsed : [parsed];
-  if (!items.length || items.length > MAX_TOOL_CALLS) return false;
+  if (!items.length || items.length > 8) return false;
   return items.every((item) => item && typeof item === "object" && !Array.isArray(item)
     && typeof item.tool === "string"
     && Object.hasOwn(item, "arguments"));
