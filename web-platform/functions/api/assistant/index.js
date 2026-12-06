@@ -337,8 +337,17 @@ export function requiredAssistantTool(request) {
   const hasMetadata = /(?:^|\n)\s*(?:metadata|metadata_text)\s*[:=]/i.test(text);
   const publicDataset = /\b(?:public dataset|dataset)\s*[:=]\s*([a-z0-9_.-]{1,80})/i.exec(text)?.[1] ?? null;
 
-  // Executed InterProScan is not a chat operation. Only precomputed InterPro
-  // Matches are available through the approved protein.annotate Route A.
+  // An explicit precomputed Matches request is Route A, even when the
+  // researcher mentions InterProScan to say that no scan should be submitted.
+  // The Worker executor hard-pins this tool to route="precomputed"; this does
+  // not expose or authorize the executed InterProScan Route B.
+  const requestsPrecomputedMatches = /\b(?:precomputed|interpro\s+matches|matches\s+api)\b/i.test(text);
+  if (requestsPrecomputedMatches && proteinIntent && (hasFasta || accession) && hasAction) {
+    return "protein.annotate";
+  }
+
+  // Executed InterProScan is not a chat operation. Keep this conservative
+  // refusal for requests that do not explicitly select the read-only Route A.
   if (/\b(interproscan|iprscan\s*6|executed scan|submit.*scan)\b/i.test(text)) return null;
 
   if (runId && proteinIntent && (interproAccession || accession)
