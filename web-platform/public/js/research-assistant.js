@@ -675,8 +675,12 @@ function renderToolActivity(parent, activity) {
     li.append(el("span", "", ok
       ? `Completed in ${item.execution_location === "worker" ? "Worker" : "reported location"}`
       : "Not completed"));
-    const detail = ok ? item.summary : item.error;
+    const detail = ok ? item.summary
+      : (typeof item.error === "string" ? item.error : item.error?.message);
     if (typeof detail === "string" && detail) li.append(el("p", "", detail));
+    if (!ok && typeof item.error?.code === "string") {
+      li.append(el("p", "ra-tool-error-code", `Error code: ${item.error.code}`));
+    }
     const visualization = ok ? renderAssistantVisualization(item.visualization) : null;
     if (visualization) li.append(visualization);
     list.append(li);
