@@ -94,19 +94,27 @@ async function sendChat(message, expectedTool) {
   assert.equal(activity.tool_status, "ok",
     `${expectedTool} must complete in the Worker: ${activity.tool_detail || "no error detail was rendered"}`);
 
-  // Tool completion and the model's explanation are separate phases. Report
-  // the first independently, then wait for the real final provider response.
-  try {
-    await page.waitForFunction(() => {
-      const latest = [...document.querySelectorAll("#ra-message-list li.ra-message.chat")].at(-1);
-      return (latest?.querySelector(".ra-message-body")?.textContent ?? "").trim().length > 0;
-    }, null, { timeout: 180000 });
-  } catch (error) {
-    console.log("LIVE_STAGING_ASSISTANT_FINAL_REPLY_WAIT_FAILED " + JSON.stringify({
-      tool_id: activity.tool_id,
-      tool_status: activity.tool_status
-    }));
-    throw error;
+  // Tool completion and the model's explanation are separate phases.
+  // The UI appends a distinct error entry when the follow-up provider round
+  // fails, so observe both terminal states instead of waiting for chat text
+  // while a visible error is already present.
+  await page.waitForFunction(() => {
+    const latest = [...document.querySelectorAll("#ra-message-list li.ra-message")].at(-1);
+    if (latest?.classList.contains("error")) return true;
+    if (latest?.classList.contains("chat")) {
+      return (latest.querySelector(".ra-message-body")?.textContent ?? "").trim().length > 0;
+    }
+    return false;
+  }, null, { timeout: 90000 });
+  const finalState = await page.evaluate(() => {
+    const latest = [...document.querySelectorAll("#ra-message-list li.ra-message")].at(-1);
+    return {
+      kind: latest?.classList.contains("error") ? "error" : "chat",
+      message: latest?.querySelector(".ra-message-body")?.textContent?.slice(0, 500) ?? ""
+    };
+  });
+  if (finalState.kind === "error") {
+    throw new Error(`The Worker tool completed, but the final provider response failed: ${finalState.message}`);
   }
 
   return page.evaluate(() => {

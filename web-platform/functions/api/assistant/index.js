@@ -376,6 +376,31 @@ export function requiredAssistantTool(request) {
   return null;
 }
 
+// Deterministic arguments for inputs already present in the user's message.
+// The forced tool name alone is not enough: some model routers omit optional
+// accession/run-id fields even though the server has already classified the
+// request using those exact values. Only public identifiers and fixed safe
+// route labels are forwarded; identity and authorization remain server-only.
+export function requiredAssistantToolArguments(request, toolName = requiredAssistantTool(request)) {
+  const text = typeof request === "string" ? request : "";
+  if (!text || !toolName) return {};
+  const accession = /\b(?:uniprot(?:\s+accession)?|protein accession|accession)\s*[:#=]?\s*([A-Z0-9]{6,10}(?:-\d+)?)\b/i.exec(text)?.[1]?.toUpperCase() ?? null;
+  const runId = /\b(job_[0-9a-f]{16})\b/i.exec(text)?.[1] ?? null;
+  const interproAccession = /\b(IPR\d{6,8})\b/i.exec(text)?.[1]?.toUpperCase() ?? null;
+  if (toolName === "protein.annotate" && accession) {
+    return { route: "precomputed", mode: "accession", accession };
+  }
+  if (toolName === "protein.validate" && accession) {
+    return { mode: "accession", accession };
+  }
+  if (toolName === "protein.get_result" && runId) {
+    return { run_id: runId };
+  }
+  if (toolName === "protein.get_domain_details" && runId && interproAccession) {
+    return { run_id: runId, accession: interproAccession };
+  }
+  return {};
+}
 // Kept as a compatibility predicate for existing callers/tests.
 export function requiresSequenceToolCall(request) {
   return ["sequence-stats.validate", "sequence-stats.profile"].includes(requiredAssistantTool(request));
@@ -386,7 +411,7 @@ export function requiresSequenceToolCall(request) {
 // A clearly typed pasted FASTA plus an explicit analysis request is not
 // allowed to degrade into prose-only chat: at least one declared tool must
 // be selected. Ambiguous or non-computational questions remain tool_choice=auto.
-async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink, requiredToolName = null, privateInput = null, privateToolResult = null }) {
+async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink, requiredToolName = null, requiredToolArgs = {}, privateInput = null, privateToolResult = null }) {
   // A turn containing inline biological data never gives 9Router a function
   // schema that could request the original payload back from the model.
   const definitions = privateInput?.hasPayload ? [] : getAssistantToolDefinitions();
@@ -530,6 +555,14 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
         const parsed = JSON.parse(call.function?.arguments ?? "");
         if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) args = parsed;
       } catch { args = {}; }
+      // For a server-forced first-round tool, restore public identifiers
+      // already extracted from the user's message. Routers sometimes omit
+      // optional accession/run-id fields; do not let that erase the input the
+      // Worker used to require this exact tool. Server-derived values win.
+      if (iteration === 0 && requiredToolName === call.function?.name) {
+        args = { ...args, ...requiredToolArgs };
+        assistantCalls[index].function.arguments = JSON.stringify(args);
+      }
       // `context` is the immutable, server-created principal. Model-generated
       // arguments supply only tool inputs; identity can never come from here.
       const result = await executeTool(call.function?.name, args, { env, context });
@@ -700,6 +733,7 @@ export async function onChat(context) {
   // redact all biological bytes before any model-bound message is assembled.
   const normalizedMessage = safeChatText(payload.message, MAX_MESSAGE_CHARS);
   const requiredToolName = requiredAssistantTool(normalizedMessage);
+  const requiredToolArgs = requiredAssistantToolArguments(normalizedMessage, requiredToolName);
   const privateInput = preparePrivateToolInput(normalizedMessage, requiredToolName);
   const message = privateInput.message;
   if (!message) {
@@ -786,7 +820,7 @@ export async function onChat(context) {
 
   if (useStream) {
     return streamResponse(request, async (sink) => {
-      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, requiredToolName, privateInput, privateToolResult });
+      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, requiredToolName, requiredToolArgs, privateInput, privateToolResult });
       if (!out.meta_sent) sink.meta({ model: out.model });
       // Exactly one terminator for the whole loop. If upstream sent [DONE]
       // this relays it; otherwise it is a protocol terminator only — no text
@@ -796,7 +830,7 @@ export async function onChat(context) {
   }
 
   try {
-    const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: false, sink: null, requiredToolName, privateInput, privateToolResult });
+    const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: false, sink: null, requiredToolName, requiredToolArgs, privateInput, privateToolResult });
     return jsonResponse(chatPayload(out, conversationId), 200, request);
   } catch (caught) {
     const classified = classifyError(caught);
