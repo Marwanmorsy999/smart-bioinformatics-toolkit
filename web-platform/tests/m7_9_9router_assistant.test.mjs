@@ -108,6 +108,20 @@ function modelFetch(replies) {
   });
 }
 
+function chatModelFetch(replies) {
+  const list = Array.isArray(replies) ? replies : [replies];
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    const requestUrl = String(url);
+    calls.push({ url: requestUrl, init });
+    if (requestUrl.endsWith("/models")) return json(MODELS);
+    if (!requestUrl.endsWith("/chat/completions")) return json({});
+    const completionIndex = calls.filter((call) => call.url.endsWith("/chat/completions")).length - 1;
+    return list[completionIndex] ?? completion({ text: "Mock final answer." });
+  };
+  return { calls, fetchImpl };
+}
+
 function toolArgs(name = "sequence-stats.validate", fastaText = FASTA) {
   return {
     name,
@@ -316,7 +330,7 @@ test("real tool_calls are executed locally and fed back as tool messages", async
 
 test("protein tool results use a plain evidence-only follow-up instead of a tool-call transcript", async () => {
   const prompt = "Please annotate UniProt accession P04637 using precomputed InterPro Matches only. Do not submit InterProScan.";
-  const { calls, fetchImpl } = modelFetch([
+  const { calls, fetchImpl } = chatModelFetch([
     completion({ toolCalls: [{ name: "protein.annotate", args: { route: "iprscan6" } }] }),
     completion({ text: "The Worker returned its authoritative protein result for explanation." })
   ]);
@@ -328,11 +342,14 @@ test("protein tool results use a plain evidence-only follow-up instead of a tool
   assert.equal(body.tool_activity.length, 1);
   assert.equal(body.tool_activity[0].tool_id, "protein.annotate");
 
-  const firstRequest = JSON.parse(calls[0].init.body);
+  const requests = calls.filter((call) => call.url.endsWith("/chat/completions"))
+    .map((call) => JSON.parse(call.init.body));
+  assert.equal(requests.length, 2);
+  const firstRequest = requests[0];
   assert.equal(firstRequest.tool_choice.function.name, "protein.annotate");
   assert.ok(firstRequest.tools.some((item) => item.function?.name === "protein.annotate"));
 
-  const secondRequest = JSON.parse(calls[1].init.body);
+  const secondRequest = requests[1];
   assert.equal(secondRequest.tools?.length ?? 0, 0, "the explanation round must not expose additional functions");
   assert.equal(secondRequest.tool_choice, undefined);
   assert.equal(secondRequest.messages.some((item) => item.role === "tool"), false,
@@ -548,7 +565,7 @@ test("InterPro tool context is compact but preserves genuine scientific evidence
 
 test("server-derived stored protein run id is restored when the provider omits the argument", async () => {
   const runId = "job_0123456789abcdef";
-  const { calls, fetchImpl } = modelFetch([
+  const { calls, fetchImpl } = chatModelFetch([
     completion({ toolCalls: [{ name: "protein.get_result", args: {} }] }),
     completion({ text: "The stored result is not accessible to this session." })
   ]);
@@ -561,11 +578,17 @@ test("server-derived stored protein run id is restored when the provider omits t
   assert.equal(body.tool_activity[0].status, "error");
   assert.notEqual(body.tool_activity[0].error.code, "invalid_arguments",
     "the Worker must receive the server-extracted run id before authorization");
-  const second = JSON.parse(calls[1].init.body);
-  const assistantCall = second.messages.find((item) => item.role === "assistant" && Array.isArray(item.tool_calls));
-  assert.deepEqual(JSON.parse(assistantCall.tool_calls[0].function.arguments), { run_id: runId });
-  const toolMessage = second.messages.find((item) => item.role === "tool");
-  assert.equal(JSON.parse(toolMessage.content).ok, false);
+  const requests = calls.filter((call) => call.url.endsWith("/chat/completions"))
+    .map((call) => JSON.parse(call.init.body));
+  assert.equal(requests.length, 2);
+  const second = requests[1];
+  assert.equal(second.tools?.length ?? 0, 0);
+  assert.equal(second.messages.some((item) => item.role === "tool"), false);
+  assert.equal(second.messages.some((item) => item.role === "assistant" && Array.isArray(item.tool_calls)), false);
+  const evidence = second.messages.find((item) => item.role === "system"
+    && item.content.includes("AUTHORITATIVE WORKER TOOL RESULT"));
+  assert.match(evidence.content, /protein.get_result/);
+  assert.match(evidence.content, new RegExp(runId));
 });
 
 test("supported chat requests select one exact, registered Worker tool", () => {
