@@ -452,6 +452,12 @@ test("supported chat requests select one exact, registered Worker tool", () => {
   assert.equal(requiredAssistantTool(validateDna), "sequence-stats.validate");
   assert.equal(requiredAssistantTool(protein), "protein.validate");
   assert.equal(requiredAssistantTool("Annotate this UniProt accession P04637 using precomputed InterPro evidence."), "protein.annotate");
+  assert.equal(requiredAssistantTool(
+    "Please annotate UniProt accession P04637 using precomputed InterPro Matches only. Do not submit InterProScan."
+  ), "protein.annotate", "a negated InterProScan mention must not suppress the read-only precomputed tool");
+  assert.equal(requiredAssistantTool(
+    "Run InterProScan 6 for UniProt accession P04637."
+  ), null, "an explicit executed InterProScan request stays outside chat");
   assert.equal(requiredAssistantTool("Explain this stored protein result job_0123456789abcdef."), "protein.get_result");
   assert.equal(requiredAssistantTool("Summarize this 16S microbiome result job_0123456789abcdef."), "microbiome.get_result");
   const small16s = "Validate this 16S input:\nReads:\n@sample\nACGT\n+\n!!!!\nBarcodes:\n#SampleID\tBarcodeSequence\nsample\tAAAA\nMetadata:\n#SampleID\tGroup\nsample\tcase";
