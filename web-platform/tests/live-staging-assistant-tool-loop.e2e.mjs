@@ -32,6 +32,7 @@ async function sendChat(message, expectedTool) {
     return input && !input.disabled;
   }, null, { timeout: 60000 });
 
+  const messageCountBefore = await page.locator("#ra-message-list li.ra-message").count();
   const responsePromise = page.waitForResponse((response) => {
     try {
       return new URL(response.url()).pathname === "/api/assistant/chat"
@@ -45,30 +46,31 @@ async function sendChat(message, expectedTool) {
   assert.equal(response.status(), 200, "Authenticated Research Assistant chat must return HTTP 200.");
   assert.match(response.headers()["content-type"] || "", /text\/event-stream/i);
 
-  // The chat controller replaces the in-flight chat node with a terminal
-  // error entry when the final provider round fails. Tool events are copied
-  // onto that error entry, so search both chat and error messages.
+  // A terminal provider error can replace the in-flight chat node with an
+  // error entry that retains the genuine Worker tool event. Search only nodes
+  // created by this turn and stop on either the expected tool event or a
+  // terminal error; never wait a full three minutes for a success-only node.
+  const waitArgs = { toolId: expectedTool, startIndex: messageCountBefore };
   try {
-    await page.waitForFunction((toolId) => {
-      const messages = [...document.querySelectorAll("#ra-message-list li.ra-message")];
-      return messages.some((message) => {
-        const success = [...message.querySelectorAll(".ra-tool-success strong")];
-        const failure = [...message.querySelectorAll(".ra-tool-error strong")];
-        return [...success, ...failure].some((node) => node.textContent.trim() === toolId);
+    await page.waitForFunction(({ toolId, startIndex }) => {
+      const messages = [...document.querySelectorAll("#ra-message-list li.ra-message")].slice(startIndex);
+      const hasToolEvent = messages.some((message) => {
+        const nodes = [
+          ...message.querySelectorAll(".ra-tool-success strong"),
+          ...message.querySelectorAll(".ra-tool-error strong")
+        ];
+        return nodes.some((node) => node.textContent.trim() === toolId);
       });
-    }, expectedTool, { timeout: 180000 });
+      return hasToolEvent || messages.at(-1)?.classList.contains("error");
+    }, waitArgs, { timeout: 180000 });
   } catch (error) {
-    const diagnostic = await page.evaluate((toolId) => {
-      const messages = [...document.querySelectorAll("#ra-message-list li.ra-message")];
-      const candidates = messages.map((message) => ({
-        message,
-        success: [...message.querySelectorAll(".ra-tool-success")],
-        failure: [...message.querySelectorAll(".ra-tool-error")]
-      })).filter((item) => [...item.success, ...item.failure]
-        .some((node) => node.querySelector("strong")?.textContent.trim() === toolId));
-      const latest = candidates.at(-1)?.message ?? messages.at(-1);
-      const node = [...(candidates.at(-1)?.success ?? []), ...(candidates.at(-1)?.failure ?? [])]
-        .find((item) => item.querySelector("strong")?.textContent.trim() === toolId);
+    const diagnostic = await page.evaluate(({ toolId, startIndex }) => {
+      const messages = [...document.querySelectorAll("#ra-message-list li.ra-message")].slice(startIndex);
+      const latest = messages.at(-1);
+      const eventNodes = messages.flatMap((message) => [
+        ...message.querySelectorAll(".ra-tool-success, .ra-tool-error")
+      ]);
+      const node = eventNodes.find((item) => item.querySelector("strong")?.textContent.trim() === toolId);
       return {
         expected_tool: toolId,
         latest_message_kind: [...(latest?.classList ?? [])].find((name) => ["chat", "error"].includes(name)) ?? null,
@@ -79,45 +81,65 @@ async function sendChat(message, expectedTool) {
         visible_error: latest?.querySelector(".ra-message-body")?.textContent?.slice(0, 500) ?? "",
         input_disabled: document.getElementById("ra-model-input")?.disabled ?? null
       };
-    }, expectedTool);
+    }, waitArgs);
     console.log("LIVE_STAGING_ASSISTANT_TOOL_WAIT_FAILED " + JSON.stringify(diagnostic));
     throw error;
   }
 
-  const activity = await page.evaluate((toolId) => {
-    const messages = [...document.querySelectorAll("#ra-message-list li.ra-message")];
+  // Tool completion and the final provider explanation are separate outcomes.
+  // Wait for a genuine final chat delta OR the terminal error entry.
+  await page.waitForFunction(({ startIndex }) => {
+    const messages = [...document.querySelectorAll("#ra-message-list li.ra-message")].slice(startIndex);
+    const latest = messages.at(-1);
+    if (latest?.classList.contains("error")) return true;
+    if (latest?.classList.contains("chat")) {
+      return (latest.querySelector(".ra-message-body")?.textContent ?? "").trim().length > 0;
+    }
+    return false;
+  }, { startIndex: messageCountBefore }, { timeout: 90000 });
+
+  const activity = await page.evaluate(({ toolId, startIndex }) => {
+    const messages = [...document.querySelectorAll("#ra-message-list li.ra-message")].slice(startIndex);
     const candidates = messages.map((message) => ({
       message,
-      success: [...message.querySelectorAll(".ra-tool-success")],
-      failure: [...message.querySelectorAll(".ra-tool-error")]
-    })).filter((item) => [...item.success, ...item.failure]
-      .some((node) => node.querySelector("strong")?.textContent.trim() === toolId));
+      nodes: [...message.querySelectorAll(".ra-tool-success, .ra-tool-error")]
+    })).filter((item) => item.nodes.some((node) =>
+      node.querySelector("strong")?.textContent.trim() === toolId
+    ));
     const candidate = candidates.at(-1);
-    const node = [...(candidate?.success ?? []), ...(candidate?.failure ?? [])]
-      .find((item) => item.querySelector("strong")?.textContent.trim() === toolId) ?? null;
-    const paragraphs = [...(node?.querySelectorAll("p") ?? [])].map((item) => item.textContent ?? "");
+    const node = candidate?.nodes.find((item) =>
+      item.querySelector("strong")?.textContent.trim() === toolId
+    ) ?? null;
     const latest = messages.at(-1);
     const latestKind = latest?.classList.contains("error") ? "error"
       : (latest?.classList.contains("chat") ? "chat" : "unknown");
-    const latestReply = latest?.querySelector(".ra-message-body")?.textContent ?? "";
+    const finalMessage = latest?.querySelector(".ra-message-body")?.textContent ?? "";
     return {
       assistant_label: candidate?.message?.querySelector(".ra-message-label")?.textContent ?? "",
       tool_id: node?.querySelector("strong")?.textContent.trim() ?? "",
       tool_status: node?.classList.contains("ra-tool-success") ? "ok"
         : (node?.classList.contains("ra-tool-error") ? "error" : "missing"),
-      tool_detail: paragraphs.join(" · "),
-      visualization_present: Boolean(node?.querySelector("svg, canvas, .ra-visualization")),
+      tool_detail: [...(node?.querySelectorAll("p") ?? [])].map((item) => item.textContent ?? "").join(" · "),
+      execution_location: node?.querySelector("span")?.textContent ?? "",
+      visualization_present: Boolean(node?.querySelector(".ra-visualization, svg, canvas")),
       final_status: latestKind === "error" ? "error"
-        : (latestKind === "chat" && latestReply.trim() ? "ok" : "pending"),
-      final_message: latestReply.slice(0, 500),
-      reply_present: latestKind === "chat" && latestReply.trim().length > 0
+        : (latestKind === "chat" && finalMessage.trim() ? "ok" : "pending"),
+      final_message: finalMessage.slice(0, 500),
+      reply_present: latestKind === "chat" && finalMessage.trim().length > 0
     };
-  }, expectedTool);
+  }, waitArgs);
   console.log("LIVE_STAGING_ASSISTANT_TOOL_EVENT " + JSON.stringify(activity));
   assert.equal(activity.tool_id, expectedTool, "The expected Worker tool event must be present.");
   assert.equal(activity.tool_status, "ok",
     `${expectedTool} must complete in the Worker: ${activity.tool_detail || "no error detail was rendered"}`);
-
+  if (!activity.reply_present) {
+    console.log("LIVE_STAGING_ASSISTANT_FINAL_PROVIDER_ERROR " + JSON.stringify({
+      tool_id: activity.tool_id,
+      tool_status: activity.tool_status,
+      tool_summary: activity.tool_detail,
+      message: activity.final_message
+    }));
+  }
   return activity;
 }
 
