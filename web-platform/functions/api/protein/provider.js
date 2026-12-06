@@ -454,7 +454,7 @@ export async function fetchEntryGo(accession, {
   timeoutMs = LIMITS.requestTimeoutMs, attempts = LIMITS.retries + 1
 } = {}) {
   const key = String(accession ?? "").toUpperCase();
-  if (!/^IPR\\d{6}$/.test(key)) return { terms: [], reason: "Not an InterPro entry accession." };
+  if (!/^IPR\d{6}$/.test(key)) return { terms: [], reason: "Not an InterPro entry accession." };
   if (cache.entries.has(key)) return cache.entries.get(key);
   const response = await providerRequest(ENDPOINTS.interproEntry(key), { ctx, timeoutMs, attempts });
   if (!response.ok) {
