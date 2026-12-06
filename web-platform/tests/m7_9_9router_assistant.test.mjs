@@ -485,7 +485,7 @@ test("precomputed InterPro chat restores an omitted UniProt accession and persis
   assert.equal(body.tool_activity[0].tool_id, "protein.annotate");
   assert.equal(body.tool_activity[0].status, "ok");
   assert.match(body.tool_activity[0].result_card.summary, /Persisted a protein run record/i);
-  assert.equal(body.tool_activity[0].result_card.visualization.type, "protein_annotation");
+  assert.equal(body.tool_activity[0].result_card.visualization.kind, "protein_annotation");
   const providerRound = JSON.parse(model.calls.find((call) => call.url.endsWith("/chat/completions")).init.body);
   assert.equal(providerRound.tools.find((item) => item.function.name === "protein.annotate")
     .function.parameters.properties.accession.type, "string");
