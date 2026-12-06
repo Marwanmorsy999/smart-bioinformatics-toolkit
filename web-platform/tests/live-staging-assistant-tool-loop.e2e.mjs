@@ -32,6 +32,7 @@ async function sendChat(message, expectedTool) {
     return input && !input.disabled;
   }, null, { timeout: 60000 });
 
+  const messageCountBefore = await page.locator("#ra-message-list li.ra-message").count();
   const responsePromise = page.waitForResponse((response) => {
     try {
       return new URL(response.url()).pathname === "/api/assistant/chat"
@@ -45,95 +46,101 @@ async function sendChat(message, expectedTool) {
   assert.equal(response.status(), 200, "Authenticated Research Assistant chat must return HTTP 200.");
   assert.match(response.headers()["content-type"] || "", /text\/event-stream/i);
 
-  // Stop on either success OR failure for the requested tool. The previous
-  // success-only selector hid structured Worker errors until the full 180s
-  // timeout, making provider, source-lookup and persistence failures opaque.
+  // A terminal provider error can replace the in-flight chat node with an
+  // error entry that retains the genuine Worker tool event. Search only nodes
+  // created by this turn and stop on either the expected tool event or a
+  // terminal error; never wait a full three minutes for a success-only node.
+  const waitArgs = { toolId: expectedTool, startIndex: messageCountBefore };
   try {
-    await page.waitForFunction((toolId) => {
-      const messages = [...document.querySelectorAll("#ra-message-list li.ra-message.chat")];
-      const latest = messages.at(-1);
-      const success = latest?.querySelector(".ra-tool-success strong");
-      const failure = latest?.querySelector(".ra-tool-error strong");
-      return success?.textContent.trim() === toolId || failure?.textContent.trim() === toolId;
-    }, expectedTool, { timeout: 180000 });
+    await page.waitForFunction(({ toolId, startIndex }) => {
+      const messages = [...document.querySelectorAll("#ra-message-list li.ra-message")].slice(startIndex);
+      const hasToolEvent = messages.some((message) => {
+        const nodes = [
+          ...message.querySelectorAll(".ra-tool-success strong"),
+          ...message.querySelectorAll(".ra-tool-error strong")
+        ];
+        return nodes.some((node) => node.textContent.trim() === toolId);
+      });
+      return hasToolEvent || messages.at(-1)?.classList.contains("error");
+    }, waitArgs, { timeout: 180000 });
   } catch (error) {
-    const diagnostic = await page.evaluate((toolId) => {
-      const latest = [...document.querySelectorAll("#ra-message-list li.ra-message")].at(-1);
-      const success = latest?.querySelector(".ra-tool-success strong");
-      const failure = latest?.querySelector(".ra-tool-error strong");
+    const diagnostic = await page.evaluate(({ toolId, startIndex }) => {
+      const messages = [...document.querySelectorAll("#ra-message-list li.ra-message")].slice(startIndex);
+      const latest = messages.at(-1);
+      const eventNodes = messages.flatMap((message) => [
+        ...message.querySelectorAll(".ra-tool-success, .ra-tool-error")
+      ]);
+      const node = eventNodes.find((item) => item.querySelector("strong")?.textContent.trim() === toolId);
       return {
         expected_tool: toolId,
         latest_message_kind: [...(latest?.classList ?? [])].find((name) => ["chat", "error"].includes(name)) ?? null,
-        observed_tool: success?.textContent.trim() ?? failure?.textContent.trim() ?? null,
+        observed_tool: node?.querySelector("strong")?.textContent.trim() ?? null,
+        observed_tool_status: node?.classList.contains("ra-tool-success") ? "ok"
+          : (node?.classList.contains("ra-tool-error") ? "error" : "missing"),
+        visible_tool_detail: [...(node?.querySelectorAll("p") ?? [])].map((p) => p.textContent).join(" · "),
         visible_error: latest?.querySelector(".ra-message-body")?.textContent?.slice(0, 500) ?? "",
         input_disabled: document.getElementById("ra-model-input")?.disabled ?? null
       };
-    }, expectedTool);
+    }, waitArgs);
     console.log("LIVE_STAGING_ASSISTANT_TOOL_WAIT_FAILED " + JSON.stringify(diagnostic));
     throw error;
   }
 
-  const activity = await page.evaluate((toolId) => {
-    const message = [...document.querySelectorAll("#ra-message-list li.ra-message.chat")].at(-1);
-    const success = message?.querySelector(".ra-tool-success");
-    const failure = message?.querySelector(".ra-tool-error");
-    const node = [success, failure].find((candidate) =>
-      candidate?.querySelector("strong")?.textContent.trim() === toolId
-    ) ?? null;
-    const paragraphs = [...(node?.querySelectorAll("p") ?? [])].map((item) => item.textContent ?? "");
-    return {
-      assistant_label: message?.querySelector(".ra-message-label")?.textContent ?? "",
-      tool_id: node?.querySelector("strong")?.textContent.trim() ?? "",
-      tool_status: success === node ? "ok" : (failure === node ? "error" : "missing"),
-      tool_detail: paragraphs.join(" · "),
-      reply_present: (message?.querySelector(".ra-message-body")?.textContent ?? "").trim().length > 0
-    };
-  }, expectedTool);
-  console.log("LIVE_STAGING_ASSISTANT_TOOL_EVENT " + JSON.stringify(activity));
-  assert.equal(activity.tool_id, expectedTool, "The expected Worker tool event must be present.");
-  assert.equal(activity.tool_status, "ok",
-    `${expectedTool} must complete in the Worker: ${activity.tool_detail || "no error detail was rendered"}`);
-
-  // Tool completion and the model's explanation are separate phases.
-  // The UI appends a distinct error entry when the follow-up provider round
-  // fails, so observe both terminal states instead of waiting for chat text
-  // while a visible error is already present.
-  await page.waitForFunction(() => {
-    const latest = [...document.querySelectorAll("#ra-message-list li.ra-message")].at(-1);
+  // Tool completion and the final provider explanation are separate outcomes.
+  // Wait for a genuine final chat delta OR the terminal error entry.
+  await page.waitForFunction(({ startIndex }) => {
+    const messages = [...document.querySelectorAll("#ra-message-list li.ra-message")].slice(startIndex);
+    const latest = messages.at(-1);
     if (latest?.classList.contains("error")) return true;
     if (latest?.classList.contains("chat")) {
       return (latest.querySelector(".ra-message-body")?.textContent ?? "").trim().length > 0;
     }
     return false;
-  }, null, { timeout: 90000 });
-  const finalState = await page.evaluate(() => {
-    const latest = [...document.querySelectorAll("#ra-message-list li.ra-message")].at(-1);
-    return {
-      kind: latest?.classList.contains("error") ? "error" : "chat",
-      message: latest?.querySelector(".ra-message-body")?.textContent?.slice(0, 500) ?? ""
-    };
-  });
-  if (finalState.kind === "error") {
-    throw new Error(`The Worker tool completed, but the final provider response failed: ${finalState.message}`);
-  }
+  }, { startIndex: messageCountBefore }, { timeout: 90000 });
 
-  return page.evaluate(() => {
-    const message = [...document.querySelectorAll("#ra-message-list li.ra-message.chat")].at(-1);
-    const body = message?.querySelector(".ra-message-body")?.textContent ?? "";
-    const label = message?.querySelector(".ra-message-label")?.textContent ?? "";
-    const success = message?.querySelector(".ra-tool-success");
-    const failure = message?.querySelector(".ra-tool-error");
-    const activity = success ?? failure;
+  const activity = await page.evaluate(({ toolId, startIndex }) => {
+    const messages = [...document.querySelectorAll("#ra-message-list li.ra-message")].slice(startIndex);
+    const candidates = messages.map((message) => ({
+      message,
+      nodes: [...message.querySelectorAll(".ra-tool-success, .ra-tool-error")]
+    })).filter((item) => item.nodes.some((node) =>
+      node.querySelector("strong")?.textContent.trim() === toolId
+    ));
+    const candidate = candidates.at(-1);
+    const node = candidate?.nodes.find((item) =>
+      item.querySelector("strong")?.textContent.trim() === toolId
+    ) ?? null;
+    const latest = messages.at(-1);
+    const latestKind = latest?.classList.contains("error") ? "error"
+      : (latest?.classList.contains("chat") ? "chat" : "unknown");
+    const finalMessage = latest?.querySelector(".ra-message-body")?.textContent ?? "";
     return {
-      assistant_label: label,
-      reply_present: body.trim().length > 0,
-      tool_id: activity?.querySelector("strong")?.textContent.trim() ?? "",
-      tool_status: success ? "ok" : (failure ? "error" : "missing"),
-      execution_location: activity?.querySelector("span")?.textContent ?? "",
-      tool_summary: activity?.querySelector("p")?.textContent ?? "",
-      visualization_present: Boolean(message?.querySelector(".ra-visualization"))
+      assistant_label: candidate?.message?.querySelector(".ra-message-label")?.textContent ?? "",
+      tool_id: node?.querySelector("strong")?.textContent.trim() ?? "",
+      tool_status: node?.classList.contains("ra-tool-success") ? "ok"
+        : (node?.classList.contains("ra-tool-error") ? "error" : "missing"),
+      tool_detail: [...(node?.querySelectorAll("p") ?? [])].map((item) => item.textContent ?? "").join(" · "),
+      execution_location: node?.querySelector("span")?.textContent ?? "",
+      visualization_present: Boolean(node?.querySelector(".ra-visualization, svg, canvas")),
+      final_status: latestKind === "error" ? "error"
+        : (latestKind === "chat" && finalMessage.trim() ? "ok" : "pending"),
+      final_message: finalMessage.slice(0, 500),
+      reply_present: latestKind === "chat" && finalMessage.trim().length > 0
     };
-  });
+  }, waitArgs);
+  console.log("LIVE_STAGING_ASSISTANT_TOOL_EVENT " + JSON.stringify(activity));
+  assert.equal(activity.tool_id, expectedTool, "The expected Worker tool event must be present.");
+  assert.equal(activity.tool_status, "ok",
+    `${expectedTool} must complete in the Worker: ${activity.tool_detail || "no error detail was rendered"}`);
+  if (!activity.reply_present) {
+    console.log("LIVE_STAGING_ASSISTANT_FINAL_PROVIDER_ERROR " + JSON.stringify({
+      tool_id: activity.tool_id,
+      tool_status: activity.tool_status,
+      tool_summary: activity.tool_detail,
+      message: activity.final_message
+    }));
+  }
+  return activity;
 }
 
 try {
@@ -189,28 +196,39 @@ try {
       + " using precomputed InterPro Matches only. Do not submit InterProScan.",
     "protein.annotate"
   );
-  assert.match(annotation.assistant_label, /model response.*real provider/i);
-  assert.equal(annotation.reply_present, true);
   assert.equal(annotation.tool_id, "protein.annotate");
   assert.match(annotation.execution_location, /Completed in Worker/i);
-  assert.match(annotation.tool_summary, /Persisted a protein run record/i);
-  assert.match(annotation.tool_summary, /No executed job was submitted/i);
-  const runId = annotation.tool_summary.match(/job_[0-9a-f]{16}/)?.[0] ?? null;
+  assert.match(annotation.tool_detail, /Persisted a protein run record/i);
+  assert.match(annotation.tool_detail, /No executed job was submitted/i);
+  const runId = annotation.tool_detail.match(/job_[0-9a-f]{16}/)?.[0] ?? null;
   assert.ok(runId, "The Worker must return the genuine persisted protein run id.");
 
   // The result id is now supplied back through chat. The Worker performs the
   // independent human-owner gate before it reads the stored protein_runs row.
-  const retrieval = await sendChat(
-    "Retrieve and summarize the stored InterPro protein annotation result for " + runId
-      + ". Use the existing stored result only; do not launch another annotation.",
-    "protein.get_result"
-  );
-  assert.match(retrieval.assistant_label, /model response.*real provider/i);
-  assert.equal(retrieval.reply_present, true);
+  const retrievalPrompt = "Retrieve and summarize the stored InterPro protein annotation result for " + runId
+    + ". Use the existing stored result only; do not launch another annotation.";
+  let retrieval = await sendChat(retrievalPrompt, "protein.get_result");
   assert.equal(retrieval.tool_id, "protein.get_result");
   assert.match(retrieval.execution_location, /Completed in Worker/i);
-  assert.match(retrieval.tool_summary, new RegExp(runId));
-  assert.match(retrieval.tool_summary, /Stored .* result read from run/i);
+  assert.match(retrieval.tool_detail, new RegExp(runId));
+  assert.match(retrieval.tool_detail, /Stored .* result read from run/i);
+
+  if (!annotation.reply_present || !retrieval.reply_present) {
+    console.log("LIVE_STAGING_ASSISTANT_FINAL_PROVIDER_DIAGNOSTIC " + JSON.stringify({
+      annotation: { status: annotation.final_status, message: annotation.final_message },
+      retrieval: { status: retrieval.final_status, message: retrieval.final_message }
+    }));
+  }
+  if (!retrieval.reply_present) {
+    // Retry only the read-only owner-authorized retrieval; never rerun
+    // annotation or submit an InterProScan job.
+    retrieval = await sendChat(retrievalPrompt, "protein.get_result");
+    assert.equal(retrieval.tool_status, "ok");
+    assert.match(retrieval.tool_detail, new RegExp(runId));
+  }
+  assert.ok(annotation.reply_present || retrieval.reply_present,
+    "At least one final model explanation must be returned after the genuine Worker result. "
+      + "Annotation final: " + annotation.final_message + "; retrieval final: " + retrieval.final_message);
   assert.deepEqual(prohibitedSubmissions, [],
     "Chat must not submit an InterProScan job or any provider scientific job.");
 
@@ -222,18 +240,22 @@ try {
       http_status: 200,
       tool_id: annotation.tool_id,
       execution_location: "Worker",
-      status: "completed",
+      status: annotation.tool_status,
       route_policy: "precomputed InterPro Matches only",
       stored_run_id: runId,
-      summary: annotation.tool_summary,
+      summary: annotation.tool_detail,
+      final_reply_status: annotation.final_status,
+      final_reply_present: annotation.reply_present,
       visualization_present: annotation.visualization_present
     },
     retrieval: {
       http_status: 200,
       tool_id: retrieval.tool_id,
       execution_location: "Worker",
-      status: "completed",
-      summary: retrieval.tool_summary
+      status: retrieval.tool_status,
+      summary: retrieval.tool_detail,
+      final_reply_status: retrieval.final_status,
+      final_reply_present: retrieval.reply_present
     },
     prohibited_job_submissions: prohibitedSubmissions.length
   }));

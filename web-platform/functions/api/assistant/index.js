@@ -576,6 +576,12 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
       if (result.ok) {
         event.evidence = result.evidence;
         event.result_card = result.result_card;
+        // Keep the genuine Worker summary and visualization on the activity
+        // event itself. If the follow-up model explanation fails, the UI can
+        // still show the completed scientific result in the terminal error
+        // entry rather than reducing it to a generic provider error.
+        event.summary = result.result_card?.summary ?? result.result_card?.title ?? null;
+        event.visualization = result.result_card?.visualization ?? null;
         resultCard = result.result_card;
       } else {
         event.error = { code: result.error.code, message: result.error.message };

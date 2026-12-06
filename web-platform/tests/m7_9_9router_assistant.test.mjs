@@ -633,6 +633,10 @@ test("SSE tool rounds emit tool events before the final data frames", async () =
   assert.equal(raw.indexOf("event: tool"), 0);
   assert.match(raw, /"tool_id":"sequence-stats.profile"/);
   assert.match(raw, /"status":"ok"/);
+  const toolEventLine = raw.split(/\r?\n/).find((line) => line.startsWith("data:"));
+  const toolEvent = JSON.parse(toolEventLine.slice(5).trim());
+  assert.match(toolEvent.summary, /1 of 1 record\(s\) valid/);
+  assert.ok(toolEvent.visualization, "a completed Worker event keeps its genuine visualization available if the final model round fails");
   assert.ok(raw.indexOf("event: tool") < raw.indexOf("data: {\"choices\":[{\"delta\":{\"content\":\"Profile complete.\""));
   assert.match(raw, /Profile complete\./);
   assert.match(raw, /data: \[DONE\]/);
