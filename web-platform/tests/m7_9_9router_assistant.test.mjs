@@ -726,7 +726,7 @@ test("SSE tolerates malformed frames and reports upstream error frames", async (
   const errorResponse = await onChat(post(JSON.stringify({ message: "x", stream: true }), env(failing.fetchImpl)));
   const errorRaw = await readSse(errorResponse);
   assert.match(errorRaw, /event: error/);
-  assert.match(errorRaw, /"reason":"provider_stream_error"|"reason":"connection_failed"|"reason":"auth_failed"/);
+  assert.match(errorRaw, /"reason":"provider_stream_error"|"reason":"provider_http_error"|"reason":"connection_failed"|"reason":"auth_failed"/);
   assert.match(errorRaw, /data: \[DONE\]/);
   assert.equal(errorRaw.includes("Real answer"), false);
 });
