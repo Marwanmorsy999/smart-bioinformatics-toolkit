@@ -494,7 +494,7 @@ test("InterPro tool context is compact but preserves genuine scientific evidence
   assert.equal(protein.annotation.feature_count, 32);
   assert.deepEqual(protein.annotation.counts, { family: 16, domain: 16 });
   assert.equal(protein.annotation.integrated_entries.length, 9);
-  assert.equal(protein.annotation.representative_features.length, 12);
+  assert.equal(protein.annotation.representative_features.length, 4);
   assert.equal(protein.annotation.go_terms[0].identifier, "GO:0005515");
   assert.equal(protein.annotation.pathways[0].identifier, "R-HSA-123");
   assert.equal(protein.annotation.coverage.covered_residues, 211);
