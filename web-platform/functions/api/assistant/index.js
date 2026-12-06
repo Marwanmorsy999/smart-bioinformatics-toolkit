@@ -263,6 +263,23 @@ function safeChatText(value, maxLength = MAX_MESSAGE_CHARS) {
     .slice(0, maxLength);
 }
 
+// A malformed model reply can occasionally serialize a function call as
+// ordinary assistant prose (for example [{"tool":"protein.annotate","arguments":{...}}])
+// instead of using the provider's tool_calls protocol. It is not a user-facing
+// explanation and must not be replayed as trusted conversation context on the
+// next turn. Drop only this exact directive-shaped assistant content; retain
+// normal JSON answers and every user message.
+function isPseudoToolDirectiveHistory(content) {
+  if (typeof content !== "string") return false;
+  let parsed;
+  try { parsed = JSON.parse(content.trim()); } catch { return false; }
+  const items = Array.isArray(parsed) ? parsed : [parsed];
+  if (!items.length || items.length > MAX_TOOL_CALLS) return false;
+  return items.every((item) => item && typeof item === "object" && !Array.isArray(item)
+    && typeof item.tool === "string"
+    && Object.hasOwn(item, "arguments"));
+}
+
 function validateHistory(payload) {
   if (payload.history === undefined) return [];
   if (!Array.isArray(payload.history) || payload.history.length > MAX_HISTORY_MESSAGES) {
@@ -275,7 +292,9 @@ function validateHistory(payload) {
     if (typeof item.content !== "string" || item.content.length > MAX_MESSAGE_CHARS) {
       return { error: "history content must be text within the message limit." };
     }
-    history.push({ role: item.role, content: redactBiologicalPayloads(safeChatText(item.content, MAX_MESSAGE_CHARS)) });
+    const safeContent = safeChatText(item.content, MAX_MESSAGE_CHARS);
+    if (item.role === "assistant" && isPseudoToolDirectiveHistory(safeContent)) continue;
+    history.push({ role: item.role, content: redactBiologicalPayloads(safeContent) });
   }
   return history;
 }
