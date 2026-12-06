@@ -43,7 +43,7 @@ async function sendChat(message, expectedTool) {
   await page.click("#ra-send-model");
   const response = await responsePromise;
   assert.equal(response.status(), 200, "Authenticated Research Assistant chat must return HTTP 200.");
-  assert.match(response.headers()["content-type"] || "", /text\\/event-stream/i);
+  assert.match(response.headers()["content-type"] || "", /text\/event-stream/i);
 
   // Stop on either success OR failure for the requested tool. The previous
   // success-only selector hid structured Worker errors until the full 180s
