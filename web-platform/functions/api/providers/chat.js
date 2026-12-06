@@ -78,9 +78,25 @@ export async function onRequest(context) {
       model: typeof payload.model === "string" ? safeString(payload.model, 100) : undefined
     }, { fetch: env?.FETCH_IMPL });
 
-    if (result?.status === "failed" || result?.error) {
-      const detail = result.error?.message ?? result.error ?? "Provider chat failed.";
-      throw new Error(String(detail).slice(0, 500));
+    if (result?.status === "failed" || result?.error || result?.ok === false) {
+      // Preserve the adapter's normalized transport metadata. Re-wrapping its
+      // failure as a plain Error discarded HTTP status, typed code and the
+      // already-sanitized Cloudflare diagnostic, making every transport error
+      // look like http_0 at the API boundary.
+      const detail = result?.error && typeof result.error === "object" && !Array.isArray(result.error)
+        ? result.error : {};
+      const failure = new Error(
+        safeString(detail.message, 500) || "Provider chat failed."
+      );
+      failure.name = "ProviderChatError";
+      failure.code = safeString(detail.code, 120) || "provider_failed";
+      const status = Number(detail.status);
+      failure.status = Number.isFinite(status) ? status : 502;
+      if (typeof detail.retryable === "boolean") failure.retryable = detail.retryable;
+      if (detail.diagnostic && typeof detail.diagnostic === "object" && !Array.isArray(detail.diagnostic)) {
+        failure.diagnostic = detail.diagnostic;
+      }
+      throw failure;
     }
 
     await governor.consume(reservation.reservation_id, 1);
