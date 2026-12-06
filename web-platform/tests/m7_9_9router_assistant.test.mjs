@@ -569,7 +569,15 @@ test("server-derived stored protein run id is restored when the provider omits t
     completion({ toolCalls: [{ name: "protein.get_result", args: {} }] }),
     completion({ text: "The stored result is not accessible to this session." })
   ]);
+  const pseudoToolReply = JSON.stringify([{
+    tool: "protein.annotate",
+    arguments: { route: "precomputed", mode: "accession", accession: "P04637" }
+  }]);
   const response = await onChat(post(JSON.stringify({
+    history: [
+      { role: "user", content: "Please annotate P04637 using precomputed InterPro matches." },
+      { role: "assistant", content: pseudoToolReply }
+    ],
     message: `Explain this stored protein result ${runId}.`
   }), env(fetchImpl)));
   assert.equal(response.status, 200);
@@ -581,6 +589,12 @@ test("server-derived stored protein run id is restored when the provider omits t
   const requests = calls.filter((call) => call.url.endsWith("/chat/completions"))
     .map((call) => JSON.parse(call.init.body));
   assert.equal(requests.length, 2);
+  const first = requests[0];
+  assert.ok(first.messages.some((item) => item.role === "user"
+    && item.content === "Please annotate P04637 using precomputed InterPro matches."));
+  assert.equal(first.messages.some((item) => item.role === "assistant"
+    && item.content === pseudoToolReply), false,
+    "a serialized tool directive from a previous model answer must not be replayed as assistant history");
   const second = requests[1];
   assert.equal(second.tools?.length ?? 0, 0);
   assert.equal(second.messages.some((item) => item.role === "tool"), false);
