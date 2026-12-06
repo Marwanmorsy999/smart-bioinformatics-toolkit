@@ -493,8 +493,8 @@ function compactProteinReleases(value) {
   const memberDatabases = value.member_databases && typeof value.member_databases === "object"
     ? Object.fromEntries(Object.entries(value.member_databases)
       .filter(([name, version]) => typeof name === "string" && typeof version === "string")
-      .slice(0, 8)
-      .map(([name, version]) => [name.slice(0, 80), version.slice(0, 50)]))
+      .slice(0, 4)
+      .map(([name, version]) => [name.slice(0, 40), version.slice(0, 30)]))
     : {};
   return {
     interpro_release: modelContextText(value.interpro_release, 80),
@@ -547,7 +547,7 @@ function compactProteinAnnotationForModel(annotation) {
     releases: compactProteinReleases(annotation?.releases),
     missing_field_reasons: (Array.isArray(annotation?.missing_field_reasons)
       ? annotation.missing_field_reasons : []).slice(0, PROTEIN_MODEL_REASON_LIMIT)
-      .map((reason) => modelContextText(reason, 160))
+      .map((reason) => modelContextText(reason, 120))
   };
 }
 
@@ -574,7 +574,7 @@ export function compactProteinToolOutputForModel(toolName, output) {
         ?? proteins.find((protein) => typeof protein?.route_label === "string")?.route_label, 80),
       requested_route: modelContextText(result.requested_route, 40),
       protein_count: proteins.length,
-      proteins: proteins.slice(0, 3).map((protein) => ({
+      proteins: proteins.slice(0, 2).map((protein) => ({
         id: modelContextText(protein?.id, 100),
         status: modelContextText(protein?.status, 40),
         length: Number.isFinite(protein?.length) ? protein.length : null,
