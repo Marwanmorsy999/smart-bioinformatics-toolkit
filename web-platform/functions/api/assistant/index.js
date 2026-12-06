@@ -474,7 +474,8 @@ function compactProteinCounts(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   return Object.fromEntries(Object.entries(value)
     .filter(([, count]) => Number.isFinite(count))
-    .slice(0, 12));
+    .slice(0, 12)
+    .map(([key, count]) => [String(key).slice(0, 80), count]));
 }
 
 function compactProteinCoverage(value) {
