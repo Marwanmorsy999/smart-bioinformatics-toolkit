@@ -45,26 +45,37 @@ async function sendChat(message, expectedTool) {
   assert.equal(response.status(), 200, "Authenticated Research Assistant chat must return HTTP 200.");
   assert.match(response.headers()["content-type"] || "", /text\/event-stream/i);
 
-  // Stop on either success OR failure for the requested tool. The previous
-  // success-only selector hid structured Worker errors until the full 180s
-  // timeout, making provider, source-lookup and persistence failures opaque.
+  // The chat controller replaces the in-flight chat node with a terminal
+  // error entry when the final provider round fails. Tool events are copied
+  // onto that error entry, so search both chat and error messages.
   try {
     await page.waitForFunction((toolId) => {
-      const messages = [...document.querySelectorAll("#ra-message-list li.ra-message.chat")];
-      const latest = messages.at(-1);
-      const success = latest?.querySelector(".ra-tool-success strong");
-      const failure = latest?.querySelector(".ra-tool-error strong");
-      return success?.textContent.trim() === toolId || failure?.textContent.trim() === toolId;
+      const messages = [...document.querySelectorAll("#ra-message-list li.ra-message")];
+      return messages.some((message) => {
+        const success = [...message.querySelectorAll(".ra-tool-success strong")];
+        const failure = [...message.querySelectorAll(".ra-tool-error strong")];
+        return [...success, ...failure].some((node) => node.textContent.trim() === toolId);
+      });
     }, expectedTool, { timeout: 180000 });
   } catch (error) {
     const diagnostic = await page.evaluate((toolId) => {
-      const latest = [...document.querySelectorAll("#ra-message-list li.ra-message")].at(-1);
-      const success = latest?.querySelector(".ra-tool-success strong");
-      const failure = latest?.querySelector(".ra-tool-error strong");
+      const messages = [...document.querySelectorAll("#ra-message-list li.ra-message")];
+      const candidates = messages.map((message) => ({
+        message,
+        success: [...message.querySelectorAll(".ra-tool-success")],
+        failure: [...message.querySelectorAll(".ra-tool-error")]
+      })).filter((item) => [...item.success, ...item.failure]
+        .some((node) => node.querySelector("strong")?.textContent.trim() === toolId));
+      const latest = candidates.at(-1)?.message ?? messages.at(-1);
+      const node = [...(candidates.at(-1)?.success ?? []), ...(candidates.at(-1)?.failure ?? [])]
+        .find((item) => item.querySelector("strong")?.textContent.trim() === toolId);
       return {
         expected_tool: toolId,
         latest_message_kind: [...(latest?.classList ?? [])].find((name) => ["chat", "error"].includes(name)) ?? null,
-        observed_tool: success?.textContent.trim() ?? failure?.textContent.trim() ?? null,
+        observed_tool: node?.querySelector("strong")?.textContent.trim() ?? null,
+        observed_tool_status: node?.classList.contains("ra-tool-success") ? "ok"
+          : (node?.classList.contains("ra-tool-error") ? "error" : "missing"),
+        visible_tool_detail: [...(node?.querySelectorAll("p") ?? [])].map((p) => p.textContent).join(" · "),
         visible_error: latest?.querySelector(".ra-message-body")?.textContent?.slice(0, 500) ?? "",
         input_disabled: document.getElementById("ra-model-input")?.disabled ?? null
       };
@@ -74,19 +85,32 @@ async function sendChat(message, expectedTool) {
   }
 
   const activity = await page.evaluate((toolId) => {
-    const message = [...document.querySelectorAll("#ra-message-list li.ra-message.chat")].at(-1);
-    const success = message?.querySelector(".ra-tool-success");
-    const failure = message?.querySelector(".ra-tool-error");
-    const node = [success, failure].find((candidate) =>
-      candidate?.querySelector("strong")?.textContent.trim() === toolId
-    ) ?? null;
+    const messages = [...document.querySelectorAll("#ra-message-list li.ra-message")];
+    const candidates = messages.map((message) => ({
+      message,
+      success: [...message.querySelectorAll(".ra-tool-success")],
+      failure: [...message.querySelectorAll(".ra-tool-error")]
+    })).filter((item) => [...item.success, ...item.failure]
+      .some((node) => node.querySelector("strong")?.textContent.trim() === toolId));
+    const candidate = candidates.at(-1);
+    const node = [...(candidate?.success ?? []), ...(candidate?.failure ?? [])]
+      .find((item) => item.querySelector("strong")?.textContent.trim() === toolId) ?? null;
     const paragraphs = [...(node?.querySelectorAll("p") ?? [])].map((item) => item.textContent ?? "");
+    const latest = messages.at(-1);
+    const latestKind = latest?.classList.contains("error") ? "error"
+      : (latest?.classList.contains("chat") ? "chat" : "unknown");
+    const latestReply = latest?.querySelector(".ra-message-body")?.textContent ?? "";
     return {
-      assistant_label: message?.querySelector(".ra-message-label")?.textContent ?? "",
+      assistant_label: candidate?.message?.querySelector(".ra-message-label")?.textContent ?? "",
       tool_id: node?.querySelector("strong")?.textContent.trim() ?? "",
-      tool_status: success === node ? "ok" : (failure === node ? "error" : "missing"),
+      tool_status: node?.classList.contains("ra-tool-success") ? "ok"
+        : (node?.classList.contains("ra-tool-error") ? "error" : "missing"),
       tool_detail: paragraphs.join(" · "),
-      reply_present: (message?.querySelector(".ra-message-body")?.textContent ?? "").trim().length > 0
+      visualization_present: Boolean(node?.querySelector("svg, canvas, .ra-visualization")),
+      final_status: latestKind === "error" ? "error"
+        : (latestKind === "chat" && latestReply.trim() ? "ok" : "pending"),
+      final_message: latestReply.slice(0, 500),
+      reply_present: latestKind === "chat" && latestReply.trim().length > 0
     };
   }, expectedTool);
   console.log("LIVE_STAGING_ASSISTANT_TOOL_EVENT " + JSON.stringify(activity));
@@ -94,46 +118,7 @@ async function sendChat(message, expectedTool) {
   assert.equal(activity.tool_status, "ok",
     `${expectedTool} must complete in the Worker: ${activity.tool_detail || "no error detail was rendered"}`);
 
-  // Tool completion and the model's explanation are separate phases.
-  // The UI appends a distinct error entry when the follow-up provider round
-  // fails, so observe both terminal states instead of waiting for chat text
-  // while a visible error is already present.
-  await page.waitForFunction(() => {
-    const latest = [...document.querySelectorAll("#ra-message-list li.ra-message")].at(-1);
-    if (latest?.classList.contains("error")) return true;
-    if (latest?.classList.contains("chat")) {
-      return (latest.querySelector(".ra-message-body")?.textContent ?? "").trim().length > 0;
-    }
-    return false;
-  }, null, { timeout: 90000 });
-  const finalState = await page.evaluate(() => {
-    const latest = [...document.querySelectorAll("#ra-message-list li.ra-message")].at(-1);
-    return {
-      kind: latest?.classList.contains("error") ? "error" : "chat",
-      message: latest?.querySelector(".ra-message-body")?.textContent?.slice(0, 500) ?? ""
-    };
-  });
-  if (finalState.kind === "error") {
-    throw new Error(`The Worker tool completed, but the final provider response failed: ${finalState.message}`);
-  }
-
-  return page.evaluate(() => {
-    const message = [...document.querySelectorAll("#ra-message-list li.ra-message.chat")].at(-1);
-    const body = message?.querySelector(".ra-message-body")?.textContent ?? "";
-    const label = message?.querySelector(".ra-message-label")?.textContent ?? "";
-    const success = message?.querySelector(".ra-tool-success");
-    const failure = message?.querySelector(".ra-tool-error");
-    const activity = success ?? failure;
-    return {
-      assistant_label: label,
-      reply_present: body.trim().length > 0,
-      tool_id: activity?.querySelector("strong")?.textContent.trim() ?? "",
-      tool_status: success ? "ok" : (failure ? "error" : "missing"),
-      execution_location: activity?.querySelector("span")?.textContent ?? "",
-      tool_summary: activity?.querySelector("p")?.textContent ?? "",
-      visualization_present: Boolean(message?.querySelector(".ra-visualization"))
-    };
-  });
+  return activity;
 }
 
 try {
