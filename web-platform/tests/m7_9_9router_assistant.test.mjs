@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { onStatus, onChat, MAX_TOOL_ITERATIONS, requiredAssistantTool, requiresSequenceToolCall } from "../functions/api/assistant/index.js";
+import { onStatus, onChat, MAX_TOOL_ITERATIONS, requiredAssistantTool, requiredAssistantToolArguments, requiresSequenceToolCall } from "../functions/api/assistant/index.js";
 import { executeTool, getAssistantToolDefinitions } from "../functions/api/assistant/tools.js";
 import { createFetch } from "../worker.js";
 import { humanSession, humanHeaders } from "./helpers/human-session.js";
@@ -452,9 +452,17 @@ test("supported chat requests select one exact, registered Worker tool", () => {
   assert.equal(requiredAssistantTool(validateDna), "sequence-stats.validate");
   assert.equal(requiredAssistantTool(protein), "protein.validate");
   assert.equal(requiredAssistantTool("Annotate this UniProt accession P04637 using precomputed InterPro evidence."), "protein.annotate");
-  assert.equal(requiredAssistantTool(
-    "Please annotate UniProt accession P04637 using precomputed InterPro Matches only. Do not submit InterProScan."
-  ), "protein.annotate", "a negated InterProScan mention must not suppress the read-only precomputed tool");
+  const interproPrompt =
+    "Please annotate UniProt accession P04637 using precomputed InterPro Matches only. Do not submit InterProScan.";
+  assert.equal(requiredAssistantTool(interproPrompt), "protein.annotate",
+    "a negated InterProScan mention must not suppress the read-only precomputed tool");
+  assert.deepEqual(requiredAssistantToolArguments(interproPrompt, "protein.annotate"), {
+    route: "precomputed", mode: "accession", accession: "P04637"
+  }, "the Worker restores the user's explicit public accession when the provider omits it");
+  assert.deepEqual(
+    requiredAssistantToolArguments("Explain this stored protein result job_0123456789abcdef.", "protein.get_result"),
+    { run_id: "job_0123456789abcdef" }
+  );
   assert.equal(requiredAssistantTool(
     "Run InterProScan 6 for UniProt accession P04637."
   ), null, "an explicit executed InterProScan request stays outside chat");
