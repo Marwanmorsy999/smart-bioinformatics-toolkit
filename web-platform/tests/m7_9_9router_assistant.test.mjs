@@ -584,7 +584,7 @@ test("InterPro tool evidence sent to the follow-up model round stays below the 8
       identifier: "GO:" + String(index).padStart(7, "0"), name: long, category: { code: "P" }
     })) },
     pathways: { items: Array.from({ length: 25 }, () => ({ source: long, identifier: long, name: long })) },
-    counts: Object.fromEntries(Array.from({ length: 24 }, (_, index) => ["count_" + index, index])),
+    counts: Object.fromEntries(Array.from({ length: 24 }, (_, index) => [long + index, index])),
     coverage: { protein_length: 393, covered_residues: 350, fraction: 0.89, basis: long },
     releases: {
       interpro_release: long, interpro_release_reason: long,
