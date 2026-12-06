@@ -314,6 +314,40 @@ test("real tool_calls are executed locally and fed back as tool messages", async
   assert.equal(Object.hasOwn(toolResult, "statistics"), false); // validate tool only
 });
 
+test("protein tool results use a plain evidence-only follow-up instead of a tool-call transcript", async () => {
+  const prompt = "Please annotate UniProt accession P04637 using precomputed InterPro Matches only. Do not submit InterProScan.";
+  const { calls, fetchImpl } = modelFetch([
+    completion({ toolCalls: [{ name: "protein.annotate", args: { route: "iprscan6" } }] }),
+    completion({ text: "The Worker returned its authoritative protein result for explanation." })
+  ]);
+  const response = await onChat(post(JSON.stringify({ message: prompt }), env(fetchImpl)));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.reply, "The Worker returned its authoritative protein result for explanation.");
+  assert.equal(body.iterations, 2);
+  assert.equal(body.tool_activity.length, 1);
+  assert.equal(body.tool_activity[0].tool_id, "protein.annotate");
+
+  const firstRequest = JSON.parse(calls[0].init.body);
+  assert.equal(firstRequest.tool_choice.function.name, "protein.annotate");
+  assert.ok(firstRequest.tools.some((item) => item.function?.name === "protein.annotate"));
+
+  const secondRequest = JSON.parse(calls[1].init.body);
+  assert.equal(secondRequest.tools?.length ?? 0, 0, "the explanation round must not expose additional functions");
+  assert.equal(secondRequest.tool_choice, undefined);
+  assert.equal(secondRequest.messages.some((item) => item.role === "tool"), false,
+    "protein evidence must not be sent using the provider's tool role");
+  assert.equal(secondRequest.messages.some((item) => item.role === "assistant" && Array.isArray(item.tool_calls)), false,
+    "protein evidence must not require replaying the assistant tool_calls transcript");
+  const evidenceIndex = secondRequest.messages.findIndex((item) =>
+    item.role === "system" && item.content.includes("AUTHORITATIVE WORKER TOOL RESULT")
+  );
+  const userIndex = secondRequest.messages.map((item) => item.role).lastIndexOf("user");
+  assert.ok(evidenceIndex >= 0, "the second round must receive the actual Worker evidence");
+  assert.ok(evidenceIndex < userIndex, "Worker evidence is placed before the researcher's original request");
+  assert.match(secondRequest.messages[evidenceIndex].content, /protein.annotate/);
+});
+
 test("invalid tool arguments fail closed as tool data, never as invented output", async () => {
   const tool = toolArgs();
   tool.args.sequence_type = "rna";
