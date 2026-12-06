@@ -168,6 +168,16 @@ try {
       ? usageAfter.body.status.ninerouter.usage.requests : null
   };
 
+  // Emit only the pre-sanitized diagnostic allowlist on both success and failure.
+  // No prompt, provider response body, URL, key, cookie, or Authorization data.
+  console.log("LIVE_STAGING_9ROUTER_DIAGNOSTIC " + JSON.stringify({
+    authenticated: report.login?.authenticated === true,
+    assistant_status: report.assistant_status,
+    provider_chat: report.provider_chat,
+    usage_before: report.usage_before,
+    usage_after: report.usage_after
+  }));
+
   assert.equal(providerChat.status, 200, "The authenticated 9Router provider chat must return HTTP 200; sanitized diagnostic is in the run output.");
   assert.equal(report.provider_chat.provider, "ninerouter");
   assert.ok(report.provider_chat.reply_received, "The live provider must return non-empty model text.");
