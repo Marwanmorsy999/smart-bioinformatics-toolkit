@@ -566,6 +566,51 @@ test("supported chat requests select one exact, registered Worker tool", () => {
   assert.equal(requiredAssistantTool("Hi, explain FASTA format."), null);
 });
 
+test("InterPro tool evidence sent to the follow-up model round stays below the 8 KB budget", () => {
+  const long = "evidence-detail-".repeat(420);
+  const annotation = {
+    protein_length: 393,
+    features: Array.from({ length: 32 }, (_, index) => ({
+      category: long, feature_type: long, source: long,
+      signature: { accession: long, name: long },
+      entry: { accession: "IPR011615", name: long },
+      locations: [{ start: index + 1, end: index + 20 }]
+    })),
+    entries: Array.from({ length: 24 }, (_, index) => ({
+      accession: "IPR" + String(index).padStart(6, "0"),
+      name: long, type: long, member_signatures: Array.from({ length: 20 }, () => ({}))
+    })),
+    go: { terms: Array.from({ length: 40 }, (_, index) => ({
+      identifier: "GO:" + String(index).padStart(7, "0"), name: long, category: { code: "P" }
+    })) },
+    pathways: { items: Array.from({ length: 25 }, () => ({ source: long, identifier: long, name: long })) },
+    counts: Object.fromEntries(Array.from({ length: 24 }, (_, index) => ["count_" + index, index])),
+    coverage: { protein_length: 393, covered_residues: 350, fraction: 0.89, basis: long },
+    releases: {
+      interpro_release: long, interpro_release_reason: long,
+      member_databases: Object.fromEntries(Array.from({ length: 30 }, (_, index) => [long + index, long])),
+      tool_version: long, tool_version_reason: long
+    },
+    missing_field_reasons: Array.from({ length: 30 }, () => long)
+  };
+  const output = {
+    result: { body: {
+      run_id: "job_0123456789abcdef", status: "succeeded",
+      route_label: "precomputed_reference_annotation",
+      proteins: [{ id: "P04637", status: "annotated", length: 393, annotation }]
+    } }
+  };
+  const original = JSON.stringify(output);
+  const compact = compactProteinToolOutputForModel("protein.annotate", output);
+  const serialized = JSON.stringify(compact);
+  assert.ok(serialized.length <= 8000, `compact protein context was ${serialized.length} characters`);
+  assert.equal(JSON.stringify(output), original, "model minimization must not mutate the researcher-facing result");
+  assert.equal(compact.result.run_id, "job_0123456789abcdef");
+  assert.equal(compact.result.proteins[0].annotation.feature_count, 32);
+  assert.equal(compact.result.proteins[0].annotation.integrated_entries[0].accession, "IPR000000");
+  assert.match(compact.context_note, /full sanitized annotation and chart remain available/i);
+});
+
 test("stored InterPro domain-detail requests select the exact Worker feature lookup", () => {
   assert.equal(requiredAssistantTool(
     "Explain the stored protein result job_0123456789abcdef and show domain coordinates for IPR000001"
