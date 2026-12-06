@@ -135,21 +135,45 @@ function emptyAnnotation(record, route, reasons) {
   };
 }
 
-async function enrichGo(annotation, { ctx, cache }) {
-  const lookups = [];
-  let suppressed = 0;
-  for (const entry of annotation.entries.slice(0, LIMITS.maxGoLookupsPerRun)) {
-    if (!entry.accession) continue;
-    try {
-      lookups.push([entry.accession, await fetchEntryGo(entry.accession, { ctx, cache })]);
-    } catch {
-      lookups.push([entry.accession, { terms: [], reason: `GO lookup for ${entry.accession} failed; no terms were added.` }]);
+const GO_LOOKUP_CONCURRENCY = 4;
+const GO_LOOKUP_TIMEOUT_MS = 8000;
+
+// GO-term enrichment is optional metadata, not the core InterPro Matches
+// result. Keep it bounded and concurrent so a protein with several InterPro
+// entries cannot spend the full provider retry budget serially on every GO
+// lookup. Failed/slow lookups remain explicit missing-field reasons.
+async function mapWithConcurrency(items, concurrency, mapper) {
+  const results = new Array(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.min(Math.max(1, concurrency), items.length);
+  await Promise.all(Array.from({ length: workerCount }, async () => {
+    while (nextIndex < items.length) {
+      const index = nextIndex;
+      nextIndex += 1;
+      results[index] = await mapper(items[index], index);
     }
-    suppressed += 1;
-  }
+  }));
+  return results;
+}
+
+async function enrichGo(annotation, { ctx, cache }) {
+  const entries = annotation.entries
+    .slice(0, LIMITS.maxGoLookupsPerRun)
+    .filter((entry) => Boolean(entry.accession));
+  const lookups = await mapWithConcurrency(entries, GO_LOOKUP_CONCURRENCY, async (entry) => {
+    try {
+      return [entry.accession, await fetchEntryGo(entry.accession, {
+        ctx, cache, timeoutMs: GO_LOOKUP_TIMEOUT_MS, attempts: 1
+      })];
+    } catch {
+      return [entry.accession, {
+        terms: [], reason: `GO lookup for ${entry.accession} failed or timed out; no terms were added.`
+      }];
+    }
+  });
   return {
     lookups,
-    suppressed: suppressed < annotation.entries.length
+    suppressed: entries.length < annotation.entries.length
       ? `GO lookups were capped at ${LIMITS.maxGoLookupsPerRun} entries per run; remaining entries keep only source-reported GO terms.`
       : null
   };
