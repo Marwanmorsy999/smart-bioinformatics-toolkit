@@ -11,6 +11,7 @@ import { createAdapter } from "../../../providers/ninerouter/index.js";
 // Server-authorized inference gate: verified zero-cost OR explicit paid authorization.
 import { inferenceAllowed, ZERO_COST_REASON, ZERO_COST_MESSAGE } from "../../../providers/ninerouter/zero-cost.js";
 import { getAssistantToolDefinitions, executeTool } from "./tools.js";
+import { summarizeAnnotation } from "../protein/parser.js";
 import { preparePrivateToolInput, summarizePrivateToolResult, redactBiologicalPayloads } from "./_private-input.js";
 import { createVerifiedToolContext } from "./_tool-security.js";
 import { loadChatProjectContextText } from "./_chat-context.js";
@@ -406,6 +407,99 @@ export function requiresSequenceToolCall(request) {
   return ["sequence-stats.validate", "sequence-stats.profile"].includes(requiredAssistantTool(request));
 }
 
+const PROTEIN_MODEL_FEATURE_LIMIT = 12;
+const PROTEIN_MODEL_ENTRY_LIMIT = 12;
+const PROTEIN_MODEL_TERM_LIMIT = 16;
+const PROTEIN_MODEL_PATHWAY_LIMIT = 10;
+
+function compactProteinAnnotationForModel(annotation) {
+  const features = Array.isArray(annotation?.features) ? annotation.features : [];
+  const entries = Array.isArray(annotation?.entries) ? annotation.entries : [];
+  const goTerms = Array.isArray(annotation?.go?.terms) ? annotation.go.terms : [];
+  const pathways = Array.isArray(annotation?.pathways?.items) ? annotation.pathways.items : [];
+  return {
+    summary: summarizeAnnotation(annotation),
+    protein_length: Number.isFinite(annotation?.protein_length) ? annotation.protein_length : null,
+    feature_count: features.length,
+    counts: annotation?.counts && typeof annotation.counts === "object" ? annotation.counts : {},
+    coverage: annotation?.coverage ?? null,
+    integrated_entries: entries.slice(0, PROTEIN_MODEL_ENTRY_LIMIT).map((entry) => ({
+      accession: entry?.accession ?? null,
+      name: entry?.name ?? null,
+      type: entry?.type ?? null,
+      member_signature_count: Array.isArray(entry?.member_signatures) ? entry.member_signatures.length : 0
+    })),
+    representative_features: features.slice(0, PROTEIN_MODEL_FEATURE_LIMIT).map((feature) => ({
+      category: feature?.category ?? null,
+      feature_type: feature?.feature_type ?? null,
+      source: feature?.source ?? null,
+      signature_accession: feature?.signature?.accession ?? null,
+      signature_name: feature?.signature?.name ?? null,
+      entry_accession: feature?.entry?.accession ?? null,
+      start: feature?.locations?.[0]?.start ?? null,
+      end: feature?.locations?.[0]?.end ?? null
+    })),
+    go_terms: goTerms.slice(0, PROTEIN_MODEL_TERM_LIMIT).map((term) => ({
+      identifier: term?.identifier ?? null,
+      name: term?.name ?? null,
+      category: term?.category?.code ?? null
+    })),
+    go_term_count: goTerms.length,
+    pathways: pathways.slice(0, PROTEIN_MODEL_PATHWAY_LIMIT).map((item) => ({
+      source: item?.source ?? null,
+      identifier: item?.identifier ?? null,
+      name: item?.name ?? null
+    })),
+    pathway_count: pathways.length,
+    releases: annotation?.releases ?? null,
+    missing_field_reasons: (Array.isArray(annotation?.missing_field_reasons)
+      ? annotation.missing_field_reasons : []).slice(0, 16)
+  };
+}
+
+/**
+ * The researcher-facing result card and stored record retain the full
+ * sanitized annotation. Only the model's tool-message copy is compacted:
+ * representative evidence, counts, coverage, GO terms, pathways and release
+ * provenance remain, while repeated per-feature/provider-shaped detail is
+ * not sent back through the next 9Router round.
+ */
+export function compactProteinToolOutputForModel(toolName, output) {
+  if (!["protein.annotate", "protein.get_result"].includes(toolName)) return output;
+  const result = toolName === "protein.annotate"
+    ? output?.result?.body
+    : output?.result;
+  if (!result || typeof result !== "object") return output;
+  const proteins = Array.isArray(result.proteins) ? result.proteins : [];
+  return {
+    result: {
+      workflow_type: "protein",
+      run_id: typeof result.run_id === "string" ? result.run_id : null,
+      status: typeof result.status === "string" ? result.status : null,
+      route_label: typeof result.route_label === "string" ? result.route_label
+        : (proteins.find((protein) => typeof protein?.route_label === "string")?.route_label ?? null),
+      requested_route: typeof result.requested_route === "string" ? result.requested_route : null,
+      protein_count: proteins.length,
+      proteins: proteins.slice(0, 10).map((protein) => ({
+        id: typeof protein?.id === "string" ? protein.id : null,
+        status: typeof protein?.status === "string" ? protein.status : null,
+        length: Number.isFinite(protein?.length) ? protein.length : null,
+        reason: typeof protein?.reason === "string" ? protein.reason : null,
+        annotation: compactProteinAnnotationForModel(protein?.annotation)
+      })),
+      releases: result.releases ?? null,
+      validation: result.validation && typeof result.validation === "object" ? {
+        status: result.validation.status ?? null,
+        records: Number.isFinite(result.validation.records) ? result.validation.records : proteins.length,
+        errors: (Array.isArray(result.validation.errors) ? result.validation.errors : []).slice(0, 16),
+        warnings: (Array.isArray(result.validation.warnings) ? result.validation.warnings : []).slice(0, 16)
+      } : null,
+      notes: (Array.isArray(result.notes) ? result.notes : []).slice(0, 16)
+    },
+    context_note: "Compact, model-safe summary of the genuine stored/precomputed InterPro result. Full sanitized output and chart remain available to the researcher in the result card."
+  };
+}
+
 // Shared by the JSON and SSE paths. Every tool result is a real Worker
 // computation; tool failure is reported to the model as data, never faked.
 // A clearly typed pasted FASTA plus an explicit analysis request is not
@@ -587,11 +681,14 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
         event.error = { code: result.error.code, message: result.error.message };
       }
       toolActivity.push(event);
+      const modelOutput = result.ok
+        ? compactProteinToolOutputForModel(call.function?.name, result.output)
+        : null;
       toolMessages.push({
         role: "tool",
         tool_call_id: assistantCalls[index].id,
         content: JSON.stringify(result.ok
-          ? { ok: true, tool_id: result.tool_id, output: result.output, evidence: result.evidence, limitations: result.limitations, source: result.source }
+          ? { ok: true, tool_id: result.tool_id, output: modelOutput, evidence: result.evidence, limitations: result.limitations, source: result.source }
           : { ok: false, tool_id: result.tool_id, error: result.error })
       });
       if (sink) sink.tool(event);

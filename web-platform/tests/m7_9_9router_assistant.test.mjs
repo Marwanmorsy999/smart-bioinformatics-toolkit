@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { onStatus, onChat, MAX_TOOL_ITERATIONS, requiredAssistantTool, requiredAssistantToolArguments, requiresSequenceToolCall } from "../functions/api/assistant/index.js";
+import { onStatus, onChat, MAX_TOOL_ITERATIONS, requiredAssistantTool, requiredAssistantToolArguments, requiresSequenceToolCall, compactProteinToolOutputForModel } from "../functions/api/assistant/index.js";
 import { executeTool, getAssistantToolDefinitions } from "../functions/api/assistant/tools.js";
 import { createFetch } from "../worker.js";
 import { humanSession, humanHeaders } from "./helpers/human-session.js";
@@ -442,6 +442,74 @@ test("a pasted FASTA is profiled by the real Worker function without a fabricate
   assert.equal(result.result_card.counts.valid_records, 1);
   assert.ok(result.output.statistics);
   assert.equal(Object.hasOwn(result, "dataset_id"), false);
+});
+
+test("InterPro tool context is compact but preserves genuine scientific evidence", () => {
+  const annotation = {
+    route_label: "precomputed_reference_annotation",
+    protein_length: 393,
+    features: Array.from({ length: 32 }, (_, index) => ({
+      category: index % 2 ? "domain" : "family",
+      feature_type: "Homologous_superfamily",
+      source: "Pfam",
+      signature: { accession: `PF${String(index).padStart(5, "0")}`, name: `signature ${index}` },
+      entry: { accession: `IPR${String(index).padStart(6, "0")}` },
+      locations: [{ start: index + 1, end: index + 12 }]
+    })),
+    entries: Array.from({ length: 9 }, (_, index) => ({
+      accession: `IPR${String(index).padStart(6, "0")}`,
+      name: `Integrated entry ${index}`,
+      type: "Domain",
+      member_signatures: [`PF${String(index).padStart(5, "0")}`]
+    })),
+    counts: { family: 16, domain: 16 },
+    coverage: { protein_length: 393, covered_residues: 211, fraction: 0.5369, basis: "union_of_reported_location_intervals" },
+    go: { terms: [{ identifier: "GO:0005515", name: "protein binding", category: { code: "F" } }] },
+    pathways: { items: [{ source: "Reactome", identifier: "R-HSA-123", name: "Example pathway" }] },
+    releases: { member_databases: { Pfam: "37.0" }, interpro_release: null },
+    missing_field_reasons: ["A source did not report an optional field."]
+  };
+  const annotateOutput = {
+    result: {
+      status: 200,
+      body: {
+        workflow_type: "protein",
+        run_id: "job_0123456789abcdef",
+        status: "succeeded",
+        requested_route: "precomputed",
+        route_label: "precomputed_reference_annotation",
+        input: { mode: "accession", accession: "P04637", fasta_text: "SHOULD_NOT_BE_FORWARDED" },
+        proteins: [{
+          id: "P04637", status: "annotated", length: 393,
+          annotation,
+          raw_provider_response: { SHOULD_NOT_BE_FORWARDED: true }
+        }]
+      }
+    }
+  };
+  const compact = compactProteinToolOutputForModel("protein.annotate", annotateOutput);
+  const protein = compact.result.proteins[0];
+  assert.equal(compact.result.run_id, "job_0123456789abcdef");
+  assert.equal(compact.result.route_label, "precomputed_reference_annotation");
+  assert.equal(protein.annotation.feature_count, 32);
+  assert.deepEqual(protein.annotation.counts, { family: 16, domain: 16 });
+  assert.equal(protein.annotation.integrated_entries.length, 9);
+  assert.equal(protein.annotation.representative_features.length, 12);
+  assert.equal(protein.annotation.go_terms[0].identifier, "GO:0005515");
+  assert.equal(protein.annotation.pathways[0].identifier, "R-HSA-123");
+  assert.equal(protein.annotation.coverage.covered_residues, 211);
+  const wire = JSON.stringify(compact);
+  assert.ok(wire.length < 12000, `compact protein context should be bounded (got ${wire.length} chars)`);
+  assert.equal(wire.includes("SHOULD_NOT_BE_FORWARDED"), false);
+  assert.equal(wire.includes("fasta_text"), false);
+  assert.equal(wire.includes("raw_provider_response"), false);
+
+  const retrieved = compactProteinToolOutputForModel("protein.get_result", {
+    result: { ...annotateOutput.result.body, proteins: [{ id: "P04637", status: "annotated", length: 393, annotation }] }
+  });
+  assert.equal(retrieved.result.run_id, "job_0123456789abcdef");
+  assert.equal(retrieved.result.proteins[0].annotation.feature_count, 32);
+  assert.ok(JSON.stringify(retrieved).length < 12000);
 });
 
 test("server-derived stored protein run id is restored when the provider omits the argument", async () => {
