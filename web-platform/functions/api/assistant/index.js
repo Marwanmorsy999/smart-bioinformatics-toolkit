@@ -637,6 +637,10 @@ export function compactProteinToolOutputForModel(toolName, output) {
 // allowed to degrade into prose-only chat: at least one declared tool must
 // be selected. Ambiguous or non-computational questions remain tool_choice=auto.
 async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink, requiredToolName = null, requiredToolArgs = {}, privateInput = null, privateToolResult = null }) {
+  // Protein annotations/results are already executed by this Worker. The
+  // follow-up model round explains that result; it does not need the provider
+  // to replay an OpenAI assistant.tool_calls + tool-role transcript.
+  const evidenceOnlyProteinTurn = ["protein.annotate", "protein.get_result"].includes(requiredToolName);
   // A turn containing inline biological data never gives 9Router a function
   // schema that could request the original payload back from the model.
   const definitions = privateInput?.hasPayload ? [] : getAssistantToolDefinitions();
@@ -690,12 +694,14 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
   for (let iteration = 0; iteration < MAX_TOOL_ITERATIONS; iteration += 1) {
     // Select the exact Worker function for a clearly supported request.
     // Once its real result is returned, the model may explain that result.
-    const toolChoice = definitions.length
+    const evidenceOnlyFollowUp = evidenceOnlyProteinTurn && iteration > 0;
+    const requestTools = evidenceOnlyFollowUp ? [] : definitions;
+    const toolChoice = requestTools.length
       ? (requiredToolName && iteration === 0
         ? { type: "function", function: { name: requiredToolName } }
         : "auto")
       : undefined;
-    const request = { messages, tools: definitions, tool_choice: toolChoice };
+    const request = { messages, tools: requestTools, tool_choice: toolChoice };
     let round;
     if (useStream) {
       const session = await adapter.openChatStream(request, ctx);
@@ -736,6 +742,13 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
       throw new AssistantError("private_input_tool_call_blocked", "The provider attempted a tool call after biological input was withheld. No tool was executed.", 502);
     }
     const calls = round.tool_calls ?? [];
+    if (evidenceOnlyFollowUp && calls.length) {
+      throw new AssistantError(
+        "unexpected_follow_up_tool_call",
+        "The Worker result is complete; no additional tool call is permitted in the explanation round.",
+        502
+      );
+    }
     if (!calls.length) {
       if (requiredToolName && iteration === 0) {
         throw new AssistantError(
@@ -770,9 +783,13 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
       type: "function",
       function: { name: safeString(call.function?.name, 200), arguments: safeString(call.function?.arguments, 12000) }
     }));
-    messages.push({ role: "assistant", content: safeString(round.text, 20_000), tool_calls: assistantCalls });
+    const proteinToolFirstRound = evidenceOnlyProteinTurn && iteration === 0;
+    if (!proteinToolFirstRound) {
+      messages.push({ role: "assistant", content: safeString(round.text, 20_000), tool_calls: assistantCalls });
+    }
 
     const toolMessages = [];
+    const workerEvidence = [];
     for (let index = 0; index < calls.length; index += 1) {
       const call = calls[index];
       let args = {};
@@ -815,16 +832,38 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
       const modelOutput = result.ok
         ? compactProteinToolOutputForModel(call.function?.name, result.output)
         : null;
-      toolMessages.push({
-        role: "tool",
-        tool_call_id: assistantCalls[index].id,
-        content: JSON.stringify(result.ok
-          ? { ok: true, tool_id: result.tool_id, output: modelOutput, evidence: result.evidence, limitations: result.limitations, source: result.source }
-          : { ok: false, tool_id: result.tool_id, error: result.error })
-      });
+      const evidenceItem = result.ok
+        ? { ok: true, tool_id: result.tool_id, output: modelOutput, evidence: result.evidence,
+            limitations: result.limitations, source: result.source }
+        : { ok: false, tool_id: result.tool_id, error: result.error };
+      workerEvidence.push(evidenceItem);
+      if (!proteinToolFirstRound) {
+        toolMessages.push({
+          role: "tool",
+          tool_call_id: assistantCalls[index].id,
+          content: JSON.stringify(evidenceItem)
+        });
+      }
       if (sink) sink.tool(event);
     }
-    messages.push(...toolMessages);
+    if (proteinToolFirstRound) {
+      const evidenceMessage = {
+        role: "system",
+        content: "AUTHORITATIVE WORKER TOOL RESULT (actual Worker output; not model-generated). "
+          + "Explain only what this result supports. Do not request more tools, submit jobs, or invent missing values.\\n"
+          + JSON.stringify(workerEvidence)
+      };
+      // Place the evidence immediately before the current researcher request,
+      // keeping the provider transcript free of assistant.tool_calls and tool
+      // roles for this provider-specific follow-up round.
+      let currentUserIndex = -1;
+      for (let index = messages.length - 1; index >= 0; index -= 1) {
+        if (messages[index]?.role === "user") { currentUserIndex = index; break; }
+      }
+      messages.splice(currentUserIndex >= 0 ? currentUserIndex : messages.length, 0, evidenceMessage);
+    } else {
+      messages.push(...toolMessages);
+    }
     states.push("validating");
   }
   throw new AssistantError("tool_loop_limit", "The model requested more tool rounds than permitted. No reply was fabricated.", 502);
