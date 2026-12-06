@@ -226,7 +226,7 @@ function classifyError(error) {
     auth_ok: null,
     type: UNAVAILABLE_TYPE,
     message: safeCode === "network_error"
-      ? "The provider connection failed before an HTTP response was received (network_error). No response was generated."
+      ? "The provider could not be reached (network_error: no HTTP response was received). No response was generated."
       : "The provider could not be reached. No response was generated."
   };
 }
