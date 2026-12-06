@@ -178,6 +178,21 @@ export async function executeProteinTool(name, args, deps = {}) {
         principalKind: verifiedContext?.principalKind ?? null
       });
       const body = await response.json();
+      if (!response.ok) {
+        // A workflow HTTP error is a failed tool, not a successful envelope
+        // containing an unavailable/error result. Keep the status/code visible
+        // to the caller so the model cannot mistake a rejected request for data.
+        return {
+          ok: false,
+          tool_id: name,
+          execution_location: "worker",
+          execution_state: "error",
+          error: {
+            code: safeMessage(body?.error_code, "protein_annotation_unavailable"),
+            message: safeMessage(body?.error, `Protein annotation was unavailable (HTTP ${response.status}).`)
+          }
+        };
+      }
       const safeBody = sanitizeForModel(body);
       // D5 model-facing minimization: raw provider payloads, raw FASTA input,
       // storage refs, owner and tokens are never forwarded to the model.
