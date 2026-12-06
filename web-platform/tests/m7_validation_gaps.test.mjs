@@ -202,6 +202,67 @@ test("smarts.bio chat is a typed 403 even with flag AND authorization flag enabl
   assert.match((await response.json()).error, /authorization/i);
 });
 
+test("provider chat preserves typed 9Router Cloudflare diagnostics and releases its reservation", async () => {
+  const { db, state } = createProviderDb({
+    governorState: JSON.stringify({
+      version: 1,
+      totals: { ninerouter: { requests: 100 } },
+      used: { ninerouter: { requests: 0 } },
+      reserved: { ninerouter: { requests: 0 } },
+      reservations: {},
+      emergency: {},
+      usage: {},
+      alerts: []
+    })
+  });
+  const calls = [];
+  const ray = "a65e49812cc11d41-SJC";
+  const fetchImpl = async (input, init = {}) => {
+    calls.push({ url: String(input), method: init.method ?? "GET" });
+    return new Response("<html>Error 1033</html>", {
+      status: 530,
+      headers: {
+        "Content-Type": "text/html",
+        "Server": "cloudflare",
+        "cf-error-type": "1033",
+        "cf-ray": ray
+      }
+    });
+  };
+  const env = baseEnv(db, {
+    NINEROUTER_ENABLED: "true",
+    NINEROUTER_BASE_URL: ROUTER_BASE,
+    NINEROUTER_API_KEY: "mock-key",
+    NINEROUTER_MODEL: "auto",
+    NINEROUTER_PAID_AUTHORIZED: "true",
+    NINEROUTER_TIMEOUT: "5",
+    FETCH_IMPL: fetchImpl
+  });
+  const request = await humanPost(
+    env,
+    "/api/providers/chat",
+    { provider: "ninerouter", message: "safe diagnostic test", category: "integration" },
+    "provider-chat-diagnostics"
+  );
+  const response = await chatOnRequest({ request, env });
+  assert.equal(response.status, 530);
+  assert.equal(response.headers.get("X-Provider"), "ninerouter");
+  const detail = JSON.parse(response.headers.get("X-Error-Detail") ?? "{}");
+  assert.equal(detail.code, "cloudflare_1033");
+  assert.equal(detail.retryable, true);
+  assert.equal(detail.diagnostic?.["cf-error-type"], "1033");
+  assert.equal(detail.diagnostic?.["cf-ray"], ray);
+  assert.equal(detail.diagnostic?.cloudflare_1xxx, "cloudflare_1033");
+  assert.equal(JSON.stringify(await response.json()).includes("Error 1033"), false);
+  assert.equal(JSON.stringify(detail).includes("mock-key"), false);
+  assert.equal(calls.length, 2, "the bounded HTTP retry policy remains in effect");
+  assert.ok(calls.every((call) => call.method === "POST"));
+
+  const governor = JSON.parse(state.governor);
+  assert.equal(governor.reserved.ninerouter.requests, 0, "failed chat must release its reservation");
+  assert.equal(governor.used.ninerouter.requests, 0, "failed chat must not consume a request");
+});
+
 test("consent denial, mismatch and expiry block provider job submission", async () => {
   const cases = [
     { id: "req_1111111111111111", reason: "consent_mismatch", note: "granted=false" },
