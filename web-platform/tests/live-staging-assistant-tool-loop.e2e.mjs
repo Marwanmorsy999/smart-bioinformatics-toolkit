@@ -45,23 +45,82 @@ async function sendChat(message, expectedTool) {
   assert.equal(response.status(), 200, "Authenticated Research Assistant chat must return HTTP 200.");
   assert.match(response.headers()["content-type"] || "", /text\/event-stream/i);
 
-  await page.waitForFunction((toolId) => {
-    const messages = [...document.querySelectorAll("#ra-message-list li.ra-message.chat")];
-    const latest = messages.at(-1);
-    const tool = latest?.querySelector(".ra-tool-success strong");
-    const body = latest?.querySelector(".ra-message-body");
-    return tool?.textContent.trim() === toolId && body?.textContent.trim().length > 0;
-  }, expectedTool, { timeout: 180000 });
+  // Stop on either success OR failure for the requested tool. The previous
+  // success-only selector hid structured Worker errors until the full 180s
+  // timeout, making provider, source-lookup and persistence failures opaque.
+  try {
+    await page.waitForFunction((toolId) => {
+      const messages = [...document.querySelectorAll("#ra-message-list li.ra-message.chat")];
+      const latest = messages.at(-1);
+      const success = latest?.querySelector(".ra-tool-success strong");
+      const failure = latest?.querySelector(".ra-tool-error strong");
+      return success?.textContent.trim() === toolId || failure?.textContent.trim() === toolId;
+    }, expectedTool, { timeout: 180000 });
+  } catch (error) {
+    const diagnostic = await page.evaluate((toolId) => {
+      const latest = [...document.querySelectorAll("#ra-message-list li.ra-message")].at(-1);
+      const success = latest?.querySelector(".ra-tool-success strong");
+      const failure = latest?.querySelector(".ra-tool-error strong");
+      return {
+        expected_tool: toolId,
+        latest_message_kind: [...(latest?.classList ?? [])].find((name) => ["chat", "error"].includes(name)) ?? null,
+        observed_tool: success?.textContent.trim() ?? failure?.textContent.trim() ?? null,
+        visible_error: latest?.querySelector(".ra-message-body")?.textContent?.slice(0, 500) ?? "",
+        input_disabled: document.getElementById("ra-model-input")?.disabled ?? null
+      };
+    }, expectedTool);
+    console.log("LIVE_STAGING_ASSISTANT_TOOL_WAIT_FAILED " + JSON.stringify(diagnostic));
+    throw error;
+  }
+
+  const activity = await page.evaluate((toolId) => {
+    const message = [...document.querySelectorAll("#ra-message-list li.ra-message.chat")].at(-1);
+    const success = message?.querySelector(".ra-tool-success");
+    const failure = message?.querySelector(".ra-tool-error");
+    const node = [success, failure].find((candidate) =>
+      candidate?.querySelector("strong")?.textContent.trim() === toolId
+    ) ?? null;
+    const paragraphs = [...(node?.querySelectorAll("p") ?? [])].map((item) => item.textContent ?? "");
+    return {
+      assistant_label: message?.querySelector(".ra-message-label")?.textContent ?? "",
+      tool_id: node?.querySelector("strong")?.textContent.trim() ?? "",
+      tool_status: success === node ? "ok" : (failure === node ? "error" : "missing"),
+      tool_detail: paragraphs.join(" · "),
+      reply_present: (message?.querySelector(".ra-message-body")?.textContent ?? "").trim().length > 0
+    };
+  }, expectedTool);
+  console.log("LIVE_STAGING_ASSISTANT_TOOL_EVENT " + JSON.stringify(activity));
+  assert.equal(activity.tool_id, expectedTool, "The expected Worker tool event must be present.");
+  assert.equal(activity.tool_status, "ok",
+    `${expectedTool} must complete in the Worker: ${activity.tool_detail || "no error detail was rendered"}`);
+
+  // Tool completion and the model's explanation are separate phases. Report
+  // the first independently, then wait for the real final provider response.
+  try {
+    await page.waitForFunction(() => {
+      const latest = [...document.querySelectorAll("#ra-message-list li.ra-message.chat")].at(-1);
+      return (latest?.querySelector(".ra-message-body")?.textContent ?? "").trim().length > 0;
+    }, null, { timeout: 180000 });
+  } catch (error) {
+    console.log("LIVE_STAGING_ASSISTANT_FINAL_REPLY_WAIT_FAILED " + JSON.stringify({
+      tool_id: activity.tool_id,
+      tool_status: activity.tool_status
+    }));
+    throw error;
+  }
 
   return page.evaluate(() => {
     const message = [...document.querySelectorAll("#ra-message-list li.ra-message.chat")].at(-1);
     const body = message?.querySelector(".ra-message-body")?.textContent ?? "";
     const label = message?.querySelector(".ra-message-label")?.textContent ?? "";
-    const activity = message?.querySelector(".ra-tool-success");
+    const success = message?.querySelector(".ra-tool-success");
+    const failure = message?.querySelector(".ra-tool-error");
+    const activity = success ?? failure;
     return {
       assistant_label: label,
       reply_present: body.trim().length > 0,
       tool_id: activity?.querySelector("strong")?.textContent.trim() ?? "",
+      tool_status: success ? "ok" : (failure ? "error" : "missing"),
       execution_location: activity?.querySelector("span")?.textContent ?? "",
       tool_summary: activity?.querySelector("p")?.textContent ?? "",
       visualization_present: Boolean(message?.querySelector(".ra-visualization"))

@@ -449,11 +449,14 @@ export async function getIprscanResult(jobId, { ctx = {} } = {}) {
 }
 
 // -------------------------------------------------------------- GO terms
-export async function fetchEntryGo(accession, { ctx = {}, cache = createProviderCache() } = {}) {
+export async function fetchEntryGo(accession, {
+  ctx = {}, cache = createProviderCache(),
+  timeoutMs = LIMITS.requestTimeoutMs, attempts = LIMITS.retries + 1
+} = {}) {
   const key = String(accession ?? "").toUpperCase();
   if (!/^IPR\d{6}$/.test(key)) return { terms: [], reason: "Not an InterPro entry accession." };
   if (cache.entries.has(key)) return cache.entries.get(key);
-  const response = await providerRequest(ENDPOINTS.interproEntry(key), { ctx, timeoutMs: LIMITS.requestTimeoutMs });
+  const response = await providerRequest(ENDPOINTS.interproEntry(key), { ctx, timeoutMs, attempts });
   if (!response.ok) {
     const value = { terms: [], reason: `InterPro entry ${key} returned HTTP ${response.status}; no GO terms were added.` };
     cache.entries.set(key, value);
@@ -465,7 +468,6 @@ export async function fetchEntryGo(accession, { ctx = {}, cache = createProvider
   cache.entries.set(key, value);
   return value;
 }
-
 export function normalizeGoTerms(input) {
   if (!Array.isArray(input)) return [];
   const seen = new Set();
