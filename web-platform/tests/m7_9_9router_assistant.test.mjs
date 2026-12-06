@@ -726,9 +726,36 @@ test("SSE tolerates malformed frames and reports upstream error frames", async (
   const errorResponse = await onChat(post(JSON.stringify({ message: "x", stream: true }), env(failing.fetchImpl)));
   const errorRaw = await readSse(errorResponse);
   assert.match(errorRaw, /event: error/);
-  assert.match(errorRaw, /"reason":"provider_stream_error"|"reason":"connection_failed"|"reason":"auth_failed"/);
+  assert.match(errorRaw, /"reason":"provider_stream_error"|"reason":"provider_http_error"|"reason":"connection_failed"|"reason":"auth_failed"/);
   assert.match(errorRaw, /data: \[DONE\]/);
   assert.equal(errorRaw.includes("Real answer"), false);
+});
+
+test("SSE preserves safe upstream HTTP status and Cloudflare code after provider failure", async () => {
+  const failing = stub((url) => {
+    if (url.endsWith("/models")) return json(MODELS);
+    return new Response("Cloudflare Error 1033 origin unavailable; private host and body are not exposed.",
+      { status: 530, headers: {
+        "Content-Type": "text/html",
+        "Server": "cloudflare",
+        "cf-error-type": "1033",
+        "cf-ray": "safe-ray-id"
+      } });
+  });
+  const response = await onChat(post(JSON.stringify({ message: "x", stream: true }), env(failing.fetchImpl)));
+  const raw = await readSse(response);
+  const frame = raw.split(/\r?\n/).find((line) => line.startsWith("data:"));
+  const payload = JSON.parse(frame.slice(5).trim());
+  assert.equal(payload.reason, "provider_http_error");
+  assert.equal(payload.upstream_status, 530);
+  assert.equal(payload.upstream_code, "cloudflare_1033");
+  assert.match(payload.error, /HTTP 530/);
+  assert.match(payload.error, /cloudflare_1033/);
+  assert.equal(raw.includes("origin unavailable"), false, "raw upstream body must not reach the browser");
+  assert.equal(raw.includes("private host"), false, "private host text must not reach the browser");
+  assert.equal(raw.includes("safe-ray-id"), false, "upstream diagnostics remain server-side");
+  assert.equal(failing.calls.filter((call) => call.url.endsWith("/chat/completions")).length, 2,
+    "the existing bounded provider retry policy remains in force");
 });
 
 test("SSE responses close on client abort instead of loading forever", async () => {
