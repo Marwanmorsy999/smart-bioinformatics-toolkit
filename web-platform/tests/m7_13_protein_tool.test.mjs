@@ -87,15 +87,32 @@ test("protein.validate returns genuine validation, checksum and provenance; inva
   assert.equal(unknown.error.code, "unknown_tool");
 });
 
-test("protein.annotate is a real executor for Route A and refuses auto-submitted Route B", async () => {
+test("protein.annotate uses bounded parallel GO enrichment and refuses auto-submitted Route B", async () => {
   const { db } = createFakeD1AI();
   const env = mockAIEnv(db);
+  let activeGoLookups = 0;
+  let maxConcurrentGoLookups = 0;
+  const delayedGoFetch = async (url, init) => {
+    if (String(url).includes("/entry/interpro/IPR")) {
+      activeGoLookups += 1;
+      maxConcurrentGoLookups = Math.max(maxConcurrentGoLookups, activeGoLookups);
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 12));
+        return new Response(JSON.stringify({ metadata: { go_terms: [] } }));
+      } finally {
+        activeGoLookups -= 1;
+      }
+    }
+    return genuineFetch(url, init);
+  };
   const result = await executeTool("protein.annotate", { route: "precomputed", mode: "fasta", fasta_text: fasta },
-    { env, fetch: stub(genuineFetch) });
+    { env, fetch: stub(delayedGoFetch) });
   assert.equal(result.ok, true);
   assert.equal(result.provenance.route_label, "precomputed_reference_annotation");
   assert.equal(result.output.result.body.proteins[0].annotation.features.length, 32);
   assert.match(result.result_card.summary, /write side-effect in AI D1/);
+  assert.ok(maxConcurrentGoLookups > 1, "independent optional GO lookups must not run serially");
+  assert.ok(maxConcurrentGoLookups <= 4, "GO enrichment must retain its four-request concurrency bound");
   const refused = await executeProteinTool("protein.annotate", { route: "iprscan6", mode: "fasta", fasta_text: fasta },
     { env, fetch: stub(genuineFetch) });
   assert.equal(refused.execution_state, "refused");
