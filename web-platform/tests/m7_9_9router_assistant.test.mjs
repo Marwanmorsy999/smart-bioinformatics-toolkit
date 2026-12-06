@@ -479,7 +479,8 @@ test("precomputed InterPro chat restores an omitted UniProt accession and persis
   const response = await onChat(post(JSON.stringify({
     message: "Please annotate UniProt accession P04637 using precomputed InterPro Matches only. Do not submit InterProScan."
   }), requestEnv));
-  assert.equal(response.status, 200);
+  const responseDiagnostic = response.ok ? null : await response.clone().json();
+  assert.equal(response.status, 200, JSON.stringify(responseDiagnostic));
   const body = await response.json();
   assert.equal(body.reply, "The precomputed InterPro Matches result is ready.");
   assert.equal(body.tool_activity[0].tool_id, "protein.annotate");
