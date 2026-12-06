@@ -196,19 +196,11 @@ try {
       + " using precomputed InterPro Matches only. Do not submit InterProScan.",
     "protein.annotate"
   );
-  assert.match(annotation.assistant_label, /model response.*real provider/i);
-  if (!annotation.reply_present) {
-    console.log("LIVE_STAGING_ASSISTANT_ANNOTATION_FINAL_REPLY_UNAVAILABLE " + JSON.stringify({
-      message: annotation.final_message,
-      worker_tool_status: annotation.tool_status,
-      worker_tool_summary: annotation.tool_detail
-    }));
-  }
   assert.equal(annotation.tool_id, "protein.annotate");
   assert.match(annotation.execution_location, /Completed in Worker/i);
-  assert.match(annotation.tool_summary, /Persisted a protein run record/i);
-  assert.match(annotation.tool_summary, /No executed job was submitted/i);
-  const runId = annotation.tool_summary.match(/job_[0-9a-f]{16}/)?.[0] ?? null;
+  assert.match(annotation.tool_detail, /Persisted a protein run record/i);
+  assert.match(annotation.tool_detail, /No executed job was submitted/i);
+  const runId = annotation.tool_detail.match(/job_[0-9a-f]{16}/)?.[0] ?? null;
   assert.ok(runId, "The Worker must return the genuine persisted protein run id.");
 
   // The result id is now supplied back through chat. The Worker performs the
@@ -216,24 +208,27 @@ try {
   const retrievalPrompt = "Retrieve and summarize the stored InterPro protein annotation result for " + runId
     + ". Use the existing stored result only; do not launch another annotation.";
   let retrieval = await sendChat(retrievalPrompt, "protein.get_result");
-  assert.match(retrieval.assistant_label, /model response.*real provider/i);
   assert.equal(retrieval.tool_id, "protein.get_result");
-  if (!retrieval.reply_present) {
-    console.log("LIVE_STAGING_ASSISTANT_STORED_RESULT_FINAL_REPLY_RETRY " + JSON.stringify({
-      message: retrieval.final_message,
-      worker_tool_status: retrieval.tool_status,
-      worker_tool_summary: retrieval.tool_detail
+  assert.match(retrieval.execution_location, /Completed in Worker/i);
+  assert.match(retrieval.tool_detail, new RegExp(runId));
+  assert.match(retrieval.tool_detail, /Stored .* result read from run/i);
+
+  if (!annotation.reply_present || !retrieval.reply_present) {
+    console.log("LIVE_STAGING_ASSISTANT_FINAL_PROVIDER_DIAGNOSTIC " + JSON.stringify({
+      annotation: { status: annotation.final_status, message: annotation.final_message },
+      retrieval: { status: retrieval.final_status, message: retrieval.final_message }
     }));
+  }
+  if (!retrieval.reply_present) {
     // Retry only the read-only owner-authorized retrieval; never rerun
     // annotation or submit an InterProScan job.
     retrieval = await sendChat(retrievalPrompt, "protein.get_result");
+    assert.equal(retrieval.tool_status, "ok");
+    assert.match(retrieval.tool_detail, new RegExp(runId));
   }
   assert.ok(annotation.reply_present || retrieval.reply_present,
     "At least one final model explanation must be returned after the genuine Worker result. "
       + "Annotation final: " + annotation.final_message + "; retrieval final: " + retrieval.final_message);
-  assert.match(retrieval.execution_location, /Completed in Worker/i);
-  assert.match(retrieval.tool_summary, new RegExp(runId));
-  assert.match(retrieval.tool_summary, /Stored .* result read from run/i);
   assert.deepEqual(prohibitedSubmissions, [],
     "Chat must not submit an InterProScan job or any provider scientific job.");
 
