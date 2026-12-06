@@ -459,10 +459,51 @@ export function requiresSequenceToolCall(request) {
   return ["sequence-stats.validate", "sequence-stats.profile"].includes(requiredAssistantTool(request));
 }
 
-const PROTEIN_MODEL_FEATURE_LIMIT = 12;
-const PROTEIN_MODEL_ENTRY_LIMIT = 12;
-const PROTEIN_MODEL_TERM_LIMIT = 16;
-const PROTEIN_MODEL_PATHWAY_LIMIT = 10;
+const PROTEIN_MODEL_CONTEXT_MAX_CHARS = 8000;
+const PROTEIN_MODEL_FEATURE_LIMIT = 4;
+const PROTEIN_MODEL_ENTRY_LIMIT = 9;
+const PROTEIN_MODEL_TERM_LIMIT = 6;
+const PROTEIN_MODEL_PATHWAY_LIMIT = 2;
+const PROTEIN_MODEL_REASON_LIMIT = 4;
+
+function modelContextText(value, limit = 160) {
+  return typeof value === "string" ? value.slice(0, limit) : null;
+}
+
+function compactProteinCounts(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value)
+    .filter(([, count]) => Number.isFinite(count))
+    .slice(0, 8)
+    .map(([key, count]) => [String(key).slice(0, 40), count]));
+}
+
+function compactProteinCoverage(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return {
+    protein_length: Number.isFinite(value.protein_length) ? value.protein_length : null,
+    covered_residues: Number.isFinite(value.covered_residues) ? value.covered_residues : null,
+    fraction: Number.isFinite(value.fraction) ? value.fraction : null,
+    basis: modelContextText(value.basis, 100)
+  };
+}
+
+function compactProteinReleases(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const memberDatabases = value.member_databases && typeof value.member_databases === "object"
+    ? Object.fromEntries(Object.entries(value.member_databases)
+      .filter(([name, version]) => typeof name === "string" && typeof version === "string")
+      .slice(0, 4)
+      .map(([name, version]) => [name.slice(0, 40), version.slice(0, 30)]))
+    : {};
+  return {
+    interpro_release: modelContextText(value.interpro_release, 80),
+    interpro_release_reason: modelContextText(value.interpro_release_reason, 100),
+    member_databases: memberDatabases,
+    tool_version: modelContextText(value.tool_version, 80),
+    tool_version_reason: modelContextText(value.tool_version_reason, 100)
+  };
+}
 
 function compactProteinAnnotationForModel(annotation) {
   const features = Array.isArray(annotation?.features) ? annotation.features : [];
@@ -470,85 +511,123 @@ function compactProteinAnnotationForModel(annotation) {
   const goTerms = Array.isArray(annotation?.go?.terms) ? annotation.go.terms : [];
   const pathways = Array.isArray(annotation?.pathways?.items) ? annotation.pathways.items : [];
   return {
-    summary: summarizeAnnotation(annotation),
+    summary: modelContextText(summarizeAnnotation(annotation), 350),
     protein_length: Number.isFinite(annotation?.protein_length) ? annotation.protein_length : null,
     feature_count: features.length,
-    counts: annotation?.counts && typeof annotation.counts === "object" ? annotation.counts : {},
-    coverage: annotation?.coverage ?? null,
+    counts: compactProteinCounts(annotation?.counts),
+    coverage: compactProteinCoverage(annotation?.coverage),
     integrated_entries: entries.slice(0, PROTEIN_MODEL_ENTRY_LIMIT).map((entry) => ({
-      accession: entry?.accession ?? null,
-      name: entry?.name ?? null,
-      type: entry?.type ?? null,
+      accession: modelContextText(entry?.accession, 40),
+      name: modelContextText(entry?.name, 80),
+      type: modelContextText(entry?.type, 40),
       member_signature_count: Array.isArray(entry?.member_signatures) ? entry.member_signatures.length : 0
     })),
     representative_features: features.slice(0, PROTEIN_MODEL_FEATURE_LIMIT).map((feature) => ({
-      category: feature?.category ?? null,
-      feature_type: feature?.feature_type ?? null,
-      source: feature?.source ?? null,
-      signature_accession: feature?.signature?.accession ?? null,
-      signature_name: feature?.signature?.name ?? null,
-      entry_accession: feature?.entry?.accession ?? null,
-      start: feature?.locations?.[0]?.start ?? null,
-      end: feature?.locations?.[0]?.end ?? null
+      category: modelContextText(feature?.category, 40),
+      feature_type: modelContextText(feature?.feature_type, 60),
+      source: modelContextText(feature?.source, 60),
+      signature_accession: modelContextText(feature?.signature?.accession, 40),
+      signature_name: modelContextText(feature?.signature?.name, 80),
+      entry_accession: modelContextText(feature?.entry?.accession, 40),
+      start: Number.isFinite(feature?.locations?.[0]?.start) ? feature.locations[0].start : null,
+      end: Number.isFinite(feature?.locations?.[0]?.end) ? feature.locations[0].end : null
     })),
     go_terms: goTerms.slice(0, PROTEIN_MODEL_TERM_LIMIT).map((term) => ({
-      identifier: term?.identifier ?? null,
-      name: term?.name ?? null,
-      category: term?.category?.code ?? null
+      identifier: modelContextText(term?.identifier, 20),
+      name: modelContextText(term?.name, 80),
+      category: modelContextText(term?.category?.code, 8)
     })),
     go_term_count: goTerms.length,
     pathways: pathways.slice(0, PROTEIN_MODEL_PATHWAY_LIMIT).map((item) => ({
-      source: item?.source ?? null,
-      identifier: item?.identifier ?? null,
-      name: item?.name ?? null
+      source: modelContextText(item?.source, 40),
+      identifier: modelContextText(item?.identifier, 40),
+      name: modelContextText(item?.name, 80)
     })),
     pathway_count: pathways.length,
-    releases: annotation?.releases ?? null,
+    releases: compactProteinReleases(annotation?.releases),
     missing_field_reasons: (Array.isArray(annotation?.missing_field_reasons)
-      ? annotation.missing_field_reasons : []).slice(0, 16)
+      ? annotation.missing_field_reasons : []).slice(0, PROTEIN_MODEL_REASON_LIMIT)
+      .map((reason) => modelContextText(reason, 120))
   };
 }
 
 /**
  * The researcher-facing result card and stored record retain the full
  * sanitized annotation. Only the model's tool-message copy is compacted:
- * representative evidence, counts, coverage, GO terms, pathways and release
- * provenance remain, while repeated per-feature/provider-shaped detail is
- * not sent back through the next 9Router round.
+ * the compact form has an explicit 8 KB JSON budget, below the router's
+ * per-message content limit, while preserving counts, coverage, representative
+ * InterPro entries/features, GO evidence and release provenance.
  */
 export function compactProteinToolOutputForModel(toolName, output) {
-  if (!["protein.annotate", "protein.get_result"].includes(toolName)) return output;
+  if (![ "protein.annotate", "protein.get_result" ].includes(toolName)) return output;
   const result = toolName === "protein.annotate"
     ? output?.result?.body
     : output?.result;
   if (!result || typeof result !== "object") return output;
   const proteins = Array.isArray(result.proteins) ? result.proteins : [];
+  const compact = {
+    result: {
+      workflow_type: "protein",
+      run_id: modelContextText(result.run_id, 40),
+      status: modelContextText(result.status, 40),
+      route_label: modelContextText(result.route_label
+        ?? proteins.find((protein) => typeof protein?.route_label === "string")?.route_label, 80),
+      requested_route: modelContextText(result.requested_route, 40),
+      protein_count: proteins.length,
+      proteins: proteins.slice(0, 2).map((protein) => ({
+        id: modelContextText(protein?.id, 100),
+        status: modelContextText(protein?.status, 40),
+        length: Number.isFinite(protein?.length) ? protein.length : null,
+        reason: modelContextText(protein?.reason, 160),
+        annotation: compactProteinAnnotationForModel(protein?.annotation)
+      })),
+      releases: compactProteinReleases(result.releases),
+      validation: result.validation && typeof result.validation === "object" ? {
+        status: modelContextText(result.validation.status, 40),
+        records: Number.isFinite(result.validation.records) ? result.validation.records : proteins.length,
+        errors: (Array.isArray(result.validation.errors) ? result.validation.errors : [])
+          .slice(0, 2).map((item) => modelContextText(item, 120)),
+        warnings: (Array.isArray(result.validation.warnings) ? result.validation.warnings : [])
+          .slice(0, 2).map((item) => modelContextText(item, 120))
+      } : null,
+      notes: (Array.isArray(result.notes) ? result.notes : [])
+        .slice(0, 4).map((item) => modelContextText(item, 160))
+    },
+    context_note: "Compact, bounded model-safe evidence from the genuine stored/precomputed InterPro result. The full sanitized annotation and chart remain available to the researcher."
+  };
+
+  // A final scalar-only fallback makes the size invariant explicit even if a
+  // future provider changes its annotation shape or the registry adds fields.
+  if (JSON.stringify(compact).length <= PROTEIN_MODEL_CONTEXT_MAX_CHARS) return compact;
   return {
     result: {
       workflow_type: "protein",
-      run_id: typeof result.run_id === "string" ? result.run_id : null,
-      status: typeof result.status === "string" ? result.status : null,
-      route_label: typeof result.route_label === "string" ? result.route_label
-        : (proteins.find((protein) => typeof protein?.route_label === "string")?.route_label ?? null),
-      requested_route: typeof result.requested_route === "string" ? result.requested_route : null,
+      run_id: modelContextText(result.run_id, 40),
+      status: modelContextText(result.status, 40),
+      route_label: modelContextText(compact.result.route_label, 80),
+      requested_route: modelContextText(result.requested_route, 40),
       protein_count: proteins.length,
-      proteins: proteins.slice(0, 10).map((protein) => ({
-        id: typeof protein?.id === "string" ? protein.id : null,
-        status: typeof protein?.status === "string" ? protein.status : null,
-        length: Number.isFinite(protein?.length) ? protein.length : null,
-        reason: typeof protein?.reason === "string" ? protein.reason : null,
-        annotation: compactProteinAnnotationForModel(protein?.annotation)
-      })),
-      releases: result.releases ?? null,
-      validation: result.validation && typeof result.validation === "object" ? {
-        status: result.validation.status ?? null,
-        records: Number.isFinite(result.validation.records) ? result.validation.records : proteins.length,
-        errors: (Array.isArray(result.validation.errors) ? result.validation.errors : []).slice(0, 16),
-        warnings: (Array.isArray(result.validation.warnings) ? result.validation.warnings : []).slice(0, 16)
-      } : null,
-      notes: (Array.isArray(result.notes) ? result.notes : []).slice(0, 16)
+      proteins: proteins.slice(0, 1).map((protein) => {
+        const annotation = compactProteinAnnotationForModel(protein?.annotation);
+        return {
+          id: modelContextText(protein?.id, 60),
+          status: modelContextText(protein?.status, 30),
+          length: Number.isFinite(protein?.length) ? protein.length : null,
+          annotation: {
+            summary: modelContextText(annotation.summary, 220),
+            protein_length: annotation.protein_length,
+            feature_count: annotation.feature_count,
+            counts: annotation.counts,
+            coverage: annotation.coverage,
+            integrated_entries: annotation.integrated_entries.map((entry) => ({
+              accession: entry.accession, name: entry.name, type: entry.type
+            })),
+            go_term_count: annotation.go_term_count
+          }
+        };
+      })
     },
-    context_note: "Compact, model-safe summary of the genuine stored/precomputed InterPro result. Full sanitized output and chart remain available to the researcher in the result card."
+    context_note: "Scalar-only compact summary of a genuine InterPro result; full sanitized evidence remains in the researcher-facing result card."
   };
 }
 
