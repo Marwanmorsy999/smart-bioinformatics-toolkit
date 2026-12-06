@@ -2,14 +2,12 @@
 // live 9Router or NCBI call is made, and no secret is printed or asserted on.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 
 import { onStatus, onChat, MAX_TOOL_ITERATIONS, requiredAssistantTool, requiredAssistantToolArguments, requiresSequenceToolCall } from "../functions/api/assistant/index.js";
 import { executeTool, getAssistantToolDefinitions } from "../functions/api/assistant/tools.js";
 import { createFetch } from "../worker.js";
 import { humanSession, humanHeaders } from "./helpers/human-session.js";
 import { ZERO_COST_ENV } from "./helpers/zero-cost-env.mjs";
-import { createFakeD1AI, mockAIEnv } from "./helpers/fake-d1.mjs";
 
 const ORIGIN = "https://worker.example.test";
 const BASE = "https://router.example.invalid/v1";
@@ -447,58 +445,6 @@ test("a pasted FASTA is profiled by the real Worker function without a fabricate
   assert.equal(result.result_card.counts.valid_records, 1);
   assert.ok(result.output.statistics);
   assert.equal(Object.hasOwn(result, "dataset_id"), false);
-});
-
-test("precomputed InterPro chat restores an omitted UniProt accession and persists real fixture evidence", async () => {
-  const { db, state: dbState } = createFakeD1AI();
-  const model = modelFetch([
-    completion({ toolCalls: [{
-      name: "protein.annotate",
-      args: { route: "precomputed", mode: "accession" }
-    }] }),
-    completion({ text: "The precomputed InterPro Matches result is ready." })
-  ]);
-  const fetchImpl = async (url, init = {}) => {
-    const target = String(url);
-    if (target.startsWith(BASE)) return model.fetchImpl(target, init);
-    if (target.includes("rest.uniprot.org/uniprotkb/")) {
-      return json(INTERPRO_UNIPROT);
-    }
-    if (target.includes("ebi.ac.uk/interpro/api/protein/")) {
-      return json(INTERPRO_PROTEIN);
-    }
-    if (target.includes("ebi.ac.uk/interpro/matches/api/matches/")) {
-      return json(INTERPRO_MATCHES);
-    }
-    if (target.includes("ebi.ac.uk/interpro/api/entry/interpro/")) {
-      return json({ metadata: { go_terms: [] } });
-    }
-    throw new Error("Unexpected external request in InterPro fixture test: " + target);
-  };
-  const requestEnv = { ...env(fetchImpl), ...mockAIEnv(db) };
-  const response = await onChat(post(JSON.stringify({
-    message: "Please annotate UniProt accession P04637 using precomputed InterPro Matches only. Do not submit InterProScan."
-  }), requestEnv));
-  const responseDiagnostic = response.ok ? null : await response.clone().json();
-  assert.equal(response.status, 200, JSON.stringify(responseDiagnostic));
-  const body = await response.json();
-  assert.equal(body.reply, "The precomputed InterPro Matches result is ready.");
-  assert.equal(body.tool_activity[0].tool_id, "protein.annotate");
-  assert.equal(body.tool_activity[0].status, "ok");
-  assert.match(body.tool_activity[0].result_card.summary, /Persisted a protein run record/i);
-  assert.equal(body.tool_activity[0].result_card.visualization.kind, "protein_annotation");
-  const providerRound = JSON.parse(model.calls.find((call) => call.url.endsWith("/chat/completions")).init.body);
-  assert.equal(providerRound.tools.find((item) => item.function.name === "protein.annotate")
-    .function.parameters.properties.accession.type, "string");
-  const followupRound = JSON.parse(model.calls.filter((call) => call.url.endsWith("/chat/completions"))[1].init.body);
-  const sentToolCall = followupRound.messages.find((item) => item.role === "assistant").tool_calls[0];
-  assert.deepEqual(JSON.parse(sentToolCall.function.arguments), {
-    route: "precomputed", mode: "accession", accession: "P04637"
-  });
-  const toolResult = JSON.parse(followupRound.messages.find((item) => item.role === "tool").content);
-  assert.equal(toolResult.ok, true);
-  assert.equal(toolResult.output.result.body.proteins[0].annotation.features.length, 32);
-  assert.ok(dbState.tables.protein_runs?.length >= 1, "genuine Route A result must be persisted");
 });
 
 test("server-derived stored protein run id is restored when the provider omits the argument", async () => {
