@@ -119,6 +119,18 @@ test("protein.annotate uses bounded parallel GO enrichment and refuses auto-subm
   assert.equal(refused.error.code, "route_b_requires_explicit_ui_action");
 });
 
+test("protein.annotate reports HTTP validation failures as failed tool output", async () => {
+  const { db } = createFakeD1AI();
+  const env = mockAIEnv(db);
+  const result = await executeProteinTool("protein.annotate",
+    { route: "precomputed", mode: "accession" },
+    { env, fetch: stub(genuineFetch) });
+  assert.equal(result.ok, false);
+  assert.equal(result.execution_state, "error");
+  assert.equal(result.error.code, "invalid_accession");
+  assert.match(result.error.message, /valid UniProt accession/i);
+});
+
 test("protein.get_result and protein.get_domain_details read only owner-authorized stored evidence", async () => {
   const { db } = createFakeD1AI();
   const env = mockAIEnv(db);
