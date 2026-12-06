@@ -150,33 +150,85 @@ function classifyError(error) {
   const status = Number(error?.status) || 0;
   const code = safeString(error?.code ?? error?.reason, 120).toLowerCase();
   const name = safeString(error?.name, 80);
+  const safeCode = /^[a-z0-9][a-z0-9_-]{0,79}$/.test(code) ? code : null;
   if (error instanceof AssistantError) {
     return {
       reason: error.reason,
       code: error.code,
       status: error.status,
+      upstream_status: null,
+      upstream_code: null,
       auth_ok: null,
       type: "assistant_provider_error",
       message: error.message
     };
   }
   if (status === 401 || status === 403 || /auth|unauthor|api_key|invalid_token/.test(code)) {
-    return { reason: "auth_failed", code: "auth_failed", status: 502, auth_ok: false, type: "assistant_provider_auth_failed", message: "The provider rejected the configured credentials. No response was generated." };
+    return { reason: "auth_failed", code: "auth_failed", status: 502, upstream_status: status || null,
+      upstream_code: safeCode, auth_ok: false, type: "assistant_provider_auth_failed",
+      message: "The provider rejected the configured credentials. No response was generated." };
   }
   if (name === "AbortError" && error?.reason?.name !== "TimeoutError") {
-    return { reason: "request_aborted", code: "request_aborted", status: 504, auth_ok: null, type: "assistant_provider_aborted", message: "The request was stopped. No response was generated." };
+    return { reason: "request_aborted", code: "request_aborted", status: 504, upstream_status: null,
+      upstream_code: safeCode, auth_ok: null, type: "assistant_provider_aborted",
+      message: "The request was stopped. No response was generated." };
   }
-  if (name === "TimeoutError" || error?.reason?.name === "TimeoutError" || /timeout|timed_out/.test(code)) {
+  if (name === "TimeoutError" || error?.reason?.name === "TimeoutError" || /timeout|timed_out/.test(code)
+      || status === 408 || status === 504) {
     // Honest timeout classification: a deadline abort is NOT a generic abort.
-    return { reason: "provider_timeout", code: "provider_timeout", status: 504, auth_ok: null, type: "assistant_provider_timeout", message: "The provider did not respond in time. No response was generated." };
+    return { reason: "provider_timeout", code: safeCode || "provider_timeout", status: 504,
+      upstream_status: status || null, upstream_code: safeCode, auth_ok: null,
+      type: "assistant_provider_timeout", message: "The provider did not respond in time. No response was generated." };
   }
   if (code === ZERO_COST_REASON) {
-    return { reason: ZERO_COST_REASON, code: ZERO_COST_REASON, status: 503, auth_ok: null, type: UNAVAILABLE_TYPE, message: ZERO_COST_MESSAGE };
+    return { reason: ZERO_COST_REASON, code: ZERO_COST_REASON, status: 503, upstream_status: null,
+      upstream_code: null, auth_ok: null, type: UNAVAILABLE_TYPE, message: ZERO_COST_MESSAGE };
   }
   if (code === "provider_unavailable" || code === "model_required") {
-    return { reason: code, code, status: 503, auth_ok: null, type: UNAVAILABLE_TYPE, message: "The provider is unavailable. No response was generated." };
+    return { reason: code, code, status: 503, upstream_status: status || null,
+      upstream_code: safeCode, auth_ok: null, type: UNAVAILABLE_TYPE,
+      message: "The provider is unavailable. No response was generated." };
   }
-  return { reason: "connection_failed", code: "connection_failed", status: 502, auth_ok: null, type: UNAVAILABLE_TYPE, message: "The provider could not be reached. No response was generated." };
+  // Do not collapse a typed HTTP response (including Cloudflare 530/1xxx)
+  // into a generic network failure. Only allowlisted status/code scalars cross
+  // the browser boundary; no upstream body, host, URL or credential is exposed.
+  if (status >= 400 && status < 600) {
+    const visibleCode = safeCode || `http_${status}`;
+    return {
+      reason: "provider_http_error",
+      code: visibleCode,
+      status: 502,
+      upstream_status: status,
+      upstream_code: visibleCode,
+      auth_ok: null,
+      type: "assistant_provider_http_error",
+      message: `The provider returned HTTP ${status} (${visibleCode}). No response was generated.`
+    };
+  }
+  if (safeCode && safeCode !== "network_error") {
+    return {
+      reason: "provider_request_failed",
+      code: safeCode,
+      status: 502,
+      upstream_status: null,
+      upstream_code: safeCode,
+      auth_ok: null,
+      type: "assistant_provider_request_failed",
+      message: `The provider request failed (${safeCode}). No response was generated.`
+    };
+  }
+  return {
+    reason: "connection_failed",
+    code: safeCode || "connection_failed",
+    status: 502,
+    upstream_status: null,
+    upstream_code: safeCode,
+    auth_ok: null,
+    type: UNAVAILABLE_TYPE,
+    message: safeCode === "network_error"
+      ? "The provider connection failed before an HTTP response was received (network_error). No response was generated."
+      : "The provider could not be reached. No response was generated."
+  };
 }
 
 function typedError(message, status, request, extra = {}, override = {}) {
@@ -784,6 +836,10 @@ function streamResponse(request, runner) {
             error: classified.message,
             type: classified.type,
             reason: classified.reason,
+            ...(Number.isInteger(classified.upstream_status) && classified.upstream_status > 0
+              ? { upstream_status: classified.upstream_status } : {}),
+            ...(typeof classified.upstream_code === "string" && classified.upstream_code
+              ? { upstream_code: classified.upstream_code } : {}),
             available: false,
             generated: false,
             notice: UNAVAILABLE_NOTICE
