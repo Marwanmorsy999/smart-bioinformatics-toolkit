@@ -25,6 +25,10 @@ export async function handleGetWorkspaceArtifacts(request, env, runId) {
     if (run.workflow_id !== "msa-phylogenetics") {
       return errorResponse("This run does not contain phylogenetics artifacts.", 409, request);
     }
+    const validation = parseJson(run.validation_json);
+    if (run.state !== "succeeded" || !validation || !["pass", "pass_with_warnings"].includes(validation.status)) {
+      return errorResponse("Validated phylogenetics outputs are not available for this run.", 409, request);
+    }
     const refs = parseJson(run.artifact_refs_json) ?? [];
     const storageRefs = [...new Set(refs
       .filter((item) => item && typeof item.dataset_id === "string" && /^[a-f0-9]{32}$/i.test(item.dataset_id))
