@@ -233,3 +233,26 @@ jobs:
         env:
           STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
         run: node tests/live-staging-phylo-full-run.e2e.mjs
+
+  staging-phylo-resume:
+    name: Recover existing MAFFT result and continue IQ-TREE
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [deploy-staging]
+    if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[resume-live-phylo]') && needs.deploy-staging.result == 'success' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install locked dependencies
+        working-directory: web-platform
+        run: npm ci
+      - name: Install Chromium and required system dependencies
+        working-directory: web-platform
+        run: npx playwright install --with-deps chromium
+      - name: Read-only poll existing MAFFT job, then resume without re-upload
+        working-directory: web-platform
+        env:
+          STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
+        run: node tests/live-staging-phylo-resume.e2e.mjs
