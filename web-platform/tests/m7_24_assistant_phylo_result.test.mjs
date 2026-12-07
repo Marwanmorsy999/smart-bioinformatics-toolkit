@@ -50,7 +50,7 @@ test("Research Assistant interprets an owner-scoped stored phylogenetics workspa
   assert.ok(body.observations.some((item) => item.label === "Aligned sequences" && item.value === "6"));
   assert.ok(body.observations.some((item) => item.label === "Tree tips" && item.value === "6"));
   assert.deepEqual(body.statistical_findings, []);
-  assert.ok(body.limitations.some((item) => /does not infer/.test(item)));
+  assert.ok(body.limitations.some((item) => /is inferred/.test(item)));
 });
 
 test("Research Assistant does not expose a phylogenetics run without its owner's human session", async () => {
