@@ -9,9 +9,9 @@ if (typeof window !== "undefined") window.__phylo = { renderTree, parseNewick, a
 const STEP_TEMPLATE = Object.freeze([
   { id: "upload_input", tool: () => "upload1 (platform upload primitive)", inputs: () => "validated multi-FASTA",
     outputs: () => "one Galaxy history dataset", backend: "Galaxy (remote, after approval)" },
-  { id: "galaxy_mafft", tool: (tools) => tools.mafft ? `${tools.mafft.id} (v${tools.mafft.version ?? "unknown"})` : "MAFFT — exact id/version discovered at run time",
+  { id: "galaxy_mafft", tool: () => "MAFFT — exact tool id and version checked by the server after approval",
     inputs: () => "uploaded FASTA dataset (HDA)", outputs: () => "aligned FASTA dataset", backend: "Galaxy (remote, live-discovered)" },
-  { id: "galaxy_iqtree", tool: (tools) => tools.iqtree ? `${tools.iqtree.id} (v${tools.iqtree.version ?? "unknown"})` : "IQ-TREE — exact id/version discovered at run time",
+  { id: "galaxy_iqtree", tool: () => "IQ-TREE — exact tool id and version checked by the server after approval",
     inputs: () => "retrieved MAFFT alignment (HDA)", outputs: () => "Newick tree, IQ-TREE report, log", backend: "Galaxy (remote, live-discovered)" },
   { id: "retrieve_outputs", tool: () => "Galaxy dataset content API", inputs: () => "history dataset ids from the two jobs",
     outputs: () => "alignment FASTA, Newick, report and log content", backend: "Galaxy (remote, read-only)" },
@@ -193,36 +193,14 @@ $("phylo-fasta-text").addEventListener("input", () => {
   $("phylo-status").textContent = "";
 });
 
-async function discoverTools() {
-  try {
-    const response = await fetch("/api/providers/galaxy/capabilities", { headers: { Accept: "application/json" } });
-    if (!response.ok) return { mafft: null, iqtree: null, mode: "unavailable" };
-    const body = await response.json();
-    const tools = body?.capabilities?.tools ?? [];
-    const find = (needles, descriptions) => tools.find((tool) => {
-      const name = String(tool?.name ?? "").toLowerCase();
-      const description = String(tool?.description ?? "").toLowerCase();
-      return needles.some((needle) => name.includes(needle))
-        && descriptions.some((needle) => description.includes(needle));
-    }) ?? null;
-    return {
-      mafft: find(["mafft"], ["alignment program"]),
-      iqtree: find(["iq-tree", "iqtree"], ["evolutionary tree", "phylogenomic"]),
-      mode: body?.capabilities?.discovery_mode ?? "unavailable"
-    };
-  } catch {
-    return { mafft: null, iqtree: null, mode: "unavailable" };
-  }
-}
-
-function renderPlan(tools) {
+function renderPlan() {
   $("phylo-plan-steps").replaceChildren();
   for (const template of STEP_TEMPLATE) {
     const item = document.createElement("li");
     const title = document.createElement("strong");
     title.textContent = template.id;
     item.append(title, document.createTextNode(
-      ` — inputs: ${template.inputs()}; outputs: ${template.outputs()}; backend: ${template.backend}; tool: ${template.tool(tools)}`
+      ` — inputs: ${template.inputs()}; outputs: ${template.outputs()}; backend: ${template.backend}; tool: ${template.tool()}`
     ));
     $("phylo-plan-steps").append(item);
   }
@@ -238,16 +216,13 @@ $("phylo-plan").addEventListener("click", async () => {
     $("phylo-status").textContent = "Fix the validation issues before inspecting the plan.";
     return;
   }
-  $("phylo-status").textContent = "Validating input and preparing plan (metadata-only; no upload)…";
+  $("phylo-status").textContent = "Validating input and preparing a local plan (no provider connection or upload)…";
   state.objective = $("phylo-objective").value.trim();
   const hash = await sha256(state.fasta);
-  state.plan = { input_sha256: hash, filename: state.filename, objective: state.objective, tools: null };
-  renderPlan({ mafft: null, iqtree: null });
+  state.plan = { input_sha256: hash, filename: state.filename, objective: state.objective };
+  renderPlan();
   $("phylo-plan-view").hidden = false;
-  $("phylo-status").textContent = "Plan ready. Nothing has been uploaded yet — approve to execute.";
-  const tools = await discoverTools();
-  state.plan.tools = tools;
-  renderPlan(tools);
+  $("phylo-status").textContent = "Plan ready. No provider request has been made — approve to execute.";
 });
 
 $("phylo-approve-check").addEventListener("change", (event) => {

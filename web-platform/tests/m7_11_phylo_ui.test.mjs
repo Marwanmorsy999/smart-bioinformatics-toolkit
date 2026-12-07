@@ -118,13 +118,16 @@ test("FIXTURE UI: multi-FASTA validation, single-sequence routing and approval g
   await page.waitForFunction(() => document.querySelectorAll("#phylo-plan-steps li").length === 7);
   assert.equal(await page.locator("#phylo-plan-steps li").count(), 7);
   const planText = await page.locator("#phylo-plan-steps").innerText();
-  assert.ok(planText.includes(MAFFT_ID) && planText.includes("7.526+galaxy2"), planText);
-  assert.ok(planText.includes(IQTREE_ID) && planText.includes("3.1.4+galaxy1"), planText);
+  assert.match(planText, /MAFFT/);
+  assert.match(planText, /IQ-TREE/);
+  assert.match(planText, /exact tool id and version checked by the server after approval/i);
   assert.equal(await page.locator("#phylo-run").isDisabled(), true);
-  const callsBeforeApproval = await page.evaluate(() => window.__calls.map((item) => item.url));
-  assert.equal(callsBeforeApproval.some((url) => url.includes("/api/ai/workflows/phylo/run")), false);
+  // Plan inspection is browser-local: no capability discovery, Galaxy API call,
+  // dataset upload or workflow request occurs before explicit approval.
+  assert.deepEqual(await page.evaluate(() => window.__calls), []);
   await page.check("#phylo-approve-check");
   assert.equal(await page.locator("#phylo-run").isEnabled(), true);
+  assert.deepEqual(await page.evaluate(() => window.__calls), []);
   assert.deepEqual(errors, []);
   await page.close();
 });
@@ -140,6 +143,8 @@ test("FIXTURE UI: real tree rendering, metrics, highlights, exports and honest A
   await page.click("#phylo-run");
   await page.waitForSelector("#phylo-results:not([hidden])");
   await page.waitForSelector("#phylo-tree svg");
+  assert.equal(await page.evaluate(() => window.__calls.some((item) => item.url.includes("/api/providers/galaxy/capabilities"))), false,
+    "capability discovery must remain inside the server's approval-gated execution request");
   assert.equal(await page.locator("#phylo-tree svg .phylo-tip").count(), 3);
   assert.equal(await page.locator("#phylo-tree svg text", { hasText: "95/87" }).count(), 1);
   assert.match(await page.locator(".phylo-rooting").innerText(), /Rooting status: unknown/);

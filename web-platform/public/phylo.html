@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#F5F7F6">
-  <meta name="description" content="Multi-sequence phylogenetics: proposed MAFFT alignment → IQ-TREE tree workflow with live-discovered tool versions, plan review and approval gate. A real remote path is wired through that approval flow; full multi-step execution is unverified here and the workflow is not production-ready.">
+  <meta name="description" content="Multi-sequence phylogenetics: proposed MAFFT alignment → IQ-TREE tree workflow with a local plan review and an approval gate. Exact remote tool versions are checked by the server only after approval; full multi-step execution remains unverified.">
   <title>Phylogenetics workflow — Smart Bioinformatics AI</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="css/tokens.css">
@@ -43,11 +43,11 @@
     <header class="view-head">
       <div>
         <h1>Multi-step phylogenetics on Galaxy</h1>
-        <p class="section-kicker">Proposed cloud workflow: MAFFT alignment → IQ-TREE tree, discovered live at run time. The remote path is wired through the approval gate, but full multi-step execution is unverified here; treat every tree as research-use evidence, not publication-grade inference.</p>
+        <p class="section-kicker">Proposed cloud workflow: MAFFT alignment → IQ-TREE tree. This page builds the plan locally; exact remote tool ids and versions are checked by the server only after you approve execution. Full multi-step execution remains unverified; treat every tree as research-use evidence, not publication-grade inference.</p>
       </div>
       <div class="research-strip" role="note">
         <span class="privacy-icon" aria-hidden="true">i</span>
-        <p><strong>Research use only.</strong> Your FASTA is uploaded to Galaxy only after you approve the plan. Trees are hypotheses, not publication-grade inference without independent validation.</p>
+        <p><strong>Research use only.</strong> Plan inspection stays in your browser. No Galaxy request or FASTA upload occurs until you approve and run. Trees are hypotheses, not publication-grade inference without independent validation.</p>
       </div>
       <p class="ws-status-line" id="phylo-status" role="status" aria-live="polite"></p>
     </header>
@@ -70,7 +70,7 @@
       </div>
       <ol class="tool-guide-steps">
         <li><span>01</span><div><strong>Load the taxa</strong><p>Upload or paste multi-FASTA and confirm the validated sequence count and distinct IDs.</p></div></li>
-        <li><span>02</span><div><strong>Inspect the plan</strong><p>Select Inspect proposed plan. Check discovered alignment/tree tools and steps before upload.</p></div></li>
+        <li><span>02</span><div><strong>Inspect the plan</strong><p>Select Inspect proposed plan to review the MAFFT and IQ-TREE operations, inputs and outputs. This step makes no provider request.</p></div></li>
         <li><span>03</span><div><strong>Approve Galaxy upload</strong><p>Tick consent only when you agree to send the FASTA to Galaxy Europe, then approve and run.</p></div></li>
         <li><span>04</span><div><strong>Review returned outputs</strong><p>Inspect job state, Newick tree, alignment, metrics and provenance. Incomplete execution is not a completed phylogeny.</p></div></li>
       </ol>
@@ -111,10 +111,10 @@
       <div class="app-detail phylo-detail-host">
         <section id="phylo-plan-view" class="panel" aria-live="polite" hidden>
           <div class="panel-head"><h2>2. Proposed execution plan</h2></div>
-          <p class="panel-note">Seven steps. Tool ids/versions below come from metadata-only live discovery; no bytes are uploaded by inspection. Nothing executes until you approve.</p>
+          <p class="panel-note">Seven steps, prepared locally. Exact Galaxy tool ids/versions are verified by the server only after approval. Inspecting this plan makes no provider request and uploads no bytes.</p>
           <ol id="phylo-plan-steps"></ol>
           <div class="consent-box">
-            <p class="panel-note">Galaxy consent: approval uploads this dataset to Galaxy Europe for this workflow. Nothing is sent before you check the box and run.</p>
+            <p class="panel-note">Galaxy consent: checking this box and running authorizes this dataset to be sent to Galaxy Europe for this workflow. Nothing is sent during plan inspection.</p>
             <label><input id="phylo-approve-check" type="checkbox"> I approve uploading this dataset to Galaxy Europe for this workflow.</label>
           </div>
           <button id="phylo-run" type="button" class="primary-link" disabled>Approve &amp; run on Galaxy</button>
