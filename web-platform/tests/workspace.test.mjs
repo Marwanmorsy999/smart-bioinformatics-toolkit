@@ -48,7 +48,7 @@ test("M7.4 catalog exposes authoritative availability states and scientific fiel
   assert.equal(phylo.execution_availability.state, "staging-verified-approval-gated");
   assert.equal(phylo.execution_availability.production_ready, false);
   assert.match(phylo.execution_availability.note, /M7_3_PHYLOGENETICS_WORKFLOW_REPORT\.md/);
-  assert.match(phylo.execution_availability.note, /NOT verified|not verified/);
+  assert.match(phylo.execution_availability.note, /Live staging evidence/);
   assert.ok(phylo.required_parameters.includes("sequences"));
 });
 
