@@ -13,6 +13,7 @@
 import {
   AUTH_UNCONFIGURED_MESSAGE, chooseAccessMode, getSession, signIn, signOut, signUp
 } from "./auth-session.js";
+import { renderTree } from "./phylo-tree-view.js";
 
 const $ = (id) => document.getElementById(id);
 const LOCAL_KEY = "m74_workspace_local_v1";
@@ -872,6 +873,61 @@ async function openRunDetail(id) {
     return;
   }
   renderRunDetail(run);
+  if (serverMode() && run.workflow_id === "msa-phylogenetics") {
+    await loadPhyloRunArtifacts(run);
+  }
+}
+
+async function loadPhyloRunArtifacts(run) {
+  const target = $("ws-run-fields");
+  const addSection = (label, element) => {
+    target.append(node("dt", label), element);
+  };
+  const loading = node("dd", "Loading owner-authorized persisted outputs…");
+  target.append(node("dt", "Scientific outputs"), loading);
+  try {
+    const payload = await api(`/api/workspace/runs/${encodeURIComponent(run.id)}/artifacts`);
+    const artifacts = payload.artifacts ?? [];
+    if (!artifacts.length) {
+      loading.textContent = "No persisted output content is available for this run.";
+      return;
+    }
+    const treeArtifact = artifacts.find((item) => item.kind === "tree"
+      && /maxlikelihood|maximum likelihood|final tree/i.test(item.name ?? ""))
+      ?? artifacts.find((item) => item.kind === "tree");
+    const alignment = artifacts.find((item) => item.kind === "alignment");
+    const report = artifacts.find((item) => item.kind === "report");
+    loading.textContent = `${artifacts.length} persisted outputs loaded; content is served from the owner-checked workspace record.`;
+    if (treeArtifact?.content) {
+      const treeMount = document.createElement("div");
+      treeMount.className = "workspace-phylo-tree";
+      addSection("Interactive phylogenetic tree", treeMount);
+      try {
+        renderTree(treeArtifact.content, treeMount, { title: treeArtifact.name });
+      } catch {
+        treeMount.textContent = "The stored tree could not be rendered; the original artifact remains available in the run record.";
+      }
+    }
+    if (alignment?.content) {
+      const pre = document.createElement("pre");
+      pre.className = "workspace-phylo-alignment";
+      pre.textContent = alignment.content;
+      addSection("Retrieved MAFFT alignment", pre);
+    }
+    if (report?.content) {
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = "IQ-TREE report (stored output)";
+      const pre = document.createElement("pre");
+      pre.textContent = report.content;
+      details.append(summary, pre);
+      addSection("Analysis report", details);
+    }
+  } catch (error) {
+    loading.textContent = error?.message === "http_404"
+      ? "No owner-scoped artifacts were found for this run."
+      : "Stored outputs could not be loaded. Run metadata and provenance remain available.";
+  }
 }
 
 function renderRunDetail(run) {
