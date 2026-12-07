@@ -235,11 +235,11 @@ jobs:
         run: node tests/live-staging-phylo-full-run.e2e.mjs
 
   staging-phylo-resume:
-    name: Recover existing MAFFT result and continue IQ-TREE
+    name: Recover completed MAFFT and IQ-TREE results
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [deploy-staging]
-    if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[resume-live-phylo]') && needs.deploy-staging.result == 'success' }}
+    if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[resume-iqtree-live-phylo]') && needs.deploy-staging.result == 'success' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -255,4 +255,4 @@ jobs:
         working-directory: web-platform
         env:
           STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
-        run: node tests/live-staging-phylo-resume.e2e.mjs
+        run: node tests/live-staging-phylo-resume-iqtree.e2e.mjs
