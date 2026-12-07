@@ -58,7 +58,7 @@ test("Research Assistant does not expose a phylogenetics run without its owner's
   const response = await onInterpret({ request: post(RUN), env });
   assert.equal(response.status, 401);
   const body = await response.json();
-  assert.equal(body.code, "authentication_required");
+  assert.match(body.error, /verified researcher session/i);
 });
 
 test("Research Assistant rejects non-phylogenetics workspace runs", async () => {
