@@ -59,7 +59,7 @@ const LOCAL_CATALOG = Object.freeze([
     ]),
     execution_availability: Object.freeze({
       state: "staging-verified-approval-gated", production_ready: false,
-      note: "Live staging evidence is recorded in docs/evidence/LIVE_PHYLO_IQTREE_RESUME.md and GitHub Actions run 47744193590: approval-gated MAFFT 7.526 → IQ-TREE 3.1.4 completed on six reference sequences; actual artifacts were retrieved, checksummed and validated. Existing jobs were resumed without duplicate submissions. Production readiness is not claimed."
+      note: "Baseline design is recorded in docs/M7_3_PHYLOGENETICS_WORKFLOW_REPORT.md; live staging evidence is recorded in docs/evidence/LIVE_PHYLO_IQTREE_RESUME.md and GitHub Actions run 47744193590: approval-gated MAFFT 7.526 → IQ-TREE 3.1.4 completed on six reference sequences; actual artifacts were retrieved, checksummed and validated. Existing jobs were resumed without duplicate submissions. Production readiness is not claimed."
     }),
     entry_point: "phylo.html"
   })
