@@ -1,8 +1,9 @@
 // GET /api/workspace/runs/:id/artifacts — owner-checked, persisted workflow outputs.
 import {
-  errorResponse, getDb, isPublicId, jsonResponse, parseJson, requireMethod
+  errorResponse, getRow, isPublicId, jsonResponse, parseJson, requireMethod
 } from "../../../ai/_lib.js";
 import { deriveOwner, getRun, requireDb } from "../../_lib.js";
+import { SQL } from "../../../ai/_lib.js";
 
 export async function onRequest(context) {
   const rejected = requireMethod(context.request, "GET", "GET");
@@ -29,11 +30,11 @@ export async function handleGetWorkspaceArtifacts(request, env, runId) {
       .filter((item) => item && typeof item.dataset_id === "string" && /^[a-f0-9]{32}$/i.test(item.dataset_id))
       .map((item) => `galaxy:${item.dataset_id}`))];
     if (!storageRefs.length) return jsonResponse({ run_id: runId, artifacts: [] }, 200, request);
-    const placeholders = storageRefs.map(() => "?").join(",");
-    const result = await db.prepare(
-      `SELECT name, kind, storage_ref, sha256, bytes, mime, content FROM artifacts WHERE storage_ref IN (${placeholders}) ORDER BY name ASC`
-    ).bind(...storageRefs).all();
-    const rows = result?.results ?? [];
+    const rows = [];
+    for (const storageRef of storageRefs) {
+      const row = await getRow(db, SQL.getArtifactByStorageRef, [storageRef]);
+      if (row) rows.push(row);
+    }
     const artifacts = rows
       .filter((row) => ["alignment", "tree", "report"].includes(row.kind)
         && typeof row.content === "string" && row.content.length <= 256 * 1024)
