@@ -12,7 +12,7 @@ import {
 import {
   loadResearchContext, isValidProjectId, RESEARCH_NOTICE
 } from "./_research-context.js";
-import { loadInterpretationResult } from "./_result-access.js";
+import { loadInterpretationResult, loadPhyloWorkspaceResult } from "./_result-access.js";
 import { buildPlan, DETERMINISTIC_PROVIDER } from "../ai/planner.js";
 import { listCatalog, TOOL_CATALOG_VERSION } from "../../../providers/tools/registry.js";
 import {
@@ -828,6 +828,53 @@ function unavailablePayload(runId, reason, access) {
   };
 }
 
+
+function interpretPhyloWorkspaceResult(result, question = "") {
+  const alignment = result.validation?.alignment?.metrics ?? {};
+  const tree = result.validation?.tree?.metrics ?? {};
+  const observations = [];
+  const add = (label, value) => {
+    if (value !== undefined && value !== null) observations.push({ label, value: String(value) });
+  };
+  add("Aligned sequences", alignment.sequence_count);
+  add("Alignment columns", alignment.alignment_length);
+  add("Gap characters", alignment.gap_count);
+  add("Conserved columns", alignment.conserved_columns);
+  add("Variable columns", alignment.variable_columns);
+  add("Tree tips", tree.tip_count);
+  add("Internal nodes", tree.internal_node_count);
+  add("Support labels parsed", tree.support_value_count);
+  const interpretations = [
+    "These are descriptive properties of the stored MAFFT alignment and IQ-TREE output; they do not establish species identity or biological function.",
+    "Tree topology and branch lengths require independent biological review, appropriate taxon sampling and a justified rooting strategy."
+  ];
+  if (tree.rooting?.status) interpretations.push(`Rooting status recorded by validation: ${tree.rooting.status}.`);
+  if (result.validation?.warnings?.length) interpretations.push(`Validation warnings were recorded: ${result.validation.warnings.join("; ")}.`);
+  return {
+    run_id: result.run_id,
+    result_kind: "phylogenetics",
+    status: result.status,
+    access: "private_owner",
+    observations,
+    statistical_findings: [],
+    interpretations,
+    hypotheses: [],
+    unavailable: [],
+    limitations: [
+      "This interpretation uses persisted validation metrics and provenance only; it does not re-run MAFFT or IQ-TREE.",
+      "No statistical significance, molecular clock, species identification or publication-grade conclusion is inferred."
+    ],
+    answer_scope: `Owner-authorized phylogenetics result ${result.run_id} (${result.workflow_id}@${result.workflow_version}), validation ${result.validation.status}. ${question ? "Question: " + question : "Deterministic summary of the stored alignment and tree metrics."}`,
+    evidence: [
+      { label: "Workflow", value: result.workflow_id },
+      { label: "Workflow version", value: result.workflow_version },
+      { label: "Validated output artifacts", value: String(result.artifact_refs.length) },
+      { label: "Completed", value: result.completed_at ?? "not recorded" }
+    ],
+    generated_at: nowIso()
+  };
+}
+
 export async function onInterpret(context) {
   const denied = requireMethod(context.request, "POST", "POST");
   if (denied) return denied;
@@ -840,10 +887,14 @@ export async function onInterpret(context) {
   }
   const question = safeString(payload.question, MAX_QUESTION_CHARS);
 
-  // Shared policy: strict job_ grammar, M7.16B owner gate on the ORIGINAL
-  // request, then the genuine result handler with a header-free internal
-  // request. Denials keep their exact status and body; only a post-authorization
-  // 409 may become an honest 200 not_available payload.
+  // Phylogenetics results are read from the signed-in owner's workspace
+  // record. Microbiome job_ results continue through the existing M7.16B gate.
+  if (/^run_[0-9a-f]{16}$/.test(runId)) {
+    const loadedPhylo = await loadPhyloWorkspaceResult(request, env, runId);
+    if (loadedPhylo.response) return loadedPhylo.response;
+    return jsonResponse(interpretPhyloWorkspaceResult(loadedPhylo.result, question), 200, request);
+  }
+  // Microbiome job_ results continue through the genuine stored-result handler.
   const loaded = await loadInterpretationResult(request, env, runId);
   if (loaded.response) return loaded.response;
   if (loaded.unavailable) {
