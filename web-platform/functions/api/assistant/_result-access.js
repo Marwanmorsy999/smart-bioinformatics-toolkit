@@ -5,7 +5,7 @@
 // never reads a caller-supplied owner/project field and never forwards client
 // headers into the internal result request. It is read-only and offline.
 
-import { jsonResponse } from "../ai/_lib.js";
+import { jsonResponse, errorResponse, getDb, getRow, parseJson, SQL } from "../ai/_lib.js";
 import {
   authorizeMicrobiomeAccess, isPublicDemoRun
 } from "../ai/workflows/microbiome/ownership.js";
@@ -120,5 +120,60 @@ export async function loadInterpretationResult(request, env, runId) {
       error: "The stored result reader failed; nothing was reconstructed.",
       code: "result_reader_unavailable"
     });
+  }
+}
+
+export const WORKSPACE_PHYLO_RUN_ID_PATTERN = /^run_[0-9a-f]{16}$/;
+
+/**
+ * Read a phylogenetics result through the signed-in owner's workspace record.
+ * Only persisted validation/provenance metadata is exposed here; sequence and
+ * artifact bytes remain behind the dedicated workspace artifact endpoint.
+ */
+export async function loadPhyloWorkspaceResult(request, env, runId) {
+  if (!WORKSPACE_PHYLO_RUN_ID_PATTERN.test(String(runId ?? ""))) {
+    return { response: errorResponse("run_id must be a valid workspace run_<16 hex> id.", 400, request) };
+  }
+  let principal;
+  try {
+    principal = await requireHumanPrincipal(request, env);
+  } catch {
+    return { response: errorResponse("Researcher authentication is unavailable.", 503, request) };
+  }
+  if (principal?.error === "auth_unconfigured") {
+    return { response: errorResponse("Researcher authentication is not configured.", 503, request) };
+  }
+  if (!principal || principal.kind !== "human" || !principal.owner) {
+    return { response: errorResponse("A verified researcher session is required.", 401, request) };
+  }
+  const db = getDb(env);
+  if (!db) return { response: errorResponse("Workspace database is unavailable.", 503, request) };
+  try {
+    const row = await getRow(db, SQL.getWorkspaceRun, [runId, principal.owner]);
+    if (!row) return { response: errorResponse("Workspace run not found.", 404, request) };
+    if (row.workflow_id !== "msa-phylogenetics") {
+      return { response: errorResponse("This workspace run is not a phylogenetics result.", 409, request) };
+    }
+    const validation = parseJson(row.validation_json);
+    if (!validation || !["pass", "pass_with_warnings"].includes(validation.status)) {
+      return { response: errorResponse("A validated phylogenetics result is not available for this run.", 409, request) };
+    }
+    return {
+      result: {
+        run_id: row.public_id,
+        status: row.state,
+        workflow_id: row.workflow_id,
+        workflow_version: row.workflow_version,
+        objective: row.objective ?? null,
+        validation,
+        provenance: parseJson(row.provenance_json),
+        artifact_refs: parseJson(row.artifact_refs_json) ?? [],
+        created_at: row.created_at,
+        completed_at: row.completed_at ?? null
+      },
+      access: "private_owner"
+    };
+  } catch {
+    return { response: errorResponse("The stored phylogenetics result could not be read.", 503, request) };
   }
 }
