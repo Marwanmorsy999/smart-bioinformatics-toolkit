@@ -968,6 +968,15 @@ function renderRunDetail(run) {
   append("Report access", run.report_available && run.report_access
     ? `${run.report_access} (authenticated API only; no public URL)`
     : "not available");
+  if (run.workflow_id === "msa-phylogenetics") {
+    const link = document.createElement("a");
+    link.href = `research-assistant.html?run_id=${encodeURIComponent(run.id)}`;
+    link.textContent = "Ask Research Assistant about this stored phylogenetics result";
+    link.rel = "noopener";
+    const value = node("dd");
+    value.append(link);
+    target.append(node("dt", "Research Assistant"), value);
+  }
   if (run.is_demo || run.sample) {
     append("Sample labeling", `${SAMPLE_LABEL} — precomputed, never a newly executed analysis`);
   }
