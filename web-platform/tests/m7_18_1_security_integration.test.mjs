@@ -415,7 +415,7 @@ test("Matrix: every denied response body is free of scientific fields and values
     { run_id: PRIVATE_RUN }, { "X-Agent-Token": "test-agent-token" }), 401]);
   cases.push(["invalid cookie", await interpretViaRouter(owner.routerFetch, owner.env,
     { run_id: PRIVATE_RUN }, { cookie: "better-auth.session_token=invalid" }), 401]);
-  cases.push(["run_ id", await interpretViaRouter(owner.routerFetch, owner.env, { run_id: "run_aaaaaaaaaaaaaaaa" }), 400]);
+  cases.push(["anonymous workspace run", await interpretViaRouter(owner.routerFetch, owner.env, { run_id: "run_aaaaaaaaaaaaaaaa" }), 401]);
   const noRow = await fixture({ withOwnership: false });
   cases.push(["unowned private", await interpretViaRouter(noRow.routerFetch, noRow.env,
     { run_id: PRIVATE_RUN }, humanHeaders(noRow.session)), 403]);
