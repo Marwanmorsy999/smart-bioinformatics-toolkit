@@ -13,8 +13,8 @@
 const STORAGE_PREFIX = "m718.researchAssistant.conversations.v2.scope_";
 const MESSAGE_KINDS = new Set(["user", "brief", "plan", "interpret", "error", "chat"]);
 const CONVERSATION_ID = /^conv_[A-Za-z0-9_-]{1,80}$/;
-// This branch accepts only job_<16 hex>. run_<16 hex> is not a valid reference.
-const RUN_ID = /^job_[0-9a-f]{16}$/;
+// Stored microbiome jobs and owner-scoped phylogenetics workspace runs.
+const RUN_ID = /^(job|run)_[0-9a-f]{16}$/;
 // Opaque, server-derived hash. The regex only guards against key injection;
 // it never constructs or infers an identity from client data.
 const ACCOUNT_SCOPE = /^[A-Za-z0-9_-]{6,128}$/;
@@ -598,10 +598,11 @@ function renderInterpret(payload) {
   if (RUN_ID.test(String(payload.run_id ?? ""))) {
     const row = el("p", "ra-studio-link");
     row.append(document.createTextNode("Result navigation: "));
-    const link = el("a", "", "Open result in Results Studio");
-    link.href = `microbiome-studio.html?run_id=${encodeURIComponent(payload.run_id)}`;
+    const link = el("a", "", payload.result_kind === "phylogenetics"
+      ? "Open Research Workspace" : "Open result in Results Studio");
+    link.href = payload.result_kind === "phylogenetics"
+      ? "workspace.html" : `microbiome-studio.html?run_id=${encodeURIComponent(payload.run_id)}`;
     row.append(link);
-    row.append(document.createTextNode(" (M7.17 branch page — this link may be unavailable on this branch)."));
     body.append(row);
   }
   return root;
@@ -1271,7 +1272,7 @@ async function draftPlan() {
 async function explainResult(runIdOverride) {
   const runId = String(runIdOverride ?? dom.runId.value ?? "").trim();
   if (!RUN_ID.test(runId)) {
-    showError("Enter a valid stored run_id (job_<16 hex>) before explaining a result.");
+    showError("Enter a valid stored run id (job_<16 hex> for microbiome or run_<16 hex> for a phylogenetics workspace run).");
     return;
   }
   await refreshIdentity();
