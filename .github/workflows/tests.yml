@@ -189,3 +189,25 @@ jobs:
           echo "Requested GitHub commit: $GITHUB_SHA"
           echo "Target Worker: smart-bioinformatics-toolkit-staging (env.staging)"
           npx wrangler@4.170.0 deployments list --env staging
+
+  staging-phylo-approval:
+    name: Live staging phylogenetics approval-gate acceptance
+    runs-on: ubuntu-latest
+    needs: [deploy-staging]
+    if: ${{ needs.deploy-staging.result == 'success' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install locked dependencies
+        working-directory: web-platform
+        run: npm ci
+      - name: Install Chromium and required system dependencies
+        working-directory: web-platform
+        run: npx playwright install --with-deps chromium
+      - name: Exercise live phylogenetics plan and approval gate without submitting a Galaxy job
+        working-directory: web-platform
+        env:
+          STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
+        run: node tests/live-staging-phylo-approval.e2e.mjs
