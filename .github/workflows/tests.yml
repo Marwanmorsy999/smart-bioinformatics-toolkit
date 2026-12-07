@@ -211,3 +211,25 @@ jobs:
         env:
           STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
         run: node tests/live-staging-phylo-approval.e2e.mjs
+  staging-phylo-full-run:
+    name: One-time live Galaxy MAFFT and IQ-TREE execution
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [deploy-staging]
+    if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[run-live-phylo]') && needs.deploy-staging.result == 'success' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install locked dependencies
+        working-directory: web-platform
+        run: npm ci
+      - name: Install Chromium and required system dependencies
+        working-directory: web-platform
+        run: npx playwright install --with-deps chromium
+      - name: Submit one approved six-taxon public 16S reference workflow to staging Galaxy
+        working-directory: web-platform
+        env:
+          STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
+        run: node tests/live-staging-phylo-full-run.e2e.mjs
