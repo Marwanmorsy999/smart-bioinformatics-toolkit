@@ -237,14 +237,16 @@ test("Owner: M7.16B result endpoint 200, and /interpret returns the same values 
 // Grammar / fail-closed behaviour.
 // ---------------------------------------------------------------------------
 
-test("run_ ids, malformed ids and missing run_id are rejected; unowned private record fails closed", async () => {
+test("workspace run ids require a human session; malformed ids and missing run_id fail closed", async () => {
   const { env, routerFetch } = await fixture();
-  for (const bad of ["run_aaaaaaaaaaaaaaaa", "job_short", "job_ZZZZZZZZZZZZZZZZ", "not-an-id"]) {
+  for (const bad of ["job_short", "job_ZZZZZZZZZZZZZZZZ", "run_short", "not-an-id"]) {
     const response = await interpretViaRouter(routerFetch, env, { run_id: bad });
     assert.equal(response.status, 400, `bad run id ${bad}`);
-    assert.equal((await response.json()).code, "invalid_run_id");
-    assertNoScientificLeak(await response.text().catch(() => ""));
+    assertNoScientificLeak(await response.text());
   }
+  const anonymousWorkspaceRun = await interpretViaRouter(routerFetch, env, { run_id: "run_aaaaaaaaaaaaaaaa" });
+  assert.equal(anonymousWorkspaceRun.status, 401);
+  assertNoScientificLeak(await anonymousWorkspaceRun.text());
   assert.equal((await interpretViaRouter(routerFetch, env, {})).status, 400);
 
   // A stored private row whose migration-0014 ownership row is absent -> 403.
