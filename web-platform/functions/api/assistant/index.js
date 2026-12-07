@@ -1231,8 +1231,8 @@ export async function onChat(context) {
     {
       role: "system",
       content: preExecutedTool
-        ? \`\${ASSISTANT_SYSTEM_INSTRUCTION}\n\nThe authenticated Worker has already executed the requested protein operation. Explain only the authoritative Worker result appended to the researcher message; do not request, claim, or infer another tool execution.\`
-        : \`\${ASSISTANT_SYSTEM_INSTRUCTION}\n\n\${TOOL_USE_GUIDANCE}\`
+        ? ASSISTANT_SYSTEM_INSTRUCTION + "\n\nThe authenticated Worker has already executed the requested protein operation. Explain only the authoritative Worker result appended to the researcher message; do not request, claim, or infer another tool execution."
+        : ASSISTANT_SYSTEM_INSTRUCTION + "\n\n" + TOOL_USE_GUIDANCE
     },
     {
       role: "system",
