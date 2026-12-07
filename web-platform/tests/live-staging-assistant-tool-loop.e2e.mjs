@@ -230,8 +230,8 @@ try {
     "At least one final model explanation must be returned after the genuine Worker result. "
       + "Annotation final: " + annotation.final_message + "; retrieval final: " + retrieval.final_message);
 
-  const domainAccession = retrieval.final_message.match(/\\bIPR\\d{6,8}\\b/i)?.[0]
-    ?? annotation.final_message.match(/\\bIPR\\d{6,8}\\b/i)?.[0]
+  const domainAccession = retrieval.final_message.match(/\bIPR\d{6,8}\b/i)?.[0]
+    ?? annotation.final_message.match(/\bIPR\d{6,8}\b/i)?.[0]
     ?? null;
   assert.ok(domainAccession, "The genuine InterPro explanation must expose a returned entry accession for inspection.");
   const domainPrompt = "Inspect the stored protein domain feature " + domainAccession
