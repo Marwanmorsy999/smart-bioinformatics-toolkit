@@ -490,6 +490,77 @@ test("pre-executed protein explanations use a real buffered completion and relay
     && item.content.includes("LIVE SITE CAPABILITY CATALOG")), false);
 });
 
+test("stored protein domain details run on the Worker before a tool-free explanation", async () => {
+  const prompt = "Inspect the stored protein domain feature IPR002117 in job_0123456789abcdef and report its coordinates and evidence.";
+  const runId = "job_0123456789abcdef";
+  let executed = null;
+  const { calls, fetchImpl } = chatModelFetch([
+    completion({ text: "The stored IPR002117 feature spans the returned coordinates in the protein run." })
+  ]);
+  const response = await onChat(post(JSON.stringify({ message: prompt }), env(fetchImpl), {
+    deps: {
+      executeTool: async (name, args, options) => {
+        executed = { name, args, principalKind: options.context?.principalKind };
+        return {
+          ok: true,
+          tool_id: "protein.get_domain_details",
+          evidence: "actual tool output",
+          output: {
+            details: {
+              run_id: runId,
+              accession: "IPR002117",
+              entry: { accession: "IPR002117", name: "p53-like DNA-binding domain", type: "domain" },
+              signature: { accession: "PF00870", name: "p53 DNA-binding domain", source: "Pfam" },
+              locations: [{
+                protein_id: "P04637",
+                category: "domain",
+                feature_type: "domain",
+                source: "InterPro",
+                score: 4.5,
+                evalue: 1e-20,
+                locations: [{ start: 102, end: 292 }]
+              }],
+              provenance: { basis: "stored_protein_run_result", evidence_only: true }
+            }
+          },
+          result_card: {
+            title: "Stored protein domain details",
+            tool_id: "protein.get_domain_details",
+            status: "ok",
+            summary: "Stored details for IPR002117."
+          }
+        };
+      }
+    }
+  }));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.reply, "The stored IPR002117 feature spans the returned coordinates in the protein run.");
+  assert.equal(body.tool_activity.length, 1);
+  assert.equal(body.tool_activity[0].tool_id, "protein.get_domain_details");
+  assert.equal(body.tool_activity[0].status, "ok");
+  assert.match(body.tool_activity[0].summary, /IPR002117/);
+  assert.deepEqual(executed, {
+    name: "protein.get_domain_details",
+    args: { run_id: runId, accession: "IPR002117" },
+    principalKind: "human"
+  });
+
+  const requests = calls.filter((call) => call.url.endsWith("/chat/completions"))
+    .map((call) => JSON.parse(call.init.body));
+  assert.equal(requests.length, 1, "the model explains the Worker result without a second tool round");
+  assert.equal(requests[0].tools?.length ?? 0, 0);
+  assert.equal(requests[0].tool_choice, undefined);
+  assert.equal(requests[0].messages.some((item) => item.role === "tool"), false);
+  const researcherMessage = requests[0].messages.find((item) => item.role === "user");
+  assert.match(researcherMessage.content, /AUTHORITATIVE WORKER TOOL RESULT/);
+  assert.match(researcherMessage.content, /IPR002117/);
+  assert.match(researcherMessage.content, /p53-like DNA-binding domain/);
+  assert.match(researcherMessage.content, /102/);
+  assert.match(researcherMessage.content, /292/);
+  assert.match(researcherMessage.content, /stored_protein_run_result/);
+});
+
 test("invalid tool arguments fail closed as tool data, never as invented output", async () => {
   const tool = toolArgs();
   tool.args.sequence_type = "rna";

@@ -665,8 +665,39 @@ function requiredProteinToolEvidence(toolName, result) {
 
   const data = toolName === "protein.annotate"
     ? result.output?.result?.body
-    : result.output?.result;
+    : toolName === "protein.get_domain_details"
+      ? result.output?.details
+      : result.output?.result;
   const proteins = Array.isArray(data?.proteins) ? data.proteins : [];
+  const domainDetails = toolName === "protein.get_domain_details" && data && typeof data === "object"
+    ? {
+      accession: modelContextText(data.accession, 40),
+      entry: data.entry && typeof data.entry === "object" ? {
+        accession: modelContextText(data.entry.accession, 40),
+        name: modelContextText(data.entry.name, 120),
+        type: modelContextText(data.entry.type, 40)
+      } : null,
+      signature: data.signature && typeof data.signature === "object" ? {
+        accession: modelContextText(data.signature.accession, 40),
+        name: modelContextText(data.signature.name, 120),
+        source: modelContextText(data.signature.source, 60)
+      } : null,
+      locations: (Array.isArray(data.locations) ? data.locations : []).slice(0, 4).map((item) => ({
+        protein_id: modelContextText(item?.protein_id, 80),
+        category: modelContextText(item?.category, 40),
+        feature_type: modelContextText(item?.feature_type, 60),
+        source: modelContextText(item?.source, 60),
+        score: Number.isFinite(item?.score) ? item.score : null,
+        evalue: Number.isFinite(item?.evalue) ? item.evalue : null,
+        ranges: (Array.isArray(item?.locations) ? item.locations : []).slice(0, 4).map((location) => ({
+          start: Number.isFinite(location?.start) ? location.start : null,
+          end: Number.isFinite(location?.end) ? location.end : null
+        }))
+      })),
+      evidence_only: data.provenance?.evidence_only === true,
+      basis: modelContextText(data.provenance?.basis, 80)
+    }
+    : null;
   const proteinEvidence = proteins.slice(0, 1).map((protein) => {
     const annotation = protein?.annotation && typeof protein.annotation === "object"
       ? protein.annotation : {};
@@ -704,7 +735,8 @@ function requiredProteinToolEvidence(toolName, result) {
       route_label: modelContextText(data?.route_label
         ?? proteins.find((protein) => typeof protein?.route_label === "string")?.route_label, 80),
       protein_count: proteins.length,
-      proteins: proteinEvidence
+      proteins: proteinEvidence,
+      ...(domainDetails ? { domain_details: domainDetails } : {})
     },
     limitations: (Array.isArray(result.limitations) ? result.limitations : [])
       .slice(0, 2).map((item) => modelContextText(item, 140))
@@ -720,7 +752,7 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
   // Protein annotations/results are already executed by this Worker. The
   // follow-up model round explains that result; it does not need the provider
   // to replay an OpenAI assistant.tool_calls + tool-role transcript.
-  const evidenceOnlyProteinTurn = ["protein.annotate", "protein.get_result"].includes(requiredToolName) || Boolean(preExecutedTool);
+  const evidenceOnlyProteinTurn = ["protein.annotate", "protein.get_result", "protein.get_domain_details"].includes(requiredToolName) || Boolean(preExecutedTool);
   // Inline biological input and deterministic protein operations are executed
   // by the Worker first. The model receives bounded evidence, never a second
   // opportunity to choose or replay a scientific tool call.
@@ -1236,7 +1268,7 @@ export async function onChat(context) {
   if (
     !privateInput?.hasPayload
     && !privateInput?.toolRequest
-    && ["protein.annotate", "protein.get_result"].includes(requiredToolName)
+    && ["protein.annotate", "protein.get_result", "protein.get_domain_details"].includes(requiredToolName)
     && Object.keys(requiredToolArgs).length > 0
   ) {
     const toolExecutor = typeof context.deps?.executeTool === "function"

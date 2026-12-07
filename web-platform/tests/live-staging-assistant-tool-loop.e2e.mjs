@@ -229,8 +229,23 @@ try {
   assert.ok(annotation.reply_present || retrieval.reply_present,
     "At least one final model explanation must be returned after the genuine Worker result. "
       + "Annotation final: " + annotation.final_message + "; retrieval final: " + retrieval.final_message);
+
+  const domainAccession = retrieval.final_message.match(/\\bIPR\\d{6,8}\\b/i)?.[0]
+    ?? annotation.final_message.match(/\\bIPR\\d{6,8}\\b/i)?.[0]
+    ?? null;
+  assert.ok(domainAccession, "The genuine InterPro explanation must expose a returned entry accession for inspection.");
+  const domainPrompt = "Inspect the stored protein domain feature " + domainAccession
+    + " in protein run " + runId
+    + ". Report its actual coordinates and evidence source using the stored result only; do not run another annotation.";
+  const domain = await sendChat(domainPrompt, "protein.get_domain_details");
+  assert.equal(domain.tool_id, "protein.get_domain_details");
+  assert.equal(domain.tool_status, "ok");
+  assert.match(domain.execution_location, /Completed in Worker/i);
+  assert.match(domain.tool_detail, new RegExp(domainAccession));
+  assert.equal(domain.reply_present, true,
+    "Domain details must be followed by an actual model explanation, not a blank completion.");
   assert.deepEqual(prohibitedSubmissions, [],
-    "Chat must not submit an InterProScan job or any provider scientific job.");
+    "Stored domain inspection must not submit an InterProScan job or any provider scientific job.");
 
   console.log("LIVE_STAGING_ASSISTANT_TOOL_LOOP " + JSON.stringify({
     auth: { session_http: auth.session_http, session_verified: auth.session_verified,
@@ -256,6 +271,14 @@ try {
       summary: retrieval.tool_detail,
       final_reply_status: retrieval.final_status,
       final_reply_present: retrieval.reply_present
+    },
+    domain_details: {
+      tool_id: domain.tool_id,
+      accession: domainAccession,
+      execution_location: "Worker",
+      status: domain.tool_status,
+      summary: domain.tool_detail,
+      final_reply_present: domain.reply_present
     },
     prohibited_job_submissions: prohibitedSubmissions.length
   }));
