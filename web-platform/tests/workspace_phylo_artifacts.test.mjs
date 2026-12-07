@@ -12,7 +12,7 @@ async function seed(runOwnerToken = TOKEN_A) {
   const runOwner = await ownerOf(runOwnerToken);
   const { env, state } = newWorkspaceEnv({
     workspace_runs: [{
-      public_id: RUN, project_id: "proj_1111111111111111", owner: ownerA,
+      public_id: RUN, project_id: "proj_1111111111111111", owner: runOwner,
       workflow_id: "msa-phylogenetics", workflow_version: "1.0.0",
       state: "succeeded", created_at: "2026-12-07T00:00:00.000Z",
       artifact_refs_json: JSON.stringify([
