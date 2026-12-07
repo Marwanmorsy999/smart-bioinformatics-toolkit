@@ -1439,7 +1439,7 @@ async function sendToModel(message) {
         provider: providerMeta?.provider || "ninerouter",
         model: providerMeta?.model || null,
         evidence_status: providerMeta?.evidence_status || "unverified",
-        tool_activity
+        tool_activity: toolActivity
       });
     }
   } catch (error) {

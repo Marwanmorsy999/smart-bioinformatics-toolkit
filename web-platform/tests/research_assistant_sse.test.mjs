@@ -121,6 +121,8 @@ test("controller uses the parser, sends context/history and persists actual mode
   assert.match(controller, /body\.project_context = projectContext/);
   assert.match(controller, /appendEntry\("chat", \{/);
   assert.match(controller, /provider_response: true/);
+  assert.match(controller, /tool_activity: toolActivity/);
+  assert.doesNotMatch(controller, /\\btool_activity\\s*[,}]/);
   assert.match(controller, /renderToolActivity\(li, message\.payload\.tool_activity\)/);
   assert.doesNotMatch(controller, /let displayed = raw/);
   assert.doesNotMatch(controller, /displayed = .*\? .* : raw/);
