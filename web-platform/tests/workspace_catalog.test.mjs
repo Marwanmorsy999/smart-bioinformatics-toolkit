@@ -43,10 +43,10 @@ test("16S availability is stated as browser + local agent", () => {
 
 test("phylogenetics availability is honest about M7.3 evidence", () => {
   const workflow = getWorkflow("msa-phylogenetics");
-  assert.equal(workflow.execution_availability.state, "partial-not-production-ready");
+  assert.equal(workflow.execution_availability.state, "staging-verified-approval-gated");
   assert.equal(workflow.execution_availability.production_ready, false);
   assert.match(workflow.execution_availability.note, /M7_3_PHYLOGENETICS_WORKFLOW_REPORT\.md/);
-  assert.match(workflow.execution_availability.note, /NOT verified|not verified/);
+  assert.match(workflow.execution_availability.note, /Live staging evidence/);
 });
 
 test("getWorkflow and isKnownWorkflow reject unknown ids without throwing", () => {
