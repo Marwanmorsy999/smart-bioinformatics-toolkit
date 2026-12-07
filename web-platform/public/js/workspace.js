@@ -59,7 +59,7 @@ const LOCAL_CATALOG = Object.freeze([
     ]),
     execution_availability: Object.freeze({
       state: "staging-verified-approval-gated", production_ready: false,
-      note: "Evidence: docs/M7_3_PHYLOGENETICS_WORKFLOW_REPORT.md. A real MAFFT job executed once historically; an existing succeeded Galaxy MAFFT job can now be resumed by provider job id without a second submission, and an already-completed IQ-TREE job can likewise be recovered read-only. The full multi-step remote tree/retrieval/validation path is NOT verified. No live Galaxy call is made by this workspace API and no provider is newly activated in this milestone."
+      note: "Live staging evidence is recorded in docs/evidence/LIVE_PHYLO_IQTREE_RESUME.md and GitHub Actions run 47744193590: approval-gated MAFFT 7.526 → IQ-TREE 3.1.4 completed on six reference sequences; actual artifacts were retrieved, checksummed and validated. Existing jobs were resumed without duplicate submissions. Production readiness is not claimed."
     }),
     entry_point: "phylo.html"
   })
