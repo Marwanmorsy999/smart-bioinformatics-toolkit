@@ -650,19 +650,81 @@ export function compactProteinToolOutputForModel(toolName, output) {
   };
 }
 
+
+function requiredProteinToolEvidence(toolName, result) {
+  if (result?.ok !== true) {
+    return {
+      ok: false,
+      tool_id: toolName,
+      error: {
+        code: modelContextText(result?.error?.code, 120) || "tool_execution_failed",
+        message: modelContextText(result?.error?.message, 240) || "The Worker could not complete this protein operation."
+      }
+    };
+  }
+
+  const data = toolName === "protein.annotate"
+    ? result.output?.result?.body
+    : result.output?.result;
+  const proteins = Array.isArray(data?.proteins) ? data.proteins : [];
+  const proteinEvidence = proteins.slice(0, 1).map((protein) => {
+    const annotation = protein?.annotation && typeof protein.annotation === "object"
+      ? protein.annotation : {};
+    const counts = compactProteinCounts(annotation.counts);
+    return {
+      id: modelContextText(protein?.id, 60),
+      status: modelContextText(protein?.status, 30),
+      length: Number.isFinite(protein?.length) ? protein.length : null,
+      annotation: {
+        summary: modelContextText(summarizeAnnotation(annotation), 320),
+        protein_length: Number.isFinite(annotation.protein_length) ? annotation.protein_length : null,
+        feature_count: Array.isArray(annotation.features) ? annotation.features.length : 0,
+        counts: Object.fromEntries(Object.entries(counts).slice(0, 4)),
+        coverage: compactProteinCoverage(annotation.coverage),
+        integrated_entries: (Array.isArray(annotation.entries) ? annotation.entries : [])
+          .slice(0, 3).map((entry) => ({
+            accession: modelContextText(entry?.accession, 40),
+            name: modelContextText(entry?.name, 80),
+            type: modelContextText(entry?.type, 30)
+          })),
+        go_term_count: Array.isArray(annotation.go?.terms) ? annotation.go.terms.length : 0,
+        pathway_count: Array.isArray(annotation.pathways?.items) ? annotation.pathways.items.length : 0
+      }
+    };
+  });
+
+  return {
+    ok: true,
+    tool_id: toolName,
+    evidence: "actual tool output",
+    summary: modelContextText(result.result_card?.summary, 420),
+    result: {
+      run_id: modelContextText(data?.run_id, 40),
+      status: modelContextText(data?.status, 40),
+      route_label: modelContextText(data?.route_label
+        ?? proteins.find((protein) => typeof protein?.route_label === "string")?.route_label, 80),
+      protein_count: proteins.length,
+      proteins: proteinEvidence
+    },
+    limitations: (Array.isArray(result.limitations) ? result.limitations : [])
+      .slice(0, 2).map((item) => modelContextText(item, 140))
+  };
+}
+
 // Shared by the JSON and SSE paths. Every tool result is a real Worker
 // computation; tool failure is reported to the model as data, never faked.
 // A clearly typed pasted FASTA plus an explicit analysis request is not
 // allowed to degrade into prose-only chat: at least one declared tool must
 // be selected. Ambiguous or non-computational questions remain tool_choice=auto.
-async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink, requiredToolName = null, requiredToolArgs = {}, privateInput = null, privateToolResult = null }) {
+async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink, requiredToolName = null, requiredToolArgs = {}, privateInput = null, privateToolResult = null, preExecutedTool = null }) {
   // Protein annotations/results are already executed by this Worker. The
   // follow-up model round explains that result; it does not need the provider
   // to replay an OpenAI assistant.tool_calls + tool-role transcript.
-  const evidenceOnlyProteinTurn = ["protein.annotate", "protein.get_result"].includes(requiredToolName);
-  // A turn containing inline biological data never gives 9Router a function
-  // schema that could request the original payload back from the model.
-  const definitions = privateInput?.hasPayload ? [] : getAssistantToolDefinitions();
+  const evidenceOnlyProteinTurn = ["protein.annotate", "protein.get_result"].includes(requiredToolName) || Boolean(preExecutedTool);
+  // Inline biological input and deterministic protein operations are executed
+  // by the Worker first. The model receives bounded evidence, never a second
+  // opportunity to choose or replay a scientific tool call.
+  const definitions = (privateInput?.hasPayload || preExecutedTool) ? [] : getAssistantToolDefinitions();
   if (privateInput?.hasPayload) requiredToolName = null;
   const toolActivity = [];
   const states = [];
@@ -708,6 +770,48 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
         content: "PRIVATE BIOLOGICAL INPUT BOUNDARY: The researcher supplied raw biological input, which was withheld from 9Router. No local Worker operation was run for this input. Do not infer or invent a result. Direct the researcher to the relevant dedicated validation/workflow page, where the input can be processed under its existing controls."
       });
     }
+  }
+
+
+  if (preExecutedTool) {
+    const { name, result } = preExecutedTool;
+    const event = {
+      tool_id: result?.tool_id ?? name,
+      tool_name: name,
+      status: result?.ok === true ? "ok" : "error",
+      execution_location: "worker",
+      at: nowIso()
+    };
+    let evidence;
+    if (result?.ok === true) {
+      event.evidence = result.evidence ?? "actual tool output";
+      event.result_card = result.result_card ?? null;
+      event.summary = event.result_card?.summary ?? event.result_card?.title ?? null;
+      event.visualization = event.result_card?.visualization ?? null;
+      resultCard = event.result_card;
+      evidence = requiredProteinToolEvidence(name, result);
+    } else {
+      event.error = {
+        code: result?.error?.code ?? "tool_execution_failed",
+        message: result?.error?.message ?? "The Worker could not complete this protein operation."
+      };
+      evidence = requiredProteinToolEvidence(name, result);
+    }
+    toolActivity.push(event);
+    states.push("reviewing_evidence", "validating");
+    if (sink) sink.tool(event);
+
+    const evidenceText = "AUTHORITATIVE WORKER TOOL RESULT (actual Worker output; bounded and sanitized; do not infer missing fields):\\n"
+      + JSON.stringify(evidence);
+    let currentUser = null;
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      if (messages[index]?.role === "user") {
+        currentUser = messages[index];
+        break;
+      }
+    }
+    if (currentUser) currentUser.content += "\\n\\n" + evidenceText;
+    else messages.push({ role: "user", content: evidenceText });
   }
 
   for (let iteration = 0; iteration < MAX_TOOL_ITERATIONS; iteration += 1) {
@@ -757,8 +861,12 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
       finishReason = round.finish_reason ?? null;
     }
 
-    if (privateInput?.hasPayload && (round.tool_calls ?? []).length) {
-      throw new AssistantError("private_input_tool_call_blocked", "The provider attempted a tool call after biological input was withheld. No tool was executed.", 502);
+    if ((privateInput?.hasPayload || preExecutedTool) && (round.tool_calls ?? []).length) {
+      throw new AssistantError(
+        preExecutedTool ? "worker_evidence_tool_call_blocked" : "private_input_tool_call_blocked",
+        "The Worker result is already complete; no additional provider-selected tool call is permitted.",
+        502
+      );
     }
     const calls = round.tool_calls ?? [];
     if (evidenceOnlyFollowUp && calls.length) {
@@ -769,7 +877,7 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
       );
     }
     if (!calls.length) {
-      if (requiredToolName && iteration === 0) {
+      if (requiredToolName && iteration === 0 && !preExecutedTool) {
         throw new AssistantError(
           "required_tool_not_called",
           `The provider did not invoke the required Worker tool (${requiredToolName}). No analysis was run; please retry or use the tool's workflow page.`,
@@ -1091,6 +1199,34 @@ export async function onChat(context) {
     }
   }
 
+  // These two protein requests already have exact, server-derived arguments.
+  // Execute them in the authenticated Worker before asking 9Router to explain
+  // the result. This removes a fragile provider function-call round trip without
+  // changing the allowlist, owner gate, or the precomputed-only annotation route.
+  let preExecutedTool = null;
+  if (
+    !privateInput?.hasPayload
+    && !privateInput?.toolRequest
+    && ["protein.annotate", "protein.get_result"].includes(requiredToolName)
+    && Object.keys(requiredToolArgs).length > 0
+  ) {
+    const toolExecutor = typeof context.deps?.executeTool === "function"
+      ? context.deps.executeTool : executeTool;
+    let result;
+    try {
+      result = await toolExecutor(requiredToolName, requiredToolArgs, {
+        env: env ?? {}, context: toolContext
+      });
+    } catch {
+      result = {
+        ok: false,
+        tool_id: requiredToolName,
+        error: { code: "tool_execution_failed", message: "Worker-side protein processing did not complete." }
+      };
+    }
+    preExecutedTool = { name: requiredToolName, result };
+  }
+
   const messages = [
     { role: "system", content: `${ASSISTANT_SYSTEM_INSTRUCTION}\n\n${TOOL_USE_GUIDANCE}` },
     { role: "system", content: buildAssistantCapabilityContext() },
@@ -1116,7 +1252,7 @@ export async function onChat(context) {
 
   if (useStream) {
     return streamResponse(request, async (sink) => {
-      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, requiredToolName, requiredToolArgs, privateInput, privateToolResult });
+      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, requiredToolName, requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
       if (!out.meta_sent) sink.meta({ model: out.model });
       // Exactly one terminator for the whole loop. If upstream sent [DONE]
       // this relays it; otherwise it is a protocol terminator only — no text
@@ -1126,7 +1262,7 @@ export async function onChat(context) {
   }
 
   try {
-    const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: false, sink: null, requiredToolName, requiredToolArgs, privateInput, privateToolResult });
+    const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: false, sink: null, requiredToolName, requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
     return jsonResponse(chatPayload(out, conversationId), 200, request);
   } catch (caught) {
     const classified = classifyError(caught);

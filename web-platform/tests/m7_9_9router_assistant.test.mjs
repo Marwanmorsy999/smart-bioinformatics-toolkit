@@ -50,6 +50,7 @@ function context(path, requestEnv, init = {}) {
   return {
     request: new Request(ORIGIN + path, { ...init, headers }),
     env: requestEnv,
+    ...(init.deps ? { deps: init.deps } : {}),
     params: {},
     next: () => Promise.resolve()
   };
@@ -60,7 +61,8 @@ function post(body, requestEnv, init = {}) {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
     body,
-    ...(init.signal ? { signal: init.signal } : {})
+    ...(init.signal ? { signal: init.signal } : {}),
+    ...(init.deps ? { deps: init.deps } : {})
   });
 }
 
@@ -328,41 +330,83 @@ test("real tool_calls are executed locally and fed back as tool messages", async
   assert.equal(Object.hasOwn(toolResult, "statistics"), false); // validate tool only
 });
 
-test("protein tool results use a plain evidence-only follow-up instead of a tool-call transcript", async () => {
+test("deterministic protein annotation runs on the Worker before a tool-free model explanation", async () => {
   const prompt = "Please annotate UniProt accession P04637 using precomputed InterPro Matches only. Do not submit InterProScan.";
+  const runId = "job_0123456789abcdef";
+  const toolResult = {
+    ok: true,
+    tool_id: "protein.annotate",
+    evidence: "actual tool output",
+    limitations: ["Precomputed InterPro Matches only; no executed job is submitted."],
+    output: {
+      result: {
+        body: {
+          run_id: runId,
+          status: "succeeded",
+          route_label: "precomputed_reference_annotation",
+          proteins: [{
+            id: "P04637",
+            status: "annotated",
+            length: 393,
+            annotation: {
+              protein_length: 393,
+              features: [{}, {}, {}],
+              counts: { domains: 2, families: 1 },
+              coverage: { protein_length: 393, covered_residues: 100, fraction: 0.25, basis: "reported_matches" },
+              entries: [{ accession: "IPR000001", name: "Example protein domain", type: "domain" }],
+              go: { terms: [{ identifier: "GO:0005634" }] },
+              pathways: { items: [] }
+            }
+          }]
+        }
+      }
+    },
+    result_card: {
+      title: "Protein functional annotation (InterPro evidence)",
+      tool_id: "protein.annotate",
+      status: "ok",
+      summary: "Persisted a protein run record: " + runId + " with 1 protein(s). No executed job was submitted.",
+      visualization: { kind: "protein-annotation" }
+    }
+  };
+  let executed = null;
   const { calls, fetchImpl } = chatModelFetch([
-    completion({ toolCalls: [{ name: "protein.annotate", args: { route: "iprscan6" } }] }),
-    completion({ text: "The Worker returned its authoritative protein result for explanation." })
+    completion({ text: "The Worker returned its authoritative precomputed InterPro result." })
   ]);
-  const response = await onChat(post(JSON.stringify({ message: prompt }), env(fetchImpl)));
+  const response = await onChat(post(JSON.stringify({ message: prompt }), env(fetchImpl), {
+    deps: {
+      executeTool: async (name, args, options) => {
+        executed = { name, args, principalKind: options.context?.principalKind };
+        return toolResult;
+      }
+    }
+  }));
   assert.equal(response.status, 200);
   const body = await response.json();
-  assert.equal(body.reply, "The Worker returned its authoritative protein result for explanation.");
-  assert.equal(body.iterations, 2);
+  assert.equal(body.reply, "The Worker returned its authoritative precomputed InterPro result.");
+  assert.equal(body.iterations, 1);
   assert.equal(body.tool_activity.length, 1);
   assert.equal(body.tool_activity[0].tool_id, "protein.annotate");
+  assert.equal(body.tool_activity[0].status, "ok");
+  assert.match(body.tool_activity[0].summary, new RegExp(runId));
+  assert.equal(body.result_card.tool_id, "protein.annotate");
+  assert.deepEqual(executed, {
+    name: "protein.annotate",
+    args: { route: "precomputed", mode: "accession", accession: "P04637" },
+    principalKind: "human"
+  });
 
   const requests = calls.filter((call) => call.url.endsWith("/chat/completions"))
     .map((call) => JSON.parse(call.init.body));
-  assert.equal(requests.length, 2);
-  const firstRequest = requests[0];
-  assert.equal(firstRequest.tool_choice.function.name, "protein.annotate");
-  assert.ok(firstRequest.tools.some((item) => item.function?.name === "protein.annotate"));
-
-  const secondRequest = requests[1];
-  assert.equal(secondRequest.tools?.length ?? 0, 0, "the explanation round must not expose additional functions");
-  assert.equal(secondRequest.tool_choice, undefined);
-  assert.equal(secondRequest.messages.some((item) => item.role === "tool"), false,
-    "protein evidence must not be sent using the provider's tool role");
-  assert.equal(secondRequest.messages.some((item) => item.role === "assistant" && Array.isArray(item.tool_calls)), false,
-    "protein evidence must not require replaying the assistant tool_calls transcript");
-  const evidenceIndex = secondRequest.messages.findIndex((item) =>
-    item.role === "system" && item.content.includes("AUTHORITATIVE WORKER TOOL RESULT")
-  );
-  const userIndex = secondRequest.messages.map((item) => item.role).lastIndexOf("user");
-  assert.ok(evidenceIndex >= 0, "the second round must receive the actual Worker evidence");
-  assert.ok(evidenceIndex < userIndex, "Worker evidence is placed before the researcher's original request");
-  assert.match(secondRequest.messages[evidenceIndex].content, /protein.annotate/);
+  assert.equal(requests.length, 1, "the provider must not be asked to select or replay the Worker tool");
+  assert.equal(requests[0].tools?.length ?? 0, 0);
+  assert.equal(requests[0].tool_choice, undefined);
+  assert.equal(requests[0].messages.some((item) => item.role === "tool"), false);
+  assert.equal(requests[0].messages.some((item) => item.role === "assistant" && Array.isArray(item.tool_calls)), false);
+  const researcherMessage = requests[0].messages.find((item) => item.role === "user");
+  assert.match(researcherMessage.content, /AUTHORITATIVE WORKER TOOL RESULT/);
+  assert.match(researcherMessage.content, new RegExp(runId));
+  assert.match(researcherMessage.content, /precomputed_reference_annotation/);
 });
 
 test("invalid tool arguments fail closed as tool data, never as invented output", async () => {
@@ -563,49 +607,67 @@ test("InterPro tool context is compact but preserves genuine scientific evidence
   assert.ok(JSON.stringify(retrieved).length < 12000);
 });
 
-test("server-derived stored protein run id is restored when the provider omits the argument", async () => {
+test("stored protein retrieval runs with the server-derived run id and preserves the owner denial", async () => {
   const runId = "job_0123456789abcdef";
-  const { calls, fetchImpl } = chatModelFetch([
-    completion({ toolCalls: [{ name: "protein.get_result", args: {} }] }),
-    completion({ text: "The stored result is not accessible to this session." })
-  ]);
+  const prompt = `Explain this stored protein result ${runId}.`;
   const pseudoToolReply = JSON.stringify([{
     tool: "protein.annotate",
     arguments: { route: "precomputed", mode: "accession", accession: "P04637" }
   }]);
+  let executed = null;
+  const { calls, fetchImpl } = chatModelFetch([
+    completion({ text: "The stored result is not accessible to this session." })
+  ]);
   const response = await onChat(post(JSON.stringify({
     history: [
       { role: "user", content: "Please annotate P04637 using precomputed InterPro matches." },
       { role: "assistant", content: pseudoToolReply }
     ],
-    message: `Explain this stored protein result ${runId}.`
-  }), env(fetchImpl)));
+    message: prompt
+  }), env(fetchImpl), {
+    deps: {
+      executeTool: async (name, args) => {
+        executed = { name, args };
+        return {
+          ok: false,
+          tool_id: name,
+          error: {
+            code: "result_access_denied",
+            message: "This stored protein result is not accessible to the verified researcher."
+          }
+        };
+      }
+    }
+  }));
   assert.equal(response.status, 200);
   const body = await response.json();
+  assert.equal(body.reply, "The stored result is not accessible to this session.");
   assert.equal(body.tool_activity[0].tool_id, "protein.get_result");
   assert.equal(body.tool_activity[0].status, "error");
-  assert.notEqual(body.tool_activity[0].error.code, "invalid_arguments",
-    "the Worker must receive the server-extracted run id before authorization");
+  assert.equal(body.tool_activity[0].error.code, "result_access_denied");
+  assert.deepEqual(executed, {
+    name: "protein.get_result",
+    args: { run_id: runId }
+  });
+
   const requests = calls.filter((call) => call.url.endsWith("/chat/completions"))
     .map((call) => JSON.parse(call.init.body));
-  assert.equal(requests.length, 2);
+  assert.equal(requests.length, 1);
   const first = requests[0];
-  assert.ok(first.messages.some((item) => item.role === "user"
-    && item.content === "Please annotate P04637 using precomputed InterPro matches."));
+  assert.equal(first.tools?.length ?? 0, 0);
+  assert.equal(first.tool_choice, undefined);
   assert.equal(first.messages.some((item) => item.role === "assistant"
     && item.content === pseudoToolReply), false,
-    "a serialized tool directive from a previous model answer must not be replayed as assistant history");
-  const second = requests[1];
-  assert.equal(second.tools?.length ?? 0, 0);
-  assert.equal(second.messages.some((item) => item.role === "tool"), false);
-  assert.equal(second.messages.some((item) => item.role === "assistant" && Array.isArray(item.tool_calls)), false);
-  const evidence = second.messages.find((item) => item.role === "system"
-    && item.content.includes("AUTHORITATIVE WORKER TOOL RESULT"));
-  assert.match(evidence.content, /protein.get_result/);
-  assert.match(evidence.content, /result_access_denied/,
-    "the Worker must deny an unowned run instead of fabricating or exposing its result");
-  assert.equal(evidence.content.includes(runId), false,
-    "an authorization denial must not echo the private stored-run identifier");
+    "a serialized pseudo-tool directive from history must not be replayed");
+  const researcherMessage = first.messages.find((item) =>
+    item.role === "user" && item.content.startsWith(prompt)
+  );
+  assert.ok(researcherMessage);
+  const evidence = researcherMessage.content.split("AUTHORITATIVE WORKER TOOL RESULT")[1] ?? "";
+  assert.match(evidence, /protein.get_result/);
+  assert.match(evidence, /result_access_denied/);
+  assert.equal(evidence.includes(runId), false,
+    "the Worker denial summary must not echo the private run identifier");
 });
 
 test("supported chat requests select one exact, registered Worker tool", () => {
