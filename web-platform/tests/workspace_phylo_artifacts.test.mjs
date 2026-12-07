@@ -34,7 +34,7 @@ async function seed(runOwnerToken = TOKEN_A) {
         sha256: SHA, bytes: 5, mime: "text/plain", content: "other" }
     ]
   });
-  return { env, state, ownerA, ownerB };
+  return { env, state, runOwner };
 }
 
 test("workspace phylo artifact endpoint returns only owner-scoped persisted output refs", async () => {
