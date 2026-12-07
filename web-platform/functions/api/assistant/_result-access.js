@@ -155,7 +155,7 @@ export async function loadPhyloWorkspaceResult(request, env, runId) {
       return { response: errorResponse("This workspace run is not a phylogenetics result.", 409, request) };
     }
     const validation = parseJson(row.validation_json);
-    if (!validation || !["pass", "pass_with_warnings"].includes(validation.status)) {
+    if (row.state !== "succeeded" || !validation || !["pass", "pass_with_warnings"].includes(validation.status)) {
       return { response: errorResponse("A validated phylogenetics result is not available for this run.", 409, request) };
     }
     return {
