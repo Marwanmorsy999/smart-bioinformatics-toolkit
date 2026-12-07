@@ -241,9 +241,10 @@ test("409 stored-result absence becomes not_available with server-side access", 
   assert.match(body.answer_scope, /No stored artifact was available/i);
 });
 
-test("run_ ids and method misuse fail closed", async () => {
+test("workspace run ids require human auth; malformed ids and method misuse fail closed", async () => {
   const { env } = await fixture();
-  assert.equal((await onInterpret({ request: post({ run_id: "run_aaaaaaaaaaaaaaaa" }), env })).status, 400);
+  assert.equal((await onInterpret({ request: post({ run_id: "run_aaaaaaaaaaaaaaaa" }), env })).status, 401);
+  assert.equal((await onInterpret({ request: post({ run_id: "run_short" }), env })).status, 400);
   assert.equal((await onInterpret({ request: post({ run_id: "job_short" }), env })).status, 400);
   assert.equal((await onInterpret({ request: post({}), env })).status, 400);
   const method = await onInterpret({ request: post(undefined, {}, "GET"), env });
