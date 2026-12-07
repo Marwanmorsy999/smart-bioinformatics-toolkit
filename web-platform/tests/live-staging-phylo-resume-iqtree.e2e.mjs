@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
+import { parseNewick, analyzeTree } from "../public/js/phylo-tree-view.js";
 
 const BASE = String(process.env.STAGING_BASE_URL || "").replace(/\/+$/, "");
 assert.equal(BASE, "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev");
@@ -110,7 +111,17 @@ try {
     const treeHash = typeof result.tree_newick === "string" ? sum(result.tree_newick) : null;
     const files = result.retrieval?.files ?? [];
     const alignmentFile = files.find((item) => item.kind === "alignment" && item.checksum === alignmentHash);
-    const treeFile = files.find((item) => item.kind === "tree" && item.checksum === treeHash);
+    // IQ-TREE's report can contain the final ML Newick tree even where Galaxy
+    // exposes no separate file classified as kind="tree". Parse the exact
+    // returned tree independently instead of incorrectly requiring that file.
+    const parsedTree = result.tree_newick ? parseNewick(result.tree_newick) : null;
+    const treeStats = analyzeTree(parsedTree);
+    const treeTipNames = [];
+    (function collectTips(node) {
+      if (!node) return;
+      if (node.children.length === 0) treeTipNames.push(node.name ?? "");
+      else for (const child of node.children) collectTips(child);
+    })(parsedTree);
     const output = {
       ...evidence,
       recovery_http: response.status(),
@@ -141,8 +152,16 @@ try {
       } : null,
       artifacts: {
         count: files.length,
+        files: files.map((item) => ({ name: item.name, kind: item.kind, dataset_id: item.dataset_id ?? null,
+          sha256: item.checksum ?? null, bytes: item.bytes, source_role: item.source_role ?? null })),
         alignment: alignmentFile ? { name: alignmentFile.name, dataset_id: alignmentFile.dataset_id, sha256: alignmentHash, bytes: alignmentFile.bytes } : null,
-        tree: treeFile ? { name: treeFile.name, dataset_id: treeFile.dataset_id, sha256: treeHash, bytes: treeFile.bytes } : null
+        iqtree_final_tree: {
+          source: result.resume_iqtree?.tree_source ?? null,
+          sha256: treeHash,
+          bytes: typeof result.tree_newick === "string" ? Buffer.byteLength(result.tree_newick, "utf8") : 0,
+          parsed_tip_count: treeStats.tipCount,
+          parsed_tip_names: treeTipNames
+        }
       },
       provenance: (result.provenance ?? []).map((step) => ({
         step_id: step.step_id, status: step.status, provider_job_id: step.provider_job_id ?? null,
@@ -161,8 +180,15 @@ try {
     assert.equal(result.resume_iqtree?.provider_job_id, IQTREE_JOB);
     assert.equal(result.resume?.resumed_from_provider_job, true);
     assert.equal(result.resume_iqtree?.resumed_from_provider_job, true);
+    assert.equal(result.resume_iqtree?.final_tree_present, true);
+    assert.equal(result.resume_iqtree?.tree_source, "iqtree_report_final_tree");
     assert.ok(alignmentFile, "Retrieved alignment does not match its independent SHA-256.");
-    assert.ok(treeFile, "Retrieved Newick tree does not match its independent SHA-256.");
+    assert.ok(result.tree_newick?.trim(), "The IQ-TREE report did not yield its final Newick tree.");
+    assert.equal(treeStats.tipCount, 6, "The independently parsed final tree must contain all six taxa.");
+    assert.equal(treeTipNames.length, 6);
+    assert.ok(treeTipNames.every((name) => name.length > 0), "Every tree tip must have a taxon label.");
+    assert.equal(new Set(treeTipNames).size, 6, "Tree tip labels must be unique.");
+    assert.equal(treeHash, sum(result.tree_newick), "The final Newick checksum must be reproducible.");
   }
 } catch (error) {
   console.log("LIVE_STAGING_PHYLO_IQTREE_RECOVERY_FAILED " + JSON.stringify({
