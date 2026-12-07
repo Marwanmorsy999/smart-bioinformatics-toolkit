@@ -881,7 +881,9 @@ async function openRunDetail(id) {
 async function loadPhyloRunArtifacts(run) {
   const target = $("ws-run-fields");
   const addSection = (label, element) => {
-    target.append(node("dt", label), element);
+    const value = node("dd");
+    value.append(element);
+    target.append(node("dt", label), value);
   };
   const loading = node("dd", "Loading owner-authorized persisted outputs…");
   target.append(node("dt", "Scientific outputs"), loading);
