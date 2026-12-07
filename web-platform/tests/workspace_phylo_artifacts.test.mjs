@@ -50,9 +50,9 @@ test("workspace phylo artifact endpoint returns only owner-scoped persisted outp
 });
 
 test("workspace phylo artifact endpoint hides another owner's run", async () => {
-  const { env } = await seed();
+  const { env } = await seed(TOKEN_B);
   const response = await handleGetWorkspaceArtifacts(
-    makeRequest("GET", `/api/workspace/runs/${RUN}/artifacts`, TOKEN_B), env, RUN
+    makeRequest("GET", `/api/workspace/runs/${RUN}/artifacts`, TOKEN_A), env, RUN
   );
   assert.equal(response.status, 404);
 });
