@@ -44,7 +44,7 @@ export const WORKFLOWS = Object.freeze([
     execution_availability: Object.freeze({
       state: "staging-verified-approval-gated",
       production_ready: false,
-      note: "Live staging evidence: docs/evidence/LIVE_PHYLO_IQTREE_RESUME.md and GitHub Actions run 47744193590. On 2026-12-07, the approval-gated MAFFT 7.526 → IQ-TREE 3.1.4 workflow completed on six public 16S reference sequences; real alignment and tree/report artifacts were retrieved, checksummed and validated, and six unique Newick tips were independently parsed. Existing provider jobs were resumed without duplicate submissions. Fresh runs remain approval- and consent-gated; this is staging verification only, not a production-readiness claim."
+      note: "Baseline design: docs/M7_3_PHYLOGENETICS_WORKFLOW_REPORT.md. Live staging evidence: docs/evidence/LIVE_PHYLO_IQTREE_RESUME.md and GitHub Actions run 47744193590. On 2026-12-07, the approval-gated MAFFT 7.526 → IQ-TREE 3.1.4 workflow completed on six public 16S reference sequences; real alignment and tree/report artifacts were retrieved, checksummed and validated, and six unique Newick tips were independently parsed. Existing provider jobs were resumed without duplicate submissions. Fresh runs remain approval- and consent-gated; this is staging verification only, not a production-readiness claim."
     })
   })
 ]);
