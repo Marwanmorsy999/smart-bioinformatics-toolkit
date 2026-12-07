@@ -8,9 +8,8 @@ const DATASET_ALIGNMENT = "a".repeat(32);
 const DATASET_TREE = "b".repeat(32);
 const SHA = "c".repeat(64);
 
-async function seed() {
-  const ownerA = await ownerOf(TOKEN_A);
-  const ownerB = await ownerOf(TOKEN_B);
+async function seed(runOwnerToken = TOKEN_A) {
+  const runOwner = await ownerOf(runOwnerToken);
   const { env, state } = newWorkspaceEnv({
     workspace_runs: [{
       public_id: RUN, project_id: "proj_1111111111111111", owner: ownerA,
