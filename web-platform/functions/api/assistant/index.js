@@ -826,7 +826,7 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
       : undefined;
     const request = { messages, tools: requestTools, tool_choice: toolChoice };
     let round;
-    if (useStream) {
+    if (useStream && !preExecutedTool) {
       const session = await adapter.openChatStream(request, ctx);
       try {
         // Relay each genuine upstream frame the instant it is parsed. No round
@@ -855,10 +855,39 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
       usage = round.usage ?? usage;
       finishReason = round.finish_reason ?? null;
     } else {
+      // The 9Router streaming endpoint has returned empty content frames for
+      // long protein-evidence explanations even while the Worker operation
+      // itself succeeds. Use the adapter's defensive buffered completion path
+      // only for these pre-executed protein turns. It accepts both JSON and
+      // upstream SSE responses and never fabricates response text.
       round = await adapter.chat(request, ctx);
       model = round.model ?? model;
       usage = round.usage ?? usage;
       finishReason = round.finish_reason ?? null;
+      if (useStream && preExecutedTool) {
+        if (!round.text.trim()) {
+          throw new AssistantError(
+            "empty_provider_completion",
+            "9Router completed the request without explanation text. The genuine Worker result is preserved above; no reply was invented.",
+            502
+          );
+        }
+        if (!metaSent) {
+          sink.meta({ model });
+          metaSent = true;
+        }
+        // Adapt the genuine buffered model text into the browser's expected
+        // OpenAI-compatible SSE delta. Only the transport is synthesized.
+        sink.delta(JSON.stringify({
+          object: "chat.completion.chunk",
+          model: model ?? "auto",
+          choices: [{
+            index: 0,
+            delta: { content: round.text },
+            finish_reason: finishReason ?? "stop"
+          }]
+        }));
+      }
     }
 
     if ((privateInput?.hasPayload || preExecutedTool) && (round.tool_calls ?? []).length) {

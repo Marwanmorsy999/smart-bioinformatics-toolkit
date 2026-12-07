@@ -413,6 +413,83 @@ test("deterministic protein annotation runs on the Worker before a tool-free mod
   assert.match(researcherMessage.content, /precomputed_reference_annotation/);
 });
 
+test("pre-executed protein explanations use a real buffered completion and relay its text through SSE", async () => {
+  const runId = "job_0123456789abcdef";
+  const prompt = "Please annotate UniProt accession P04637 using precomputed InterPro Matches only. Do not submit InterProScan.";
+  const toolResult = {
+    ok: true,
+    tool_id: "protein.annotate",
+    evidence: "actual tool output",
+    output: {
+      result: {
+        body: {
+          run_id: runId,
+          status: "succeeded",
+          route_label: "precomputed_reference_annotation",
+          proteins: [{
+            id: "P04637", status: "annotated", length: 393,
+            annotation: {
+              protein_length: 393, features: [], counts: { domains: 1 },
+              entries: [{ accession: "IPR000001", name: "Example", type: "domain" }],
+              go: { terms: [] }, pathways: { items: [] }
+            }
+          }]
+        }
+      }
+    },
+    result_card: {
+      title: "Protein functional annotation (InterPro evidence)",
+      tool_id: "protein.annotate",
+      status: "ok",
+      summary: "Persisted a genuine protein run record: " + runId + ". No executed job was submitted.",
+      visualization: { kind: "protein-annotation" }
+    }
+  };
+  const providerText = "The Worker retrieved genuine precomputed InterPro evidence for P04637.";
+  let executed = false;
+  const { calls, fetchImpl } = chatModelFetch([
+    completion({ text: providerText })
+  ]);
+  const response = await onChat(post(JSON.stringify({ message: prompt, stream: true }), env(fetchImpl), {
+    deps: {
+      executeTool: async (name, args) => {
+        executed = true;
+        assert.equal(name, "protein.annotate");
+        assert.deepEqual(args, { route: "precomputed", mode: "accession", accession: "P04637" });
+        return toolResult;
+      }
+    }
+  }));
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /text\/event-stream/i);
+  const raw = await readSse(response);
+  assert.equal(executed, true);
+  assert.match(raw, /event: tool/);
+  assert.match(raw, /protein.annotate/);
+  assert.match(raw, /event: meta/);
+  assert.match(raw, /\[DONE\]/);
+
+  const frames = raw.split(/\r?\n\r?\n/).filter((frame) => frame.startsWith("data: "));
+  const modelFrames = frames
+    .map((frame) => frame.slice(6).trim())
+    .filter((data) => data !== "[DONE]")
+    .map((data) => JSON.parse(data));
+  const streamedText = modelFrames
+    .flatMap((frame) => frame.choices ?? [])
+    .map((choice) => choice.delta?.content ?? "")
+    .join("");
+  assert.equal(streamedText, providerText);
+
+  const completionCalls = calls.filter((call) => call.url.endsWith("/chat/completions"));
+  assert.equal(completionCalls.length, 1);
+  const body = JSON.parse(completionCalls[0].init.body);
+  assert.equal(body.stream, false, "protein evidence explanations use the buffered completion endpoint");
+  assert.equal(body.tools?.length ?? 0, 0);
+  assert.equal(body.tool_choice, undefined);
+  assert.equal(body.messages.some((item) => item.role === "system"
+    && item.content.includes("LIVE SITE CAPABILITY CATALOG")), false);
+});
+
 test("invalid tool arguments fail closed as tool data, never as invented output", async () => {
   const tool = toolArgs();
   tool.args.sequence_type = "rna";
