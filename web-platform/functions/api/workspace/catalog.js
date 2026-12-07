@@ -44,7 +44,7 @@ export const WORKFLOWS = Object.freeze([
     execution_availability: Object.freeze({
       state: "staging-verified-approval-gated",
       production_ready: false,
-      note: "Evidence: docs/M7_3_PHYLOGENETICS_WORKFLOW_REPORT.md. A real MAFFT job executed once historically; an existing succeeded Galaxy MAFFT job can now be resumed by provider job id through the approval-gated /api/ai/workflows/phylo/run flow (read-only resolution, no second submission); an already-completed IQ-TREE job can likewise be recovered read-only without a second tree submission. Fresh MAFFT → IQ-TREE runs discover tool ids and versions live from the Galaxy instance at run time (never hardcoded as the source of truth). This workspace catalog API itself makes no live Galaxy call and activates no new provider. The full multi-step end-to-end execution on staging is NOT verified in this milestone; the workflow is not production-ready."
+      note: "Live staging evidence: docs/evidence/LIVE_PHYLO_IQTREE_RESUME.md and GitHub Actions run 47744193590. On 2026-12-07, the approval-gated MAFFT 7.526 → IQ-TREE 3.1.4 workflow completed on six public 16S reference sequences; real alignment and tree/report artifacts were retrieved, checksummed and validated, and six unique Newick tips were independently parsed. Existing provider jobs were resumed without duplicate submissions. Fresh runs remain approval- and consent-gated; this is staging verification only, not a production-readiness claim."
     })
   })
 ]);
