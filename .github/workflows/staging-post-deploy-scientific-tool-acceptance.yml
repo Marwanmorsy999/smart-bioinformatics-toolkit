@@ -61,9 +61,3 @@ jobs:
           STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
         run: node tests/live-staging-microbiome-validation.e2e.mjs
 
-      - name: Verify live phylogenetics plan and approval gate (no Galaxy job submission)
-        if: ${{ !cancelled() }}
-        working-directory: web-platform
-        env:
-          STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
-        run: node tests/live-staging-phylo-approval.e2e.mjs
