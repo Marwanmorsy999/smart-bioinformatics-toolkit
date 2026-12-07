@@ -801,7 +801,7 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
     states.push("reviewing_evidence", "validating");
     if (sink) sink.tool(event);
 
-    const evidenceText = "AUTHORITATIVE WORKER TOOL RESULT (actual Worker output; bounded and sanitized; do not infer missing fields):\\n"
+    const evidenceText = "AUTHORITATIVE WORKER TOOL RESULT (actual Worker output; bounded and sanitized; do not infer missing fields):\n"
       + JSON.stringify(evidence);
     let currentUser = null;
     for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -810,7 +810,7 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
         break;
       }
     }
-    if (currentUser) currentUser.content += "\\n\\n" + evidenceText;
+    if (currentUser) currentUser.content += "\n\n" + evidenceText;
     else messages.push({ role: "user", content: evidenceText });
   }
 
@@ -1228,8 +1228,18 @@ export async function onChat(context) {
   }
 
   const messages = [
-    { role: "system", content: `${ASSISTANT_SYSTEM_INSTRUCTION}\n\n${TOOL_USE_GUIDANCE}` },
-    { role: "system", content: buildAssistantCapabilityContext() },
+    {
+      role: "system",
+      content: preExecutedTool
+        ? \`\${ASSISTANT_SYSTEM_INSTRUCTION}\n\nThe authenticated Worker has already executed the requested protein operation. Explain only the authoritative Worker result appended to the researcher message; do not request, claim, or infer another tool execution.\`
+        : \`\${ASSISTANT_SYSTEM_INSTRUCTION}\n\n\${TOOL_USE_GUIDANCE}\`
+    },
+    {
+      role: "system",
+      content: preExecutedTool
+        ? "No model-callable functions are available for this explanation turn. The exact allowlisted operation was executed by the authenticated Worker."
+        : buildAssistantCapabilityContext()
+    },
     ...history,
     { role: "user", content: message }
   ];

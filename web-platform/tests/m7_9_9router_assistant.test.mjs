@@ -401,10 +401,14 @@ test("deterministic protein annotation runs on the Worker before a tool-free mod
   assert.equal(requests.length, 1, "the provider must not be asked to select or replay the Worker tool");
   assert.equal(requests[0].tools?.length ?? 0, 0);
   assert.equal(requests[0].tool_choice, undefined);
+  assert.equal(requests[0].messages.some((item) => item.role === "system"
+    && item.content.includes("LIVE SITE CAPABILITY CATALOG")), false,
+    "the provider must not be told that callable tools exist when this turn exposes none");
   assert.equal(requests[0].messages.some((item) => item.role === "tool"), false);
   assert.equal(requests[0].messages.some((item) => item.role === "assistant" && Array.isArray(item.tool_calls)), false);
   const researcherMessage = requests[0].messages.find((item) => item.role === "user");
   assert.match(researcherMessage.content, /AUTHORITATIVE WORKER TOOL RESULT/);
+  assert.ok(researcherMessage.content.includes("\n\nAUTHORITATIVE WORKER TOOL RESULT"));
   assert.match(researcherMessage.content, new RegExp(runId));
   assert.match(researcherMessage.content, /precomputed_reference_annotation/);
 });
