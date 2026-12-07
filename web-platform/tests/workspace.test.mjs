@@ -45,7 +45,7 @@ test("M7.4 catalog exposes authoritative availability states and scientific fiel
   assert.ok(identification.scientific_purpose.length > 0);
   assert.ok(identification.expected_outputs.includes("taxonomy assignments"));
 
-  assert.equal(phylo.execution_availability.state, "partial-not-production-ready");
+  assert.equal(phylo.execution_availability.state, "staging-verified-approval-gated");
   assert.equal(phylo.execution_availability.production_ready, false);
   assert.match(phylo.execution_availability.note, /M7_3_PHYLOGENETICS_WORKFLOW_REPORT\.md/);
   assert.match(phylo.execution_availability.note, /NOT verified|not verified/);
