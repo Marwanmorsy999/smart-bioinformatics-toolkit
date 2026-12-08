@@ -796,3 +796,53 @@ test("M7213 22 cross-owner legacy run and Galaxy artifact remain denied", async 
   assert.equal(artifact.allowed, undefined);
   assert.equal(artifact.response.status, 401);
 });
+
+// Regression: the HTTP approval gate must pass its resolved owner into
+// handleApprove. A fifth, ignored argument previously minted a NULL-owner
+// consent token, which the authenticated submit gate always rejected (403).
+test("M7213 23 HTTP approval binds BLAST consent to the verified human owner", async () => {
+  await withFetchGuard(async (outbound) => {
+    const f = await m7213Setup();
+    const human = m7213Human(f.sessionA);
+    const created = await m7213WorkerFetch(m7213Request("/api/ai/requests", {
+      method: "POST",
+      headers: human,
+      body: {
+        text: "Identify taxa for these 16S rRNA sequences using BLASTN",
+        fasta: M7213_FASTA_A,
+        filename: "m7213.fasta"
+      }
+    }), f.env, {});
+    assert.equal(created.status, 200, await m7213BodyText(created));
+    const requestBody = await created.clone().json();
+
+    const approved = await m7213WorkerFetch(m7213Request(`/api/ai/plans/${requestBody.plan_id}/approve`, {
+      method: "POST",
+      headers: human,
+      body: {
+        approvals: [{ step_id: "step_1", approved: true, consent_granted: true }],
+        consents: ["external-blast"]
+      }
+    }), f.env, {});
+    assert.equal(approved.status, 200, await m7213BodyText(approved));
+    const approval = await approved.clone().json();
+    const stored = f.state.tables.blast_consents.find((row) => row.token === approval.blast_consent?.token);
+    assert.ok(stored, "approval must persist exactly one consent record");
+    assert.equal(stored.owner, f.sessionA.owner, "consent must be owner-bound at issuance");
+
+    const submitted = await m7213WorkerFetch(m7213Request("/api/blast/submit", {
+      method: "POST",
+      headers: human,
+      body: {
+        fasta: M7213_FASTA_A,
+        database: ALLOWED_DATABASE,
+        program: ALLOWED_PROGRAM,
+        consent_token: approval.blast_consent.token
+      }
+    }), f.env, {});
+    assert.equal(submitted.status, 200, await m7213BodyText(submitted));
+    assert.equal((await submitted.clone().json()).status, "queued");
+    assert.equal(outbound.length, 0, "mock mode must not contact NCBI");
+    assert.equal(stored.used_at !== null, true, "the single-use consent is consumed by submit");
+  });
+});

@@ -53,7 +53,10 @@ export async function onRequest(context) {
   // per-request consent gate inside handleApprove.
   const access = await authorizePlanAccess(request, env, params?.id);
   if (access.response) return access.response;
-  return handleApprove(request, env, params?.id, context, { owner: access.owner });
+  // The owner must be carried INSIDE the options object: handleApprove takes
+  // four arguments. A fifth argument would be ignored and mint a NULL-owner
+  // consent that the authenticated submit gate can never accept.
+  return handleApprove(request, env, params?.id, { ...context, owner: access.owner });
 }
 
 export async function handleApprove(request, env, planId, { now = Date.now(), idFactory, owner = null } = {}) {
