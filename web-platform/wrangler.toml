@@ -41,6 +41,9 @@ name = "smart-bioinformatics-toolkit-staging"
 assets = { directory = "./public", binding = "ASSETS", run_worker_first = true }
 
 [env.staging.vars]
+# Private trusted reconciliation remains staging-only; no trigger is configured
+# here. Production's ENVIRONMENT cannot satisfy reconcileExistingBlastResult.
+ENVIRONMENT = "staging"
 # M7.15: server-verified human auth uses the existing staging-only
 # BETTER_AUTH_SECRET. Fail closed in worker.js if that secret or D1 is absent.
 AUTH_ENABLED = "true"

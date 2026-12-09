@@ -45,6 +45,7 @@ import { onRequest as onBlastSubmit } from "./functions/api/blast/submit.js";
 import { onRequest as onBlastStatus } from "./functions/api/blast/status/[rid].js";
 import { onRequest as onBlastResults } from "./functions/api/blast/results/[rid].js";
 import { onRequest as onBlastHistory } from "./functions/api/blast/history.js";
+import { reconcileExistingBlastResult } from "./functions/api/blast/reconcile.js";
 import { onRequest as onProviders } from "./functions/api/providers/index.js";
 import { onRequest as onProviderDetail } from "./functions/api/providers/[id]/index.js";
 import { onRequest as onProviderCapabilities } from "./functions/api/providers/[id]/capabilities.js";
@@ -441,4 +442,17 @@ async function onAuth(context) {
 
 export const fetch = createFetch();
 
-export default { fetch };
+// Private one-time trusted reconciliation. No HTTP route exposes this handler;
+// reconcileExistingBlastResult independently requires ENVIRONMENT=staging and
+// holds an atomic append-only one-time claim for the single existing RID.
+export async function scheduled(_event, env, _ctx) {
+  try {
+    await reconcileExistingBlastResult(env);
+  } catch {
+    // Never print provider, database, owner, query, result or credential
+    // details from a scheduled event. Failure leaves no result fabrication.
+    throw new Error("Trusted BLAST reconciliation failed closed.");
+  }
+}
+
+export default { fetch, scheduled };
