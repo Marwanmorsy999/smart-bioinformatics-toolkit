@@ -19,6 +19,7 @@ import {
   errorResponse,
   extractTabular,
   fetchUpstream,
+  fetchUpstreamJson2,
   getRequest,
   hashInput,
   isMock,
@@ -178,7 +179,7 @@ async function cachedResultResponse(request, rid, raw, { structured = false, moc
 // used by the tabular path, so no-hit/failure states behave identically.
 async function structuredHitsResponse(request, rid, env, { now, fetchImpl, parsed, db }) {
   const resultsUrl = `${BLAST_API_URL}?${buildResultsParams(rid, env, { format: "json2" }).toString()}`;
-  const upstream = await fetchUpstream(resultsUrl, { fetchImpl });
+  const upstream = await fetchUpstreamJson2(resultsUrl, { fetchImpl });
   if (!upstream.ok) {
     return rejectedResponse(request,
       `NCBI did not return a usable JSON2 report (HTTP ${upstream.httpStatus ?? "unknown"}). No result was fabricated.`,
@@ -224,8 +225,8 @@ async function structuredHitsResponse(request, rid, env, { now, fetchImpl, parse
   }
 
   try {
-    // Store the RAW JSON2 body: a later ?cached=1 reload must serve exactly
-    // what the provider returned, not a lossy derived summary.
+    // Store extracted raw _1 BlastOutput2 JSON; later ?cached=1 reloads re-serve
+    // it; original ZIP packaging is not restored.
     await cacheResults(db, rid, raw);
   } catch {
     return errorResponse("Could not cache the BLAST results.", 500, request);

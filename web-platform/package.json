@@ -17,6 +17,7 @@
         "playwright": "^1.65.1"
     },
     "dependencies": {
-        "better-auth": "1.7.28"
+        "better-auth": "1.7.28",
+        "fflate": "^0.8.4"
     }
 }

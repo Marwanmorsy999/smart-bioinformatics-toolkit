@@ -37,6 +37,24 @@ function firstValue(value) {
   return Array.isArray(value) ? (value[0] ?? null) : value;
 }
 
+function hasValue(value) {
+  return value !== null && value !== undefined;
+}
+
+function normalizeStrand(value) {
+  if (value === "Plus" || value === "plus") return "plus";
+  if (value === "Minus" || value === "minus") return "minus";
+  return null;
+}
+
+function firstFinite(...values) {
+  for (const value of values) {
+    const number = finiteNumber(value);
+    if (number !== null) return number;
+  }
+  return null;
+}
+
 function cellText(value) {
   if (value === null || value === undefined) return "";
   return String(value).replace(/[\t\r\n]+/g, " ").trim();
@@ -192,7 +210,7 @@ export function parseBlastJson2(raw, options = {}) {
     const rank = finiteNumber(rawHit.num) ?? (hits.length + 1);
     const accession = description ? (rawString(description.accession) ?? rawString(description.id)) : null;
     const title = description ? rawString(description.title) : null;
-    const organism = description ? rawString(description.organism) : null;
+    const organism = description ? (rawString(description.organism) ?? rawString(description.sciname)) : null;
     const taxid = description ? rawString(firstValue(description.taxid)) : null;
 
     const hsps = [];
@@ -203,10 +221,10 @@ export function parseBlastJson2(raw, options = {}) {
         warn(`Hit ${rank}: HSP entry ${hspIndex + 1} was not an object and was skipped.`);
         continue;
       }
-      const qstart = finiteNumber(rawHsp.qstart);
-      const qend = finiteNumber(rawHsp.qend);
-      const sstart = finiteNumber(rawHsp.sstart);
-      const send = finiteNumber(rawHsp.send);
+      const qstart = finiteNumber(rawHsp.qstart ?? rawHsp.query_from);
+      const qend = finiteNumber(rawHsp.qend ?? rawHsp.query_to);
+      const sstart = finiteNumber(rawHsp.sstart ?? rawHsp.hit_from);
+      const send = finiteNumber(rawHsp.send ?? rawHsp.hit_to);
       const queryCoverage = coverageFromCoordinates(qstart, qend, queryLen, {
         rank, hspIndex: hspIndex + 1, warn
       });
@@ -217,8 +235,38 @@ export function parseBlastJson2(raw, options = {}) {
         warn(`Provider qcovs (${providerCoverage}) disagrees with coordinate-derived coverage (${queryCoverage}) for hit ${rank} HSP ${hspIndex + 1}; the coordinate-derived value is used.`);
       }
 
-      let strand = null;
-      if (qstart !== null && qend !== null && sstart !== null && send !== null) {
+      const rawIdentity = finiteNumber(rawHsp.identity);
+      const rawNident = finiteNumber(rawHsp.nident);
+      const rawAlignLen = finiteNumber(rawHsp.align_len);
+      const explicitPercent = firstFinite(rawHsp.identity_percent, rawHsp.pident, rawHsp.percent_identity);
+      const hasActualNcbiShape = hasValue(rawHsp.query_from)
+        || hasValue(rawHsp.query_to)
+        || hasValue(rawHsp.hit_from)
+        || hasValue(rawHsp.hit_to)
+        || hasValue(rawHsp.hseq)
+        || hasValue(rawHsp.query_strand)
+        || hasValue(rawHsp.hit_strand);
+      const actualIdentityCountShape = rawIdentity !== null
+        && Number.isInteger(rawIdentity)
+        && rawIdentity >= 0
+        && rawAlignLen !== null
+        && rawAlignLen > 0
+        && rawIdentity <= rawAlignLen
+        && hasValue(rawHsp.align_len)
+        && !hasValue(rawHsp.length)
+        && !hasValue(rawHsp.nident)
+        && hasActualNcbiShape;
+      const canDeriveActualPercent = actualIdentityCountShape && explicitPercent === null;
+      let percentIdentity = rawIdentity;
+      if (actualIdentityCountShape) {
+        if (explicitPercent !== null) percentIdentity = explicitPercent;
+        else if (canDeriveActualPercent) percentIdentity = (rawIdentity / rawAlignLen) * 100;
+      } else if (percentIdentity === null && explicitPercent !== null) {
+        percentIdentity = explicitPercent;
+      }
+
+      let strand = normalizeStrand(rawHsp.strand) ?? normalizeStrand(rawHsp.hit_strand);
+      if (!strand && qstart !== null && qend !== null && sstart !== null && send !== null) {
         strand = sstart > send ? "minus" : "plus";
         if (strand === "minus") reverseStrands += 1;
       }
@@ -228,10 +276,10 @@ export function parseBlastJson2(raw, options = {}) {
         bit_score: finiteNumber(rawHsp.bit_score ?? rawHsp.bitscore),
         score: finiteNumber(rawHsp.score),
         evalue: finiteNumber(rawHsp.evalue),
-        identity: finiteNumber(rawHsp.identity),
-        positive: finiteNumber(rawHsp.positive),
+        identity: percentIdentity,
+        positive: finiteNumber(rawHsp.positive ?? rawHsp.pos),
         gaps: finiteNumber(rawHsp.gaps),
-        gap: finiteNumber(rawHsp.gap),
+        gap: finiteNumber(rawHsp.gap ?? rawHsp.gaps),
         length: finiteNumber(rawHsp.length ?? rawHsp.align_len),
         qstart,
         qend,
@@ -239,9 +287,9 @@ export function parseBlastJson2(raw, options = {}) {
         send,
         strand,
         qseq: rawString(rawHsp.qseq),
-        sseq: rawString(rawHsp.sseq),
+        sseq: rawString(rawHsp.sseq ?? rawHsp.hseq),
         midline: rawString(rawHsp.midline ?? rawHsp.mline),
-        nident: finiteNumber(rawHsp.nident),
+        nident: rawNident ?? (actualIdentityCountShape ? rawIdentity : null),
         slen: finiteNumber(rawHsp.slen),
         query_coverage: queryCoverage
       });
@@ -261,7 +309,7 @@ export function parseBlastJson2(raw, options = {}) {
       title,
       organism,
       taxid,
-      length: finiteNumber(description?.length) ?? finiteNumber(description?.slen) ?? best?.slen ?? null,
+      length: finiteNumber(description?.length) ?? finiteNumber(description?.slen) ?? finiteNumber(rawHit.len) ?? best?.slen ?? null,
       identity: best?.identity ?? null,
       query_coverage: union.percent,
       query_coverage_method: "union_of_hsp_query_intervals",

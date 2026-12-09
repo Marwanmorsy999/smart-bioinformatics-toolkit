@@ -124,6 +124,53 @@ export const JSON2_FIXTURE = {
 
 export const JSON2_FIXTURE_TEXT = JSON.stringify(JSON2_FIXTURE);
 
+// FIXTURE ONLY: actual NCBI JSON2 scalar names and scalar values from the
+// verified HGSVZW3K014 first-hit shape; alignment text is shortened only to
+// keep the fixture readable and no provider-only fields are added.
+export const NCBI_JSON2_FIXTURE_TEXT = JSON.stringify({
+  BlastOutput2: {
+    program: "blastn",
+    report: {
+      results: {
+        search: {
+          query_id: "HGSVZW3K014",
+          query_title: "HGSVZW3K014",
+          query_len: 1450,
+          hits: [{
+            num: 1,
+            len: 1524,
+            description: [{
+              id: "FIXTURE_NCBI_HIT",
+              accession: "FIXTURE_NCBI_HIT",
+              title: "Francisella tularensis subsp. mediasiatica fixture",
+              sciname: "Francisella tularensis subsp. mediasiatica",
+              taxid: 135248
+            }],
+            hsps: [{
+              num: 1,
+              score: 1450,
+              bit_score: 2678.76,
+              evalue: 0,
+              identity: 1450,
+              positive: 1450,
+              gaps: 0,
+              query_from: 1,
+              query_to: 1450,
+              hit_from: 24,
+              hit_to: 1473,
+              query_strand: "Plus",
+              hit_strand: "Plus",
+              hseq: "A".repeat(1450),
+              midline: "|".repeat(1450),
+              align_len: 1450
+            }]
+          }]
+        }
+      }
+    }
+  }
+});
+
 // FIXTURE: complete search, zero hits (ThereAreHits=no equivalent in JSON2).
 export const JSON2_NO_HITS_FIXTURE_TEXT = JSON.stringify({
   BlastOutput2: {

@@ -1,6 +1,8 @@
 // Shared helpers for the remote BLAST Pages Functions.
 // Plain ES modules: no frameworks, no R2, no paid services, no secrets in code or logs.
 
+import { unzipSync } from "fflate";
+
 export const BLAST_API_URL = "https://blast.ncbi.nlm.nih.gov/Blast.cgi";
 // NCBI's current BLAST form submits this value for "16S ribosomal RNA
 // sequences (Bacteria and Archaea)". The bare legacy name is not a valid
@@ -1280,6 +1282,83 @@ export async function fetchUpstream(url, { fetchImpl, timeoutMs = NCBI_FETCH_TIM
     } catch {
       return { ok: false, httpStatus, contentType, body: "", errorCode: "network_error" };
     }
+    return { ok: true, httpStatus, contentType, body, errorCode: null };
+  } catch (error) {
+    const message = String(error?.message ?? "");
+    const timeout = error?.name === "AbortError" || /timeout|abort/i.test(message);
+    return { ok: false, httpStatus: null, contentType: null, body: "", errorCode: timeout ? "timeout" : "network_error" };
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+}
+
+function hasBlastOutput2Document(text) {
+  let document;
+  try { document = JSON.parse(text); } catch { return false; }
+  if (!document || typeof document !== "object" || Array.isArray(document)) return false;
+  const blastOutput = document.BlastOutput2;
+  return Boolean(blastOutput && typeof blastOutput === "object" && !Array.isArray(blastOutput));
+}
+
+function extractBlastOutput2JsonFromZip(bytes) {
+  let entries;
+  try { entries = unzipSync(bytes); } catch { return ""; }
+
+  const decoder = new TextDecoder();
+  const candidates = [];
+  for (const [entryName, data] of Object.entries(entries)) {
+    const name = String(entryName ?? "");
+    if (!name.toLowerCase().endsWith(".json")) continue;
+    let text = "";
+    try { text = decoder.decode(data); } catch { continue; }
+    if (!hasBlastOutput2Document(text)) continue;
+    const baseName = name.replace(/\\/g, "/").split("/").pop() ?? "";
+    candidates.push({ text, preferred: /_1\.json$/i.test(baseName) });
+  }
+  return candidates.find((candidate) => candidate.preferred)?.text ?? candidates[0]?.text ?? "";
+}
+
+function extractBlastOutput2Json(bytes) {
+  let rawText = "";
+  try { rawText = new TextDecoder().decode(bytes); } catch { rawText = ""; }
+  if (rawText && hasBlastOutput2Document(rawText)) return rawText;
+  try { return extractBlastOutput2JsonFromZip(bytes); } catch { return ""; }
+}
+
+// JSON2 transport variant: preserve transport metadata but return only verified
+// BlastOutput2 JSON text, unwrapping NCBI's JSON2 ZIP when necessary. Never
+// synthesizes a report; malformed/empty/non-JSON2 bodies come back as body="".
+export async function fetchUpstreamJson2(url, { fetchImpl, timeoutMs = NCBI_FETCH_TIMEOUT_MS } = {}) {
+  const doFetch = fetchImpl || globalThis.fetch;
+  if (typeof doFetch !== "function") {
+    return { ok: false, httpStatus: null, contentType: null, body: "", errorCode: "network_error" };
+  }
+  let timer = null;
+  let signal;
+  try {
+    if (typeof AbortController === "function") {
+      const controller = new AbortController();
+      signal = controller.signal;
+      timer = setTimeout(() => controller.abort(), timeoutMs);
+      if (typeof timer?.unref === "function") timer.unref();
+    }
+    const response = await doFetch(url, {
+      method: "GET",
+      headers: { "User-Agent": "smart-bioinformatics-toolkit" },
+      signal
+    });
+    const httpStatus = Number(response?.status) || 0;
+    const contentType = response?.headers?.get?.("content-type") ?? null;
+    if (httpStatus < 200 || httpStatus >= 300) {
+      return { ok: false, httpStatus, contentType, body: "", errorCode: "http_error" };
+    }
+    let bytes;
+    try {
+      bytes = new Uint8Array(await response.arrayBuffer());
+    } catch {
+      return { ok: false, httpStatus, contentType, body: "", errorCode: "network_error" };
+    }
+    const body = extractBlastOutput2Json(bytes);
     return { ok: true, httpStatus, contentType, body, errorCode: null };
   } catch (error) {
     const message = String(error?.message ?? "");

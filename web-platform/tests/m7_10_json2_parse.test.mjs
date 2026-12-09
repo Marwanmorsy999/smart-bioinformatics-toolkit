@@ -10,7 +10,8 @@ import {
   JSON2_FIXTURE_TEXT,
   JSON2_INVALID_JSON_FIXTURE_TEXT,
   JSON2_MALFORMED_FIXTURE_TEXT,
-  JSON2_NO_HITS_FIXTURE_TEXT
+  JSON2_NO_HITS_FIXTURE_TEXT,
+  NCBI_JSON2_FIXTURE_TEXT
 } from "./fixtures/m7_10_json2_fixture.mjs";
 
 const ENV = { NCBI_TOOL: "fixture-tests", NCBI_EMAIL: "fixture@example.invalid" };
@@ -189,4 +190,198 @@ test("FIXTURE: derived row uses the best-scoring HSP for numeric columns except 
   assert.equal(parsed.hits[0].bitscore, 150);
   assert.equal(parsed.hits[0].query_coverage, 77.5);
   assert.equal(parsed.hits[0].hsps[1].query_coverage, 75, "per-HSP span stays 30/40 = 75%");
+});
+
+test("FIXTURE: actual NCBI JSON2 aliases, scalar fields, derived percent identity and coverage", () => {
+  const parsed = parseBlastJson2(NCBI_JSON2_FIXTURE_TEXT);
+  const hit = parsed.hits[0];
+  const hsp = hit.hsps[0];
+
+  assert.equal(parsed.query.id, "HGSVZW3K014");
+  assert.equal(parsed.query.length, 1450);
+  assert.equal(hit.organism, "Francisella tularensis subsp. mediasiatica");
+  assert.equal(hit.taxid, "135248");
+  assert.equal(hit.length, 1524, "hit.len supplies hit length");
+  assert.equal(hit.identity, 100);
+  assert.equal(hit.bitscore, 2678.76);
+  assert.equal(hit.evalue, 0);
+  assert.equal(hit.query_coverage, 100, "query_from/query_to cover full query_len");
+
+  assert.equal(hsp.qstart, 1);
+  assert.equal(hsp.qend, 1450);
+  assert.equal(hsp.sstart, 24);
+  assert.equal(hsp.send, 1473);
+  assert.equal(hsp.sseq, "A".repeat(1450), "hseq supplies subject sequence");
+  assert.equal(hsp.strand, "plus");
+  assert.equal(hsp.length, 1450, "align_len supplies HSP length");
+  assert.equal(hsp.gaps, 0);
+  assert.equal(hsp.gap, 0);
+  assert.equal(hsp.midline, "|".repeat(1450));
+  assert.equal(hsp.score, 1450);
+  assert.equal(hsp.bit_score, 2678.76);
+  assert.equal(hsp.evalue, 0);
+  assert.equal(hsp.identity, 100, "identity/align_len*100 supplies percent identity");
+  assert.equal(hsp.nident, 1450, "actual identity count supplies nident");
+  assert.equal(hsp.query_coverage, 100);
+
+  const row = toDerivedTabular(parsed).trim().split("\n")[2].split("\t");
+  assert.deepEqual(row, [
+    "HGSVZW3K014", "FIXTURE_NCBI_HIT", "135248", "Francisella tularensis subsp. mediasiatica",
+    "100", "1450", "1", "1450", "1450", "0", "2678.76", "100"
+  ]);
+});
+
+test("FIXTURE: actual NCBI fields are additive aliases; existing fields keep precedence", () => {
+  const document = JSON.parse(NCBI_JSON2_FIXTURE_TEXT);
+  const hit = document.BlastOutput2.report.results.search.hits[0];
+  const hsp = hit.hsps[0];
+  Object.assign(hsp, {
+    qstart: 1, query_from: 2,
+    qend: 1450, query_to: 3,
+    sstart: 24, hit_from: 25,
+    send: 1473, hit_to: 26,
+    sseq: "C", hseq: "A",
+    strand: "Minus", hit_strand: "Plus",
+    length: 1450, align_len: 999,
+    midline: "|", gap: 0, gaps: 2,
+    nident: 1449
+  });
+  const parsedHsp = parseBlastJson2(JSON.stringify(document)).hits[0].hsps[0];
+  assert.equal(parsedHsp.qstart, 1);
+  assert.equal(parsedHsp.qend, 1450);
+  assert.equal(parsedHsp.sstart, 24);
+  assert.equal(parsedHsp.send, 1473);
+  assert.equal(parsedHsp.sseq, "C");
+  assert.equal(parsedHsp.strand, "minus");
+  assert.equal(parsedHsp.length, 1450);
+  assert.equal(parsedHsp.gap, 0);
+  assert.equal(parsedHsp.nident, 1449);
+});
+
+test("FIXTURE: NCBI strand spellings normalize; coordinate derivation remains", () => {
+  for (const [provider, expected] of [["Plus", "plus"], ["Minus", "minus"], ["plus", "plus"], ["minus", "minus"]]) {
+    const document = JSON.parse(NCBI_JSON2_FIXTURE_TEXT);
+    document.BlastOutput2.report.results.search.hits[0].hsps[0].hit_strand = provider;
+    const hsp = parseBlastJson2(JSON.stringify(document)).hits[0].hsps[0];
+    assert.equal(hsp.strand, expected);
+  }
+
+  const document = JSON.parse(NCBI_JSON2_FIXTURE_TEXT);
+  const hsp = document.BlastOutput2.report.results.search.hits[0].hsps[0];
+  delete hsp.hit_strand;
+  delete hsp.query_strand;
+  hsp.hit_from = 1473;
+  hsp.hit_to = 24;
+  assert.equal(parseBlastJson2(JSON.stringify(document)).hits[0].hsps[0].strand, "minus");
+});
+
+test("FIXTURE: percent identity derivation requires actual NCBI shape and no conflicting percent/nident/length", () => {
+  function payloadWith(overrides = {}) {
+    const document = JSON.parse(NCBI_JSON2_FIXTURE_TEXT);
+    const hsp = document.BlastOutput2.report.results.search.hits[0].hsps[0];
+    for (const [key, value] of Object.entries(overrides)) {
+      if (value === undefined) delete hsp[key];
+      else hsp[key] = value;
+    }
+    return JSON.stringify(document);
+  }
+
+  const partial = parseBlastJson2(payloadWith({ identity: 3, align_len: 4 })).hits[0].hsps[0];
+  assert.equal(partial.identity, 75);
+  assert.equal(partial.nident, 3);
+  assert.equal(partial.length, 4);
+
+  for (const conflict of [
+    { identity_percent: 99 }, { pident: 99 }, { percent_identity: 99 }, { nident: 1449 }, { length: 1450 }
+  ]) {
+    const hsp = parseBlastJson2(payloadWith(conflict)).hits[0].hsps[0];
+    if ("identity_percent" in conflict) assert.equal(hsp.identity, 99);
+    else if ("pident" in conflict) assert.equal(hsp.identity, 99);
+    else if ("percent_identity" in conflict) assert.equal(hsp.identity, 99);
+    else if ("nident" in conflict) assert.equal(hsp.identity, 1450, "existing nident conflict prevents remapping");
+    else assert.equal(hsp.identity, 1450, "existing length conflict prevents actual-NCBI inference");
+  }
+
+  const legacy = parseBlastJson2(payloadWith({ align_len: undefined })).hits[0].hsps[0];
+  assert.equal(legacy.identity, 1450, "no align_len means no inference");
+});
+
+test("FIXTURE: malformed explicit percentage is not a conflict; valid explicit percentage wins", () => {
+  function actualIdentityPayload() {
+    return {
+      BlastOutput2: {
+        report: {
+          results: {
+            search: {
+              query_id: "ncbi_shape",
+              query_title: "ncbi_shape",
+              query_len: 4,
+              hits: [{
+                num: 1,
+                len: 4,
+                description: [{ id: "FIX001", accession: "FIX001", title: "fixture", sciname: "Fixture", taxid: 1 }],
+                hsps: [{
+                  num: 1,
+                  score: 4,
+                  bit_score: 4,
+                  evalue: 0,
+                  identity: 3,
+                  positive: 3,
+                  gaps: 0,
+                  query_from: 1,
+                  query_to: 4,
+                  hit_from: 1,
+                  hit_to: 4,
+                  query_strand: "Plus",
+                  hit_strand: "Plus",
+                  hseq: "ACGT",
+                  midline: "||||",
+                  align_len: 4
+                }]
+              }]
+            }
+          }
+        }
+      }
+    };
+  }
+
+  function parsedWith(field, value) {
+    const document = actualIdentityPayload();
+    if (field !== null) document.BlastOutput2.report.results.search.hits[0].hsps[0][field] = value;
+    return parseBlastJson2(JSON.stringify(document));
+  }
+
+  function derivedPident(parsed) {
+    return toDerivedTabular(parsed).trim().split("\n")[2].split("\t")[4];
+  }
+
+  const noExplicit = parsedWith(null);
+  assert.equal(noExplicit.hits[0].hsps[0].identity, 75);
+  assert.equal(noExplicit.hits[0].identity, 75);
+  assert.equal(noExplicit.hits[0].hsps[0].nident, 3);
+  assert.equal(derivedPident(noExplicit), "75");
+
+  for (const [field, value] of [
+    ["pident", ""], ["pident", "bad"],
+    ["identity_percent", "bad"], ["percent_identity", "bad"],
+    ["identity_percent", ""], ["percent_identity", ""]
+  ]) {
+    const parsed = parsedWith(field, value);
+    assert.equal(parsed.hits[0].hsps[0].identity, 75, `${field}=${JSON.stringify(value)}`);
+    assert.equal(parsed.hits[0].identity, 75, `${field}: hit identity`);
+    assert.equal(parsed.hits[0].hsps[0].nident, 3, `${field}: nident`);
+    assert.equal(derivedPident(parsed), "75", `${field}: derived pident`);
+  }
+
+  for (const field of ["pident", "identity_percent", "percent_identity"]) {
+    const parsed = parsedWith(field, 99);
+    assert.equal(parsed.hits[0].hsps[0].identity, 99, `${field}: valid explicit percentage wins`);
+    assert.equal(parsed.hits[0].identity, 99, `${field}: hit explicit percentage`);
+    assert.equal(derivedPident(parsed), "99", `${field}: derived explicit percentage`);
+  }
+
+  for (const [field, value] of [["pident", 0], ["identity_percent", 50], ["percent_identity", 99]]) {
+    assert.equal(parsedWith(field, value).hits[0].hsps[0].identity, value);
+  }
 });
