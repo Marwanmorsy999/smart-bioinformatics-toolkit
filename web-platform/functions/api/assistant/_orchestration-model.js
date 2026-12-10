@@ -43,7 +43,8 @@ ORCHESTRATION OUTPUT (M7.21)
 - Follow the exact field names and types in the example schema. In every proposed_steps item, data_required MUST be one string; do not use an object or array for it.
 - Every array-valued schema field MUST be a JSON array, including clarifying_questions, dataset_observations, proposed_steps, required_inputs, tool_recommendations, limitations, expected_outputs and sources_evidence. Use [] when empty; never replace an array with an object or a single item object.
 - Include every top-level key from the schema. For any collection with no applicable items, return an empty array [] rather than omitting it or returning null.
-- Every sources_evidence item MUST contain exactly two keys: ref (a string copied verbatim from an id in the supplied project/dataset/run context) and note (a short string). Do not use source, source_id, id, evidence, claim, fact, or description as field names.
+- Every sources_evidence item MUST contain exactly two keys: ref (a string copied verbatim from an id in the supplied project/dataset/run context) and note (a short string). Do not put tools here. Put each tool in tool_recommendations as exactly {tool_id, why}; never include params or purpose there.
+- Keep each dataset_observations and expected_outputs string at or below 400 characters; keep clarifying_questions, required_inputs and limitations at or below 500 characters.
 - status MUST be exactly proposed, incomplete, or blocked. Use incomplete when uncertain. It is descriptive only and never grants approval or readiness.
 - The supplied context comes from owner-scoped platform APIs and is metadata only, not a measurement. Do not infer values, statistics, accessions or results from it.
 - Every proposed step must use an advertised tool id and only declared parameters. If data is missing, say so; never invent a value.

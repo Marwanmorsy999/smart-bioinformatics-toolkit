@@ -459,6 +459,71 @@ test("claim alias normalizes to an evidence note and unowned refs remain exclude
   assert.equal(json.app_state.execution.requires_approval, true);
 });
 
+test("tool cards misplaced in sources_evidence become catalog-checked recommendations, not evidence", async () => {
+  const fixture = await setup();
+  const catalogTool = listCatalog().find((entry) => entry.available === true);
+  assert.ok(catalogTool, "a real available catalog tool is required for this test");
+  const double = createModelDouble();
+  const originalSubmitJob = double.submitJob.bind(double);
+  double.submitJob = async (...args) => {
+    const result = await originalSubmitJob(...args);
+    const output = result.output.structured;
+    output.tool_recommendations = [];
+    output.sources_evidence = [
+      {
+        tool_id: catalogTool.id,
+        purpose: "This real catalog tool matches the requested analysis.",
+        params: { invented_parameter: "must never be promoted" }
+      },
+      {
+        tool_id: "not.a.real.catalog.tool",
+        purpose: "An unknown tool must be rejected."
+      }
+    ];
+    result.output.text = JSON.stringify(output);
+    return result;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+  assert.equal(response.status, 200);
+  assert.equal(json.available, true);
+  assert.deepEqual(json.generated.sources_evidence, []);
+  assert.ok(json.generated.tool_recommendations.some((item) =>
+    item.tool_id === catalogTool.id && item.why === "This real catalog tool matches the requested analysis."
+  ));
+  assert.ok(json.generated.tool_recommendations.some((item) =>
+    item.tool_id === "not.a.real.catalog.tool" && item.status === "rejected"
+  ));
+  assert.equal(JSON.stringify(json.generated.tool_recommendations).includes("invented_parameter"), false);
+  assert.ok(json.app_state.validation.rejected_tools.some((item) =>
+    item.tool_id === "not.a.real.catalog.tool" && item.reason === "not_in_catalog"
+  ));
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
+
+test("long model observations and expected outputs are bounded to contract limits", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const originalSubmitJob = double.submitJob.bind(double);
+  double.submitJob = async (...args) => {
+    const result = await originalSubmitJob(...args);
+    const output = result.output.structured;
+    output.dataset_observations = [`Project ${PROJECT_A} ${"observation ".repeat(80)}`];
+    output.expected_outputs = [`Output ${"description ".repeat(80)}`];
+    result.output.text = JSON.stringify(output);
+    return result;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+  assert.equal(response.status, 200);
+  assert.equal(json.available, true);
+  assert.equal(json.generated.dataset_observations[0].length, 400);
+  assert.equal(json.generated.expected_outputs[0].length, 400);
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
+
 test("structured top-level list values are preserved and a single object evidence record is normalized", async () => {
   const fixture = await setup();
   const double = createModelDouble();

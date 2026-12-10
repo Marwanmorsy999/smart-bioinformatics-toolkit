@@ -741,6 +741,15 @@ function toStringArray(value) {
   return value; // unsupported primitives still fail strict validation
 }
 
+function toBoundedStringArray(value, maxChars) {
+  const items = toStringArray(value);
+  if (!Array.isArray(items)) return items;
+  return items.map((item) => {
+    if (typeof item !== "string" || item.length <= maxChars) return item;
+    return item.slice(0, Math.max(0, maxChars - 1)) + "…";
+  });
+}
+
 function safeModelFieldShape(value) {
   if (Array.isArray(value)) return { type: "array", length: value.length };
   if (value === null) return { type: "null" };
@@ -756,13 +765,18 @@ function safeModelFieldShape(value) {
 function coerceOrchestrationArrays(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
   const out = { ...raw };
-  for (const key of ["clarifying_questions", "dataset_observations", "required_inputs",
-    "limitations", "expected_outputs"]) {
-    // These top-level fields are collections in the contract. Missing/null
-    // content means there are no items; toStringArray preserves valid arrays,
-    // wraps one model-authored string, and leaves other malformed types for
-    // strict validation to reject.
-    out[key] = toStringArray(out[key]);
+  const stringArrayLimits = {
+    clarifying_questions: CONTRACT_LIMITS.short_string,
+    dataset_observations: CONTRACT_LIMITS.observation_string,
+    required_inputs: CONTRACT_LIMITS.short_string,
+    limitations: CONTRACT_LIMITS.short_string,
+    expected_outputs: CONTRACT_LIMITS.observation_string
+  };
+  for (const [key, maxChars] of Object.entries(stringArrayLimits)) {
+    // These are generated/model-authored display strings. Bound each item to
+    // its schema maximum without adding scientific content; malformed scalar
+    // types still pass through to strict validation and fail closed.
+    out[key] = toBoundedStringArray(out[key], maxChars);
   }
   // Evidence is optional in substance but required as an array structurally.
   // An absent/null field means no evidence is being asserted; a present
@@ -802,7 +816,9 @@ function coerceOrchestrationArrays(raw) {
       }
       for (const key of ["expected_outputs", "scientific_assumptions",
         "missing_prerequisites", "limitations"]) {
-        if (Object.prototype.hasOwnProperty.call(s, key)) s[key] = toStringArray(s[key]);
+        if (Object.prototype.hasOwnProperty.call(s, key)) {
+          s[key] = toBoundedStringArray(s[key], CONTRACT_LIMITS.short_string);
+        }
       }
       return s;
     });
@@ -832,6 +848,42 @@ function coerceOrchestrationArrays(raw) {
     const candidate = out.sources_evidence;
     if (["ref", "id", "source_id", "source"].some((key) => Object.hasOwn(candidate, key))) {
       out.sources_evidence = [candidate];
+    }
+  }
+  if (Array.isArray(out.sources_evidence)) {
+    const evidenceRecords = [];
+    const misplacedToolRecommendations = [];
+    for (const item of out.sources_evidence) {
+      if (item && typeof item === "object" && !Array.isArray(item)
+          && typeof item.tool_id === "string"
+          && ["purpose", "why", "rationale", "params", "description"]
+            .some((key) => Object.hasOwn(item, key))) {
+        const whyKey = ["why", "purpose", "rationale", "description"]
+          .find((key) => typeof item[key] === "string");
+        const why = whyKey
+          ? item[whyKey]
+          : "The model listed this catalog tool without supplying a rationale.";
+        misplacedToolRecommendations.push({
+          tool_id: item.tool_id,
+          why: why.length > CONTRACT_LIMITS.rationale_string
+            ? why.slice(0, CONTRACT_LIMITS.rationale_string - 1) + "…"
+            : why
+        });
+      } else {
+        evidenceRecords.push(item);
+      }
+    }
+    out.sources_evidence = evidenceRecords;
+    if (misplacedToolRecommendations.length) {
+      if (out.tool_recommendations === undefined || out.tool_recommendations === null) {
+        out.tool_recommendations = [];
+      }
+      if (Array.isArray(out.tool_recommendations)) {
+        out.tool_recommendations = [
+          ...out.tool_recommendations,
+          ...misplacedToolRecommendations
+        ];
+      }
     }
   }
   if (Array.isArray(out.sources_evidence)) {
