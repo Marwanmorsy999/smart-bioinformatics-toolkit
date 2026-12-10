@@ -76,22 +76,24 @@ async function sha256Hex(bytes, cryptoObject = globalThis.crypto) {
  * Persist a File only after the user opted in and the server accepted the
  * metadata-only dataset registration. This writes to IndexedDB on this device.
  */
-export async function saveLocalDatasetCopy({
-  projectId, dataset, file, indexedDb = globalThis.indexedDB,
-  cryptoObject = globalThis.crypto, maxBytes = MAX_LOCAL_HANDOFF_BYTES
+export async function saveLocalDatasetFile({
+  projectId, dataset, file, acceptedFormats = ["fasta"],
+  indexedDb = globalThis.indexedDB, cryptoObject = globalThis.crypto,
+  maxBytes = MAX_LOCAL_HANDOFF_BYTES
 }) {
   const datasetId = dataset?.id;
   validateIdentity(projectId, datasetId);
   if (dataset.project_id !== projectId) throw new Error("The registered dataset belongs to another project.");
-  if (String(dataset.file_format ?? "").toLowerCase() !== "fasta") {
-    throw new Error("Local handoff currently supports uncompressed FASTA files only.");
+  const fileFormat = String(dataset.file_format ?? "").toLowerCase();
+  if (!Array.isArray(acceptedFormats) || !acceptedFormats.includes(fileFormat)) {
+    throw new Error(`Local handoff does not support the registered format: ${fileFormat || "unknown"}.`);
   }
   if (!SHA_RE.test(String(dataset.sha256 ?? ""))) throw new Error("The registered dataset has no valid SHA-256.");
   if (!file || typeof file.arrayBuffer !== "function" || typeof file.name !== "string") {
     throw new Error("Choose the original local file before keeping a browser copy.");
   }
   if (!Number.isSafeInteger(file.size) || file.size <= 0 || file.size > maxBytes) {
-    throw new Error("The selected FASTA is empty or exceeds the 128 MiB browser-local copy limit.");
+    throw new Error("The selected file is empty or exceeds the 128 MiB browser-local copy limit.");
   }
   if (file.name !== dataset.filename || file.size !== Number(dataset.size_bytes)) {
     throw new Error("The selected file no longer matches the registered filename and size.");
@@ -104,17 +106,238 @@ export async function saveLocalDatasetCopy({
   if (actualSha !== String(dataset.sha256).toLowerCase()) {
     throw new Error("The selected file does not match the registered SHA-256. No local copy was kept.");
   }
-  const blob = new Blob([bytes], { type: file.type || "text/plain" });
+  const blob = new Blob([bytes], { type: file.type || "application/octet-stream" });
   const record = {
     key: keyFor(projectId, datasetId), projectId, datasetId,
     filename: file.name, sizeBytes: file.size, sha256: actualSha,
-    fileFormat: "fasta", mime: file.type || "text/plain",
+    fileFormat, mime: file.type || "application/octet-stream",
     blob, savedAt: new Date().toISOString()
   };
   const database = await openDatabase(indexedDb);
   try { await writeRecord(database, record); }
   finally { database.close(); }
-  return { saved: true, bytes_stored_locally: file.size, sha256: actualSha };
+  return { saved: true, bytes_stored_locally: file.size, sha256: actualSha, file_format: fileFormat };
+}
+
+export async function saveLocalDatasetCopy(options) {
+  return saveLocalDatasetFile({ ...options, acceptedFormats: ["fasta"] });
+}
+
+const MICROBIOME_BUNDLE_ROLES = Object.freeze({
+  reads: ["fastq", "fastq.gz"],
+  barcodes: ["fastq", "fastq.gz"],
+  metadata: ["tsv", "tab", "txt"]
+});
+
+function bundleKey(projectId) {
+  return `bundle::${projectId}::microbiome`;
+}
+
+function bundleDatasetMatchesRecord(dataset, record, projectId, acceptedFormats) {
+  return Boolean(dataset && record
+    && record.projectId === projectId
+    && record.projectId === dataset.project_id
+    && record.datasetId === dataset.id
+    && record.filename === dataset.filename
+    && record.sizeBytes === Number(dataset.size_bytes)
+    && record.blob instanceof Blob
+    && record.blob.size === Number(dataset.size_bytes)
+    && record.fileFormat === String(dataset.file_format ?? "").toLowerCase()
+    && acceptedFormats.includes(record.fileFormat)
+    && SHA_RE.test(String(record.sha256 ?? "")));
+}
+
+/**
+ * Save a complete microbiome input bundle. The three project dataset records
+ * are metadata-only; original bytes are written only to this browser's
+ * IndexedDB after the researcher explicitly opts in.
+ *
+ * files = { reads: {dataset, file}, barcodes: {dataset, file},
+ *           metadata: {dataset, file} }
+ */
+export async function saveLocalDatasetBundle({
+  projectId, files, indexedDb = globalThis.indexedDB,
+  cryptoObject = globalThis.crypto, maxBytes = MAX_LOCAL_HANDOFF_BYTES
+}) {
+  if (!files || typeof files !== "object") throw new Error("The three microbiome input files are required.");
+  const saved = [];
+  const fileRefs = {};
+  try {
+    for (const [role, acceptedFormats] of Object.entries(MICROBIOME_BUNDLE_ROLES)) {
+      const entry = files[role];
+      if (!entry?.dataset || !entry?.file) throw new Error(`Choose the ${role} file before saving the bundle.`);
+      const result = await saveLocalDatasetFile({
+        projectId, dataset: entry.dataset, file: entry.file,
+        acceptedFormats, indexedDb, cryptoObject, maxBytes
+      });
+      saved.push(entry.dataset.id);
+      fileRefs[role] = {
+        datasetId: entry.dataset.id,
+        filename: entry.dataset.filename,
+        sizeBytes: Number(entry.dataset.size_bytes),
+        sha256: String(entry.dataset.sha256).toLowerCase(),
+        fileFormat: String(entry.dataset.file_format).toLowerCase()
+      };
+      if (result.sha256 !== fileRefs[role].sha256) throw new Error(`The ${role} file integrity check failed.`);
+    }
+    const manifest = {
+      key: bundleKey(projectId),
+      kind: "microbiome",
+      projectId,
+      files: fileRefs,
+      savedAt: new Date().toISOString()
+    };
+    const database = await openDatabase(indexedDb);
+    try { await writeRecord(database, manifest); }
+    finally { database.close(); }
+    return { saved: true, projectId, files: fileRefs };
+  } catch (error) {
+    // Do not leave a partial bundle advertised as reusable.
+    if (saved.length) {
+      const database = await openDatabase(indexedDb).catch(() => null);
+      if (database) {
+        try {
+          for (const datasetId of saved) await deleteRecord(database, keyFor(projectId, datasetId));
+          await deleteRecord(database, bundleKey(projectId));
+        } finally { database.close(); }
+      }
+    }
+    throw error;
+  }
+}
+
+/** Return the manifest only when every role still matches this owner's roster. */
+export async function hasLocalDatasetBundle({
+  projectId, datasets, indexedDb = globalThis.indexedDB
+}) {
+  try {
+    if (!PROJECT_RE.test(String(projectId ?? "")) || !Array.isArray(datasets)) return null;
+    const byId = new Map(datasets.map((item) => [item?.id, item]));
+    const database = await openDatabase(indexedDb);
+    try {
+      const manifest = await readRecord(database, bundleKey(projectId));
+      if (!manifest || manifest.kind !== "microbiome" || manifest.projectId !== projectId) return null;
+      for (const [role, acceptedFormats] of Object.entries(MICROBIOME_BUNDLE_ROLES)) {
+        const ref = manifest.files?.[role];
+        if (!ref || !DATASET_RE.test(String(ref.datasetId ?? ""))) return null;
+        const dataset = byId.get(ref.datasetId);
+        const record = await readRecord(database, keyFor(projectId, ref.datasetId));
+        if (!dataset || dataset.is_demo === true || dataset.is_demo === 1) return null;
+        if (dataset.filename !== ref.filename
+          || Number(dataset.size_bytes) !== ref.sizeBytes
+          || String(dataset.file_format ?? "").toLowerCase() !== ref.fileFormat
+          || !acceptedFormats.includes(ref.fileFormat)
+          || !bundleDatasetMatchesRecord({
+            ...dataset,
+            project_id: projectId,
+            sha256: ref.sha256
+          }, record, projectId, acceptedFormats)
+          || record.sha256 !== ref.sha256) return null;
+      }
+      return manifest;
+    } finally { database.close(); }
+  } catch {
+    return null;
+  }
+}
+
+/** Remove all three local files and their manifest; server metadata is retained. */
+export async function deleteLocalDatasetBundle({ projectId, indexedDb = globalThis.indexedDB }) {
+  if (!PROJECT_RE.test(String(projectId ?? ""))) throw new Error("A valid project reference is required.");
+  const database = await openDatabase(indexedDb);
+  try {
+    const manifest = await readRecord(database, bundleKey(projectId));
+    for (const role of Object.keys(MICROBIOME_BUNDLE_ROLES)) {
+      const datasetId = manifest?.files?.[role]?.datasetId;
+      if (DATASET_RE.test(String(datasetId ?? ""))) {
+        await deleteRecord(database, keyFor(projectId, datasetId));
+      }
+    }
+    await deleteRecord(database, bundleKey(projectId));
+  } finally { database.close(); }
+  return { deleted: true };
+}
+
+/**
+ * Restore the three files only after re-authorizing the project via the
+ * owner-scoped datasets endpoint and rechecking every SHA-256 in this browser.
+ */
+export async function loadLocalDatasetBundle({
+  projectId, datasetIds, fetchImpl = globalThis.fetch,
+  indexedDb = globalThis.indexedDB, cryptoObject = globalThis.crypto
+}) {
+  try { validateIdentity(projectId, datasetIds?.reads); validateIdentity(projectId, datasetIds?.barcodes); validateIdentity(projectId, datasetIds?.metadata); }
+  catch (error) { return { status: "invalid_reference", message: error.message }; }
+  if (new Set(Object.values(datasetIds)).size !== 3) {
+    return { status: "invalid_reference", message: "A microbiome bundle must reference three distinct registered datasets." };
+  }
+  if (typeof fetchImpl !== "function") {
+    return { status: "verification_unavailable", message: "This browser cannot verify project ownership." };
+  }
+  let response;
+  try {
+    response = await fetchImpl(
+      `/api/workspace/projects/${encodeURIComponent(projectId)}/datasets`,
+      { method: "GET", credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } }
+    );
+  } catch {
+    return { status: "verification_unavailable", message: "Project ownership could not be verified. Sign in and retry; no data was loaded." };
+  }
+  if (response.status === 401 || response.status === 403) {
+    return { status: "authorization_required", message: "Sign in to the researcher account that owns this project before reusing its local microbiome bundle." };
+  }
+  if (!response.ok) {
+    return { status: "verification_unavailable", message: `Project ownership could not be verified (HTTP ${response.status}). No data was loaded.` };
+  }
+  let body;
+  try { body = await response.json(); }
+  catch { return { status: "verification_unavailable", message: "The project metadata response was invalid. No data was loaded." }; }
+  const byId = new Map((Array.isArray(body?.datasets) ? body.datasets : []).map((item) => [item?.id, item]));
+  let database;
+  try {
+    database = await openDatabase(indexedDb);
+    const manifest = await readRecord(database, bundleKey(projectId));
+    if (!manifest || manifest.kind !== "microbiome" || manifest.projectId !== projectId) {
+      return { status: "local_copy_missing", message: "No complete browser-local microbiome bundle was found on this device." };
+    }
+    const files = {};
+    for (const [role, acceptedFormats] of Object.entries(MICROBIOME_BUNDLE_ROLES)) {
+      const expectedId = datasetIds[role];
+      const ref = manifest.files?.[role];
+      if (!ref || ref.datasetId !== expectedId) {
+        return { status: "metadata_mismatch", message: "The requested files do not match the saved microbiome bundle. Nothing was loaded." };
+      }
+      const dataset = byId.get(expectedId);
+      if (!dataset || dataset.project_id !== projectId || dataset.is_demo === true
+        || dataset.file_format !== ref.fileFormat || !acceptedFormats.includes(dataset.file_format)
+        || dataset.filename !== ref.filename || Number(dataset.size_bytes) !== ref.sizeBytes
+        || String(dataset.sha256 ?? "").toLowerCase() !== ref.sha256) {
+        return { status: "metadata_mismatch", message: `The registered ${role} dataset no longer matches the saved bundle. Nothing was loaded.` };
+      }
+      const record = await readRecord(database, keyFor(projectId, expectedId));
+      if (!bundleDatasetMatchesRecord(dataset, record, projectId, acceptedFormats)
+        || record.sha256 !== ref.sha256) {
+        return { status: "local_copy_missing", message: `The browser-local ${role} file is missing or no longer matches its registered metadata.` };
+      }
+      const bytes = await record.blob.arrayBuffer();
+      const actualSha = await sha256Hex(bytes, cryptoObject);
+      if (actualSha !== String(dataset.sha256).toLowerCase()) {
+        return { status: "integrity_failed", message: `The browser-local ${role} file failed its SHA-256 check. Nothing was loaded.` };
+      }
+      files[role] = {
+        filename: dataset.filename,
+        sizeBytes: Number(dataset.size_bytes),
+        sha256: actualSha,
+        fileFormat: dataset.file_format,
+        blob: record.blob
+      };
+    }
+    return { status: "loaded", projectId, files };
+  } catch {
+    return { status: "integrity_failed", message: "The local microbiome bundle could not be read and verified. Nothing was loaded." };
+  } finally {
+    database?.close();
+  }
 }
 
 /** Check only whether a metadata-matching local record exists; do not read bytes. */
