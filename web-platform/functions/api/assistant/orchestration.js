@@ -808,7 +808,8 @@ function coerceOrchestrationArrays(raw) {
         if (alias) {
           const candidate = source[alias];
           if (typeof candidate === "string") source.ref = candidate;
-          else if (alias === "source" && isPlainObject(candidate)) {
+          else if (alias === "source" && candidate !== null
+              && typeof candidate === "object" && !Array.isArray(candidate)) {
             const nestedRef = candidate.ref ?? candidate.id ?? candidate.source_id;
             if (typeof nestedRef === "string") source.ref = nestedRef;
           } else {
