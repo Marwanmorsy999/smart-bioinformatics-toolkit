@@ -158,7 +158,7 @@ try {
   await page.goto(sixteenHref.startsWith("http") ? sixteenHref : new URL(sixteenHref, BASE).toString(), { waitUntil: "domcontentloaded" });
   await page.waitForFunction((expected) => document.getElementById("fasta-text")?.value === expected, fasta, { timeout: 20000 });
   assert.equal(await page.locator("#create-request").isEnabled(), true);
-  assert.match(await page.locator("#project-context").textContent(), /loaded from this browser/i);
+  assert.match(await page.locator("#project-context").textContent(), /loaded .* from this browser/i);
   assert.deepEqual(prohibitedSubmissions, [], "Loading a local dataset in 16S must not create or submit an NCBI request.");
 
   // The same browser-local FASTA is reused in phylogenetics; this prepares a
