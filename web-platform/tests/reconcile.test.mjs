@@ -300,7 +300,8 @@ test("one-time trusted reconciliation verifies chain, canonical output, 50 hits,
   assert.equal(sqlFor(db).prepare("SELECT COUNT(*) AS count FROM audit_events").get().count, snapshot + 3, "one private claim + one retrieval + one Worker job completion");
   const finalizedJob = sqlFor(db).prepare("SELECT * FROM jobs WHERE public_id=?").get(JOB_ID);
   assert.equal(finalizedJob.status, "succeeded");
-  assert.equal(finalizedJob.started_at, stored.created_at);
+  const storedBlastRequest = sqlFor(db).prepare("SELECT created_at FROM blast_requests WHERE rid=?").get(RID);
+  assert.equal(finalizedJob.started_at, storedBlastRequest.created_at);
   assert.equal(finalizedJob.finished_at, output.provenance.retrieved_at);
   assert.equal(finalizedJob.agent_id, null, "Worker-owned job is never assigned to a local agent");
   assert.equal(finalizedJob.attempts, 0, "Worker-owned job is never claimed by a local agent");

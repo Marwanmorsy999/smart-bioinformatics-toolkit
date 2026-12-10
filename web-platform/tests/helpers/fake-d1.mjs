@@ -1,6 +1,16 @@
 ﻿// Minimal D1 stand-in implementing exactly prepare/bind/run/all, plus request helpers.
 import { SQL, hashInput, issueBlastConsent } from "../../functions/api/blast/_lib.js";
 import { SQL_META } from "../../functions/api/ai/_lib.js";
+import { SQL_LIST_AGENT_QUEUED_JOBS, WORKER_EXECUTED_TOOL_IDS } from "../../functions/api/ai/jobs/index.js";
+
+SQL_META[SQL_LIST_AGENT_QUEUED_JOBS] = {
+  op: "select",
+  table: "jobs",
+  where: ["status"],
+  orderBy: "created_at",
+  limit: true,
+  excludeToolIds: WORKER_EXECUTED_TOOL_IDS
+};
 
 export function createFakeD1(initialRows = []) {
   const state = { rows: initialRows.map((row) => ({ ...row })), consents: [], auditEvents: [], calls: [] };
@@ -301,6 +311,7 @@ export function createFakeD1AI(initialRows = {}) {
           state.calls.push({ sql, kind: "all", values: [...statement.values] });
           if (meta.op !== "select") throw new Error(`Unexpected AI all SQL: ${sql}`);
           let rows = ensure(meta.table).filter((row) => matchesWhere(row, meta.where, statement.values));
+          if (meta.excludeToolIds?.length) rows = rows.filter((row) => !meta.excludeToolIds.includes(row.tool_id));
           if (meta.orderBy) rows = [...rows].sort((a, b) => String(a[meta.orderBy]).localeCompare(String(b[meta.orderBy])));
           if (meta.limit) rows = rows.slice(0, statement.values[statement.values.length - 1]);
           return { success: true, results: rows.map((row) => ({ ...row })) };
