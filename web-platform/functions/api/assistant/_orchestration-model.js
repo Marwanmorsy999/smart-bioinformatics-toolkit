@@ -17,7 +17,8 @@ import {
 import { OPERATIONS, redactDiagnosticText } from "../../../providers/common/contract.js";
 // Strict zero-cost routing gate; server-only env, never request data.
 import {
-  inferenceAllowed, INFERENCE_BLOCKED_REASON, inferenceBlockedError, ZERO_COST_REASON
+  zeroCostGate, inferenceAllowed, INFERENCE_BLOCKED_REASON,
+  inferenceBlockedError, ZERO_COST_REASON
 } from "../../../providers/ninerouter/zero-cost.js";
 import {
   PROVIDER_ID, UNAVAILABLE_REASON, UNAVAILABLE_TYPE, UNAVAILABLE_NOTICE,
@@ -190,9 +191,11 @@ export function createOrchestrationModelClient(env = {}, deps = {}) {
       enabled: flag && raw?.enabled === true,
       configured: raw?.configured === true,
       selected_model: safeString(raw?.selected_model, 200) || null,
-      // Match the provider adapter's server-only policy: either verified
-      // zero-cost routing OR explicit paid authorization permits inference.
-      // The model layer must not reject a mode the adapter itself supports.
+      // Preserve the strict zero-cost diagnostic separately, while matching
+      // the adapter's server-only inference policy: verified zero-cost OR
+      // explicit paid authorization. The model layer must not reject a mode
+      // the adapter itself supports.
+      zero_cost: zeroCostGate(env),
       inference: inferenceAllowed(env)
     };
   }
@@ -243,8 +246,8 @@ export function createOrchestrationModelClient(env = {}, deps = {}) {
     if (!cfg.inference.satisfied) {
       return mark({
         ...base,
-        reason: cfg.inference.reason ?? INFERENCE_BLOCKED_REASON,
-        detail: "inference_not_authorized"
+        reason: cfg.zero_cost.satisfied ? INFERENCE_BLOCKED_REASON : ZERO_COST_REASON,
+        detail: cfg.zero_cost.satisfied ? INFERENCE_BLOCKED_REASON : ZERO_COST_REASON
       });
     }
     try {
@@ -281,13 +284,14 @@ export function createOrchestrationModelClient(env = {}, deps = {}) {
     // server-only and explicit; absence of both allowed modes fails closed.
     if (!cfg.inference.satisfied) {
       const blocked = inferenceBlockedError();
+      const blockedReason = cfg.zero_cost.satisfied ? INFERENCE_BLOCKED_REASON : ZERO_COST_REASON;
       const error = unavailableError({
-        reason: INFERENCE_BLOCKED_REASON,
-        code: INFERENCE_BLOCKED_REASON,
+        reason: blockedReason,
+        code: blockedReason,
         message: blocked.message
       });
       await recordTelemetry({
-        ok: false, reason: INFERENCE_BLOCKED_REASON, model: null, accepted: 0, rejected: 0, usage: null
+        ok: false, reason: blockedReason, model: null, accepted: 0, rejected: 0, usage: null
       });
       return { ok: false, disabled: true, error, meta };
     }
