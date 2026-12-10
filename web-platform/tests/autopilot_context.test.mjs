@@ -8,7 +8,7 @@ import {
 
 const project = (id, status = "active") => ({ id, status });
 const dataset = (id, validation_state, created_at, extra = {}) => ({
-  id, validation_state, created_at, filename: `dataset-${id.slice(-4)}.fasta",
+  id, validation_state, created_at, filename: `dataset-${id.slice(-4)}.fasta`,
   file_format: "fasta", fasta_text_present: false, ...extra
 });
 
