@@ -256,7 +256,24 @@
 
           <section id="wb-tab-datasets" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-datasets-tab" hidden>
             <h3>Dataset registry</h3>
-            <p class="wb-note warn">The server registry stores metadata only. A browser-local FASTA copy is optional, requires explicit opt-in, and is never sent by this handoff.</p>
+            <p class="wb-note warn">The server registry stores metadata only. Browser-local file copies are optional, require explicit opt-in, and are never sent by this handoff.</p>
+            <details class="wb-details" id="wb-microbiome-bundle-details">
+              <summary>Register a microbiome input bundle (reads + barcodes + metadata)</summary>
+              <p class="wb-note">This registers three metadata records against the current project. Each source file is hashed locally (maximum 128 MiB per file). File bytes are never uploaded by registration. Local reuse is optional and stored only in this browser.</p>
+              <form id="wb-microbiome-bundle-form" class="wb-form wb-inline-form">
+                <label for="wb-mb-reads">Sequences reads FASTQ (.fastq, .fq, .fastq.gz)</label>
+                <input id="wb-mb-reads" type="file" accept=".fastq,.fq,.fastq.gz,.fq.gz" required>
+                <label for="wb-mb-barcodes">Barcode FASTQ (.fastq, .fq, .fastq.gz)</label>
+                <input id="wb-mb-barcodes" type="file" accept=".fastq,.fq,.fastq.gz,.fq.gz" required>
+                <label for="wb-mb-metadata">Sample metadata (.tsv, .tab, .txt)</label>
+                <input id="wb-mb-metadata" type="file" accept=".tsv,.tab,.txt" required>
+                <label class="wb-check-row" for="wb-mb-keep-local"><input id="wb-mb-keep-local" type="checkbox" disabled> Keep these three files on this device for one-click Microbiome reuse.</label>
+                <p class="wb-note">Off by default. Requires a server-verified researcher session. Each file is limited to 128 MiB for browser-local hashing and storage. You can remove the entire bundle later without deleting project records.</p>
+                <p id="wb-mb-bundle-status" class="wb-note" role="status" aria-live="polite">Choose all three input files, then register their metadata together.</p>
+                <div class="wb-button-row"><button id="wb-mb-register-bundle" class="wb-btn primary" type="submit" disabled>Register microbiome bundle</button></div>
+              </form>
+            </details>
+            <div id="wb-local-bundles" class="wb-panel" hidden aria-live="polite"></div>
             <form id="wb-dataset-form" class="wb-form wb-inline-form">
               <label for="wb-ds-file">Choose local file to fill metadata (optional)</label>
               <input id="wb-ds-file" type="file" accept=".fasta,.fa,.fna,.ffn,.frn,.faa,.fastq,.fq,.gz,.sam,.bam,.vcf,.tsv,.csv,.gb,.gbk,.gbff,.txt">
