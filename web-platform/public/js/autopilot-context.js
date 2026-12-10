@@ -2,8 +2,8 @@
 // This module makes conservative defaults from already server-verified DTOs;
 // it never resolves storage references, reads file bytes or starts a workflow.
 
-export const PROJECT_ID_PATTERN = /^proj_[0-9a-f]{16}$/;
-export const DATASET_ID_PATTERN = /^ds_[0-9a-f]{16}$/;
+export const PROJECT_ID_PATTERN = /^proj_(?:[0-9a-f]{16}|local_[A-Za-z0-9_-]{1,128})$/;
+export const DATASET_ID_PATTERN = /^ds_(?:[0-9a-f]{16}|local_[A-Za-z0-9_-]{1,128})$/;
 
 function statusOf(value) {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
@@ -20,8 +20,8 @@ function isArchived(project) {
  */
 export function chooseDefaultProject(projects, preferredProjectId = null) {
   const owned = (Array.isArray(projects) ? projects : [])
-    .filter((project) => project && PROJECT_ID_PATTERN.test(String(project.id ?? "")));
-  const preferred = owned.find((project) => project.id === preferredProjectId);
+    .filter((project) => project && PROJECT_ID_PATTERN.test(String(project.id ?? project.public_id ?? "")));
+  const preferred = owned.find((project) => (project.id ?? project.public_id) === preferredProjectId);
   if (preferred) return preferred;
 
   const active = owned.filter((project) => statusOf(project.status) === "active");
@@ -52,8 +52,8 @@ function timestampOf(dataset) {
  */
 export function chooseDefaultDataset(datasets, preferredDatasetId = null) {
   const registered = (Array.isArray(datasets) ? datasets : [])
-    .filter((dataset) => dataset && DATASET_ID_PATTERN.test(String(dataset.id ?? "")) && dataset.is_demo !== true);
-  const preferred = registered.find((dataset) => dataset.id === preferredDatasetId);
+    .filter((dataset) => dataset && DATASET_ID_PATTERN.test(String(dataset.id ?? dataset.public_id ?? "")) && dataset.is_demo !== true);
+  const preferred = registered.find((dataset) => (dataset.id ?? dataset.public_id) === preferredDatasetId);
   if (preferred) return preferred;
   if (!registered.length) return null;
 
@@ -61,7 +61,7 @@ export function chooseDefaultDataset(datasets, preferredDatasetId = null) {
     validationRank(right) - validationRank(left)
     || Number(right.fasta_text_present === true) - Number(left.fasta_text_present === true)
     || timestampOf(right) - timestampOf(left)
-    || left.id.localeCompare(right.id)
+    || String(left.id ?? left.public_id).localeCompare(String(right.id ?? right.public_id))
   )[0] ?? null;
 }
 
@@ -71,8 +71,8 @@ export function chooseDefaultDataset(datasets, preferredDatasetId = null) {
  * No sequence, file bytes, credentials or private identifiers are embedded.
  */
 export function buildAutomaticPlanQuestion({ project = null, dataset = null } = {}) {
-  const hasProject = Boolean(project && PROJECT_ID_PATTERN.test(String(project.id ?? "")));
-  const hasDataset = Boolean(dataset && DATASET_ID_PATTERN.test(String(dataset.id ?? "")));
+  const hasProject = Boolean(project && PROJECT_ID_PATTERN.test(String(project.id ?? project.public_id ?? "")));
+  const hasDataset = Boolean(dataset && DATASET_ID_PATTERN.test(String(dataset.id ?? dataset.public_id ?? "")));
   const bytesAvailable = hasDataset && dataset.fasta_text_present === true;
   const datasetNote = !hasDataset
     ? "No registered dataset was selected."

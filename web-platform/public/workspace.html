@@ -182,6 +182,11 @@
             <p><strong>Metadata only — no file bytes are stored; provider references are not proof of durable storage.</strong></p>
             <form id="ws-dataset-form" class="ws-form">
               <div class="field-group">
+                <label for="ws-dataset-file">Choose local file to fill metadata (optional)</label>
+                <input id="ws-dataset-file" type="file" accept=".fasta,.fa,.fna,.ffn,.frn,.faa,.fastq,.fq,.gz,.sam,.bam,.vcf,.tsv,.csv,.gb,.gbk,.gbff,.txt">
+                <p id="ws-dataset-file-status" role="status" aria-live="polite">The file is read locally to calculate metadata only (up to 128 MiB for SHA-256); no file bytes are uploaded or stored.</p>
+              </div>
+              <div class="field-group">
                 <label for="ws-dataset-filename">Filename</label>
                 <input id="ws-dataset-filename" type="text" required maxlength="200">
               </div>

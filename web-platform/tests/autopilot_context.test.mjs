@@ -108,3 +108,11 @@ test("malformed project ids cannot become automatic selections", () => {
   ];
   assert.equal(chooseDefaultProject(projects), null);
 });
+
+
+test("local browser project and dataset ids remain valid conservative defaults", () => {
+  const localProject = project("proj_local_abc_123");
+  const localDataset = dataset("ds_local_def_456", "passed", "2026-12-10T00:00:00.000Z");
+  assert.equal(chooseDefaultProject([localProject]), localProject);
+  assert.equal(chooseDefaultDataset([localDataset]), localDataset);
+});

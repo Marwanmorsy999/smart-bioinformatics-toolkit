@@ -232,3 +232,19 @@ test("M7.4 workspace page and controller opt out of caching only", () => {
   // Feature-specific no-store rules may be added, but never a wildcard no-store.
   assert.doesNotMatch(headers, /^\/\*\r?\n\s+Cache-Control:\s*no-store/m);
 });
+
+
+test("Research Workspace auto-selects only a single safe project and best registered dataset", () => {
+  const controller = readFileSync(resolve(HERE, "../public/js/workspace.js"), "utf8");
+  assert.match(controller, /chooseDefaultProject\(projects\)/);
+  assert.match(controller, /chooseDefaultDataset\(datasets, previousDatasetId\)/);
+});
+
+test("Research Workspace local file registration calculates metadata only", () => {
+  const html = readFileSync(resolve(HERE, "../public/workspace.html"), "utf8");
+  const controller = readFileSync(resolve(HERE, "../public/js/workspace.js"), "utf8");
+  assert.match(html, /id="ws-dataset-file"/);
+  assert.match(html, /id="ws-dataset-file-status"/);
+  assert.match(controller, /describeLocalDatasetFile\(file\)/);
+  assert.match(controller, /no file bytes were uploaded/i);
+});

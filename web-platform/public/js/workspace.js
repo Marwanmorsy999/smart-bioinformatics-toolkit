@@ -14,6 +14,8 @@ import {
   AUTH_UNCONFIGURED_MESSAGE, chooseAccessMode, getSession, signIn, signOut, signUp
 } from "./auth-session.js";
 import { renderTree } from "./phylo-tree-view.js";
+import { chooseDefaultDataset, chooseDefaultProject } from "./autopilot-context.js?v=autopilot-context-20261210-2";
+import { describeLocalDatasetFile, datasetFormatFromFilename } from "./dataset-file-metadata.js?v=dataset-file-metadata-20261210-1";
 
 const $ = (id) => document.getElementById(id);
 const LOCAL_KEY = "m74_workspace_local_v1";
@@ -459,8 +461,21 @@ async function loadProjects() {
     projects = [...local.projects].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   }
   renderProjects();
-  if (currentProject && projects.some((project) => (project.id ?? project.public_id) === currentProject)) {
+  const selectedProjectIsAvailable = currentProject
+    && projects.some((project) => (project.id ?? project.public_id) === currentProject);
+  if (selectedProjectIsAvailable) {
     await openProject(currentProject);
+  } else if (!currentProject) {
+    // Auto-open only an unambiguous active project. Multiple active projects
+    // remain on the roster; an arbitrary study is never selected.
+    const selected = chooseDefaultProject(projects);
+    if (selected) {
+      currentProject = projectId(selected);
+      await openProject(currentProject);
+    }
+  } else {
+    currentProject = null;
+    $("ws-detail").hidden = true;
   }
   setStatus(`${projects.length} project(s) available in ${modeName()} mode.`);
 }
@@ -688,6 +703,7 @@ function renderDatasets() {
     }
   }
   const select = $("ws-run-dataset");
+  const previousDatasetId = select.value;
   select.replaceChildren();
   select.append(node("option", "No dataset selected", null));
   select.firstElementChild.value = "";
@@ -696,8 +712,34 @@ function renderDatasets() {
     option.value = dataset.id ?? dataset.public_id ?? "";
     select.append(option);
   }
-  if (datasets.length > 0) select.value = datasets[0].id ?? datasets[0].public_id ?? "";
+  const selectedDataset = chooseDefaultDataset(datasets, previousDatasetId);
+  select.value = selectedDataset ? (selectedDataset.id ?? selectedDataset.public_id ?? "") : "";
 }
+
+let wsDatasetFileGeneration = 0;
+$("ws-dataset-file")?.addEventListener("change", async () => {
+  const file = $("ws-dataset-file").files?.[0];
+  if (!file) return;
+  const generation = ++wsDatasetFileGeneration;
+  // Fill the simple facts immediately, even if a large file needs a manually
+  // supplied digest. The file itself never leaves the browser in this registry.
+  $("ws-dataset-filename").value = file.name;
+  $("ws-dataset-size").value = String(file.size);
+  $("ws-dataset-format").value = datasetFormatFromFilename(file.name);
+  $("ws-dataset-validation").value = "unvalidated";
+  $("ws-dataset-sha256").value = "";
+  const note = $("ws-dataset-file-status");
+  if (note) note.textContent = "Calculating SHA-256 locally. No file bytes are uploaded or stored.";
+  try {
+    const metadata = await describeLocalDatasetFile(file);
+    if (generation !== wsDatasetFileGeneration) return;
+    $("ws-dataset-sha256").value = metadata.sha256;
+    if (note) note.textContent = "Metadata filled locally. Review it, then register metadata only; the file itself was not uploaded.";
+  } catch (error) {
+    if (generation !== wsDatasetFileGeneration) return;
+    if (note) note.textContent = `${error.message} Filename, size and format were filled where available; no file bytes were uploaded.`;
+  }
+});
 
 $("ws-dataset-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -731,6 +773,8 @@ $("ws-dataset-form").addEventListener("submit", async (event) => {
       saveLocalState();
     }
     $("ws-dataset-form").reset();
+    const fileStatus = $("ws-dataset-file-status");
+    if (fileStatus) fileStatus.textContent = "Choose a local file to calculate metadata, or enter the fields manually. Nothing is uploaded by this registry.";
     await openProject(currentProject);
     setStatus("Dataset metadata registered. No file bytes were stored.");
   } catch (error) {
