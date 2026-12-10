@@ -741,6 +741,18 @@ function toStringArray(value) {
   return value; // unsupported primitives still fail strict validation
 }
 
+function safeModelFieldShape(value) {
+  if (Array.isArray(value)) return { type: "array", length: value.length };
+  if (value === null) return { type: "null" };
+  if (typeof value === "object") {
+    const keys = Object.keys(value)
+      .filter((key) => /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(key))
+      .slice(0, 12);
+    return { type: "object", keys };
+  }
+  return { type: typeof value };
+}
+
 function coerceOrchestrationArrays(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
   const out = { ...raw };
@@ -1008,6 +1020,10 @@ export async function onOrchestrationReason(context) {
           valid: false,
           model_response_received: true,
           errors: checked.errors.slice(0, 20),
+          // Diagnostic only: reveal shape, never model-authored field values.
+          model_field_shapes: {
+            sources_evidence: safeModelFieldShape(coerced?.sources_evidence)
+          },
           provider: outcome.meta.provider,
           model: outcome.meta.model,
           source: outcome.meta.source

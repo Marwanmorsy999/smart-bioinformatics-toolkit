@@ -327,6 +327,7 @@ try {
       provider_http_status: planBody.app_state?.validation?.provider_http_status ?? null,
       provider_response_received: planBody.app_state?.validation?.provider_response_received === true,
       model_response_received: planBody.app_state?.validation?.model_response_received === true,
+      sources_evidence_shape: planBody.app_state?.validation?.model_field_shapes?.sources_evidence ?? null,
       validation_error_codes: Array.isArray(planBody.app_state?.validation?.errors)
         ? planBody.app_state.validation.errors.slice(0, 20).map((item) => String(item).slice(0, 120))
         : [],

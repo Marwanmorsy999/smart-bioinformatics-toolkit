@@ -553,6 +553,28 @@ test("missing optional top-level collections normalize to empty arrays without i
   assert.equal(json.app_state.execution.requires_approval, true);
 });
 
+test("invalid evidence collection reports only its shape and never echoes model content", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const originalSubmitJob = double.submitJob.bind(double);
+  double.submitJob = async (...args) => {
+    const result = await originalSubmitJob(...args);
+    result.output.structured.sources_evidence = "private model-only evidence text";
+    result.output.text = JSON.stringify(result.output.structured);
+    return result;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+  assert.equal(response.status, 502);
+  assert.equal(json.reason, "validation_error");
+  assert.deepEqual(json.app_state.validation.model_field_shapes.sources_evidence, {
+    type: "string"
+  });
+  assert.equal(JSON.stringify(json).includes("private model-only evidence text"), false);
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
+
 test("unknown keys in a model response produce a typed validation_error", async () => {
   const fixture = await setup();
   const { response, json } = await reasonWith(fixture, { mode: "unknown_key" });
