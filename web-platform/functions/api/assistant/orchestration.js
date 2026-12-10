@@ -784,22 +784,41 @@ function coerceOrchestrationArrays(raw) {
       return { ...item };
     });
   }
+  if (typeof out.status === "string") {
+    // The model's status is descriptive only. Preserve recognized contract
+    // states; unknown labels always become incomplete and can never declare
+    // readiness, approval or execution.
+    const status = out.status.trim().toLowerCase();
+    if (!["proposed", "incomplete", "blocked", "ready"].includes(status)) {
+      out.status = "incomplete";
+    } else {
+      out.status = status;
+    }
+  }
   if (Array.isArray(out.sources_evidence)) {
     out.sources_evidence = out.sources_evidence.map((item) => {
       if (!item || typeof item !== "object" || Array.isArray(item)) return item;
       const source = { ...item };
-      // 9Router models sometimes mirror context-source records with {id,
-      // description}. Normalize only those exact aliases into the response
-      // contract's {ref, note}; the assembler still rejects refs absent from
-      // the owner-scoped context allowlist. Conflicting/extra keys remain and
-      // are rejected by the strict validator.
-      if (!Object.hasOwn(source, "ref") && Object.hasOwn(source, "id")) {
-        source.ref = source.id;
-        delete source.id;
+      // Routed models may echo source records as {id, description} or
+      // {source_id, fact}. Normalize only these exact aliases. assembleValidatedPlan
+      // still filters every normalized ref against the owner-scoped context.
+      if (!Object.hasOwn(source, "ref")) {
+        if (Object.hasOwn(source, "id")) {
+          source.ref = source.id;
+          delete source.id;
+        } else if (Object.hasOwn(source, "source_id")) {
+          source.ref = source.source_id;
+          delete source.source_id;
+        }
       }
-      if (!Object.hasOwn(source, "note") && Object.hasOwn(source, "description")) {
-        source.note = source.description;
-        delete source.description;
+      if (!Object.hasOwn(source, "note")) {
+        if (Object.hasOwn(source, "description")) {
+          source.note = source.description;
+          delete source.description;
+        } else if (Object.hasOwn(source, "fact")) {
+          source.note = source.fact;
+          delete source.fact;
+        }
       }
       return source;
     });

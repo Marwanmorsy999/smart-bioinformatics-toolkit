@@ -400,6 +400,37 @@ test("compatible structured data requirements and source aliases normalize witho
   assert.equal(json.app_state.execution.requires_approval, true);
 });
 
+test("source_id/fact aliases normalize and unrecognized model statuses stay incomplete", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const originalSubmitJob = double.submitJob.bind(double);
+  double.submitJob = async (...args) => {
+    const result = await originalSubmitJob(...args);
+    const output = result.output.structured;
+    output.sources_evidence = [
+      { source_id: PROJECT_A, fact: "Owner-scoped project metadata from the context API." },
+      { source_id: "proj_foreign00000001", fact: "Unowned source must be rejected." }
+    ];
+    output.status = "ready_for_review";
+    result.output.text = JSON.stringify(output);
+    return result;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+  assert.equal(response.status, 200);
+  assert.equal(json.available, true);
+  assert.equal(json.generated.status, "incomplete");
+  assert.deepEqual(json.generated.sources_evidence, [{
+    ref: PROJECT_A,
+    note: "Owner-scoped project metadata from the context API."
+  }]);
+  assert.deepEqual(json.app_state.validation.rejected_sources, [
+    { reason_code: "not_in_supplied_context" }
+  ]);
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
+
 test("unknown keys in a model response produce a typed validation_error", async () => {
   const fixture = await setup();
   const { response, json } = await reasonWith(fixture, { mode: "unknown_key" });
