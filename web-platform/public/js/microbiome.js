@@ -8,6 +8,7 @@ import {
   renderNotes, renderPcoa, renderQc, renderTable
 } from "./microbiome-viewer.js";
 import { captureMicrobiomeRun } from "./research-history.js";
+import { fillDefaultObjective } from "./workflow-defaults.js?v=workflow-defaults-20261210-1";
 
 const HAS_DOM = typeof document !== "undefined";
 const $ = (id) => (HAS_DOM ? document.getElementById(id) : null);
@@ -411,14 +412,33 @@ async function reopenFromUrl() {
   } catch (error) { showError(error); return false; }
 }
 
+function updateInputReadiness() {
+  const publicSelected = Boolean(ui.public?.value);
+  const uploadsSelected = Boolean(ui.reads?.files?.length
+    && ui.barcodes?.files?.length && ui.metadata?.files?.length);
+  const ready = publicSelected || uploadsSelected;
+  if (ui.planButton) ui.planButton.disabled = !ready;
+  if (!ui.planNote) return;
+  if (!ready) {
+    ui.planNote.textContent = "Choose a public dataset or select all three files (reads FASTQ, barcode FASTQ and sample metadata TSV). The review action becomes available when the input set is complete.";
+  } else if (publicSelected) {
+    ui.planNote.textContent = `${PUBLIC_DATASETS[ui.public.value]?.rationale ?? ""} The Worker verifies checksums. Review sends no Galaxy job; explicit approval is still required.`;
+  } else {
+    ui.planNote.textContent = "All three files are selected. Click Review workflow plan to transfer them to the platform for validation; no Galaxy job is submitted until separate approval.";
+  }
+}
+
 function wire() {
+  fillDefaultObjective(ui.objective, "microbiome");
+  for (const input of [ui.reads, ui.barcodes, ui.metadata]) {
+    input?.addEventListener("change", updateInputReadiness);
+  }
   if (ui.public) ui.public.addEventListener("change", () => {
     const isPublic = Boolean(ui.public.value);
     if (ui.uploadFields) ui.uploadFields.hidden = isPublic;
-    if (ui.planNote) ui.planNote.textContent = isPublic
-      ? `${PUBLIC_DATASETS[ui.public.value]?.rationale ?? ""} The Worker verifies checksums before use.`
-      : "Reviewing a plan is read-only and submits no job.";
+    updateInputReadiness();
   });
+  updateInputReadiness();
   ui.planButton?.addEventListener("click", plan);
   ui.approve?.addEventListener("click", approve);
   ui.refresh?.addEventListener("click", () => { setStatus("Refreshing the stored run state…"); refreshStatus(); });

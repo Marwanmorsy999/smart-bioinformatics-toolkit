@@ -6,6 +6,7 @@ import { validateFasta, parseFasta } from "./fasta.js";
 import { parseBlast, analyzeBlast, queryLengthsFromFasta } from "./blast.js";
 import { analyzeTaxonomy } from "./taxonomy.js";
 import { capture16sRun } from "./research-history.js";
+import { fillDefaultObjective } from "./workflow-defaults.js?v=workflow-defaults-20261210-1";
 import {
   alignmentTsv,
   buildInterpretation,
@@ -156,6 +157,7 @@ async function refreshInput() {
   state.fasta = ui.fasta.value;
   state.byteSize = new TextEncoder().encode(state.fasta).length;
   state.inputCheck = validateFasta(state.fasta, "dna");
+  if (state.inputCheck.file_valid) fillDefaultObjective(ui.objective, "16s");
   state.inputHash = state.fasta.trim() ? await sha256(state.fasta) : null;
   ui.inputInfo.replaceChildren();
   ui.inputInfo.hidden = false;

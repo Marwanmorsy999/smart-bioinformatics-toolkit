@@ -5,6 +5,7 @@
 
 import { renderProteinViewer, buildViewerModel } from "./protein-viewer.js";
 import { captureProteinRun } from "./research-history.js";
+import { fillDefaultObjective } from "./workflow-defaults.js?v=workflow-defaults-20261210-1";
 
 const $ = (id) => document.getElementById(id);
 const STANDARD = new Set("ACDEFGHIKLMNPQRSTVWY".split(""));
@@ -145,8 +146,9 @@ function syncMode() {
 
 function syncInput() {
   state.fasta = state.mode === "accession" ? $("protein-accession").value : $("protein-fasta-text").value;
-  state.objective = $("protein-objective").value.trim();
   state.validation = validateProteinInput(state.fasta, state.mode);
+  if (state.validation.valid) fillDefaultObjective($("protein-objective"), "protein");
+  state.objective = $("protein-objective").value.trim();
   renderValidation(state.validation);
   $("protein-status").textContent = "";
 }

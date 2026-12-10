@@ -3,6 +3,7 @@
 // No illustrative tree, fixture or fabricated result is ever rendered.
 import { parseNewick, renderTree, analyzeTree } from "./phylo-tree-view.js";
 import { capturePhyloRun } from "./research-history.js";
+import { fillDefaultObjective } from "./workflow-defaults.js?v=workflow-defaults-20261210-1";
 
 const $ = (id) => document.getElementById(id);
 if (typeof window !== "undefined") window.__phylo = { renderTree, parseNewick, analyzeTree };
@@ -185,7 +186,13 @@ $("phylo-file").addEventListener("change", async (event) => {
   $("phylo-fasta-text").value = text;
   state.filename = file.name;
   syncFasta();
-  $("phylo-status").textContent = `Loaded ${file.name}. Validation is shown above; nothing has been uploaded.`;
+  if (state.validation.valid) {
+    fillDefaultObjective($("phylo-objective"), "phylogenetics");
+    await inspectPlan(); // browser-local hashing and proposal only; no request/upload
+  }
+  $("phylo-status").textContent = state.validation.valid
+    ? "Valid FASTA loaded and local plan prepared. Review it, then approve any Galaxy upload."
+    : `Loaded ${file.name}. Fix the local validation issues shown above; nothing was uploaded.`;
 });
 
 $("phylo-fasta-text").addEventListener("input", () => {
@@ -206,7 +213,7 @@ function renderPlan() {
   }
 }
 
-$("phylo-plan").addEventListener("click", async () => {
+async function inspectPlan() {
   // Re-read synchronously so a just-completed file selection cannot race the
   // plan inspection click in an automated browser.
   state.fasta = $("phylo-fasta-text").value || state.fasta;
@@ -216,6 +223,7 @@ $("phylo-plan").addEventListener("click", async () => {
     $("phylo-status").textContent = "Fix the validation issues before inspecting the plan.";
     return;
   }
+  fillDefaultObjective($("phylo-objective"), "phylogenetics");
   $("phylo-status").textContent = "Validating input and preparing a local plan (no provider connection or upload)…";
   state.objective = $("phylo-objective").value.trim();
   const hash = await sha256(state.fasta);
@@ -223,7 +231,8 @@ $("phylo-plan").addEventListener("click", async () => {
   renderPlan();
   $("phylo-plan-view").hidden = false;
   $("phylo-status").textContent = "Plan ready. No provider request has been made — approve to execute.";
-});
+}
+$("phylo-plan").addEventListener("click", inspectPlan);
 
 $("phylo-approve-check").addEventListener("change", (event) => {
   $("phylo-run").disabled = !event.target.checked;
