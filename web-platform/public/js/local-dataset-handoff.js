@@ -121,7 +121,14 @@ export async function saveLocalDatasetCopy({
 export async function hasLocalDatasetCopy({ projectId, dataset, indexedDb = globalThis.indexedDB }) {
   try {
     validateIdentity(projectId, dataset?.id);
-    if (dataset.project_id !== projectId || dataset.file_format !== "fasta") return false;
+    // Workbench's workflow DTO deliberately omits owner id and SHA-256;
+    // its dataset list is already owner-scoped to the currently opened project.
+    // Compare fields available in that DTO here. The restore path below fetches
+    // the full dataset row from the owner-checked endpoint and verifies SHA-256.
+    if ((dataset.project_id && dataset.project_id !== projectId) || dataset.file_format !== "fasta") return false;
+    const expectedSha = typeof dataset.sha256 === "string" && SHA_RE.test(dataset.sha256)
+      ? dataset.sha256.toLowerCase()
+      : null;
     const database = await openDatabase(indexedDb);
     try {
       const record = await readRecord(database, keyFor(projectId, dataset.id));
@@ -129,7 +136,7 @@ export async function hasLocalDatasetCopy({ projectId, dataset, indexedDb = glob
         && record.projectId === projectId && record.datasetId === dataset.id
         && record.filename === dataset.filename
         && record.sizeBytes === Number(dataset.size_bytes)
-        && record.sha256 === String(dataset.sha256 ?? "").toLowerCase()
+        && (!expectedSha || record.sha256 === expectedSha)
         && record.fileFormat === "fasta"
         && record.blob instanceof Blob
         && record.blob.size === Number(dataset.size_bytes));
