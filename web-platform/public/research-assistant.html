@@ -122,11 +122,13 @@
           <div class="ra-suggested" aria-labelledby="ra-suggested-title">
             <h3 id="ra-suggested-title">Quick actions</h3>
             <div id="ra-suggested-list" class="ra-suggested-list">
+              <button type="button" class="ra-suggested-button" data-action="auto-plan">Auto-plan next analysis</button>
               <button type="button" class="ra-suggested-button" data-action="understand" data-question="What association can be tested between taxa and the recorded variables in this project, and what is missing before a comparison plan can be approved?">Assess taxa</button>
               <button type="button" class="ra-suggested-button" data-action="understand" data-question="Are these groups comparable, and what is missing before a comparison?">Compare groups</button>
               <button type="button" class="ra-suggested-button" data-action="understand" data-question="Is this dataset suitable for 16S analysis?">Check 16S readiness</button>
               <button type="button" class="ra-suggested-button" data-action="interpret">Explain stored result</button>
             </div>
+            <p class="ra-capability-note">Auto-planning uses your server-verified project and most relevant registered dataset when the choice is unambiguous. It recommends from the live catalogue only; metadata is not file content, and no job, approval or data transfer is started.</p>
           </div>
         </section>
 

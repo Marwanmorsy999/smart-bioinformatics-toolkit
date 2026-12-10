@@ -18,8 +18,11 @@ const RUN_ID = /^(job|run)_[0-9a-f]{16}$/;
 // Opaque, server-derived hash. The regex only guards against key injection;
 // it never constructs or infers an identity from client data.
 const ACCOUNT_SCOPE = /^[A-Za-z0-9_-]{6,128}$/;
+const PROJECT_STORAGE_PREFIX = "m718.researchAssistant.selectedProject.v1.scope_";
+const PROJECT_ID_PATTERN = /^proj_[0-9a-f]{16}$/;
 
 import { PROVIDER_STATUS, classifyProviderStatus, providerHelpText } from "./provider-status.js?v=ra-tools-20261204-1";
+import { buildAutomaticPlanQuestion, chooseDefaultDataset, chooseDefaultProject } from "./autopilot-context.js?v=ra-autopilot-20261210-1";
 import { parseAssistantSsePayload } from "./assistant-sse.js?v=ra-visuals-20261204-1";
 import { renderAssistantVisualization } from "./assistant-visualizations.js?v=ra-visuals-20261204-1";
 
@@ -209,6 +212,37 @@ function storageKeyFor(scope) {
 
 function storageKey() {
   return storageKeyFor(state.accountScope);
+}
+
+function preferredProjectStorageKey() {
+  return state.accountScope && ACCOUNT_SCOPE.test(state.accountScope)
+    ? `${PROJECT_STORAGE_PREFIX}${state.accountScope}`
+    : null;
+}
+
+function readPreferredProjectId() {
+  const key = preferredProjectStorageKey();
+  if (!key) return null;
+  try {
+    const value = localStorage.getItem(key);
+    return typeof value === "string" && PROJECT_ID_PATTERN.test(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function writePreferredProjectId(projectId) {
+  const key = preferredProjectStorageKey();
+  if (!key) return;
+  try {
+    if (typeof projectId === "string" && PROJECT_ID_PATTERN.test(projectId)) {
+      localStorage.setItem(key, projectId);
+    } else {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // Selection remains functional in memory when browser storage is unavailable.
+  }
 }
 
 function loadConversations() {
@@ -732,6 +766,10 @@ function renderIdentityNote() {
 
 function clearStateForScopeChange() {
   state.scopeGeneration += 1;
+  state.projectId = null;
+  state.context = null;
+  if (dom.picker) dom.picker.value = "";
+  if (dom.planDataset) dom.planDataset.replaceChildren(option("", "No dataset selected"));
   state.conversations = [];
   state.activeId = null;
   state.renamingId = null;
@@ -877,9 +915,16 @@ async function loadProjects() {
   try {
     const data = await api("/api/workspace/projects");
     state.projects = Array.isArray(data?.projects) ? data.projects : [];
+    if (!state.projects.some((project) => project?.id === state.projectId)) state.projectId = null;
     renderProjectOptions();
     if (!state.projects.length) {
       dom.description.textContent = "No owned projects are available. Create one in the Research workspace first.";
+    } else if (state.userAuthorized === true) {
+      // Use only an account-scoped remembered project or an unambiguous active
+      // project. Multiple active projects are never guessed.
+      const preferred = state.projectId ?? readPreferredProjectId();
+      const selected = chooseDefaultProject(state.projects, preferred);
+      if (selected && selected.id !== state.projectId) await selectProject(selected.id);
     }
   } catch (error) {
     dom.picker.replaceChildren(option("", "Projects unavailable — sign in to load owned projects"));
@@ -890,10 +935,18 @@ async function loadProjects() {
 }
 
 function applyDatasetOptions() {
+  const datasets = Array.isArray(state.context?.datasets) ? state.context.datasets : [];
+  const previous = dom.planDataset.value;
   dom.planDataset.replaceChildren(option("", "No dataset selected"));
-  for (const dataset of state.context?.datasets ?? []) {
-    dom.planDataset.append(option(dataset.id, `${dataset.filename} (${dataset.id})`));
+  for (const dataset of datasets) {
+    if (!dataset || typeof dataset.id !== "string") continue;
+    const validation = String(dataset.validation_state ?? "unvalidated").toLowerCase();
+    const bytes = dataset.fasta_text_present === true ? "bytes available" : "metadata only";
+    dom.planDataset.append(option(dataset.id,
+      `${dataset.filename ?? "Dataset"} · ${validation} · ${bytes}`));
   }
+  const selected = chooseDefaultDataset(datasets, previous);
+  dom.planDataset.value = selected?.id ?? "";
 }
 
 async function loadContext(projectId) {
@@ -942,7 +995,9 @@ async function reloadContext() {
 }
 
 async function selectProject(projectId) {
-  state.projectId = projectId || null;
+  const next = typeof projectId === "string" && PROJECT_ID_PATTERN.test(projectId) ? projectId : null;
+  state.projectId = next;
+  writePreferredProjectId(next);
   if (dom.picker.value !== state.projectId) dom.picker.value = state.projectId ?? "";
   await loadContext(state.projectId);
 }
@@ -1180,11 +1235,42 @@ function renderOrchestration(payload) {
   dom.orchApp.append(row);
 }
 
-async function runOrchestration() {
+async function runOrchestration({ automatic = false } = {}) {
+  let identityChecked = false;
+  if (automatic) {
+    const identity = await refreshIdentity();
+    identityChecked = true;
+    if (!identity?.authenticated || !identity?.scope || state.userAuthorized !== true) {
+      showError("Sign in with a verified researcher account before using automatic project planning.");
+      return;
+    }
+    if (!state.projects.length) await loadProjects();
+    const selectedProject = chooseDefaultProject(
+      state.projects,
+      state.projectId ?? readPreferredProjectId()
+    );
+    if (!selectedProject) {
+      showError("Choose a project first. Automatic selection is paused because this account has multiple possible projects.");
+      dom.picker.focus();
+      return;
+    }
+    if (selectedProject.id !== state.projectId || state.context?.project?.id !== selectedProject.id) {
+      await selectProject(selectedProject.id);
+    }
+    const selectedDataset = chooseDefaultDataset(
+      state.context?.datasets ?? [],
+      dom.planDataset.value
+    );
+    dom.planDataset.value = selectedDataset?.id ?? "";
+    dom.orchQuestion.value = buildAutomaticPlanQuestion({
+      project: state.context?.project ?? selectedProject,
+      dataset: selectedDataset
+    });
+  }
   const question = dom.orchQuestion.value.trim();
   if (!question) { showError("Enter a question for structured orchestration."); return; }
   if (!state.projectId) { showError("Select an owned project before requesting a structured plan."); return; }
-  await refreshIdentity();
+  if (!identityChecked) await refreshIdentity();
   const generation = state.scopeGeneration;
   setBusy(true);
   clearError();
@@ -1524,7 +1610,8 @@ function wireControls() {
   for (const button of dom.suggested.querySelectorAll("button")) {
     button.addEventListener("click", () => {
       const action = button.dataset.action;
-      if (action === "understand") understandQuestion(button.dataset.question ?? "");
+      if (action === "auto-plan") runOrchestration({ automatic: true });
+      else if (action === "understand") understandQuestion(button.dataset.question ?? "");
       else if (action === "interpret") {
         // A stored result must be supplied explicitly; the shortcut opens the
         // run-reference field instead of firing an invalid interpretation.
