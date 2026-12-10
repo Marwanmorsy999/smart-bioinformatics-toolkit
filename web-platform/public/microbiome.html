@@ -80,6 +80,7 @@
         <section id="mb-input" class="panel" aria-labelledby="mb-input-title">
           <div class="panel-head"><h2 id="mb-input-title">1. Provide reads and metadata</h2></div>
           <p class="panel-note">Upload the multiplexed sequences FASTQ, its barcode FASTQ, and the QIIME 2 sample metadata TSV. Gzipped files are decompressed in this browser; the documented public dataset can be fetched by the Worker instead.</p>
+          <p id="mb-local-bundle-status" class="panel-note" role="status" aria-live="polite" hidden></p>
           <div class="field-group">
             <label for="mb-public">Public dataset (one click)</label>
             <select id="mb-public">
@@ -234,5 +235,6 @@
   </footer>
   <script src="js/nav.js"></script>
   <script type="module" src="js/microbiome.js"></script>
+  <script type="module" src="js/microbiome-local-dataset-handoff.js?v=microbiome-local-dataset-handoff-20261210-1"></script>
 </body>
 </html>
