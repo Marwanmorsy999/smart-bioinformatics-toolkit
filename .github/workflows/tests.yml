@@ -183,12 +183,35 @@ jobs:
             grep -n 'renderAssistantVisualization\|heatmap' "$RUNNER_TEMP/staging-assistant-visualizations.js" || true
             exit 1
           fi
-      - name: Record actual staging deployment
-        working-directory: web-platform
+      - name: Verify actual staging deployment SHA and traffic
         run: |
           echo "Requested GitHub commit: $GITHUB_SHA"
-          echo "Target Worker: smart-bioinformatics-toolkit-staging (env.staging)"
-          npx wrangler@4.170.0 deployments list --env staging
+          echo "Target Worker: smart-bioinformatics-toolkit-staging (staging only)"
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/smart-bioinformatics-toolkit-staging/deployments" \
+            --output "$RUNNER_TEMP/staging-deployments.json"
+          node - "$RUNNER_TEMP/staging-deployments.json" "$GITHUB_SHA" <<'NODE'
+          const fs = require("node:fs");
+          const payload = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          const expectedSha = process.argv[3];
+          if (payload.success !== true || !Array.isArray(payload.result?.deployments)) {
+            throw new Error("Cloudflare did not return a valid staging deployment list.");
+          }
+          const deployment = payload.result.deployments.find((item) =>
+            item.annotations?.["workers/message"] === "GitHub " + expectedSha
+          );
+          if (!deployment) {
+            throw new Error("The staging Worker has no deployment annotated with the requested GitHub SHA.");
+          }
+          const fullTraffic = deployment.versions?.filter((version) => version.percentage === 100) ?? [];
+          if (fullTraffic.length !== 1) {
+            throw new Error("The requested staging deployment is not serving 100% of traffic.");
+          }
+          console.log("PASS: staging deployment " + deployment.id);
+          console.log("PASS: GitHub SHA " + expectedSha);
+          console.log("PASS: Worker version " + fullTraffic[0].version_id + " receives 100% of traffic");
+          NODE
 
   staging-phylo-approval:
     name: Live staging phylogenetics approval-gate acceptance
