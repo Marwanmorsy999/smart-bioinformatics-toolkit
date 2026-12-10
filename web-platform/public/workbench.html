@@ -256,11 +256,13 @@
 
           <section id="wb-tab-datasets" class="wb-tabpanel" role="tabpanel" aria-labelledby="wb-tab-datasets-tab" hidden>
             <h3>Dataset registry</h3>
-            <p class="wb-note warn">Metadata only — no file bytes are stored here. A provider reference is not proof of durable storage.</p>
+            <p class="wb-note warn">The server registry stores metadata only. A browser-local FASTA copy is optional, requires explicit opt-in, and is never sent by this handoff.</p>
             <form id="wb-dataset-form" class="wb-form wb-inline-form">
               <label for="wb-ds-file">Choose local file to fill metadata (optional)</label>
               <input id="wb-ds-file" type="file" accept=".fasta,.fa,.fna,.ffn,.frn,.faa,.fastq,.fq,.gz,.sam,.bam,.vcf,.tsv,.csv,.gb,.gbk,.gbff,.txt">
-              <p id="wb-ds-file-status" class="wb-note" role="status" aria-live="polite">The file is read locally to calculate metadata only (up to 128 MiB for SHA-256); no file bytes are uploaded or stored.</p>
+              <p id="wb-ds-file-status" class="wb-note" role="status" aria-live="polite">The file is read locally to calculate metadata and SHA-256. Nothing is uploaded.</p>
+              <label class="wb-check-row" for="wb-ds-keep-local"><input id="wb-ds-keep-local" type="checkbox" disabled> Keep a local FASTA copy on this device for one-click reuse in 16S and phylogenetics. Stored only in this browser after registration; not uploaded.</label>
+              <p class="wb-note">Off by default. Available to a server-verified researcher session. Remove the local copy from the dataset row at any time.</p>
               <label for="wb-ds-filename">Filename</label>
               <input id="wb-ds-filename" type="text" required maxlength="200">
               <label for="wb-ds-size">Size (bytes)</label>
@@ -295,7 +297,7 @@
                 <thead><tr>
                   <th scope="col">Filename</th><th scope="col">Format</th><th scope="col">Size</th>
                   <th scope="col">SHA-256</th><th scope="col">Validation</th><th scope="col">Source</th>
-                  <th scope="col">Provider ref</th>
+                  <th scope="col">Provider ref</th><th scope="col">Local analysis</th>
                 </tr></thead>
                 <tbody id="wb-datasets-body"></tbody>
               </table>

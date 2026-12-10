@@ -13,8 +13,12 @@ import {
 import * as D from "./workbench-data.js";
 import { chooseDefaultDataset, chooseDefaultProject, buildAutomaticPlanQuestion } from "./autopilot-context.js?v=autopilot-context-20261210-2";
 import { describeLocalDatasetFile, datasetFormatFromFilename } from "./dataset-file-metadata.js?v=dataset-file-metadata-20261210-1";
+import { saveLocalDatasetCopy, hasLocalDatasetCopy, deleteLocalDatasetCopy } from "./local-dataset-handoff.js?v=local-dataset-handoff-20261210-1";
 
 const $ = (id) => document.getElementById(id);
+
+let wbSelectedDatasetFile = null;
+let wbDatasetsRenderGeneration = 0;
 
 const DEMO_ID = "proj_0000000000000000";
 const LOCAL_DEMO = Object.freeze({
@@ -666,6 +670,11 @@ function renderProject() {
   $("wb-edit-toggle").disabled = locked;
   $("wb-ds-register").disabled = locked;
   for (const id of ["wb-ds-filename", "wb-ds-size", "wb-ds-sha256", "wb-ds-format", "wb-ds-source", "wb-ds-validation", "wb-ds-provider-ref"]) $(id).disabled = locked;
+  const keepLocal = $("wb-ds-keep-local");
+  if (keepLocal) {
+    keepLocal.disabled = locked || state.accessMode !== "session";
+    if (state.accessMode !== "session") keepLocal.checked = false;
+  }
 
   const progress = $("wb-progress-list");
   progress.replaceChildren();
@@ -847,6 +856,8 @@ function placeAssistant() {
 // ------------------------------------------------------------------ datasets
 
 function renderDatasets() {
+  const generation = ++wbDatasetsRenderGeneration;
+  const projectId = state.currentProjectId;
   const body = $("wb-datasets-body");
   body.replaceChildren();
   const needle = state.datasetQuery.trim().toLowerCase();
@@ -858,13 +869,14 @@ function renderDatasets() {
   if (!datasets.length) {
     const row = el("tr");
     const cell = el("td", "", state.datasets.length ? "No datasets match this filter." : "No dataset metadata registered in this project.");
-    cell.colSpan = 7;
+    cell.colSpan = 8;
     row.append(cell);
     body.append(row);
     return;
   }
   for (const dataset of datasets) {
     const row = el("tr");
+    const localCell = el("td", "", "Not available");
     row.append(
       el("td", "", dataset.filename ?? "unnamed"),
       el("td", "", dataset.file_format ?? "unspecified"),
@@ -872,9 +884,43 @@ function renderDatasets() {
       el("td", "wb-mono", D.shortSha(dataset.sha256)),
       el("td", "", dataset.validation_state ?? dataset.validation ?? "unvalidated"),
       el("td", "", dataset.source ?? "not recorded"),
-      el("td", "", dataset.provider_history_ref ?? "none")
+      el("td", "", dataset.provider_history_ref ?? "none"),
+      localCell
     );
     body.append(row);
+    if (state.accessMode !== "session" || !projectId || dataset.file_format !== "fasta" || D.isSample(dataset)) continue;
+    localCell.textContent = "Checking local copy…";
+    hasLocalDatasetCopy({ projectId, dataset }).then((available) => {
+      if (generation !== wbDatasetsRenderGeneration || state.currentProjectId !== projectId || !localCell.isConnected) return;
+      localCell.replaceChildren();
+      if (!available) {
+        localCell.textContent = "No local copy";
+        return;
+      }
+      const params = new URLSearchParams({ project: projectId, dataset: dataset.id });
+      const sixteen = el("a", "wb-btn small", "Open in 16S");
+      sixteen.href = `16s.html?${params.toString()}`;
+      sixteen.setAttribute("data-local-dataset-handoff", "16s");
+      const phylo = el("a", "wb-btn small", "Open in phylogenetics");
+      phylo.href = `phylo.html?${params.toString()}`;
+      phylo.setAttribute("data-local-dataset-handoff", "phylogenetics");
+      const remove = el("button", "wb-btn small", "Remove local copy");
+      remove.type = "button";
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+        try {
+          await deleteLocalDatasetCopy({ projectId, datasetId: dataset.id });
+          setStatus(`Removed the browser-local copy of ${dataset.filename}. Server metadata and project history were not changed.`);
+          renderDatasets();
+        } catch (error) {
+          remove.disabled = false;
+          setStatus(`Could not remove the browser-local copy: ${error.message}`);
+        }
+      });
+      localCell.append(sixteen, document.createTextNode(" "), phylo, document.createTextNode(" "), remove);
+    }).catch(() => {
+      if (generation === wbDatasetsRenderGeneration && localCell.isConnected) localCell.textContent = "Local copy unavailable";
+    });
   }
 }
 
@@ -884,6 +930,7 @@ function wireDatasetFileMetadata() {
   if (!input) return;
   input.addEventListener("change", async () => {
     const file = input.files?.[0];
+    wbSelectedDatasetFile = file ?? null;
     if (!file) return;
     const generation = ++wbDatasetFileGeneration;
     $("wb-ds-filename").value = file.name;
@@ -920,12 +967,31 @@ async function registerDataset(event) {
   };
   const checked = D.validateDatasetCreate(payload);
   if (checked.error) { setStatus(checked.error); return; }
+  const keepLocalCopy = $("wb-ds-keep-local")?.checked === true;
+  const selectedFile = wbSelectedDatasetFile;
+  let handoffMessage = "No browser-local copy was kept; the server registry stores metadata only.";
   try {
     if (serverMode()) {
       const result = await api(`/api/workspace/projects/${encodeURIComponent(state.currentProjectId)}/datasets`, {
         method: "POST", body: payload
       });
-      if (!result) throw new Error("Dataset registration returned no response.");
+      if (!result?.dataset) throw new Error("Dataset registration returned no dataset record.");
+      if (keepLocalCopy) {
+        if (state.accessMode !== "session") {
+          handoffMessage = "The metadata was registered, but a browser-local copy requires a server-verified researcher session.";
+        } else {
+          try {
+            await saveLocalDatasetCopy({
+              projectId: state.currentProjectId,
+              dataset: result.dataset,
+              file: selectedFile
+            });
+            handoffMessage = "A verified FASTA copy is kept only in this browser. Use the dataset row to open it in 16S or phylogenetics; nothing was uploaded for this local copy.";
+          } catch (error) {
+            handoffMessage = `Metadata was registered, but the browser-local copy was not kept: ${error.message}`;
+          }
+        }
+      }
     } else {
       const updated = D.createLocalDataset(state.local, state.currentProjectId, payload);
       if (updated.error) throw new Error(updated.error);
@@ -933,10 +999,11 @@ async function registerDataset(event) {
       safeSetItem(D.LOCAL_KEY, JSON.stringify(state.local));
     }
     $("wb-dataset-form").reset();
+    wbSelectedDatasetFile = null;
     const fileStatus = $("wb-ds-file-status");
-    if (fileStatus) fileStatus.textContent = "Choose a local file to calculate metadata, or enter the fields manually. Nothing is uploaded by this registry.";
+    if (fileStatus) fileStatus.textContent = "Choose a local file to calculate metadata, or enter the fields manually. The server registry never receives file bytes.";
     await openProject(state.currentProjectId, { push: false });
-    setStatus("Dataset metadata registered. No file bytes were stored.");
+    setStatus(`Dataset metadata registered. ${handoffMessage}`);
   } catch (error) { setStatus(`Dataset registration failed: ${error.message}`); }
 }
 

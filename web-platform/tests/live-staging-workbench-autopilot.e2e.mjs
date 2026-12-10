@@ -9,7 +9,7 @@ if (BASE !== APPROVED) throw new Error("Refusing to run against anything except 
 const email = "sba-workbench-" + randomBytes(10).toString("hex") + "@example.com";
 const password = randomBytes(24).toString("base64url") + "Aa1!";
 const projectName = "Staging Workbench Autopilot " + randomBytes(4).toString("hex");
-const fasta = ">autopilot_test_record\nACGTACGTACGTACGTACGTACGTACGTACGT\n";
+const fasta = ">taxon_alpha\nACGTACGTACGTACGTACGTACGTACGTACGT\n>taxon_beta\nACGTACGTTCGTACGTACGTACGTACGTACGT\n>taxon_gamma\nACGTACGTACGTTCGTACGTACGTACGTACGT\n";
 const fileBytes = Buffer.from(fasta, "utf8");
 const expectedSha = createHash("sha256").update(fileBytes).digest("hex");
 
@@ -18,12 +18,14 @@ const context = await browser.newContext({ viewport: { width: 1440, height: 900 
 const page = await context.newPage();
 const datasetPosts = [];
 const prohibitedSubmissions = [];
+const rawSequencePosts = [];
 const pageErrors = [];
 page.on("pageerror", (error) => pageErrors.push(error.message));
 page.on("request", (request) => {
   if (request.method() !== "POST") return;
   let pathname = "";
   try { pathname = new URL(request.url()).pathname; } catch { return; }
+  if ((request.postData() || "").includes(fasta)) rawSequencePosts.push(pathname);
   if (pathname.startsWith("/api/workspace/projects/") && pathname.endsWith("/datasets")) {
     try { datasetPosts.push(request.postDataJSON()); } catch { datasetPosts.push(null); }
   }
@@ -102,6 +104,7 @@ try {
   assert.equal(await page.locator("#wb-ds-size").inputValue(), String(fileBytes.length));
   assert.equal(await page.locator("#wb-ds-format").inputValue(), "fasta");
   assert.equal(await page.locator("#wb-ds-validation").inputValue(), "unvalidated");
+  await page.locator("#wb-ds-keep-local").check();
   assert.equal(datasetPosts.length, 0, "Selecting a file must not register metadata automatically.");
   assert.deepEqual(prohibitedSubmissions, [], "Selecting a file must not upload bytes or launch a job.");
 
@@ -127,8 +130,46 @@ try {
   assert.equal(datasetPosts[0]?.file_format, "fasta");
   assert.equal(JSON.stringify(datasetPosts[0]).includes(fasta), false,
     "Dataset registration must not send file contents, only metadata.");
+  const registrationBody = await registrationResponse.json();
+  const registeredDataset = registrationBody.dataset;
+  assert.match(registeredDataset?.id ?? "", /^ds_[0-9a-f]{16}$/);
+  assert.match(registeredDataset?.project_id ?? "", /^proj_[0-9a-f]{16}$/);
+  assert.equal(registeredDataset.sha256, expectedSha);
+  await page.waitForSelector("#wb-datasets-body a[data-local-dataset-handoff='16s']", { timeout: 15000 });
+  const sixteenHref = await page.locator("#wb-datasets-body a[data-local-dataset-handoff='16s']").getAttribute("href");
+  const handoffUrl = new URL(sixteenHref, BASE);
+  assert.equal(handoffUrl.searchParams.get("project"), registeredDataset.project_id);
+  assert.equal(handoffUrl.searchParams.get("dataset"), registeredDataset.id);
   assert.deepEqual(prohibitedSubmissions, [], "Metadata registration must not launch scientific jobs.");
 
+  // Browser-local handoff must prefill 16S without sending sequence bytes or
+  // creating a request. The existing consent and submit controls remain untouched.
+  await page.goto(sixteenHref.startsWith("http") ? sixteenHref : new URL(sixteenHref, BASE).toString(), { waitUntil: "domcontentloaded" });
+  await page.waitForFunction((expected) => document.getElementById("fasta-text")?.value === expected, fasta, { timeout: 20000 });
+  assert.equal(await page.locator("#create-request").isEnabled(), true);
+  assert.match(await page.locator("#project-context").textContent(), /loaded from this browser/i);
+  assert.deepEqual(prohibitedSubmissions, [], "Loading a local dataset in 16S must not create or submit an NCBI request.");
+
+  // The same browser-local FASTA is reused in phylogenetics; this prepares a
+  // local proposal only. The explicit Galaxy consent checkbox remains unticked.
+  await page.goto(
+    `${BASE}/phylo.html?project=${encodeURIComponent(registeredDataset.project_id)}&dataset=${encodeURIComponent(registeredDataset.id)}`,
+    { waitUntil: "domcontentloaded" }
+  );
+  await page.waitForFunction((expected) => document.getElementById("phylo-fasta-text")?.value === expected, fasta, { timeout: 20000 });
+  await page.waitForFunction(() => document.getElementById("phylo-plan-view")?.hidden === false, null, { timeout: 20000 });
+  assert.equal(await page.locator("#phylo-approve-check").isChecked(), false);
+  assert.equal(await page.locator("#phylo-run").isEnabled(), false);
+  assert.deepEqual(prohibitedSubmissions, [], "Local phylogenetics planning must not submit a Galaxy workflow.");
+  assert.deepEqual(rawSequencePosts, [], "The FASTA bytes must never appear in any POST made during local reuse.");
+
+  // Return to Workbench before testing its one-click plan recommendation.
+  await page.goto(BASE + "/workbench.html", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction((name) => {
+    const project = document.getElementById("wb-project");
+    return project && !project.hidden && document.getElementById("wb-view-name")?.textContent === name;
+  }, projectName, { timeout: 30000 });
+  await page.click('.wb-tab[data-view="datasets"]');
   // The same project context should enable the one-click plan recommendation.
   // It calls the existing structured orchestration endpoint and must remain
   // an unsubmitted proposal; the prompt explicitly acknowledges metadata-only.
@@ -173,7 +214,15 @@ try {
     dataset_registration: {
       http_status: registrationResponse.status(),
       metadata_records: datasetPosts.length,
-      raw_file_bytes_sent: false
+      raw_file_bytes_sent: false,
+      browser_local_copy_opted_in: true,
+      sha256_reverified_on_restore: true
+    },
+    cross_tool_handoff: {
+      sixteen_prefilled: true,
+      phylogenetics_prefilled: true,
+      galaxy_approval_still_required: true,
+      raw_sequence_post_count: rawSequencePosts.length
     },
     auto_plan: {
       http_status: planResponse.status(),
