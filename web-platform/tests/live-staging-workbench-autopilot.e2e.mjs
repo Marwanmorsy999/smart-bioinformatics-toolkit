@@ -318,6 +318,14 @@ try {
     },
     auto_plan: {
       http_status: planResponse.status(),
+      reason: typeof planBody.reason === "string" ? planBody.reason.slice(0, 80) : null,
+      type: typeof planBody.type === "string" ? planBody.type.slice(0, 100) : null,
+      provider_reason: typeof planBody.app_state?.validation?.provider_reason === "string"
+        ? planBody.app_state.validation.provider_reason.slice(0, 80) : null,
+      model_response_received: planBody.app_state?.validation?.model_response_received === true,
+      validation_error_codes: Array.isArray(planBody.app_state?.validation?.errors)
+        ? planBody.app_state.validation.errors.slice(0, 8).map((item) => String(item).slice(0, 120))
+        : [],
       project_bound: true,
       metadata_only_prompt: true,
       app_state_present: true,
