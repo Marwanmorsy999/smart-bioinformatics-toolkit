@@ -187,11 +187,15 @@ jobs:
         run: |
           echo "Requested GitHub commit: $GITHUB_SHA"
           echo "Target Worker: smart-bioinformatics-toolkit-staging (staging only)"
-          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 \
-            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/smart-bioinformatics-toolkit-staging/deployments" \
-            --output "$RUNNER_TEMP/staging-deployments.json"
-          node - "$RUNNER_TEMP/staging-deployments.json" "$GITHUB_SHA" <<'NODE'
+          # The deployments API can briefly lag behind a successful Wrangler deploy.
+          # Poll the authoritative record before failing so propagation is not mistaken for
+          # a release failure. Use a wider page to avoid pagination hiding the new record.
+          for attempt in $(seq 1 8); do
+            curl --fail --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 \
+              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/smart-bioinformatics-toolkit-staging/deployments?per_page=100" \
+              --output "$RUNNER_TEMP/staging-deployments.json"
+            if node - "$RUNNER_TEMP/staging-deployments.json" "$GITHUB_SHA" <<'NODE'
           const fs = require("node:fs");
           const payload = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
           const expectedSha = process.argv[3];
@@ -202,7 +206,8 @@ jobs:
             item.annotations?.["workers/message"] === "GitHub " + expectedSha
           );
           if (!deployment) {
-            throw new Error("The staging Worker has no deployment annotated with the requested GitHub SHA.");
+            console.log("Deployment record has not propagated yet; polling Cloudflare again.");
+            process.exit(2);
           }
           const fullTraffic = deployment.versions?.filter((version) => version.percentage === 100) ?? [];
           if (fullTraffic.length !== 1) {
@@ -212,6 +217,16 @@ jobs:
           console.log("PASS: GitHub SHA " + expectedSha);
           console.log("PASS: Worker version " + fullTraffic[0].version_id + " receives 100% of traffic");
           NODE
+            then
+              exit 0
+            fi
+            if [ "$attempt" -lt 8 ]; then
+              echo "Cloudflare deployment metadata is still propagating (attempt $attempt/8)."
+              sleep 3
+            fi
+          done
+          echo "::error::The staging deployment SHA did not become visible in Cloudflare's deployment API after polling."
+          exit 1
 
   staging-phylo-approval:
     name: Live staging phylogenetics approval-gate acceptance
