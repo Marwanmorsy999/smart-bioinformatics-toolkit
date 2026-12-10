@@ -24,13 +24,14 @@ page.on("request", (request) => {
   if (request.method() !== "POST") return;
   let pathname = "";
   try { pathname = new URL(request.url()).pathname; } catch { return; }
-  if (/\\/api\\/workspace\\/projects\\/[^/]+\\/datasets\\/?$/.test(pathname)) {
+  if (pathname.startsWith("/api/workspace/projects/") && pathname.endsWith("/datasets")) {
     try { datasetPosts.push(request.postDataJSON()); } catch { datasetPosts.push(null); }
   }
   if (
-    /\\/api\\/providers\\/jobs\\/?$/.test(pathname)
-    || /\\/api\\/providers\\/galaxy\\/upload\\/?$/.test(pathname)
-    || /\\/api\\/ai\\/workflows\\/[^/]+\\/(run|resume|continue-stages|resume-stages)\\/?$/.test(pathname)
+    pathname === "/api/providers/jobs"
+    || pathname === "/api/providers/galaxy/upload"
+    || (pathname.startsWith("/api/ai/workflows/")
+      && ["/run", "/resume", "/continue-stages", "/resume-stages"].some((suffix) => pathname.endsWith(suffix)))
   ) prohibitedSubmissions.push(pathname);
 });
 
@@ -108,7 +109,9 @@ try {
   // body may include hashes/labels but must never contain FASTA content.
   const registerResponsePromise = page.waitForResponse((response) => {
     try {
-      return /\\/api\\/workspace\\/projects\\/[^/]+\\/datasets\\/?$/.test(new URL(response.url()).pathname)
+      const pathname = new URL(response.url()).pathname;
+      return pathname.startsWith("/api/workspace/projects/")
+        && pathname.endsWith("/datasets")
         && response.request().method() === "POST";
     } catch { return false; }
   }, { timeout: 30000 });
