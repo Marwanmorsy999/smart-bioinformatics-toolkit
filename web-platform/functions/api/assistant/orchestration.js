@@ -818,6 +818,9 @@ function coerceOrchestrationArrays(raw) {
         } else if (Object.hasOwn(source, "fact")) {
           source.note = source.fact;
           delete source.fact;
+        } else if (Object.hasOwn(source, "claim")) {
+          source.note = source.claim;
+          delete source.claim;
         }
       }
       return source;
