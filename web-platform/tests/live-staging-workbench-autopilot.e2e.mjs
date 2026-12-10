@@ -34,7 +34,8 @@ page.on("request", (request) => {
   let pathname = "";
   try { pathname = new URL(request.url()).pathname; } catch { return; }
   const postBody = request.postData() || "";
-  if (postBody.includes(fasta) || Object.values(microbiomeFiles).some((item) => postBody.includes(item.content))) rawSequencePosts.push(pathname);
+  const rawInputs = [fasta, ...Object.values(microbiomeFiles).map((item) => item.content)];
+  if (rawInputs.some((value) => postBody.includes(value) || postBody.includes(JSON.stringify(value).slice(1, -1)))) rawSequencePosts.push(pathname);
   if (pathname.startsWith("/api/workspace/projects/") && pathname.endsWith("/datasets")) {
     try { datasetPosts.push(request.postDataJSON()); } catch { datasetPosts.push(null); }
   }
@@ -213,7 +214,8 @@ try {
     assert.ok(payload, "Missing registered " + role + " metadata.");
     assert.equal(payload.sha256, microbiomeHashes[role]);
     assert.equal(payload.size_bytes, microbiomeBuffers[role].length);
-    assert.equal(JSON.stringify(payload).includes(microbiomeFiles[role].content), false);
+    assert.equal(JSON.stringify(payload).includes(JSON.stringify(microbiomeFiles[role].content).slice(1, -1)), false,
+      "Microbiome dataset registration must never contain the original file bytes.");
   }
   assert.equal(rawSequencePosts.length, 0, "No raw FASTA/FASTQ/metadata bytes may be sent in a metadata POST.");
 
