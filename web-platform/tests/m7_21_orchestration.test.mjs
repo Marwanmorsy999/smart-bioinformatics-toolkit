@@ -363,6 +363,43 @@ test("association wording takes precedence over score-based classification", () 
 
 // ---------------------------------------------------------- validation failures
 
+test("compatible structured data requirements and source aliases normalize without bypassing evidence allowlists", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const originalSubmitJob = double.submitJob.bind(double);
+  double.submitJob = async (...args) => {
+    const result = await originalSubmitJob(...args);
+    const output = result.output.structured;
+    output.proposed_steps[0].data_required = {
+      datasets: ["registered FASTA"],
+      formats: ["FASTA"]
+    };
+    output.sources_evidence = [
+      { id: PROJECT_A, description: "Project metadata returned by the owner-scoped context API." },
+      { id: "proj_foreign00000001", description: "Unowned project source must not be retained." }
+    ];
+    result.output.text = JSON.stringify(output);
+    return result;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+  assert.equal(response.status, 200);
+  assert.equal(json.available, true);
+  assert.equal(
+    json.generated.proposed_steps[0].data_required,
+    JSON.stringify({ datasets: ["registered FASTA"], formats: ["FASTA"] })
+  );
+  assert.deepEqual(json.generated.sources_evidence, [{
+    ref: PROJECT_A,
+    note: "Project metadata returned by the owner-scoped context API."
+  }]);
+  assert.deepEqual(json.app_state.validation.rejected_sources, [
+    { reason_code: "not_in_supplied_context" }
+  ]);
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
+
 test("unknown keys in a model response produce a typed validation_error", async () => {
   const fixture = await setup();
   const { response, json } = await reasonWith(fixture, { mode: "unknown_key" });

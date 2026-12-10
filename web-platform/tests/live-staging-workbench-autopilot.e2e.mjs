@@ -326,8 +326,9 @@ try {
       provider_error_code: planBody.app_state?.validation?.provider_error_code ?? null,
       provider_http_status: planBody.app_state?.validation?.provider_http_status ?? null,
       provider_response_received: planBody.app_state?.validation?.provider_response_received === true,
+      model_response_received: planBody.app_state?.validation?.model_response_received === true,
       validation_error_codes: Array.isArray(planBody.app_state?.validation?.errors)
-        ? planBody.app_state.validation.errors.slice(0, 8).map((item) => String(item).slice(0, 120))
+        ? planBody.app_state.validation.errors.slice(0, 20).map((item) => String(item).slice(0, 120))
         : [],
       project_bound: true,
       metadata_only_prompt: true,

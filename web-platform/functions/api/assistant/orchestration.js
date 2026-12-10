@@ -762,6 +762,15 @@ function coerceOrchestrationArrays(raw) {
     out.proposed_steps = out.proposed_steps.map((step) => {
       if (!step || typeof step !== "object" || Array.isArray(step)) return step;
       const s = { ...step };
+      // Some compatible routed models express data requirements as a
+      // structured JSON value instead of prose. Preserve the exact JSON
+      // content as model-authored text; the contract still enforces its
+      // length/type bound and it remains in the unverified generated section.
+      if (Object.hasOwn(s, "data_required") && s.data_required !== null
+          && typeof s.data_required === "object") {
+        try { s.data_required = JSON.stringify(s.data_required); }
+        catch { /* leave unrepresentable values untouched for strict rejection */ }
+      }
       for (const key of ["expected_outputs", "scientific_assumptions",
         "missing_prerequisites", "limitations"]) {
         if (Object.prototype.hasOwnProperty.call(s, key)) s[key] = toStringArray(s[key]);
@@ -778,7 +787,21 @@ function coerceOrchestrationArrays(raw) {
   if (Array.isArray(out.sources_evidence)) {
     out.sources_evidence = out.sources_evidence.map((item) => {
       if (!item || typeof item !== "object" || Array.isArray(item)) return item;
-      return { ...item };
+      const source = { ...item };
+      // 9Router models sometimes mirror context-source records with {id,
+      // description}. Normalize only those exact aliases into the response
+      // contract's {ref, note}; the assembler still rejects refs absent from
+      // the owner-scoped context allowlist. Conflicting/extra keys remain and
+      // are rejected by the strict validator.
+      if (!Object.hasOwn(source, "ref") && Object.hasOwn(source, "id")) {
+        source.ref = source.id;
+        delete source.id;
+      }
+      if (!Object.hasOwn(source, "note") && Object.hasOwn(source, "description")) {
+        source.note = source.description;
+        delete source.description;
+      }
+      return source;
     });
   }
   return out;
