@@ -91,6 +91,28 @@ test("reason: disabled path includes a conservative deterministic plan, not an A
   assert.equal(json.app_state.plan.steps.every((step) => step.executable === false), true);
 });
 
+test("reason: paid-authorized server mode permits orchestration without zero-cost attestation", async () => {
+  const fixture = await setup();
+  const env = {
+    ...fixture.env,
+    NINEROUTER_ENABLED: "true",
+    NINEROUTER_MODEL: "auto",
+    NINEROUTER_PAID_AUTHORIZED: "true",
+    NINEROUTER_ZERO_COST_VERIFIED: undefined,
+    NINEROUTER_ZERO_COST_POLICY: undefined
+  };
+  const { response, json, double } = await reasonWith(fixture, { env });
+
+  assert.equal(response.status, 200);
+  assert.equal(json.available, true);
+  assert.equal(json.generated.by, "model");
+  assert.equal(json.generated.test_double, true);
+  assert.equal(double.calls.length, 1, "the explicitly authorized mode must reach the injected offline adapter");
+  assert.equal(json.app_state.validation.model_response_received, true);
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
+
 // ---------------------------------------------------------- authorization
 
 test("reason: anonymous request is 401 and no model double is called", async () => {

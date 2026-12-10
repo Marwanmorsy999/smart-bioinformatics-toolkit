@@ -16,7 +16,9 @@ import {
 } from "../providers/_lib.js";
 import { OPERATIONS, redactDiagnosticText } from "../../../providers/common/contract.js";
 // Strict zero-cost routing gate; server-only env, never request data.
-import { zeroCostGate, ZERO_COST_REASON, ZERO_COST_MESSAGE } from "../../../providers/ninerouter/zero-cost.js";
+import {
+  inferenceAllowed, INFERENCE_BLOCKED_REASON, inferenceBlockedError, ZERO_COST_REASON
+} from "../../../providers/ninerouter/zero-cost.js";
 import {
   PROVIDER_ID, UNAVAILABLE_REASON, UNAVAILABLE_TYPE, UNAVAILABLE_NOTICE,
   ASSISTANT_SYSTEM_INSTRUCTION
@@ -79,10 +81,11 @@ export function classifyOrchestrationError(error) {
       message: "The provider did not respond in time. No response was generated."
     };
   }
-  if (code === ZERO_COST_REASON) {
+  if (code === ZERO_COST_REASON || code === INFERENCE_BLOCKED_REASON) {
+    const blocked = inferenceBlockedError();
     return {
-      reason: ZERO_COST_REASON, code: ZERO_COST_REASON, status: 503, auth_ok: null, type: UNAVAILABLE_TYPE,
-      message: ZERO_COST_MESSAGE
+      reason: code, code, status: 503, auth_ok: null, type: UNAVAILABLE_TYPE,
+      message: blocked.message
     };
   }
   if (code === "provider_unavailable" || code === "model_required" || code === UNAVAILABLE_REASON) {
@@ -187,8 +190,10 @@ export function createOrchestrationModelClient(env = {}, deps = {}) {
       enabled: flag && raw?.enabled === true,
       configured: raw?.configured === true,
       selected_model: safeString(raw?.selected_model, 200) || null,
-      // Strict zero-cost routing posture from server-only env. Honest status.
-      zero_cost: zeroCostGate(env)
+      // Match the provider adapter's server-only policy: either verified
+      // zero-cost routing OR explicit paid authorization permits inference.
+      // The model layer must not reject a mode the adapter itself supports.
+      inference: inferenceAllowed(env)
     };
   }
 
@@ -235,8 +240,12 @@ export function createOrchestrationModelClient(env = {}, deps = {}) {
     }
     // Strict zero-cost routing: model discovery is blocked before any network
     // call when not established. Honest `zero_cost_unverified`, no fallback.
-    if (!cfg.zero_cost.satisfied) {
-      return mark({ ...base, reason: ZERO_COST_REASON, detail: ZERO_COST_REASON });
+    if (!cfg.inference.satisfied) {
+      return mark({
+        ...base,
+        reason: cfg.inference.reason ?? INFERENCE_BLOCKED_REASON,
+        detail: "inference_not_authorized"
+      });
     }
     try {
       const list = await adapter.models({ fetch: env?.FETCH_IMPL, timeoutMs: timeoutMsFromEnv(env) });
@@ -268,11 +277,18 @@ export function createOrchestrationModelClient(env = {}, deps = {}) {
       return { ok: false, disabled: true, error, meta };
     }
 
-    // Strict zero-cost routing gate (central; server-only env). Blocked before
-    // any provider call. No paid fallback.
-    if (!cfg.zero_cost.satisfied) {
-      const error = unavailableError({ reason: ZERO_COST_REASON, code: ZERO_COST_REASON, message: ZERO_COST_MESSAGE });
-      await recordTelemetry({ ok: false, reason: ZERO_COST_REASON, model: null, accepted: 0, rejected: 0, usage: null });
+    // Match the adapter's inference authorization policy. Paid mode is still
+    // server-only and explicit; absence of both allowed modes fails closed.
+    if (!cfg.inference.satisfied) {
+      const blocked = inferenceBlockedError();
+      const error = unavailableError({
+        reason: INFERENCE_BLOCKED_REASON,
+        code: INFERENCE_BLOCKED_REASON,
+        message: blocked.message
+      });
+      await recordTelemetry({
+        ok: false, reason: INFERENCE_BLOCKED_REASON, model: null, accepted: 0, rejected: 0, usage: null
+      });
       return { ok: false, disabled: true, error, meta };
     }
 
