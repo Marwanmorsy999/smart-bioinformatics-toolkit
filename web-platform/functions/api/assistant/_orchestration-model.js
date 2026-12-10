@@ -40,6 +40,9 @@ const ORCHESTRATION_SYSTEM_INSTRUCTION = `${ASSISTANT_SYSTEM_INSTRUCTION}
 
 ORCHESTRATION OUTPUT (M7.21)
 - Return only the allowlisted structured fields requested by the JSON schema. No prose outside the JSON object.
+- Follow the exact field names and types in the example schema. In every proposed_steps item, data_required MUST be one string; do not use an object or array for it.
+- Every sources_evidence item MUST contain exactly two keys: ref (a string copied verbatim from an id in the supplied project/dataset/run context) and note (a short string). Do not use source, source_id, id, evidence, claim, fact, or description as field names.
+- status MUST be exactly proposed, incomplete, or blocked. Use incomplete when uncertain. It is descriptive only and never grants approval or readiness.
 - The supplied context comes from owner-scoped platform APIs and is metadata only, not a measurement. Do not infer values, statistics, accessions or results from it.
 - Every proposed step must use an advertised tool id and only declared parameters. If data is missing, say so; never invent a value.
 - A taxa-association question cannot be answered by sequence identification. Do not propose BLAST/taxonomy tools for it.

@@ -799,35 +799,34 @@ function coerceOrchestrationArrays(raw) {
     out.sources_evidence = out.sources_evidence.map((item) => {
       if (!item || typeof item !== "object" || Array.isArray(item)) return item;
       const source = { ...item };
-      // Routed models may echo source records as {id, description} or
-      // {source_id, fact}. Normalize only these exact aliases. assembleValidatedPlan
-      // still filters every normalized ref against the owner-scoped context.
+      // Routed models may echo evidence with a small set of common field
+      // aliases. Normalize only these known synonyms; the strict validator
+      // rejects everything else, and the assembler filters every ref against
+      // the owner-scoped context before anything is retained as evidence.
       if (!Object.hasOwn(source, "ref")) {
-        if (Object.hasOwn(source, "id")) {
-          source.ref = source.id;
-          delete source.id;
-        } else if (Object.hasOwn(source, "source_id")) {
-          source.ref = source.source_id;
-          delete source.source_id;
+        const alias = ["id", "source_id", "source"].find((key) => Object.hasOwn(source, key));
+        if (alias) {
+          const candidate = source[alias];
+          if (typeof candidate === "string") source.ref = candidate;
+          else if (alias === "source" && isPlainObject(candidate)) {
+            const nestedRef = candidate.ref ?? candidate.id ?? candidate.source_id;
+            if (typeof nestedRef === "string") source.ref = nestedRef;
+          } else {
+            source.ref = candidate;
+          }
+          delete source[alias];
         }
       }
-      if (!Object.hasOwn(source, "ref") && typeof source.source === "string") {
-        source.ref = source.source;
-        delete source.source;
-      }
       if (!Object.hasOwn(source, "note")) {
-        if (Object.hasOwn(source, "description")) {
-          source.note = source.description;
-          delete source.description;
-        } else if (Object.hasOwn(source, "fact")) {
-          source.note = source.fact;
-          delete source.fact;
-        } else if (Object.hasOwn(source, "claim")) {
-          source.note = source.claim;
-          delete source.claim;
-        } else if (typeof source.evidence === "string") {
-          source.note = source.evidence;
-          delete source.evidence;
+        const alias = ["description", "fact", "claim", "evidence"].find((key) => Object.hasOwn(source, key));
+        if (alias) {
+          const candidate = source[alias];
+          if (typeof candidate === "string") source.note = candidate;
+          else if (candidate !== null && typeof candidate === "object") {
+            try { source.note = JSON.stringify(candidate); }
+            catch { source.note = candidate; }
+          } else source.note = candidate;
+          delete source[alias];
         }
       }
       return source;

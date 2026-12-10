@@ -459,15 +459,15 @@ test("claim alias normalizes to an evidence note and unowned refs remain exclude
   assert.equal(json.app_state.execution.requires_approval, true);
 });
 
-test("source/evidence aliases normalize while retaining owner-scoped evidence filtering", async () => {
+test("source/evidence alias is normalized and source identifiers remain context-gated", async () => {
   const fixture = await setup();
   const double = createModelDouble();
   const originalSubmitJob = double.submitJob.bind(double);
   double.submitJob = async (...args) => {
     const result = await originalSubmitJob(...args);
     result.output.structured.sources_evidence = [
-      { source: PROJECT_A, evidence: "The owned project was returned by the context API." },
-      { source: "proj_foreign00000001", evidence: "A model-supplied foreign reference must not survive." }
+      { source: { id: PROJECT_A }, evidence: "The context API supplied this project record." },
+      { source: { id: "proj_foreign00000001" }, evidence: "Unowned reference must not survive." }
     ];
     result.output.text = JSON.stringify(result.output.structured);
     return result;
@@ -478,11 +478,13 @@ test("source/evidence aliases normalize while retaining owner-scoped evidence fi
   assert.equal(json.available, true);
   assert.deepEqual(json.generated.sources_evidence, [{
     ref: PROJECT_A,
-    note: "The owned project was returned by the context API."
+    note: "The context API supplied this project record."
   }]);
   assert.deepEqual(json.app_state.validation.rejected_sources, [
     { reason_code: "not_in_supplied_context" }
   ]);
+  assert.match(double.calls[0].request.system, /data_required MUST be one string/);
+  assert.match(double.calls[0].request.system, /sources_evidence item MUST contain exactly two keys/);
   assert.equal(json.app_state.execution.submitted, false);
   assert.equal(json.app_state.execution.requires_approval, true);
 });
