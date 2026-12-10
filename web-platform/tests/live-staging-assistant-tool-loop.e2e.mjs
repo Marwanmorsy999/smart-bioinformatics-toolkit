@@ -233,7 +233,7 @@ try {
   // Entry IDs are sourced from the Worker result card, which is built from
   // genuine integrated entries in the owner-authorized stored annotation.
   // Do not make this workflow depend on the model repeating an ID in prose.
-  const domainAccession = retrieval.tool_detail.match(/\\bIPR\\d{6,8}\\b/i)?.[0] ?? null;
+  const domainAccession = retrieval.tool_detail.match(/\bIPR\d{6,8}\b/i)?.[0] ?? null;
   assert.ok(domainAccession,
     "The Worker result card must expose an actual integrated InterPro entry accession for inspection.");
   const domainPrompt = "Inspect the stored protein domain feature " + domainAccession

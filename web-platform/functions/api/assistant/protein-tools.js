@@ -33,7 +33,7 @@ export function getIntegratedEntryAccessions(result) {
   const accessions = proteins.flatMap((protein) =>
     Array.isArray(protein?.annotation?.entries) ? protein.annotation.entries : []
   ).map((entry) => typeof entry?.accession === "string" ? entry.accession.trim().toUpperCase() : "")
-    .filter((accession) => /^IPR\\d{6,8}$/.test(accession));
+    .filter((accession) => /^IPR\d{6,8}$/.test(accession));
   return [...new Set(accessions)].sort().slice(0, 8);
 }
 

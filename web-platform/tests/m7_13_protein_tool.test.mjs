@@ -153,7 +153,7 @@ test("protein.get_result and protein.get_domain_details read only owner-authoriz
   assert.equal(result.provenance.basis, "stored_protein_run");
   assert.equal(result.output.result.route_label, "precomputed_reference_annotation");
   const integratedEntries = result.output.result.proteins.flatMap((protein) => protein.annotation?.entries ?? []);
-  const genuineEntryAccession = integratedEntries.find((entry) => /^IPR\\d{6,8}$/.test(entry?.accession ?? ""))?.accession;
+  const genuineEntryAccession = integratedEntries.find((entry) => /^IPR\d{6,8}$/.test(entry?.accession ?? ""))?.accession;
   assert.ok(genuineEntryAccession, "The stored fixture must expose a genuine integrated InterPro entry.");
   assert.match(result.result_card.summary, new RegExp(genuineEntryAccession),
     "The result card should expose the returned integrated entry accession without model paraphrase.");
