@@ -13,7 +13,7 @@ import {
 import * as D from "./workbench-data.js";
 import { chooseDefaultDataset, chooseDefaultProject, buildAutomaticPlanQuestion } from "./autopilot-context.js?v=autopilot-context-20261210-2";
 import { describeLocalDatasetFile, datasetFormatFromFilename } from "./dataset-file-metadata.js?v=dataset-file-metadata-20261210-1";
-import { saveLocalDatasetCopy, hasLocalDatasetCopy, deleteLocalDatasetCopy } from "./local-dataset-handoff.js?v=local-dataset-handoff-20261210-1";
+import { saveLocalDatasetCopy, hasLocalDatasetCopy, deleteLocalDatasetCopy, saveLocalDatasetBundle, hasLocalDatasetBundle, deleteLocalDatasetBundle } from "./local-dataset-handoff.js?v=local-dataset-handoff-20261210-2";
 
 const $ = (id) => document.getElementById(id);
 
@@ -675,6 +675,17 @@ function renderProject() {
     keepLocal.disabled = locked || state.accessMode !== "session";
     if (state.accessMode !== "session") keepLocal.checked = false;
   }
+  const bundleRegister = $("wb-mb-register-bundle");
+  if (bundleRegister) bundleRegister.disabled = locked || state.accessMode !== "session";
+  for (const id of ["wb-mb-reads", "wb-mb-barcodes", "wb-mb-metadata"]) {
+    const input = $(id);
+    if (input) input.disabled = locked || state.accessMode !== "session";
+  }
+  const keepBundleLocal = $("wb-mb-keep-local");
+  if (keepBundleLocal) {
+    keepBundleLocal.disabled = locked || state.accessMode !== "session";
+    if (state.accessMode !== "session") keepBundleLocal.checked = false;
+  }
 
   const progress = $("wb-progress-list");
   progress.replaceChildren();
@@ -872,11 +883,12 @@ function renderDatasets() {
     cell.colSpan = 8;
     row.append(cell);
     body.append(row);
+    renderLocalMicrobiomeBundle(generation, projectId);
     return;
   }
   for (const dataset of datasets) {
     const row = el("tr");
-    const localCell = el("td", "", "Not available");
+    const localCell = el("td", "", "—");
     row.append(
       el("td", "", dataset.filename ?? "unnamed"),
       el("td", "", dataset.file_format ?? "unspecified"),
@@ -922,6 +934,44 @@ function renderDatasets() {
       if (generation === wbDatasetsRenderGeneration && localCell.isConnected) localCell.textContent = "Local copy unavailable";
     });
   }
+  renderLocalMicrobiomeBundle(generation, projectId);
+}
+
+function renderLocalMicrobiomeBundle(generation, projectId) {
+  const host = $("wb-local-bundles");
+  if (!host) return;
+  host.replaceChildren();
+  host.hidden = true;
+  if (state.accessMode !== "session" || !projectId || state.isDemoProject) return;
+  hasLocalDatasetBundle({ projectId, datasets: state.datasets }).then((manifest) => {
+    if (!manifest || generation !== wbDatasetsRenderGeneration || state.currentProjectId !== projectId) return;
+    const title = el("h4", "", "Verified microbiome input bundle");
+    const note = el("p", "wb-note", "Three registered inputs are stored only in this browser and match the current project metadata. Opening Microbiome restores and rechecks all three SHA-256 values; no analysis is submitted.");
+    const ids = Object.fromEntries(Object.entries(manifest.files).map(([role, ref]) => [role, ref.datasetId]));
+    const params = new URLSearchParams({
+      project: projectId, reads: ids.reads, barcodes: ids.barcodes, metadata: ids.metadata
+    });
+    const open = el("a", "wb-btn primary", "Open Microbiome with saved inputs");
+    open.href = `microbiome.html?${params.toString()}`;
+    open.setAttribute("data-local-dataset-handoff", "microbiome");
+    const remove = el("button", "wb-btn", "Remove local bundle");
+    remove.type = "button";
+    remove.addEventListener("click", async () => {
+      remove.disabled = true;
+      try {
+        await deleteLocalDatasetBundle({ projectId });
+        setStatus("Removed the browser-local microbiome bundle. Project metadata and analysis history were not changed.");
+        renderDatasets();
+      } catch (error) {
+        remove.disabled = false;
+        setStatus(`Could not remove the local microbiome bundle: ${error.message}`);
+      }
+    });
+    host.append(title, note, open, document.createTextNode(" "), remove);
+    host.hidden = false;
+  }).catch(() => {
+    if (generation === wbDatasetsRenderGeneration) host.hidden = true;
+  });
 }
 
 let wbDatasetFileGeneration = 0;
@@ -950,6 +1000,73 @@ function wireDatasetFileMetadata() {
       if (note) note.textContent = `${error.message} Filename, size and format were filled where available; no file bytes were uploaded.`;
     }
   });
+}
+
+async function registerMicrobiomeBundle(event) {
+  event.preventDefault();
+  if (!state.currentProjectId || state.isDemoProject) {
+    setStatus("Open an editable project before registering a microbiome bundle.");
+    return;
+  }
+  if (state.accessMode !== "session" || !serverMode()) {
+    setStatus("Sign in to a server-verified researcher account before registering project microbiome inputs.");
+    return;
+  }
+  const roles = [
+    { role: "reads", id: "wb-mb-reads", formats: ["fastq", "fastq.gz"] },
+    { role: "barcodes", id: "wb-mb-barcodes", formats: ["fastq", "fastq.gz"] },
+    { role: "metadata", id: "wb-mb-metadata", formats: ["tsv", "tab", "txt"] }
+  ];
+  const selected = {};
+  const button = $("wb-mb-register-bundle");
+  const note = $("wb-mb-bundle-status");
+  button.disabled = true;
+  let registeredCount = 0;
+  try {
+    for (const item of roles) {
+      const file = $(item.id).files?.[0];
+      if (!file) throw new Error(`Choose the ${item.role} file.`);
+      const description = await describeLocalDatasetFile(file);
+      if (!item.formats.includes(description.file_format)) {
+        throw new Error(`${item.role} must be ${item.formats.join(" or ")}; ${file.name} was detected as ${description.file_format}.`);
+      }
+      selected[item.role] = { file, description };
+    }
+    if (note) note.textContent = "Registering three checksum/filename/size records. No file bytes are sent to the project registry.";
+    const registered = {};
+    for (const item of roles) {
+      const { file, description } = selected[item.role];
+      const payload = {
+        filename: description.filename, size_bytes: description.size_bytes,
+        sha256: description.sha256, mime: file.type || "application/octet-stream",
+        file_format: description.file_format, source: "workbench-microbiome-bundle",
+        validation_state: "unvalidated"
+      };
+      const result = await api(`/api/workspace/projects/${encodeURIComponent(state.currentProjectId)}/datasets`, {
+        method: "POST", body: payload
+      });
+      if (!result?.dataset?.id) throw new Error(`The ${item.role} metadata record was not returned by the server.`);
+      registered[item.role] = { dataset: result.dataset, file };
+      registeredCount += 1;
+    }
+    let localMessage = "Metadata registered only; no browser-local file copy was kept.";
+    if ($("wb-mb-keep-local")?.checked === true) {
+      await saveLocalDatasetBundle({ projectId: state.currentProjectId, files: registered });
+      localMessage = "The three original files are now stored only in this browser. The dataset panel includes a one-click Microbiome link; opening it rechecks ownership and all three SHA-256 values.";
+    }
+    $("wb-microbiome-bundle-form").reset();
+    if (note) note.textContent = "Choose one reads FASTQ, one barcode FASTQ and one metadata TSV/TXT. Local caching is optional and off by default.";
+    const projectId = state.currentProjectId;
+    await openProject(projectId, { push: false });
+    setStatus(`Microbiome bundle registered (3/3 metadata records). ${localMessage} Review and approval are still required before execution.`);
+  } catch (error) {
+    if (note) note.textContent = error.message;
+    setStatus(registeredCount
+      ? `Microbiome bundle registration stopped after ${registeredCount}/3 metadata records. No workflow was submitted. ${error.message}`
+      : `Microbiome bundle was not registered. ${error.message}`);
+  } finally {
+    button.disabled = state.isDemoProject || state.accessMode !== "session";
+  }
 }
 
 async function registerDataset(event) {
@@ -1940,6 +2057,7 @@ function wireControls() {
   $("wb-dataset-search").addEventListener("input", (event) => { state.datasetQuery = event.target.value; renderDatasets(); });
   wireDatasetFileMetadata();
   $("wb-dataset-form").addEventListener("submit", registerDataset);
+  $("wb-microbiome-bundle-form").addEventListener("submit", registerMicrobiomeBundle);
   $("wb-recovery-load").addEventListener("click", () => loadRecovery().catch((error) => setStatus(`Recovery failed: ${error.message}`)));
   $("wb-plan-inspect").addEventListener("click", () => inspectPlan().catch((error) => setStatus(`Plan inspection failed: ${error.message}`)));
   $("wb-results-open").addEventListener("click", openResultFromInput);
