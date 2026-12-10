@@ -459,6 +459,44 @@ test("claim alias normalizes to an evidence note and unowned refs remain exclude
   assert.equal(json.app_state.execution.requires_approval, true);
 });
 
+test("structured top-level list values are preserved and a single object evidence record is normalized", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const originalSubmitJob = double.submitJob.bind(double);
+  double.submitJob = async (...args) => {
+    const result = await originalSubmitJob(...args);
+    const output = result.output.structured;
+    output.dataset_observations = { project: "Registered project metadata", status: "draft" };
+    output.required_inputs = { fasta: "A genuine owned FASTA input" };
+    output.expected_outputs = { profile: "Descriptive sequence statistics" };
+    output.sources_evidence = {
+      source: { id: PROJECT_A },
+      evidence: "The project record came from the owner-scoped context API."
+    };
+    result.output.text = JSON.stringify(output);
+    return result;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+  assert.equal(response.status, 200);
+  assert.equal(json.available, true);
+  assert.deepEqual(json.generated.dataset_observations, [
+    JSON.stringify({ project: "Registered project metadata", status: "draft" })
+  ]);
+  assert.deepEqual(json.generated.required_inputs, [
+    JSON.stringify({ fasta: "A genuine owned FASTA input" })
+  ]);
+  assert.deepEqual(json.generated.expected_outputs, [
+    JSON.stringify({ profile: "Descriptive sequence statistics" })
+  ]);
+  assert.deepEqual(json.generated.sources_evidence, [{
+    ref: PROJECT_A,
+    note: "The project record came from the owner-scoped context API."
+  }]);
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
+
 test("source/evidence alias is normalized and source identifiers remain context-gated", async () => {
   const fixture = await setup();
   const double = createModelDouble();

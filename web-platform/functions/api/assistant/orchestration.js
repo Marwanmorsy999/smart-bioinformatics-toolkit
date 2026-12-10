@@ -731,7 +731,14 @@ function toStringArray(value) {
   if (Array.isArray(value)) return value;
   if (typeof value === "string" && value.trim()) return [value.trim()];
   if (value === null || value === undefined) return [];
-  return value; // leave other types for strict validation to reject
+  if (typeof value === "object") {
+    // A routed model may place a structured observation/input/output object
+    // where the contract requests an array of strings. Preserve the complete
+    // model-authored value as JSON text; do not extract, summarize or invent.
+    try { return [JSON.stringify(value)]; }
+    catch { return value; }
+  }
+  return value; // unsupported primitives still fail strict validation
 }
 
 function coerceOrchestrationArrays(raw) {
@@ -793,6 +800,16 @@ function coerceOrchestrationArrays(raw) {
       out.status = "incomplete";
     } else {
       out.status = status;
+    }
+  }
+  // A single evidence record may be returned as an object instead of a
+  // one-element array. Wrap only recognizable records; unknown object shapes
+  // remain invalid and are rejected by the strict contract.
+  if (out.sources_evidence && typeof out.sources_evidence === "object"
+      && !Array.isArray(out.sources_evidence)) {
+    const candidate = out.sources_evidence;
+    if (["ref", "id", "source_id", "source"].some((key) => Object.hasOwn(candidate, key))) {
+      out.sources_evidence = [candidate];
     }
   }
   if (Array.isArray(out.sources_evidence)) {
