@@ -12,6 +12,13 @@ const projectName = "Staging Workbench Autopilot " + randomBytes(4).toString("he
 const fasta = ">taxon_alpha\nACGTACGTACGTACGTACGTACGTACGTACGT\n>taxon_beta\nACGTACGTTCGTACGTACGTACGTACGTACGT\n>taxon_gamma\nACGTACGTACGTTCGTACGTACGTACGTACGT\n";
 const fileBytes = Buffer.from(fasta, "utf8");
 const expectedSha = createHash("sha256").update(fileBytes).digest("hex");
+const microbiomeFiles = {
+  reads: { name: "project-reads.fastq", mimeType: "text/plain", content: "@read1\nACGTACGT\n+\nIIIIIIII\n" },
+  barcodes: { name: "project-barcodes.fastq", mimeType: "text/plain", content: "@barcode1\nACGT\n+\nIIII\n" },
+  metadata: { name: "project-sample-metadata.tsv", mimeType: "text/tab-separated-values", content: "sample-id\tbarcode-sequence\tbody-site\nsample-1\tACGT\tgut\n" }
+};
+const microbiomeBuffers = Object.fromEntries(Object.entries(microbiomeFiles).map(([role, item]) => [role, Buffer.from(item.content, "utf8")]));
+const microbiomeHashes = Object.fromEntries(Object.entries(microbiomeBuffers).map(([role, buffer]) => [role, createHash("sha256").update(buffer).digest("hex")]));
 
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -20,15 +27,18 @@ const datasetPosts = [];
 const prohibitedSubmissions = [];
 const rawSequencePosts = [];
 const pageErrors = [];
+const microbiomeWorkflowSubmissions = [];
 page.on("pageerror", (error) => pageErrors.push(error.message));
 page.on("request", (request) => {
   if (request.method() !== "POST") return;
   let pathname = "";
   try { pathname = new URL(request.url()).pathname; } catch { return; }
-  if ((request.postData() || "").includes(fasta)) rawSequencePosts.push(pathname);
+  const postBody = request.postData() || "";
+  if (postBody.includes(fasta) || Object.values(microbiomeFiles).some((item) => postBody.includes(item.content))) rawSequencePosts.push(pathname);
   if (pathname.startsWith("/api/workspace/projects/") && pathname.endsWith("/datasets")) {
     try { datasetPosts.push(request.postDataJSON()); } catch { datasetPosts.push(null); }
   }
+  if (pathname.startsWith("/api/ai/workflows/microbiome/") && ["/consent", "/run", "/advance", "/retry"].some((suffix) => pathname.endsWith(suffix))) microbiomeWorkflowSubmissions.push(pathname);
   if (
     pathname === "/api/providers/jobs"
     || pathname === "/api/providers/galaxy/upload"
@@ -170,6 +180,66 @@ try {
     return project && !project.hidden && document.getElementById("wb-view-name")?.textContent === name;
   }, projectName, { timeout: 30000 });
   await page.click('.wb-tab[data-view="datasets"]');
+  // Register the three multiplexed microbiome inputs as metadata, optionally
+  // retain their bytes in this browser, then restore them into the existing
+  // Microbiome page. Restoration must not call plan, consent, run or Galaxy.
+  const registeredBeforeBundle = datasetPosts.length;
+  await page.locator("#wb-microbiome-bundle-details").evaluate((element) => { element.open = true; });
+  await page.locator("#wb-mb-reads").setInputFiles({
+    name: microbiomeFiles.reads.name, mimeType: microbiomeFiles.reads.mimeType, buffer: microbiomeBuffers.reads
+  });
+  await page.locator("#wb-mb-barcodes").setInputFiles({
+    name: microbiomeFiles.barcodes.name, mimeType: microbiomeFiles.barcodes.mimeType, buffer: microbiomeBuffers.barcodes
+  });
+  await page.locator("#wb-mb-metadata").setInputFiles({
+    name: microbiomeFiles.metadata.name, mimeType: microbiomeFiles.metadata.mimeType, buffer: microbiomeBuffers.metadata
+  });
+  await page.locator("#wb-mb-keep-local").check();
+  await page.click("#wb-mb-register-bundle");
+  await page.waitForSelector('#wb-local-bundles a[data-local-dataset-handoff="microbiome"]', { timeout: 30000 });
+  const microbiomeHref = await page.locator('#wb-local-bundles a[data-local-dataset-handoff="microbiome"]').getAttribute("href");
+  const microbiomeUrl = new URL(microbiomeHref, BASE);
+  assert.equal(microbiomeUrl.searchParams.get("project"), registeredDataset.project_id);
+  for (const role of ["reads", "barcodes", "metadata"]) {
+    assert.match(microbiomeUrl.searchParams.get(role) ?? "", /^ds_[0-9a-f]{16}$/);
+  }
+  assert.equal(datasetPosts.length, registeredBeforeBundle + 3, "A microbiome bundle must register exactly three metadata records.");
+  const bundlePosts = datasetPosts.slice(registeredBeforeBundle);
+  assert.deepEqual(bundlePosts.map((item) => item.filename), [
+    microbiomeFiles.reads.name, microbiomeFiles.barcodes.name, microbiomeFiles.metadata.name
+  ]);
+  for (const role of ["reads", "barcodes", "metadata"]) {
+    const payload = bundlePosts.find((item) => item.filename === microbiomeFiles[role].name);
+    assert.ok(payload, "Missing registered " + role + " metadata.");
+    assert.equal(payload.sha256, microbiomeHashes[role]);
+    assert.equal(payload.size_bytes, microbiomeBuffers[role].length);
+    assert.equal(JSON.stringify(payload).includes(microbiomeFiles[role].content), false);
+  }
+  assert.equal(rawSequencePosts.length, 0, "No raw FASTA/FASTQ/metadata bytes may be sent in a metadata POST.");
+
+  await page.goto(new URL(microbiomeHref, BASE).toString(), { waitUntil: "domcontentloaded" });
+  for (const [role, inputId] of [["reads", "mb-reads"], ["barcodes", "mb-barcodes"], ["metadata", "mb-metadata"]]) {
+    await page.waitForFunction(({ inputId, filename }) => {
+      const file = document.getElementById(inputId)?.files?.[0];
+      return file && file.name === filename;
+    }, { inputId, filename: microbiomeFiles[role].name }, { timeout: 20000 });
+    const restoredText = await page.locator("#" + inputId).evaluate((input) => input.files[0].text());
+    assert.equal(restoredText, microbiomeFiles[role].content, role + " bytes must be restored exactly.");
+  }
+  assert.match(await page.locator("#mb-local-bundle-status").textContent(), /all three files passed SHA-256 checks/i);
+  assert.equal(await page.locator("#mb-plan").isHidden(), true, "Restoring files must not submit or display a plan.");
+  assert.equal(await page.locator("#mb-approve-button").isEnabled(), false, "Restoring files must not approve a run.");
+  assert.deepEqual(microbiomeWorkflowSubmissions, [], "Restoring a microbiome bundle must not submit consent or a run.");
+  assert.deepEqual(prohibitedSubmissions, [], "Restoring a microbiome bundle must not upload to a provider.");
+
+  // Return to Workbench before the metadata-only assistant plan check below.
+  await page.goto(BASE + "/workbench.html", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction((name) => {
+    const project = document.getElementById("wb-project");
+    return project && !project.hidden && document.getElementById("wb-view-name")?.textContent === name;
+  }, projectName, { timeout: 30000 });
+  await page.click('.wb-tab[data-view="datasets"]');
+
   // The same project context should enable the one-click plan recommendation.
   // It calls the existing structured orchestration endpoint and must remain
   // an unsubmitted proposal; the prompt explicitly acknowledges metadata-only.
@@ -223,6 +293,14 @@ try {
       phylogenetics_prefilled: true,
       galaxy_approval_still_required: true,
       raw_sequence_post_count: rawSequencePosts.length
+    },
+    microbiome_bundle: {
+      metadata_records_registered: 3,
+      reads_fastq_restored: true,
+      barcode_fastq_restored: true,
+      metadata_tsv_restored: true,
+      sha256_verified_for_all_files: true,
+      consent_or_run_submitted: microbiomeWorkflowSubmissions.length > 0
     },
     auto_plan: {
       http_status: planResponse.status(),
