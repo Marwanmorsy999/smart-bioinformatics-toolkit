@@ -766,10 +766,17 @@ function renderIdentityNote() {
 
 function clearStateForScopeChange() {
   state.scopeGeneration += 1;
+  // Clear prior account-owned references before rendering the next identity.
+  // The remembered project remains in its account-specific scope bucket and
+  // is revalidated against the next server-owned project list.
   state.projectId = null;
   state.context = null;
-  if (dom.picker) dom.picker.value = "";
+  state.projects = [];
+  if (dom.picker) dom.picker.replaceChildren(option("", "Loading projects…"));
   if (dom.planDataset) dom.planDataset.replaceChildren(option("", "No dataset selected"));
+  if (dom.name) dom.name.textContent = "No project selected";
+  if (dom.description) dom.description.textContent = "Loading your account-scoped project context…";
+  if (dom.meta) dom.meta.textContent = "Access: rechecking verified account";
   state.conversations = [];
   state.activeId = null;
   state.renamingId = null;

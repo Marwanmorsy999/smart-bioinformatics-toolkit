@@ -91,3 +91,20 @@ test("automatic plan prompt never includes dataset names or sequence contents", 
   assert.equal(prompt.includes("patient_sequence_secret.fasta"), false);
   assert.equal(prompt.includes("ACGT"), false);
 });
+
+
+test("projects belonging only to archived studies are never silently selected", () => {
+  const projects = [
+    project("proj_aaaaaaaaaaaaaaaa", "archived"),
+    project("proj_bbbbbbbbbbbbbbbb", "archived")
+  ];
+  assert.equal(chooseDefaultProject(projects), null);
+});
+
+test("malformed project ids cannot become automatic selections", () => {
+  const projects = [
+    project("proj_not-a-public-id", "active"),
+    project("proj_aaaaaaaaaaaaaaaa", "archived")
+  ];
+  assert.equal(chooseDefaultProject(projects), null);
+});
