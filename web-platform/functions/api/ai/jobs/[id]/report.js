@@ -43,16 +43,22 @@ export async function handleJobReport(request, env) {
   const provenance = JSON.parse(job.provenance_json ?? "null");
   const validation = JSON.parse(job.validation_json ?? "null");
   const result = JSON.parse(job.result_json ?? "null");
+  const isBlastJob = job.tool_id === "ncbi.blastn";
   const report = {
-    report_type: "M7.3 Phylogenetics Galaxy workflow (job-derived)",
+    report_type: isBlastJob ? "NCBI BLASTN sequence similarity report" : "M7.3 Phylogenetics Galaxy workflow (job-derived)",
     job: { job_id: job.public_id, step_id: job.step_id, status: job.status, tool_id: job.tool_id,
       backend: job.backend, execution_mode: job.execution_mode, started_at: job.started_at, finished_at: job.finished_at },
     params: JSON.parse(job.params_json ?? "{}"),
     provenance, validation,
+    result: isBlastJob ? result : null,
     outputs: artifacts.map((a) => ({ name: a.name, kind: a.kind, sha256: a.sha256, bytes: a.bytes, storage_ref: a.storage_ref })),
     references: references.map((r) => ({ key: r.key, title: r.title, url: r.url, license: r.license, verified: r.verified })),
     audit: related.map((e) => ({ action: e.action, actor: e.actor, target: e.target, timestamp: e.timestamp })),
-    limitations: [
+    limitations: isBlastJob ? [
+      "This report is generated from the persisted NCBI JSON2 result and owner-bound retrieval provenance.",
+      "Sequence similarity is not definitive species identification.",
+      "Research use only; not a clinical or diagnostic result."
+    ] : [
       "This report is generated from persisted job records; it is not a caller-supplied narrative.",
       "Progressive alignment and distance/ML tree inference are hypotheses, not proof of ancestry.",
       "Research use only; not a clinical or diagnostic result."

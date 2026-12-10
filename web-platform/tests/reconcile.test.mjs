@@ -64,7 +64,8 @@ function createD1() {
       inputs_json TEXT NOT NULL, consent_json TEXT NOT NULL, backend TEXT NOT NULL,
       agent_id TEXT, attempts INTEGER NOT NULL DEFAULT 0, timeout_s INTEGER,
       execution_mode TEXT NOT NULL DEFAULT 'real', created_at TEXT NOT NULL,
-      started_at TEXT, finished_at TEXT
+      started_at TEXT, finished_at TEXT, result_json TEXT, validation_json TEXT,
+      explanation_json TEXT, provenance_json TEXT, report_json TEXT
     );
     CREATE TABLE blast_consents (
       token TEXT PRIMARY KEY, input_hash TEXT NOT NULL, database TEXT NOT NULL,
@@ -296,7 +297,27 @@ test("one-time trusted reconciliation verifies chain, canonical output, 50 hits,
   assert.equal(retrievalDetail.sha256, output.provenance.sha256);
   assert.equal(retrievalDetail.retrieved_at, output.provenance.retrieved_at);
   assert.equal(retrieval.timestamp, retrievalDetail.retrieved_at);
-  assert.equal(sqlFor(db).prepare("SELECT COUNT(*) AS count FROM audit_events").get().count, snapshot + 2, "one private claim + one retrieval only");
+  assert.equal(sqlFor(db).prepare("SELECT COUNT(*) AS count FROM audit_events").get().count, snapshot + 3, "one private claim + one retrieval + one Worker job completion");
+  const finalizedJob = sqlFor(db).prepare("SELECT * FROM jobs WHERE public_id=?").get(JOB_ID);
+  assert.equal(finalizedJob.status, "succeeded");
+  assert.equal(finalizedJob.started_at, stored.created_at);
+  assert.equal(finalizedJob.finished_at, output.provenance.retrieved_at);
+  assert.equal(finalizedJob.agent_id, null, "Worker-owned job is never assigned to a local agent");
+  assert.equal(finalizedJob.attempts, 0, "Worker-owned job is never claimed by a local agent");
+  const resultDocument = JSON.parse(finalizedJob.result_json);
+  assert.equal(resultDocument.rid, RID);
+  assert.equal(resultDocument.hit_count, 50);
+  assert.equal(resultDocument.hits[0].accession, "NR_074666");
+  assert.equal(resultDocument.hits[0].identity, 100);
+  assert.equal(resultDocument.hits[0].query_coverage, 100);
+  assert.doesNotMatch(JSON.stringify(resultDocument), /qseq|sseq|hseq|midline|QUERY_SEQUENCE|SUBJECT_SEQUENCE/i);
+  const completionAudit = sqlFor(db).prepare("SELECT * FROM audit_events WHERE action='ai_worker_result_succeeded' AND target=?").get(JOB_ID);
+  assert.equal(completionAudit.actor, "system");
+  const completionDetail = JSON.parse(completionAudit.detail_json);
+  assert.equal(completionDetail.rid, RID);
+  assert.equal(completionDetail.request_id, REQUEST_ID);
+  assert.equal(completionDetail.result_sha256, output.provenance.sha256);
+  assert.equal(completionDetail.hit_count, 50);
   assert.equal(sqlFor(db).prepare("SELECT COUNT(*) AS count FROM audit_events WHERE action=? AND target=?").get(TRUSTED_RECONCILIATION_ACTION, RID).count, 1);
   assert.equal(sqlFor(db).prepare("SELECT COUNT(*) AS count FROM audit_events WHERE action='blast_egress' AND target=?").get(RID).count, 0);
   assert.equal(sqlFor(db).prepare("SELECT COUNT(*) AS count FROM audit_events WHERE action='blast_egress'").get().count, 1, "original append-only egress remains the only egress; no new egress");
@@ -317,6 +338,9 @@ test("one-time trusted reconciliation verifies chain, canonical output, 50 hits,
   assert.equal(repeated.leading_match.versioned_accession, "NR_074666.1");
   assert.equal(repeated.provenance.retrieved_at, output.provenance.retrieved_at);
   assert.equal(repeated.provenance.sha256, output.provenance.sha256);
+  assert.equal(repeated.worker_job.status, "succeeded");
+  assert.equal(repeated.worker_job.already_finalized, true);
+  assert.equal(sqlFor(db).prepare("SELECT COUNT(*) AS count FROM audit_events WHERE action='ai_worker_result_succeeded' AND target=?").get(JOB_ID).count, 1);
   assert.equal(sqlFor(db).prepare("SELECT result_tsv FROM blast_requests WHERE rid=?").get(RID).result_tsv, storedBefore);
   assert.equal(sqlFor(db).prepare("SELECT COUNT(*) AS count FROM audit_events WHERE action='blast_result_retrieval' AND target=?").get(RID).count, 1);
   assert.equal(sqlFor(db).prepare("SELECT COUNT(*) AS count FROM audit_events WHERE action=?").get(TRUSTED_RECONCILIATION_ACTION).count, 1);

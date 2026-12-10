@@ -1,5 +1,5 @@
-// GET /api/ai/jobs - authenticated agent polling. Claims queued jobs by
-// marking them running; no computation happens in the Worker.
+// GET /api/ai/jobs - authenticated local-agent polling. Worker-executed
+// capabilities are excluded before LIMIT and can never be claimed by an agent.
 
 import {
   SQL,
@@ -17,6 +17,13 @@ import {
   safeString,
   toJobDto
 } from "../_lib.js";
+import { WORKER_TOOLS } from "../registry.js";
+
+export const WORKER_EXECUTED_TOOL_IDS = Object.freeze(WORKER_TOOLS.map((tool) => tool.id));
+export const SQL_LIST_AGENT_QUEUED_JOBS =
+  `SELECT * FROM jobs WHERE status = ?
+     AND tool_id NOT IN (${WORKER_EXECUTED_TOOL_IDS.map(() => "?").join(", ")})
+     ORDER BY created_at ASC LIMIT ?`;
 
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 50;
@@ -51,7 +58,7 @@ export async function handlePollJobs(request, env, { now = Date.now(), idFactory
 
   let queued;
   try {
-    queued = await listRows(db, SQL.listQueuedJobs, ["queued", limit]);
+    queued = await listRows(db, SQL_LIST_AGENT_QUEUED_JOBS, ["queued", ...WORKER_EXECUTED_TOOL_IDS, limit]);
   } catch {
     return errorResponse("Could not list jobs.", 500, request);
   }
