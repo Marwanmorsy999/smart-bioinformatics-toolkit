@@ -74,9 +74,9 @@ database_name = "smart-bioinformatics-toolkit-staging"
 database_id = "72a07465-f0fe-4d32-93af-72bdc18b0cc0"
 
 
-# Private Workers VPC binding for 9Router. The UUID is the existing named
-# staging tunnel; this binding is deliberately absent from production.
-[[env.staging.vpc_networks]]
+# Private Workers VPC Service for the single 9Router HTTP endpoint on the
+# existing staging tunnel. This narrow binding is deliberately absent from
+# production and does not expose other tunnel destinations to the Worker.
+[[env.staging.vpc_services]]
 binding = "NINEROUTER_VPC"
-tunnel_id = "f30a7f8f-8683-4502-888c-5efb11d654eb"
-remote = true
+service_id = "01a26086-ff91-75d2-9d79-9887fb7a9176"
