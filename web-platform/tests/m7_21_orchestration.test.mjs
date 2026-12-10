@@ -466,7 +466,7 @@ test("structured top-level list values are preserved and a single object evidenc
   double.submitJob = async (...args) => {
     const result = await originalSubmitJob(...args);
     const output = result.output.structured;
-    output.dataset_observations = { project: "Registered project metadata", status: "draft" };
+    output.dataset_observations = { project_id: PROJECT_A, status: "draft" };
     output.required_inputs = { fasta: "A genuine owned FASTA input" };
     output.expected_outputs = { profile: "Descriptive sequence statistics" };
     output.sources_evidence = {
@@ -481,7 +481,7 @@ test("structured top-level list values are preserved and a single object evidenc
   assert.equal(response.status, 200);
   assert.equal(json.available, true);
   assert.deepEqual(json.generated.dataset_observations, [
-    JSON.stringify({ project: "Registered project metadata", status: "draft" })
+    JSON.stringify({ project_id: PROJECT_A, status: "draft" })
   ]);
   assert.deepEqual(json.generated.required_inputs, [
     JSON.stringify({ fasta: "A genuine owned FASTA input" })
