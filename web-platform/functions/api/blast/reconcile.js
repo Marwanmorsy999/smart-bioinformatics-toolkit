@@ -28,6 +28,7 @@ export const TRUSTED_RECONCILIATION_TARGET = Object.freeze({
 const TOOL_ID = "ncbi.blastn";
 const LEADING_ACCESSION = "NR_074666";
 const VERSIONED_LEADING_ACCESSION = "NR_074666.1";
+const EXPECTED_LEADING_ORGANISM = "Francisella tularensis subsp. mediasiatica";
 const EXPECTED_HIT_COUNT = 50;
 const EXPECTED_LEADING_IDENTITY = 100;
 const EXPECTED_LEADING_QUERY_COVERAGE = 100;
@@ -124,7 +125,7 @@ function firstValue(value) {
   return Array.isArray(value) ? (value[0] ?? null) : value;
 }
 
-function checkLeadingMatch(result, raw) {
+export function checkLeadingMatch(result, raw) {
   check(isJson2Report(result), "json2_report");
   check(!result.no_hits, "no_hits");
   check(Array.isArray(result.hits) && result.hits.length === EXPECTED_HIT_COUNT, "hit_count_50");
@@ -147,6 +148,8 @@ function checkLeadingMatch(result, raw) {
   check(hit.title === description.title, "leading_match_title_match");
   const rawOrganism = description.sciname ?? description.organism ?? null;
   check(typeof rawOrganism === "string" && rawOrganism.length > 0, "leading_match_organism");
+  check(rawOrganism === EXPECTED_LEADING_ORGANISM, "leading_match_organism");
+  check(hit.organism === EXPECTED_LEADING_ORGANISM, "leading_match_organism_match");
   check(hit.organism === rawOrganism, "leading_match_organism_match");
   const rawTaxid = firstValue(description.taxid);
   check(rawTaxid != null && String(rawTaxid) === String(hit.taxid), "leading_match_taxid");

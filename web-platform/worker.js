@@ -448,13 +448,12 @@ export const fetch = createFetch();
 export async function scheduled(_event, env, _ctx) {
   try {
     await reconcileExistingBlastResult(env);
-  } catch (error) {
-    // Never print provider, database, owner, query, result or credential
-    // details from a scheduled event. Failure leaves no result fabrication.
-    const check = error?.name === "BlastReconciliationError" && typeof error.check === "string"
-      ? error.check
-      : "unavailable";
-    console.error(`Trusted BLAST reconciliation failed closed [${check}]`);
+  } catch {
+    // Never inspect or print arbitrary error properties: providers, databases,
+    // callers and proxies can all put sensitive data or throwing getters here.
+    try {
+      console.error("Trusted BLAST reconciliation failed closed [unavailable]");
+    } catch {}
     throw new Error("Trusted BLAST reconciliation failed closed.");
   }
 }

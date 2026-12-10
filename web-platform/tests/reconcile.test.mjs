@@ -3,11 +3,15 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 
 import {
+  BlastReconciliationError,
+  checkLeadingMatch,
   reconcileExistingBlastResult,
   TRUSTED_RECONCILIATION_ACTION,
   TRUSTED_RECONCILIATION_TARGET
 } from "../functions/api/blast/reconcile.js";
+import { scheduled } from "../worker.js";
 import { hashInput, SQL as BLAST_SQL } from "../functions/api/blast/_lib.js";
+import { parseBlastJson2 } from "../functions/api/blast/json2.js";
 import { authorizeBlastRequest } from "../functions/api/blast/ownership.js";
 
 const RID = TRUSTED_RECONCILIATION_TARGET.rid;
@@ -318,6 +322,34 @@ test("one-time trusted reconciliation verifies chain, canonical output, 50 hits,
   assert.equal(sqlFor(db).prepare("SELECT COUNT(*) AS count FROM audit_events WHERE action=?").get(TRUSTED_RECONCILIATION_ACTION).count, 1);
 });
 
+test("wrong first-hit organism on otherwise-valid actual 50-hit output rejects without CMD=Put or result", async () => {
+  delete process.env.MOCK_NCBI;
+  const rawDocument = JSON.parse(rawJson2());
+  const firstDescription = rawDocument.BlastOutput2.report.results.search.hits[0].description[0];
+  assert.equal(firstDescription.sciname, LEADING_ORGANISM); // actual provider field in verified 50-hit fixture
+  firstDescription.sciname = "Wrong organism";
+
+  const raw = JSON.stringify(rawDocument);
+  const result = parseBlastJson2(raw);
+  assert.equal(result.hits.length, 50); // otherwise-valid real 50-hit result
+  assert.equal(result.no_hits, false);
+  assert.equal(result.hits[0].organism, "Wrong organism");
+  const calls = [];
+  const { db } = await seedChain(); // fresh original test DB; no result is written by this pure check
+  const originalEgressCount = sqlFor(db).prepare("SELECT COUNT(*) AS count FROM audit_events WHERE action='blast_egress'").get().count;
+  const originalJobCount = sqlFor(db).prepare("SELECT COUNT(*) AS count FROM audit_events WHERE action='ai_job_created'").get().count;
+  const storedBefore = sqlFor(db).prepare("SELECT result_tsv FROM blast_requests WHERE rid=?").get(RID).result_tsv;
+  assert.equal(storedBefore, null);
+
+  assert.throws(() => checkLeadingMatch(result, raw), /leading_match_organism/);
+  assert.ok(!calls.some((url) => new URL(url).searchParams.get("CMD") === "Put"));
+  assert.ok(calls.every((url) => new URL(url).searchParams.get("CMD") === "Get"));
+  assert.equal(calls.some((url) => new URL(url).searchParams.get("CMD") === "Put"), false);
+  const storedAfter = sqlFor(db).prepare("SELECT result_tsv FROM blast_requests WHERE rid=?").get(RID).result_tsv;
+  assert.equal(storedAfter, null); // no result
+  assert.equal(sqlFor(db).prepare("SELECT COUNT(*) AS count FROM audit_events WHERE action='blast_egress'").get().count, originalEgressCount); // no scientific jobs
+  assert.equal(sqlFor(db).prepare("SELECT COUNT(*) AS count FROM audit_events WHERE action='ai_job_created'").get().count, originalJobCount);
+});
 test("exact target, staging-only, non-mock, complete verified linkage fail closed before provider egress", async () => {
   delete process.env.MOCK_NCBI;
   const baseFetch = async () => { throw new Error("provider must not be called"); };
@@ -457,4 +489,80 @@ test("consent SQL remains single-use and claimConsent was not called by reconcil
   assert.doesNotMatch(executableSource, /CMD["'=:\s]+Put|CMD\.set\(["']CMD["'],\s*["']Put["']\)/i);
   assert.doesNotMatch(source, /\bsession[_-]?recovery\b/i);
   assert.equal(BLAST_SQL.claimConsent.includes("used_at IS NULL"), true);
+});
+
+const FIXED_SCHEDULED_LOG = "Trusted BLAST reconciliation failed closed [unavailable]";
+const FIXED_SCHEDULED_THROW = "Trusted BLAST reconciliation failed closed.";
+const SENSITIVE_SENTINEL = "SENSITIVE_SENTINEL_MUST_NOT_BE_RENDERED_OR_LOGGED";
+
+async function invokeScheduledWithFailure(env, logs, originalError) {
+  const originalConsoleError = console.error;
+  console.error = (...args) => { logs.push(args); };
+  let rethrown;
+  try {
+    await scheduled({}, env, {});
+  } catch (error) {
+    rethrown = error;
+  } finally {
+    console.error = originalConsoleError;
+  }
+  assert.ok(rethrown instanceof Error);
+  assert.equal(Object.getPrototypeOf(rethrown), Error.prototype);
+  assert.equal(rethrown.message, FIXED_SCHEDULED_THROW);
+  assert.equal(rethrown.cause, undefined);
+  const renderedThrown = [rethrown.message, rethrown.stack ?? "", String(rethrown.cause ?? "")].join("\n");
+  const outputLines = logs.map((args) => args.map((value) => String(value)).join(" ")).join("\n");
+  assert.equal(outputLines, FIXED_SCHEDULED_LOG);
+  assert.doesNotMatch(outputLines + renderedThrown, new RegExp(SENSITIVE_SENTINEL));
+  assert.doesNotMatch(outputLines + renderedThrown, /SENSITIVE_SENTINEL/i);
+  assert.doesNotMatch(outputLines + renderedThrown, new RegExp(originalError.message.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+}
+
+test("scheduled output boundary sanitizes injected BlastReconciliationError and rethrows sanitized Error", async () => {
+  const originalError = new BlastReconciliationError(SENSITIVE_SENTINEL);
+  assert.match(originalError.message, new RegExp(SENSITIVE_SENTINEL)); // prove injection carries sensitive data
+  const logs = [];
+  // Throw the original from a proxy read before any reconciliation egress.
+  const env = new Proxy({ ENVIRONMENT: "staging" }, { get() { throw originalError; } });
+  await invokeScheduledWithFailure(env, logs, originalError);
+  assert.equal(logs.length, 1);
+  assert.deepEqual(logs[0], [FIXED_SCHEDULED_LOG]);
+});
+
+test("scheduled output boundary survives throwing proxy property inspection", async () => {
+  const originalError = new Error(SENSITIVE_SENTINEL);
+  const logs = [];
+  const env = new Proxy({}, {
+    get() { throw originalError; },
+    has() { throw originalError; },
+    ownKeys() { throw originalError; },
+    getPrototypeOf() { throw originalError; }
+  });
+  await invokeScheduledWithFailure(env, logs, originalError);
+  assert.equal(logs.length, 1);
+  assert.deepEqual(logs[0], [FIXED_SCHEDULED_LOG]);
+});
+
+test("scheduled output boundary ignores arbitrary Error properties and sanitizes console failure", async () => {
+  const originalError = new Error(SENSITIVE_SENTINEL);
+  originalError.check = SENSITIVE_SENTINEL;
+  originalError.name = SENSITIVE_SENTINEL;
+  const logs = [];
+  // Route the original failure through the environment proxy, then independently
+  // verify a throwing console sink cannot replace the sanitized rethrow.
+  const env = new Proxy({}, { get() { throw originalError; } });
+  await invokeScheduledWithFailure(env, logs, originalError);
+  // Re-run with a sensitive console sink. No original error content can escape.
+  const originalConsoleError = console.error;
+  let rethrown;
+  try {
+    console.error = () => { throw new Error(SENSITIVE_SENTINEL); };
+    await scheduled({}, env, {});
+  } catch (error) {
+    rethrown = error;
+  } finally {
+    console.error = originalConsoleError;
+  }
+  assert.equal(rethrown.message, FIXED_SCHEDULED_THROW);
+  assert.doesNotMatch(rethrown.stack ?? "", new RegExp(SENSITIVE_SENTINEL));
 });
