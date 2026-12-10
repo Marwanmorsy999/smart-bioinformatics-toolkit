@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { chromium } from "playwright";
 
-const BASE = String(process.env.STAGING_BASE_URL || "").replace(/\\/+$/, "");
+const BASE = String(process.env.STAGING_BASE_URL || "").replace(/\/+$/, "");
 const APPROVED = "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev";
 if (BASE !== APPROVED) throw new Error("Refusing to run against anything except the approved staging Worker.");
 
