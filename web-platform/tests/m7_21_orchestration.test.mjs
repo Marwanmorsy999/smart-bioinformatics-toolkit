@@ -527,6 +527,32 @@ test("source/evidence alias is normalized and source identifiers remain context-
   assert.equal(json.app_state.execution.requires_approval, true);
 });
 
+test("missing optional top-level collections normalize to empty arrays without inventing content", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const originalSubmitJob = double.submitJob.bind(double);
+  double.submitJob = async (...args) => {
+    const result = await originalSubmitJob(...args);
+    const output = result.output.structured;
+    delete output.dataset_observations;
+    output.required_inputs = null;
+    delete output.expected_outputs;
+    output.sources_evidence = null;
+    result.output.text = JSON.stringify(output);
+    return result;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+  assert.equal(response.status, 200);
+  assert.equal(json.available, true);
+  assert.deepEqual(json.generated.dataset_observations, []);
+  assert.deepEqual(json.generated.required_inputs, []);
+  assert.deepEqual(json.generated.expected_outputs, []);
+  assert.deepEqual(json.generated.sources_evidence, []);
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
+
 test("unknown keys in a model response produce a typed validation_error", async () => {
   const fixture = await setup();
   const { response, json } = await reasonWith(fixture, { mode: "unknown_key" });

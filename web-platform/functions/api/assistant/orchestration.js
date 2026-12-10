@@ -746,7 +746,17 @@ function coerceOrchestrationArrays(raw) {
   const out = { ...raw };
   for (const key of ["clarifying_questions", "dataset_observations", "required_inputs",
     "limitations", "expected_outputs"]) {
-    if (Object.prototype.hasOwnProperty.call(out, key)) out[key] = toStringArray(out[key]);
+    // These top-level fields are collections in the contract. Missing/null
+    // content means there are no items; toStringArray preserves valid arrays,
+    // wraps one model-authored string, and leaves other malformed types for
+    // strict validation to reject.
+    out[key] = toStringArray(out[key]);
+  }
+  // Evidence is optional in substance but required as an array structurally.
+  // An absent/null field means no evidence is being asserted; a present
+  // malformed non-array still fails the strict contract.
+  if (out.sources_evidence === undefined || out.sources_evidence === null) {
+    out.sources_evidence = [];
   }
   // Real routed models occasionally return more observation strings than the
   // contract allows. Validate EVERY element first (same per-item rules the
