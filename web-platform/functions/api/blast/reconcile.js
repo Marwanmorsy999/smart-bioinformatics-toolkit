@@ -2,7 +2,7 @@
 // This module is intentionally not an HTTP route. It can only read canonical
 // NCBI output for an existing RID; it has no CMD=Put / submission path.
 
-import { audit, getDb, getRow, listRows, SQL } from "../ai/_lib.js";
+import { getDb, getRow, listRows, SQL } from "../ai/_lib.js";
 import {
   ALLOWED_DATABASE,
   ALLOWED_PROGRAM,

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { SQL_META } from "../functions/api/ai/_lib.js";
 import { SQL_LIST_HEARTBEATS, handleBackendStatus } from "../functions/api/ai/backend.js";
-import { SQL_UPSERT_HEARTBEAT, handlePollJobs } from "../functions/api/ai/jobs/index.js";
+import { SQL_LIST_AGENT_QUEUED_JOBS, SQL_UPSERT_HEARTBEAT, handlePollJobs } from "../functions/api/ai/jobs/index.js";
 import { createFakeD1AI, makeGetRequest, mockAIEnv } from "./helpers/fake-d1.mjs";
 
 // The shared fake D1 is driven by SQL_META from _lib.js. Register the two
@@ -17,6 +17,13 @@ SQL_META[SQL_LIST_HEARTBEATS] = {
   op: "select",
   table: "agent_heartbeats",
   where: []
+};
+SQL_META[SQL_LIST_AGENT_QUEUED_JOBS] = {
+  op: "select",
+  table: "jobs",
+  where: ["status"],
+  orderBy: "created_at",
+  limit: true
 };
 
 const NOW = Date.parse("2026-11-25T12:00:00.000Z");

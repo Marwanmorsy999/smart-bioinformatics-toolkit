@@ -66,9 +66,9 @@ export async function handleJobReport(request, env) {
     generated_at: new Date().toISOString()
   };
   if (url.searchParams.get("format") === "html" || String(request.headers.get("Accept") ?? "").includes("text/html")) {
-    const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>M7.3 run report</title>
+    const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>${isBlastJob ? "NCBI BLASTN report" : "M7.3 run report"}</title>
 <style>body{font-family:system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem;line-height:1.5}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:.35rem .6rem}</style>
-<h1>Phylogenetics workflow report</h1><p>Generated from job <code>${esc(job.public_id)}</code>.</p>
+<h1>${isBlastJob ? "NCBI BLASTN sequence similarity report" : "Phylogenetics workflow report"}</h1><p>Generated from job <code>${esc(job.public_id)}</code>.</p>
 <h2>Job</h2><table>${Object.entries(report.job).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</table>
 <h2>Outputs</h2><table><tr><th>name</th><th>kind</th><th>SHA-256</th><th>bytes</th></tr>${report.outputs.map((a) => `<tr><td>${esc(a.name)}</td><td>${esc(a.kind)}</td><td><code>${esc(a.sha256)}</code></td><td>${esc(a.bytes)}</td></tr>`).join("")}</table>
 <h2>Validation</h2><pre>${esc(JSON.stringify(validation, null, 2))}</pre>

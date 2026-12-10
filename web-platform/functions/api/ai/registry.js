@@ -1,5 +1,6 @@
 // Tool registry for the AI control plane. Mirrors shared/plugins/*.json.
-// The Worker only advertises tools; it never executes them.
+// GENERATED_TOOLS describe local-agent capabilities; WORKER_TOOLS describe
+// capabilities executed by Worker handlers and excluded from agent polling.
 // TOOLS is generated from the validated manifests; do not edit it here.
 
 import { TOOLS as GENERATED_TOOLS } from "./registry.tools.generated.js";
