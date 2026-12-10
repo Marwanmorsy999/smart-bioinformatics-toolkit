@@ -56,6 +56,10 @@ SMARTSBIO_ENABLED = "false"
 NINEROUTER_ENABLED = "true"
 NINEROUTER_MODEL = "auto"
 NINEROUTER_PAID_AUTHORIZED = "true" # Owner-authorized paid inference; staging only.
+# Route the staging Worker to the local 9Router origin through its named private
+# Cloudflare Tunnel. This URL is consumed only by NINEROUTER_VPC.fetch; the
+# existing NINEROUTER_BASE_URL secret remains untouched as a non-VPC fallback.
+NINEROUTER_VPC_BASE_URL = "http://localhost:20128/v1"
 # M7.10.1: bound server-side provider deadline (seconds). Staging only.
 NINEROUTER_TIMEOUT = "60"
 # M7.10.2: NCBI Common URL API tool identifier (staging only). No personal
@@ -68,3 +72,11 @@ NCBI_TOOL = "smart-bioinformatics-toolkit"
 binding = "BLAST_DB"
 database_name = "smart-bioinformatics-toolkit-staging"
 database_id = "72a07465-f0fe-4d32-93af-72bdc18b0cc0"
+
+
+# Private Workers VPC binding for 9Router. The UUID is the existing named
+# staging tunnel; this binding is deliberately absent from production.
+[[env.staging.vpc_networks]]
+binding = "NINEROUTER_VPC"
+tunnel_id = "f30a7f8f-8683-4502-888c-5efb11d654eb"
+remote = true

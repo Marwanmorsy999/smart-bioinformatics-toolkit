@@ -46,6 +46,51 @@ const ZERO_COST_ENV = Object.freeze({
   [MODEL_ENV]: REQUIRED_MODEL
 });
 
+// ----------------------------------------------------- private VPC transport
+
+test("staging VPC binding routes 9Router privately and takes precedence over the legacy URL", async () => {
+  const calls = [];
+  const vpc = {
+    async fetch(input, init) {
+      // This assertion also proves the VPC method was called with its binding
+      // receiver intact rather than as an unbound function.
+      assert.equal(this, vpc);
+      calls.push({ url: String(input), headers: new Headers(init?.headers) });
+      return new Response(JSON.stringify({ data: [{ id: "auto", name: "Automatic" }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+  };
+  const env = baseEnv({
+    ...ZERO_COST_ENV,
+    NINEROUTER_BASE_URL: "https://legacy-tunnel.example.invalid/v1",
+    NINEROUTER_VPC_BASE_URL: "http://localhost:20128/v1",
+    NINEROUTER_VPC: vpc
+  });
+  const adapter = createAdapter(env);
+  const models = await adapter.models();
+
+  assert.equal(adapter.config().configured, true);
+  assert.equal(models.length, 1);
+  assert.equal(models[0].id, "auto");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "http://localhost:20128/v1/models");
+  assert.equal(calls[0].headers.get("authorization"), "Bearer mock-key-not-a-real-secret");
+  assert.equal(calls[0].url.includes("legacy-tunnel.example.invalid"), false);
+});
+
+test("a VPC binding with no private base URL fails closed instead of using the legacy secret URL", () => {
+  const vpc = { fetch: async () => { throw new Error("must not be called"); } };
+  const env = baseEnv({
+    ...ZERO_COST_ENV,
+    NINEROUTER_VPC: vpc
+    // NINEROUTER_VPC_BASE_URL is intentionally absent.
+  });
+  const adapter = createAdapter(env);
+  assert.equal(adapter.config().configured, false);
+});
+
 // ------------------------------------------------------------ pure gate logic
 
 test("gate constants match the documented policy exactly", () => {

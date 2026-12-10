@@ -212,7 +212,13 @@ export async function* parseChatStream(response, signal) {
 
 export function createAdapter(env = {}, deps = {}) {
   const enabled = env?.NINEROUTER_ENABLED === "true";
-  const baseUrl = safeString(env?.NINEROUTER_BASE_URL).trim();
+  // Prefer the staging-only private Workers VPC binding when present. A VPC
+  // binding without its explicit private base URL stays unconfigured; it must
+  // never fall back to a potentially stale/public endpoint through that route.
+  const hasVpcBinding = typeof env?.NINEROUTER_VPC?.fetch === "function";
+  const baseUrl = safeString(
+    hasVpcBinding ? env?.NINEROUTER_VPC_BASE_URL : env?.NINEROUTER_BASE_URL
+  ).trim();
   const apiKey = safeString(env?.NINEROUTER_API_KEY).trim(); // secret
   const configuredModel = safeString(env?.NINEROUTER_MODEL).trim();
   const configured = Boolean(baseUrl && apiKey);
@@ -274,7 +280,14 @@ export function createAdapter(env = {}, deps = {}) {
   }
 
   function fetcher(ctx) {
-    return ctx?.fetch ?? deps.fetch ?? globalThis.fetch;
+    if (typeof ctx?.fetch === "function") return ctx.fetch;
+    if (typeof deps.fetch === "function") return deps.fetch;
+    const currentEnv = serverEnv(ctx);
+    const vpc = currentEnv.NINEROUTER_VPC;
+    // Bind the method to its Cloudflare VPC binding object; its receiver is
+    // part of the runtime contract. Local/test fetch injection keeps priority.
+    if (typeof vpc?.fetch === "function") return vpc.fetch.bind(vpc);
+    return globalThis.fetch;
   }
 
   async function call(method, path, body, ctx = {}, extra = {}) {

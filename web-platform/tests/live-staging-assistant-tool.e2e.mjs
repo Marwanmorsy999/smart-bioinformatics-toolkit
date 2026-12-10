@@ -55,12 +55,14 @@ try {
       status: response.status,
       available: body?.available === true,
       reachable: body?.reachable === true,
+      reason: typeof body?.reason === "string" ? body.reason : null,
+      detail: typeof body?.detail === "string" ? body.detail : null,
       selected_model: typeof body?.selected_model === "string" ? body.selected_model : null,
       model_count: Number.isFinite(body?.model_count) ? body.model_count : null
     };
   });
   assert.equal(provider.status, 200);
-  assert.equal(provider.available, true, "The live 9Router model must be available.");
+  assert.equal(provider.available, true, "The live 9Router model must be available: " + JSON.stringify(provider));
   assert.equal(provider.reachable, true);
   assert.equal(provider.selected_model, "auto", "Model routing remains server-owned and set to auto.");
   assert.ok(provider.model_count > 0);
