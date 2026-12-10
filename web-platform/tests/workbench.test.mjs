@@ -426,3 +426,19 @@ test("every outbound navigation link propagates the active project", () => {
   assert.match(controller, /D\.withProjectParam\("research-assistant\.html", state\.currentProjectId\)/);
   assert.match(controller, /D\.withProjectParam\("ai\.html", id\)/);
 });
+
+
+test("Workbench auto-opens only one safe project and supports one-click auto-planning", () => {
+  assert.match(controller, /chooseDefaultProject\(state\.projects\)/);
+  assert.match(controller, /!state\.explicitProjectLink/);
+  assert.match(controller, /buildAutomaticPlanQuestion\(\{/);
+  assert.match(controller, /runOrchestration\(\{ automatic: true \}\)/);
+  assert.match(html, /id="wb-orch-auto"/);
+});
+
+test("Workbench dataset registry can fill metadata from a local file without upload", () => {
+  assert.match(html, /id="wb-ds-file"/);
+  assert.match(html, /id="wb-ds-file-status"/);
+  assert.match(controller, /describeLocalDatasetFile\(file\)/);
+  assert.match(controller, /No file bytes are uploaded or stored/);
+});

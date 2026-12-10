@@ -258,6 +258,9 @@
             <h3>Dataset registry</h3>
             <p class="wb-note warn">Metadata only — no file bytes are stored here. A provider reference is not proof of durable storage.</p>
             <form id="wb-dataset-form" class="wb-form wb-inline-form">
+              <label for="wb-ds-file">Choose local file to fill metadata (optional)</label>
+              <input id="wb-ds-file" type="file" accept=".fasta,.fa,.fna,.ffn,.frn,.faa,.fastq,.fq,.gz,.sam,.bam,.vcf,.tsv,.csv,.gb,.gbk,.gbff,.txt">
+              <p id="wb-ds-file-status" class="wb-note" role="status" aria-live="polite">The file is read locally to calculate metadata only (up to 128 MiB for SHA-256); no file bytes are uploaded or stored.</p>
               <label for="wb-ds-filename">Filename</label>
               <input id="wb-ds-filename" type="text" required maxlength="200">
               <label for="wb-ds-size">Size (bytes)</label>
@@ -399,7 +402,10 @@
               <p class="wb-note">Ask for a structured plan. Nothing is approved or executed; any model-generated text is unverified phrasing, never scientific evidence, approval or consent; provider may be unavailable; approval happens in the AI research workspace and external egress needs separate scoped consent.</p>
               <label for="wb-orch-question">Question for structured plan</label>
               <input id="wb-orch-question" type="text" maxlength="2000" placeholder="Explain the microbial diversity evidence in my project and recommend appropriate next analyses.">
-              <button id="wb-orch-flagship" class="wb-btn small" type="button">Use the flagship diversity question</button>
+              <div class="wb-button-row wrap">
+                <button id="wb-orch-auto" class="wb-btn primary" type="button" disabled>Auto-plan next analysis</button>
+                <button id="wb-orch-flagship" class="wb-btn small" type="button">Use the flagship diversity question</button>
+              </div>
               <label for="wb-orch-result-run">Stored result reference (optional, job_ id)</label>
               <input id="wb-orch-result-run" type="text" maxlength="24" placeholder="job_a8817e35d7534d98">
               <button id="wb-orch-run" class="wb-btn" type="button">Request structured plan</button>

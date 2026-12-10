@@ -11,6 +11,8 @@ import {
   AUTH_UNCONFIGURED_MESSAGE, chooseAccessMode, getSession, signIn, signOut, signUp
 } from "./auth-session.js";
 import * as D from "./workbench-data.js";
+import { chooseDefaultDataset, chooseDefaultProject, buildAutomaticPlanQuestion } from "./autopilot-context.js?v=autopilot-context-20261210-2";
+import { describeLocalDatasetFile, datasetFormatFromFilename } from "./dataset-file-metadata.js?v=dataset-file-metadata-20261210-1";
 
 const $ = (id) => document.getElementById(id);
 
@@ -74,6 +76,7 @@ const state = {
   dataUnavailable: new Set(),
   currentProjectId: null,
   currentProject: null,
+  explicitProjectLink: false,
   datasets: [],
   runs: [],
   // GET /api/workflow is the primary journey source in server mode. A failed
@@ -461,6 +464,15 @@ async function loadProjects({ silent = false } = {}) {
       state.currentProjectId = null;
       showHome({ push: false });
       if (!silent) setStatus("The project referenced in the URL was not found in the current access mode.");
+    }
+  } else if (!state.explicitProjectLink) {
+    // Only auto-open when the verified roster has one unambiguous active
+    // project. Invalid/foreign deep links never fall back to another study.
+    const selected = chooseDefaultProject(state.projects);
+    const selectedId = D.resourceId(selected ?? {});
+    if (selected && selectedId !== "unknown") {
+      state.currentProjectId = selectedId;
+      await openProject(selectedId, { push: false });
     }
   }
   if (!silent && !state.currentProjectId && !state.workflowError) {
@@ -866,6 +878,33 @@ function renderDatasets() {
   }
 }
 
+let wbDatasetFileGeneration = 0;
+function wireDatasetFileMetadata() {
+  const input = $("wb-ds-file");
+  if (!input) return;
+  input.addEventListener("change", async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    const generation = ++wbDatasetFileGeneration;
+    $("wb-ds-filename").value = file.name;
+    $("wb-ds-size").value = String(file.size);
+    $("wb-ds-format").value = datasetFormatFromFilename(file.name);
+    $("wb-ds-validation").value = "unvalidated";
+    $("wb-ds-sha256").value = "";
+    const note = $("wb-ds-file-status");
+    if (note) note.textContent = "Calculating SHA-256 locally. No file bytes are uploaded or stored.";
+    try {
+      const metadata = await describeLocalDatasetFile(file);
+      if (generation !== wbDatasetFileGeneration) return;
+      $("wb-ds-sha256").value = metadata.sha256;
+      if (note) note.textContent = "Metadata filled locally. Review it, then register metadata only; the file itself was not uploaded.";
+    } catch (error) {
+      if (generation !== wbDatasetFileGeneration) return;
+      if (note) note.textContent = `${error.message} Filename, size and format were filled where available; no file bytes were uploaded.`;
+    }
+  });
+}
+
 async function registerDataset(event) {
   event.preventDefault();
   if (!state.currentProjectId) return;
@@ -894,6 +933,8 @@ async function registerDataset(event) {
       safeSetItem(D.LOCAL_KEY, JSON.stringify(state.local));
     }
     $("wb-dataset-form").reset();
+    const fileStatus = $("wb-ds-file-status");
+    if (fileStatus) fileStatus.textContent = "Choose a local file to calculate metadata, or enter the fields manually. Nothing is uploaded by this registry.";
     await openProject(state.currentProjectId, { push: false });
     setStatus("Dataset metadata registered. No file bytes were stored.");
   } catch (error) { setStatus(`Dataset registration failed: ${error.message}`); }
@@ -1214,6 +1255,8 @@ async function loadAssistant(projectId) {
   orchRun.disabled = !(a.human && a.contextOk);
   const flagshipButton = $("wb-orch-flagship");
   if (flagshipButton) flagshipButton.disabled = orchRun.disabled;
+  const autoPlanButton = $("wb-orch-auto");
+  if (autoPlanButton) autoPlanButton.disabled = orchRun.disabled;
   const orchOutput = $("wb-orch-output");
   orchOutput.replaceChildren();
   orchOutput.hidden = !orchRun.disabled;
@@ -1330,7 +1373,7 @@ async function interpretResult(runId) {
 
 let orchestrationInFlight = false;
 
-async function runOrchestration() {
+async function runOrchestration({ automatic = false } = {}) {
   if (orchestrationInFlight) return;
   const output = $("wb-orch-output");
   const runButton = $("wb-orch-run");
@@ -1344,14 +1387,25 @@ async function runOrchestration() {
     if (followups) followups.replaceChildren();
     return;
   }
-  const question = $("wb-orch-question").value.trim();
+  let question = $("wb-orch-question").value.trim();
+  if (automatic) {
+    const selectedDataset = chooseDefaultDataset(state.datasets);
+    question = buildAutomaticPlanQuestion({
+      project: state.currentProject,
+      dataset: selectedDataset
+    });
+    $("wb-orch-question").value = question;
+  }
   if (!question) { setStatus("Enter a question for structured orchestration."); return; }
 
   // ---- loading state (always restored in `finally`) --------------------
   const wasDisabled = runButton.disabled;
   const previousOrchStatus = orchStatus?.textContent ?? "";
+  const autoPlanButton = $("wb-orch-auto");
+  const wasAutoPlanDisabled = autoPlanButton?.disabled ?? true;
   orchestrationInFlight = true;
   runButton.disabled = true;
+  if (autoPlanButton) autoPlanButton.disabled = true;
   output.setAttribute("aria-busy", "true");
   output.hidden = false;
   output.replaceChildren(el("p", "wb-note wb-orch-loading", "Requesting structured plan…"));
@@ -1418,6 +1472,7 @@ async function runOrchestration() {
     // Always restore interactive state, even on error.
     orchestrationInFlight = false;
     runButton.disabled = wasDisabled;
+    if (autoPlanButton) autoPlanButton.disabled = wasAutoPlanDisabled;
     output.setAttribute("aria-busy", "false");
     setText("wb-orch-status", previousOrchStatus);
   }
@@ -1816,6 +1871,7 @@ function wireControls() {
     tabs[next].click();
   });
   $("wb-dataset-search").addEventListener("input", (event) => { state.datasetQuery = event.target.value; renderDatasets(); });
+  wireDatasetFileMetadata();
   $("wb-dataset-form").addEventListener("submit", registerDataset);
   $("wb-recovery-load").addEventListener("click", () => loadRecovery().catch((error) => setStatus(`Recovery failed: ${error.message}`)));
   $("wb-plan-inspect").addEventListener("click", () => inspectPlan().catch((error) => setStatus(`Plan inspection failed: ${error.message}`)));
@@ -1826,6 +1882,7 @@ function wireControls() {
     askQuestion(question).catch((error) => setStatus(`Question failed: ${error.message}`));
   });
   $("wb-orch-run").addEventListener("click", () => runOrchestration().catch((error) => setStatus(`Orchestration failed: ${error.message}`)));
+  $("wb-orch-auto")?.addEventListener("click", () => runOrchestration({ automatic: true }).catch((error) => setStatus(`Auto-plan failed: ${error.message}`)));
   $("wb-orch-flagship")?.addEventListener("click", () => {
     $("wb-orch-question").value = FLAGSHIP_QUESTION;
     runOrchestration().catch((error) => setStatus(`Orchestration failed: ${error.message}`));
@@ -1843,6 +1900,7 @@ async function startup() {
   state.local = D.normalizeLocalState(safeGetItem(D.LOCAL_KEY));
   const link = D.parseWorkbenchUrl(window.location.search);
   state.currentProjectId = link.projectId;
+  state.explicitProjectLink = link.hadProjectParam;
   state.view = link.view;
   wireControls();
   updateModeUi();
