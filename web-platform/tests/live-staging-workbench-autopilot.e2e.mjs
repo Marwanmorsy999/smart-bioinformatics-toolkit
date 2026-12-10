@@ -264,8 +264,12 @@ try {
   await page.click("#wb-orch-auto");
   const [planRequest, planResponse] = await Promise.all([planRequestPromise, planResponsePromise]);
   const planPayload = planRequest.postDataJSON();
-  assert.equal(planResponse.status(), 200, "Structured auto-planning must return a real server response.");
   const planBody = await planResponse.json();
+  const deterministicFallback = planResponse.status() !== 200
+    && [502, 503].includes(planResponse.status())
+    && planBody?.app_state?.deterministic === true;
+  assert.ok(planResponse.status() === 200 || deterministicFallback,
+    "Auto-planning must return a successful model plan or the server's explicit deterministic fallback with verified app state.");
   assert.equal(planPayload?.project?.startsWith?.("proj_") ?? false, true,
     "The auto-plan request must be bound to the current project.");
   assert.match(planPayload?.question ?? "", /metadata-only/i);
@@ -273,6 +277,14 @@ try {
   assert.ok(planBody && typeof planBody === "object");
   assert.ok(planBody.app_state && typeof planBody.app_state === "object",
     "The response must include the server's verified project/catalog state.");
+  assert.equal(planBody.app_state.execution?.submitted, false,
+    "The deterministic proposal must remain unsubmitted.");
+  assert.equal(planBody.app_state.execution?.requires_approval, true,
+    "The deterministic proposal must retain the existing approval gate.");
+  if (deterministicFallback) {
+    assert.equal(planBody.generated, false,
+      "Provider failures must be labelled as no model-generated text, not disguised as success.");
+  }
   assert.deepEqual(prohibitedSubmissions, [], "Auto-planning must not approve, upload or execute a scientific workflow.");
   assert.equal(pageErrors.length, 0, "Workbench automation must not raise browser exceptions.");
 
