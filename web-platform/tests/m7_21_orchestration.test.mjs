@@ -115,6 +115,23 @@ test("reason: paid-authorized server mode permits orchestration without zero-cos
 
 // ---------------------------------------------------------- authorization
 
+test("reason: provider transport diagnostics expose only bounded safe metadata", async () => {
+  const fixture = await setup();
+  const double = createModelDouble({ mode: "connection" });
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+
+  assert.equal(response.status, 502);
+  assert.equal(json.reason, "connection_failed");
+  assert.equal(json.generated, false);
+  assert.equal(json.app_state.validation.provider_failure_class, "transport_error");
+  assert.equal(json.app_state.validation.provider_error_code, "network_error");
+  assert.equal(json.app_state.validation.provider_http_status, null);
+  assert.equal(json.app_state.validation.provider_response_received, false);
+  assert.equal(JSON.stringify(json).includes("provider network failure"), false);
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
+
 test("reason: anonymous request is 401 and no model double is called", async () => {
   const fixture = await setup();
   const double = createModelDouble();

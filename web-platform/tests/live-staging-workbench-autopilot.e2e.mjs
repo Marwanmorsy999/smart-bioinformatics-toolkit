@@ -322,7 +322,10 @@ try {
       type: typeof planBody.type === "string" ? planBody.type.slice(0, 100) : null,
       provider_reason: typeof planBody.app_state?.validation?.provider_reason === "string"
         ? planBody.app_state.validation.provider_reason.slice(0, 80) : null,
-      model_response_received: planBody.app_state?.validation?.model_response_received === true,
+      provider_failure_class: planBody.app_state?.validation?.provider_failure_class ?? null,
+      provider_error_code: planBody.app_state?.validation?.provider_error_code ?? null,
+      provider_http_status: planBody.app_state?.validation?.provider_http_status ?? null,
+      provider_response_received: planBody.app_state?.validation?.provider_response_received === true,
       validation_error_codes: Array.isArray(planBody.app_state?.validation?.errors)
         ? planBody.app_state.validation.errors.slice(0, 8).map((item) => String(item).slice(0, 120))
         : [],

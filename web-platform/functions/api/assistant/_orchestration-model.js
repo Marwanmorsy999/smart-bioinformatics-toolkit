@@ -109,6 +109,28 @@ export function classifyOrchestrationError(error) {
   };
 }
 
+function providerFailureDiagnostics(error) {
+  const rawCode = safeString(error?.code ?? error?.reason, 120).toLowerCase();
+  const provider_error_code = /^[a-z0-9][a-z0-9_.:-]{0,79}$/.test(rawCode) ? rawCode : "unclassified";
+  const rawStatus = Number(error?.status ?? error?.response?.status);
+  const provider_http_status = Number.isInteger(rawStatus) && rawStatus >= 100 && rawStatus <= 599
+    ? rawStatus : null;
+  const message = safeString(error?.message, 200).toLowerCase();
+  const malformedModelOutput = /no parseable json object|empty response body/.test(message);
+  let provider_failure_class = "provider_error_unclassified";
+  if (malformedModelOutput) provider_failure_class = "malformed_model_output";
+  else if (rawCode === "invalid_json" || /invalid json body/.test(message)) provider_failure_class = "invalid_upstream_json";
+  else if (provider_http_status !== null) provider_failure_class = "upstream_http_error";
+  else if (/timeout|timed_out/.test(rawCode) || /timeout|timed out/.test(message)) provider_failure_class = "provider_timeout";
+  else if (/fetch|network|socket|dns|connection/.test(message) || /network|socket|dns|connection/.test(rawCode)) provider_failure_class = "transport_error";
+  return {
+    provider_error_code,
+    provider_http_status,
+    provider_failure_class,
+    provider_response_received: provider_http_status !== null || malformedModelOutput
+  };
+}
+
 function unavailableError(override = {}) {
   return {
     reason: UNAVAILABLE_REASON, code: UNAVAILABLE_REASON, type: UNAVAILABLE_TYPE,
@@ -411,22 +433,35 @@ export function createOrchestrationModelClient(env = {}, deps = {}) {
     } catch (caught) {
       try { await governor.release(reservation.reservation_id); } catch { /* best effort */ }
       const classified = classifyOrchestrationError(caught);
+      const providerDiagnostics = providerFailureDiagnostics(caught);
       await recordTelemetry({ ok: false, reason: classified.reason, model: cfg.selected_model, accepted: 0, rejected: 1, usage: null });
-      return { ok: false, error: classified, meta };
+      return { ok: false, error: classified, meta: { ...meta, ...providerDiagnostics } };
     }
 
     if (!result || result.status !== "succeeded" || result.error) {
       try { await governor.release(reservation.reservation_id); } catch { /* best effort */ }
-      const classified = classifyOrchestrationError(result?.error ?? { code: "connection_failed" });
+      const providerError = result?.error ?? { code: "connection_failed" };
+      const classified = classifyOrchestrationError(providerError);
+      const providerDiagnostics = providerFailureDiagnostics(providerError);
       await recordTelemetry({ ok: false, reason: classified.reason, model: cfg.selected_model, accepted: 0, rejected: 1, usage: null });
-      return { ok: false, error: classified, meta };
+      return { ok: false, error: classified, meta: { ...meta, ...providerDiagnostics } };
     }
 
     const parsed = parseStructuredOutput(result);
     if (!parsed.ok) {
       try { await governor.release(reservation.reservation_id); } catch { /* best effort */ }
       await recordTelemetry({ ok: false, reason: parsed.error.reason, model: cfg.selected_model, accepted: 0, rejected: 1, usage: null });
-      return { ok: false, error: parsed.error, meta };
+      return {
+        ok: false,
+        error: parsed.error,
+        meta: {
+          ...meta,
+          provider_error_code: "structured_output_missing",
+          provider_http_status: null,
+          provider_failure_class: "structured_output_missing",
+          provider_response_received: true
+        }
+      };
     }
 
     const usage = reportedUsage(result.output?.usage);

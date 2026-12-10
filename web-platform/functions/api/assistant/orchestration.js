@@ -893,7 +893,13 @@ export async function onOrchestrationReason(context) {
         validation: {
           ...baseApp.validation,
           errors: [outcome.error.message],
-          provider_reason: outcome.error.reason
+          provider_reason: outcome.error.reason,
+          ...(outcome.meta?.provider_failure_class ? {
+            provider_error_code: outcome.meta.provider_error_code,
+            provider_http_status: outcome.meta.provider_http_status,
+            provider_failure_class: outcome.meta.provider_failure_class,
+            provider_response_received: outcome.meta.provider_response_received === true
+          } : {})
         }
       }
     });
