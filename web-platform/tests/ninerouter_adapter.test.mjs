@@ -48,7 +48,7 @@ function mockFetch(calls, overrides = {}) {
     if (url.includes("/v1/chat/completions")) {
       if (overrides.stream) return sse(stream);
       const body = JSON.parse(init.body);
-      if (body.response_format?.type === "json_object") return json(plan);
+      if (body.response_format?.type === "json_object") return json(overrides.planResponse ?? plan);
       return json(chat);
     }
     return json({ error: { message: "mock not found", code: "not_found" } }, 404);
@@ -107,6 +107,36 @@ test("9Router plan uses JSON mode and structured output via submitJob", async ()
   assert.deepEqual(result.output.structured, JSON.parse(plan.choices[0].message.content));
   const requestBody = JSON.parse(calls.find((call) => call.method === "POST").body);
   assert.deepEqual(requestBody.response_format, { type: "json_object" });
+});
+
+test("9Router malformed PLAN completion returns safe output diagnostics without raw model text", async () => {
+  const calls = [];
+  const malformedPlan = {
+    ...plan,
+    choices: [{
+      ...plan.choices[0],
+      message: { ...plan.choices[0].message, content: "partial-json-that-must-not-leak" },
+      finish_reason: "length"
+    }],
+    usage: { prompt_tokens: 1900, completion_tokens: 2048, total_tokens: 3948 }
+  };
+  const adapter = createAdapter(env());
+  const result = await adapter.submitJob({
+    operation: OPERATIONS.PLAN, message: "Return a structured plan", json_schema: { type: "object" }
+  }, { fetch: mockFetch(calls, { planResponse: malformedPlan }), sleep: noSleep() });
+
+  assert.equal(result.status, JOB_STATUS.FAILED);
+  assert.equal(result.error.code, "invalid_structured_output");
+  assert.equal(result.error.status, 502);
+  assert.deepEqual(result.error.structured_output, {
+    finish_reason: "length",
+    text_length: "partial-json-that-must-not-leak".length,
+    tool_calls_count: 0,
+    output_tokens: 2048,
+    total_tokens: 3948,
+    refusal_present: false
+  });
+  assert.equal(JSON.stringify(result).includes("partial-json-that-must-not-leak"), false);
 });
 
 test("9Router SSE streaming accumulates text and captures usage", async () => {

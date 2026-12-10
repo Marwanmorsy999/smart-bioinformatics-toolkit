@@ -115,6 +115,42 @@ test("reason: paid-authorized server mode permits orchestration without zero-cos
 
 // ---------------------------------------------------------- authorization
 
+test("reason: malformed structured model output is distinct from transport failure", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  double.submitJob = async () => ({
+    provider: "ninerouter",
+    status: "failed",
+    output: {},
+    error: {
+      code: "invalid_structured_output",
+      status: 502,
+      message: "ninerouter returned a completion that was not a parseable structured plan.",
+      structured_output: {
+        finish_reason: "length", text_length: 2048, tool_calls_count: 0,
+        output_tokens: 2048, total_tokens: 4096, refusal_present: false
+      }
+    }
+  });
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+
+  assert.equal(response.status, 502);
+  assert.equal(json.reason, "invalid_structured_output");
+  assert.equal(json.generated, false);
+  assert.equal(json.app_state.validation.provider_failure_class, "malformed_model_output");
+  assert.equal(json.app_state.validation.provider_error_code, "invalid_structured_output");
+  assert.equal(json.app_state.validation.provider_response_received, true);
+  assert.equal(json.app_state.validation.provider_finish_reason, "length");
+  assert.equal(json.app_state.validation.provider_output_text_length, 2048);
+  assert.equal(json.app_state.validation.provider_tool_calls_count, 0);
+  assert.equal(json.app_state.validation.provider_output_tokens, 2048);
+  assert.equal(json.app_state.validation.provider_total_tokens, 4096);
+  assert.equal(json.app_state.validation.provider_refusal_present, false);
+  assert.equal(JSON.stringify(json).includes("ninerouter returned a completion"), false);
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
+
 test("reason: provider transport diagnostics expose only bounded safe metadata", async () => {
   const fixture = await setup();
   const double = createModelDouble({ mode: "connection" });

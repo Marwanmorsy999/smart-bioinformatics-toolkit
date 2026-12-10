@@ -1041,7 +1041,15 @@ export async function onOrchestrationReason(context) {
             provider_error_code: outcome.meta.provider_error_code,
             provider_http_status: outcome.meta.provider_http_status,
             provider_failure_class: outcome.meta.provider_failure_class,
-            provider_response_received: outcome.meta.provider_response_received === true
+            provider_response_received: outcome.meta.provider_response_received === true,
+            ...(Number.isInteger(outcome.meta.provider_output_text_length) ? {
+              provider_finish_reason: outcome.meta.provider_finish_reason,
+              provider_output_text_length: outcome.meta.provider_output_text_length,
+              provider_tool_calls_count: outcome.meta.provider_tool_calls_count,
+              provider_output_tokens: outcome.meta.provider_output_tokens,
+              provider_total_tokens: outcome.meta.provider_total_tokens,
+              provider_refusal_present: outcome.meta.provider_refusal_present === true
+            } : {})
           } : {})
         }
       }

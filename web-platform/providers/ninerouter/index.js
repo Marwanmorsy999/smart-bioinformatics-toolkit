@@ -464,6 +464,7 @@ export function createAdapter(env = {}, deps = {}) {
       text: safeString(message.content, 20_000),
       tool_calls: normalizeToolCalls(message.tool_calls),
       finish_reason: safeString(choice.finish_reason, 80) || null,
+      refusal_present: typeof message.refusal === "string" && message.refusal.trim().length > 0,
       usage: recordUsage(data, fallbackModel),
       model: safeString(data.model, 300) || fallbackModel
     };
@@ -864,20 +865,17 @@ export function createAdapter(env = {}, deps = {}) {
           error: { provider: PROVIDER, code: "model_required", message: "No model configured or discovered.", status: 400, retryable: false, at: submittedAt }
         });
       }
+      const isPlan = payload.operation === OPERATIONS.PLAN;
+      let output = null;
       try {
-        const isPlan = payload.operation === OPERATIONS.PLAN;
         const isStream = payload.operation === OPERATIONS.CHAT_STREAM;
-        let output;
         if (isStream) {
           output = await streamChat(payload, ctx);
         } else {
           output = await chat(payload, ctx);
           if (isPlan && output.text) {
-            // Models frequently wrap JSON in markdown code fences despite the
-            // JSON-mode request. Strip a single fenced block (or any leading
-            // prose) before parsing; the result still has to pass the platform's
-            // strict structured-response validation. This is parsing, not a
-            // fallback: a non-JSON body still throws and fails closed.
+            // Models sometimes return prose/fences despite JSON mode. Parse only
+            // the actual completion; never recover fields or invent a plan.
             output.structured = parseJsonObject(output.text);
           }
         }
@@ -887,6 +885,25 @@ export function createAdapter(env = {}, deps = {}) {
         return finalResult;
       } catch (error) {
         const normalized = normalizeProviderError(PROVIDER, error, { at: submittedAt, env: redactEnv(ctx) });
+        if (isPlan && output && (error instanceof SyntaxError
+            || /no parseable json object|empty response body/i.test(safeString(error?.message, 160)))) {
+          const finish = safeString(output.finish_reason, 80).toLowerCase();
+          const finishReason = ["stop", "length", "tool_calls", "content_filter", "function_call"].includes(finish)
+            ? finish : "other";
+          const usage = output.usage && typeof output.usage === "object" ? output.usage : {};
+          normalized.code = "invalid_structured_output";
+          normalized.status = 502;
+          normalized.retryable = false;
+          normalized.message = "ninerouter returned a completion that was not a parseable structured plan.";
+          normalized.structured_output = {
+            finish_reason: finishReason,
+            text_length: typeof output.text === "string" ? output.text.length : 0,
+            tool_calls_count: Array.isArray(output.tool_calls) ? output.tool_calls.length : 0,
+            output_tokens: Number.isFinite(usage.output_tokens) ? usage.output_tokens : null,
+            total_tokens: Number.isFinite(usage.total_tokens) ? usage.total_tokens : null,
+            refusal_present: output.refusal_present === true
+          };
+        }
         return result(payload, null, "failed", {}, { submitted_at: submittedAt, ctx, error: normalized });
       }
     },

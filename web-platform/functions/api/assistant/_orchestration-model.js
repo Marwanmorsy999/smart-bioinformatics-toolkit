@@ -108,6 +108,13 @@ export function classifyOrchestrationError(error) {
       message: "The provider rejected the structured request. No response was generated."
     };
   }
+  if (code === "invalid_structured_output") {
+    return {
+      reason: "invalid_structured_output", code: "invalid_structured_output",
+      type: "assistant_model_output_invalid", status: 502, auth_ok: null,
+      message: "The model returned a completion that was not a valid structured plan. No response was generated."
+    };
+  }
   return {
     reason: "connection_failed", code: "connection_failed", status: 502, auth_ok: null,
     type: UNAVAILABLE_TYPE,
@@ -122,18 +129,33 @@ function providerFailureDiagnostics(error) {
   const provider_http_status = Number.isInteger(rawStatus) && rawStatus >= 100 && rawStatus <= 599
     ? rawStatus : null;
   const message = safeString(error?.message, 200).toLowerCase();
-  const malformedModelOutput = /no parseable json object|empty response body/.test(message);
+  const malformedModelOutput = rawCode === "invalid_structured_output"
+    || /no parseable json object|empty response body/.test(message);
+  const completion = error?.structured_output && typeof error.structured_output === "object"
+    ? error.structured_output : null;
   let provider_failure_class = "provider_error_unclassified";
   if (malformedModelOutput) provider_failure_class = "malformed_model_output";
   else if (rawCode === "invalid_json" || /invalid json body/.test(message)) provider_failure_class = "invalid_upstream_json";
   else if (provider_http_status !== null) provider_failure_class = "upstream_http_error";
   else if (/timeout|timed_out/.test(rawCode) || /timeout|timed out/.test(message)) provider_failure_class = "provider_timeout";
   else if (/fetch|network|socket|dns|connection/.test(message) || /network|socket|dns|connection/.test(rawCode)) provider_failure_class = "transport_error";
+  const finish = safeString(completion?.finish_reason, 40);
+  const finishReason = ["stop", "length", "tool_calls", "content_filter", "function_call", "other"].includes(finish)
+    ? finish : null;
+  const safeCount = (value) => Number.isInteger(value) && value >= 0 && value <= 100_000 ? value : null;
   return {
     provider_error_code,
     provider_http_status,
     provider_failure_class,
-    provider_response_received: provider_http_status !== null || malformedModelOutput
+    provider_response_received: provider_http_status !== null || malformedModelOutput,
+    ...(completion ? {
+      provider_finish_reason: finishReason,
+      provider_output_text_length: safeCount(completion.text_length),
+      provider_tool_calls_count: safeCount(completion.tool_calls_count),
+      provider_output_tokens: safeCount(completion.output_tokens),
+      provider_total_tokens: safeCount(completion.total_tokens),
+      provider_refusal_present: completion.refusal_present === true
+    } : {})
   };
 }
 

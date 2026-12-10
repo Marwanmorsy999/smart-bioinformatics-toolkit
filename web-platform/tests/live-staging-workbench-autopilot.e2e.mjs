@@ -326,6 +326,12 @@ try {
       provider_error_code: planBody.app_state?.validation?.provider_error_code ?? null,
       provider_http_status: planBody.app_state?.validation?.provider_http_status ?? null,
       provider_response_received: planBody.app_state?.validation?.provider_response_received === true,
+      provider_finish_reason: planBody.app_state?.validation?.provider_finish_reason ?? null,
+      provider_output_text_length: planBody.app_state?.validation?.provider_output_text_length ?? null,
+      provider_tool_calls_count: planBody.app_state?.validation?.provider_tool_calls_count ?? null,
+      provider_output_tokens: planBody.app_state?.validation?.provider_output_tokens ?? null,
+      provider_total_tokens: planBody.app_state?.validation?.provider_total_tokens ?? null,
+      provider_refusal_present: planBody.app_state?.validation?.provider_refusal_present ?? null,
       model_response_received: planBody.app_state?.validation?.model_response_received === true,
       sources_evidence_shape: planBody.app_state?.validation?.model_field_shapes?.sources_evidence ?? null,
       validation_error_codes: Array.isArray(planBody.app_state?.validation?.errors)
