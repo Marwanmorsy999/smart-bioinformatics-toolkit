@@ -14,7 +14,7 @@ import { SQL_META, hashInput, validatePlan } from "../functions/api/ai/_lib.js";
 import { getTool } from "../functions/api/ai/registry.js";
 import { validateExplanationReferences } from "../functions/api/ai/reference_ledger.js";
 import { PROVIDER_SQL } from "../functions/api/providers/_lib.js";
-import { SQL_UPSERT_HEARTBEAT } from "../functions/api/ai/jobs/index.js";
+import { SQL_LIST_AGENT_QUEUED_JOBS, SQL_UPSERT_HEARTBEAT, WORKER_EXECUTED_TOOL_IDS } from "../functions/api/ai/jobs/index.js";
 import { SQL_LIST_HEARTBEATS } from "../functions/api/ai/backend.js";
 import { JOB_STATUS } from "../providers/common/contract.js";
 
@@ -33,6 +33,15 @@ const ALERT_SQL =
 const MOCK_AGENT_TOKEN = "m7-2-offline-agent-token";
 const OWNER = "owner_d662b7baeae61697"; // sha256(MOCK_AGENT_TOKEN)[:16]
 const DS_SHA = "a".repeat(64);
+
+SQL_META[SQL_LIST_AGENT_QUEUED_JOBS] = {
+  op: "select",
+  table: "jobs",
+  where: ["status"],
+  orderBy: "created_at",
+  limit: true,
+  excludeToolIds: WORKER_EXECUTED_TOOL_IDS
+};
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -222,6 +231,7 @@ function createM7FakeD1(seed = {}) {
           const meta = SQL_META[sql];
           if (!meta || meta.op !== "select") throw new Error(`Unexpected M7.2 all SQL: ${sql}`);
           let rows = ensure(meta.table).filter((row) => matchesWhere(row, meta.where, stmt.values));
+          if (meta.excludeToolIds?.length) rows = rows.filter((row) => !meta.excludeToolIds.includes(row.tool_id));
           if (meta.orderBy) rows = [...rows].sort((a, b) => String(a[meta.orderBy]).localeCompare(String(b[meta.orderBy])));
           if (meta.limit) rows = rows.slice(0, stmt.values[stmt.values.length - 1]);
           return { success: true, results: rows.map((row) => ({ ...row })) };
