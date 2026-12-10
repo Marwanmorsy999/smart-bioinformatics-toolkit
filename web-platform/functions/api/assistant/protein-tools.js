@@ -24,6 +24,19 @@ export const PROTEIN_ASSISTANT_TOOL_IDS = Object.freeze([
 
 const PROTEIN_TOOL_SOURCE = "registry:WORKER_TOOLS (implementation: functions/api/protein/*)";
 
+/**
+ * Return genuine integrated InterPro entry accessions from a minimized stored
+ * result. Member-signature accessions remain distinct and are not relabelled.
+ */
+export function getIntegratedEntryAccessions(result) {
+  const proteins = Array.isArray(result?.proteins) ? result.proteins : [];
+  const accessions = proteins.flatMap((protein) =>
+    Array.isArray(protein?.annotation?.entries) ? protein.annotation.entries : []
+  ).map((entry) => typeof entry?.accession === "string" ? entry.accession.trim().toUpperCase() : "")
+    .filter((accession) => /^IPR\\d{6,8}$/.test(accession));
+  return [...new Set(accessions)].sort().slice(0, 8);
+}
+
 function safeMessage(value, fallback) {
   return typeof value === "string" && value ? value.slice(0, 500) : fallback;
 }
@@ -230,11 +243,15 @@ export async function executeProteinTool(name, args, deps = {}) {
       // keep bounded scalars + provenance ids + route/status + annotation
       // summary. The stored row for human/export reads is unchanged.
       const result = readStoredResultForModel(row);
+      const entryAccessions = getIntegratedEntryAccessions(result);
+      const entrySummary = entryAccessions.length
+        ? ` Integrated InterPro entry accessions from stored evidence: ${entryAccessions.join(", ")}.`
+        : " No integrated InterPro entry accession was reported; member signatures remain separate.";
       return envelope(tool, { result: result ?? null,
         reason: result ? null : "No stored result is present; no values were reconstructed." },
       { basis: "stored_protein_run", route_label: result?.route_label ?? null,
         status: result ? "ok" : "unavailable",
-        summary: result ? `Stored ${result.route_label} result read from run ${runId}.` : "No stored result for this run.",
+        summary: result ? `Stored ${result.route_label} result read from run ${runId}.${entrySummary}` : "No stored result for this run.",
         visualization: result ? buildProteinAnnotationVisualization(result) : null });
     }
     const response = await handleDomains(new Request(

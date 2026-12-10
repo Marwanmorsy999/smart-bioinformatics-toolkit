@@ -230,10 +230,12 @@ try {
     "At least one final model explanation must be returned after the genuine Worker result. "
       + "Annotation final: " + annotation.final_message + "; retrieval final: " + retrieval.final_message);
 
-  const domainAccession = retrieval.final_message.match(/\bIPR\d{6,8}\b/i)?.[0]
-    ?? annotation.final_message.match(/\bIPR\d{6,8}\b/i)?.[0]
-    ?? null;
-  assert.ok(domainAccession, "The genuine InterPro explanation must expose a returned entry accession for inspection.");
+  // Entry IDs are sourced from the Worker result card, which is built from
+  // genuine integrated entries in the owner-authorized stored annotation.
+  // Do not make this workflow depend on the model repeating an ID in prose.
+  const domainAccession = retrieval.tool_detail.match(/\\bIPR\\d{6,8}\\b/i)?.[0] ?? null;
+  assert.ok(domainAccession,
+    "The Worker result card must expose an actual integrated InterPro entry accession for inspection.");
   const domainPrompt = "Inspect the stored protein domain feature " + domainAccession
     + " in protein run " + runId
     + ". Report its actual coordinates and evidence source using the stored result only; do not run another annotation.";
@@ -275,6 +277,7 @@ try {
     domain_details: {
       tool_id: domain.tool_id,
       accession: domainAccession,
+      accession_source: "owner-authorized Worker result card",
       execution_location: "Worker",
       status: domain.tool_status,
       summary: domain.tool_detail,
