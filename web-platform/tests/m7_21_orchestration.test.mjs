@@ -459,6 +459,34 @@ test("claim alias normalizes to an evidence note and unowned refs remain exclude
   assert.equal(json.app_state.execution.requires_approval, true);
 });
 
+test("source/evidence aliases normalize while retaining owner-scoped evidence filtering", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const originalSubmitJob = double.submitJob.bind(double);
+  double.submitJob = async (...args) => {
+    const result = await originalSubmitJob(...args);
+    result.output.structured.sources_evidence = [
+      { source: PROJECT_A, evidence: "The owned project was returned by the context API." },
+      { source: "proj_foreign00000001", evidence: "A model-supplied foreign reference must not survive." }
+    ];
+    result.output.text = JSON.stringify(result.output.structured);
+    return result;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+  assert.equal(response.status, 200);
+  assert.equal(json.available, true);
+  assert.deepEqual(json.generated.sources_evidence, [{
+    ref: PROJECT_A,
+    note: "The owned project was returned by the context API."
+  }]);
+  assert.deepEqual(json.app_state.validation.rejected_sources, [
+    { reason_code: "not_in_supplied_context" }
+  ]);
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
+
 test("unknown keys in a model response produce a typed validation_error", async () => {
   const fixture = await setup();
   const { response, json } = await reasonWith(fixture, { mode: "unknown_key" });

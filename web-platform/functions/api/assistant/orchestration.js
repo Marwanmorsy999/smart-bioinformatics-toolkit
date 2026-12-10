@@ -811,6 +811,10 @@ function coerceOrchestrationArrays(raw) {
           delete source.source_id;
         }
       }
+      if (!Object.hasOwn(source, "ref") && typeof source.source === "string") {
+        source.ref = source.source;
+        delete source.source;
+      }
       if (!Object.hasOwn(source, "note")) {
         if (Object.hasOwn(source, "description")) {
           source.note = source.description;
@@ -821,6 +825,9 @@ function coerceOrchestrationArrays(raw) {
         } else if (Object.hasOwn(source, "claim")) {
           source.note = source.claim;
           delete source.claim;
+        } else if (typeof source.evidence === "string") {
+          source.note = source.evidence;
+          delete source.evidence;
         }
       }
       return source;
