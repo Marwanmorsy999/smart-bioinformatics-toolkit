@@ -60,4 +60,10 @@ jobs:
         env:
           STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
         run: node tests/live-staging-microbiome-validation.e2e.mjs
+      - name: Exercise Workbench project auto-selection, local metadata and one-click auto-plan
+        if: ${{ !cancelled() }}
+        working-directory: web-platform
+        env:
+          STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
+        run: node tests/live-staging-workbench-autopilot.e2e.mjs
 
