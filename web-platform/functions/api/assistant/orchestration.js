@@ -895,7 +895,7 @@ function coerceOrchestrationArrays(raw) {
       // rejects everything else, and the assembler filters every ref against
       // the owner-scoped context before anything is retained as evidence.
       if (!Object.hasOwn(source, "ref")) {
-        const alias = ["id", "source_id", "source_key", "source"].find((key) => Object.hasOwn(source, key));
+        const alias = ["id", "source_id", "source_key", "key", "source"].find((key) => Object.hasOwn(source, key));
         if (alias) {
           const candidate = source[alias];
           if (typeof candidate === "string") source.ref = candidate;
@@ -910,7 +910,7 @@ function coerceOrchestrationArrays(raw) {
         }
       }
       if (!Object.hasOwn(source, "note")) {
-        const alias = ["description", "fact", "claim", "evidence_description", "evidence"].find((key) => Object.hasOwn(source, key));
+        const alias = ["description", "fact", "claim", "evidence_description", "assertion", "evidence"].find((key) => Object.hasOwn(source, key));
         if (alias) {
           const candidate = source[alias];
           if (typeof candidate === "string") source.note = candidate;
