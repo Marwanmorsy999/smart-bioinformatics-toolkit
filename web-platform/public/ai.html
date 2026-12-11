@@ -153,8 +153,9 @@
             <div class="input-grid">
               <div class="field-group">
                 <label for="fasta-file">Upload FASTA file</label>
-                <input id="fasta-file" type="file" accept=".fa,.fasta,.fna,.ffn,.txt,text/plain" aria-describedby="fasta-help">
+                <input id="fasta-file" type="file" accept=".fa,.fasta,.fna,.ffn,.txt,text/plain" aria-describedby="fasta-help fasta-transfer-help">
                 <small id="fasta-help">Read locally with File.text(). Browser-local analysis is capped at 64 KiB (65,536 bytes); the local-agent route is capped at 10,000 characters and is checked before submission.</small>
+                <small id="fasta-transfer-help">Browser-local analysis does not upload the FASTA. Choosing Local agent and clicking Build plan sends it to this platform and stores an owner-scoped copy in its database (D1). That step does not contact NCBI or execute tools; any external submission still requires plan approval and separate consent. No in-app deletion control or retention period is currently documented.</small>
               </div>
               <div class="field-group">
                 <label for="project-id">Project ID (optional)</label>
