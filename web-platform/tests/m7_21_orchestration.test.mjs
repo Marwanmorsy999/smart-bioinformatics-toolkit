@@ -1208,3 +1208,80 @@ test("bare category labels inside sources_evidence are not promoted to reference
   assert.equal(json.app_state.execution.submitted, false);
   assert.equal(json.app_state.execution.requires_approval, true);
 });
+
+
+test("citation string and structured values normalize to unverified evidence notes", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const originalSubmitJob = double.submitJob.bind(double);
+  double.submitJob = async (...args) => {
+    const result = await originalSubmitJob(...args);
+    result.output.structured.sources_evidence = [
+      {
+        ref: PROJECT_A,
+        citation: "The project metadata was returned by the owner-scoped context API."
+      },
+      {
+        ref: DATASET_A,
+        citation: {
+          source: "registered_dataset_metadata",
+          caveat: "Metadata only; no scientific result is asserted."
+        }
+      },
+      {
+        ref: "proj_foreign00000001",
+        citation: "This unowned project must still be rejected."
+      }
+    ];
+    result.output.text = JSON.stringify(result.output.structured);
+    return result;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+  assert.equal(response.status, 200);
+  assert.equal(json.available, true);
+  assert.deepEqual(json.generated.sources_evidence, [
+    {
+      ref: PROJECT_A,
+      note: "The project metadata was returned by the owner-scoped context API."
+    },
+    {
+      ref: DATASET_A,
+      note: JSON.stringify({
+        source: "registered_dataset_metadata",
+        caveat: "Metadata only; no scientific result is asserted."
+      })
+    }
+  ]);
+  assert.deepEqual(json.app_state.validation.rejected_sources, [
+    { reason_code: "not_in_supplied_context" }
+  ]);
+  assert.equal(json.app_state.validation.valid, true);
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
+
+test("citation is normalized only as a note alias; arbitrary extra citation metadata still fails closed", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const originalSubmitJob = double.submitJob.bind(double);
+  double.submitJob = async (...args) => {
+    const result = await originalSubmitJob(...args);
+    result.output.structured.sources_evidence = [{
+      ref: PROJECT_A,
+      citation: "Owner-scoped metadata citation.",
+      citation_format: "must remain unrecognized"
+    }];
+    result.output.text = JSON.stringify(result.output.structured);
+    return result;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+  assert.equal(response.status, 502);
+  assert.equal(json.available, false);
+  assert.equal(json.app_state.validation.valid, false);
+  assert.ok(json.app_state.validation.errors.some((error) =>
+    error === "sources_evidence[0].citation_format is not an allowlisted field."));
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
