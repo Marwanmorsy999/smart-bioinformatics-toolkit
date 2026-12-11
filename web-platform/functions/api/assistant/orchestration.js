@@ -1011,22 +1011,43 @@ function coerceOrchestrationArrays(raw) {
       // as unverified note text, but only for these two explicitly recognized
       // string fields. Every other unknown field remains untouched so the
       // strict contract below continues to reject it.
-      const metadataKeys = ["type", "caveat"];
-      const hasKnownMetadata = metadataKeys.some((key) => Object.hasOwn(source, key));
-      const knownMetadataIsWellFormed = metadataKeys.every((key) =>
-        !Object.hasOwn(source, key)
-        || (typeof source[key] === "string"
-          && source[key].trim().length > 0
-          && source[key].length <= CONTRACT_LIMITS.short_string));
+      const metadataKeys = ["type", "caveat", "locator"];
+      const metadataValues = {};
+      const knownMetadataIsWellFormed = metadataKeys.every((key) => {
+        if (!Object.hasOwn(source, key)) return true;
+        const value = source[key];
+        if (typeof value === "string" && value.trim()
+            && value.length <= CONTRACT_LIMITS.short_string) {
+          metadataValues[key] = value.trim();
+          return true;
+        }
+        // A locator may be a small structured model descriptor. Keep it as
+        // inert JSON text in the unverified note; never dereference it, treat it
+        // as a reference, or use it for authorization or external egress.
+        if (key === "locator" && value && typeof value === "object") {
+          try {
+            const encoded = JSON.stringify(value);
+            if (encoded && encoded.length <= CONTRACT_LIMITS.short_string) {
+              metadataValues[key] = encoded;
+              return true;
+            }
+          } catch { /* malformed/circular values remain strict errors */ }
+        }
+        return false;
+      });
+      const hasKnownMetadata = Object.keys(metadataValues).length > 0;
       if (hasKnownMetadata && knownMetadataIsWellFormed
           && typeof source.note === "string" && source.note.trim()) {
         const annotations = [];
-        if (Object.hasOwn(source, "type")) annotations.push(`Evidence type: ${source.type.trim()}.`);
-        if (Object.hasOwn(source, "caveat")) annotations.push(`Caveat: ${source.caveat.trim()}`);
+        if (metadataValues.type) annotations.push(`Evidence type: ${metadataValues.type}.`);
+        if (metadataValues.caveat) annotations.push(`Caveat: ${metadataValues.caveat}`);
+        if (metadataValues.locator) annotations.push(`Evidence locator (unverified): ${metadataValues.locator}`);
         const note = [source.note.trim(), ...annotations].join(" ");
         if (note.length <= CONTRACT_LIMITS.rationale_string) {
           source.note = note;
-          for (const key of metadataKeys) delete source[key];
+          for (const key of metadataKeys) {
+            if (Object.hasOwn(metadataValues, key)) delete source[key];
+          }
         }
       }
       return source;

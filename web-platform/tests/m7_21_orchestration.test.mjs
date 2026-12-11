@@ -1285,3 +1285,77 @@ test("citation is normalized only as a note alias; arbitrary extra citation meta
   assert.equal(json.app_state.execution.submitted, false);
   assert.equal(json.app_state.execution.requires_approval, true);
 });
+
+
+test("string and structured locator metadata is retained only as an inert unverified note", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const originalSubmitJob = double.submitJob.bind(double);
+  double.submitJob = async (...args) => {
+    const result = await originalSubmitJob(...args);
+    result.output.structured.sources_evidence = [
+      {
+        ref: PROJECT_A,
+        note: "Owner-scoped project record.",
+        locator: "catalog://project-metadata"
+      },
+      {
+        ref: DATASET_A,
+        note: "Owner-scoped dataset record.",
+        locator: { section: "datasets", item: DATASET_A }
+      },
+      {
+        ref: "proj_foreign00000001",
+        note: "Foreign project should be filtered.",
+        locator: { section: "projects", item: "foreign" }
+      }
+    ];
+    result.output.text = JSON.stringify(result.output.structured);
+    return result;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+  assert.equal(response.status, 200);
+  assert.equal(json.available, true);
+  assert.deepEqual(json.generated.sources_evidence, [
+    {
+      ref: PROJECT_A,
+      note: "Owner-scoped project record. Evidence locator (unverified): catalog://project-metadata"
+    },
+    {
+      ref: DATASET_A,
+      note: `Owner-scoped dataset record. Evidence locator (unverified): {"section":"datasets","item":"${DATASET_A}"}`
+    }
+  ]);
+  assert.deepEqual(json.app_state.validation.rejected_sources, [
+    { reason_code: "not_in_supplied_context" }
+  ]);
+  assert.equal(json.app_state.validation.valid, true);
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
+
+test("malformed locator metadata remains a strict validation failure", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const originalSubmitJob = double.submitJob.bind(double);
+  double.submitJob = async (...args) => {
+    const result = await originalSubmitJob(...args);
+    result.output.structured.sources_evidence = [{
+      ref: PROJECT_A,
+      note: "Owner-scoped project record.",
+      locator: 42
+    }];
+    result.output.text = JSON.stringify(result.output.structured);
+    return result;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+  assert.equal(response.status, 502);
+  assert.equal(json.available, false);
+  assert.equal(json.app_state.validation.valid, false);
+  assert.ok(json.app_state.validation.errors.some((error) =>
+    error === "sources_evidence[0].locator is not an allowlisted field."));
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
