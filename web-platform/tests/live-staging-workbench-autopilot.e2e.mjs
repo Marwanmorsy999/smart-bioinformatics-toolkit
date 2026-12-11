@@ -265,26 +265,39 @@ try {
   const [planRequest, planResponse] = await Promise.all([planRequestPromise, planResponsePromise]);
   const planPayload = planRequest.postDataJSON();
   const planBody = await planResponse.json();
-  const deterministicFallback = planResponse.status() !== 200
-    && [502, 503].includes(planResponse.status())
-    && planBody?.app_state?.deterministic === true;
-  assert.ok(planResponse.status() === 200 || deterministicFallback,
-    "Auto-planning must return a successful model plan or the server's explicit deterministic fallback with verified app state.");
+  // This is a live staging AI acceptance, not merely a safety-fallback
+  // check. A deterministic fallback is valid product behavior during outages,
+  // but it must NOT count as proof that model-backed planning works.
+  assert.equal(planResponse.status(), 200,
+    "Live Workbench auto-planning must return a successful structured response; provider outages and deterministic fallbacks must fail this acceptance.");
+  assert.equal(planBody?.available, true);
   assert.equal(planPayload?.project?.startsWith?.("proj_") ?? false, true,
     "The auto-plan request must be bound to the current project.");
   assert.match(planPayload?.question ?? "", /metadata-only/i);
-  assert.equal((planPayload?.question ?? "").includes(fasta), false);
+  assert.equal((planPayload?.question ?? "").includes(fasta), false,
+    "The metadata-only prompt must never contain raw FASTA sequence text.");
   assert.ok(planBody && typeof planBody === "object");
   assert.ok(planBody.app_state && typeof planBody.app_state === "object",
     "The response must include the server's verified project/catalog state.");
+  assert.equal(planBody.generated?.by, "model",
+    "A passing live AI acceptance must include an actual model-generated section.");
+  assert.equal(planBody.generated?.test_double, false,
+    "A test double or offline fixture must never count as live model success.");
+  assert.equal(planBody.generated?.evidence_status, "unverified",
+    "Model phrasing must remain explicitly unverified and separate from scientific evidence.");
+  assert.equal(typeof planBody.generated?.provider, "string");
+  assert.ok(planBody.generated.provider.length > 0);
+  assert.equal(typeof planBody.generated?.model, "string");
+  assert.ok(planBody.generated.model.length > 0);
+  assert.equal(planBody.app_state.validation?.valid, true,
+    "The real model response must pass the structured orchestration contract.");
+  assert.equal(planBody.app_state.validation?.model_response_received, true);
+  assert.ok(planBody.app_state.plan && typeof planBody.app_state.plan === "object",
+    "The server must return its catalog-checked plan state.");
   assert.equal(planBody.app_state.execution?.submitted, false,
-    "The deterministic proposal must remain unsubmitted.");
+    "A model-generated proposal must remain unsubmitted until explicit approval.");
   assert.equal(planBody.app_state.execution?.requires_approval, true,
-    "The deterministic proposal must retain the existing approval gate.");
-  if (deterministicFallback) {
-    assert.equal(planBody.generated, false,
-      "Provider failures must be labelled as no model-generated text, not disguised as success.");
-  }
+    "The model must never bypass the existing human approval gate.");
   assert.deepEqual(prohibitedSubmissions, [], "Auto-planning must not approve, upload or execute a scientific workflow.");
   assert.equal(pageErrors.length, 0, "Workbench automation must not raise browser exceptions.");
 
@@ -318,6 +331,13 @@ try {
     },
     auto_plan: {
       http_status: planResponse.status(),
+      model_plan_generated: planBody.generated?.by === "model",
+      model_test_double: planBody.generated?.test_double ?? null,
+      generated_by: planBody.generated?.by ?? null,
+      provider: typeof planBody.generated?.provider === "string" ? planBody.generated.provider.slice(0, 80) : null,
+      model: typeof planBody.generated?.model === "string" ? planBody.generated.model.slice(0, 120) : null,
+      evidence_status: planBody.generated?.evidence_status ?? null,
+      plan_step_count: Array.isArray(planBody.app_state?.plan?.steps) ? planBody.app_state.plan.steps.length : null,
       reason: typeof planBody.reason === "string" ? planBody.reason.slice(0, 80) : null,
       type: typeof planBody.type === "string" ? planBody.type.slice(0, 100) : null,
       provider_reason: typeof planBody.app_state?.validation?.provider_reason === "string"
