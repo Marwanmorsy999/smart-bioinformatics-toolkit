@@ -306,9 +306,9 @@ try {
   // Reuse this exact model recommendation in AI Workspace, without submitting
   // another plan request or bypassing its review/approval controls.
   await page.waitForSelector("#wb-orch-open-ai", { timeout: 15000 });
-  const handoffUrl = page.waitForURL((url) => url.pathname.endsWith("/ai.html"), { timeout: 30000 });
+  const aiWorkspaceUrlWait = page.waitForURL((url) => url.pathname.endsWith("/ai.html"), { timeout: 30000 });
   await page.click("#wb-orch-open-ai");
-  await handoffUrl;
+  await aiWorkspaceUrlWait;
   const handoffProject = new URL(page.url()).searchParams.get("project");
   await page.waitForFunction((expectedProject) =>
     document.getElementById("question")?.value.includes("Recommend the single best next research analysis")
