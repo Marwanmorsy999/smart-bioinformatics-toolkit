@@ -127,6 +127,31 @@ jobs:
             exit 1
           fi
 
+          # Verify the live AI Workspace teaches the actual FASTA data-transfer boundary.
+          AI_PAGE_URL="$BASE_URL/ai.html?verify=$GITHUB_SHA"
+          curl --silent --show-error --location --retry 3 --retry-delay 2 \
+            --header "Cache-Control: no-cache, no-store" --header "If-None-Match:" --header "If-Modified-Since:" \
+            --output "$RUNNER_TEMP/staging-ai-workspace.html" --write-out "%{http_code}" \
+            "$AI_PAGE_URL" > "$RUNNER_TEMP/staging-ai-workspace-status.txt"
+          AI_PAGE_HTTP="$(cat "$RUNNER_TEMP/staging-ai-workspace-status.txt")"
+          AI_PAGE_BYTES="$(wc -c < "$RUNNER_TEMP/staging-ai-workspace.html")"
+          echo "AI Workspace final GET: HTTP $AI_PAGE_HTTP, $AI_PAGE_BYTES bytes"
+          if [ "$AI_PAGE_HTTP" != "200" ] || [ "$AI_PAGE_BYTES" -eq 0 ]; then
+            echo "::error::AI Workspace did not return a full 200 body"
+            head -c 1200 "$RUNNER_TEMP/staging-ai-workspace.html"
+            exit 1
+          fi
+          if grep -q 'Browser-local analysis does not upload the FASTA.' "$RUNNER_TEMP/staging-ai-workspace.html" \
+              && grep -q 'stores an owner-scoped copy in its database (D1).' "$RUNNER_TEMP/staging-ai-workspace.html" \
+              && grep -q 'external submission still requires plan approval and separate consent.' "$RUNNER_TEMP/staging-ai-workspace.html" \
+              && grep -q 'No in-app deletion control or retention period is currently documented.' "$RUNNER_TEMP/staging-ai-workspace.html"; then
+            echo "PASS: live AI Workspace discloses local-only analysis, D1 storage, external approval and retention limitations"
+          else
+            echo "::error::AI Workspace FASTA data-transfer disclosure is missing or stale"
+            grep -n 'fasta-transfer-help\|Browser-local analysis\|D1\|retention period' "$RUNNER_TEMP/staging-ai-workspace.html" || true
+            exit 1
+          fi
+
           # Verify the public capability catalogue is actually served from the deployed Worker.
           curl --fail --silent --show-error --retry 3 --retry-delay 2 "$BASE_URL/api/tools/catalog" -o "$RUNNER_TEMP/staging-tool-catalog.json"
           node - "$RUNNER_TEMP/staging-tool-catalog.json" <<'NODE'
