@@ -995,7 +995,7 @@ function coerceOrchestrationArrays(raw) {
         }
       }
       if (!Object.hasOwn(source, "note")) {
-        const alias = ["description", "fact", "claim", "evidence_description", "assertion", "evidence", "citation"].find((key) => Object.hasOwn(source, key));
+        const alias = ["description", "fact", "claim", "evidence_description", "assertion", "evidence", "citation", "statement"].find((key) => Object.hasOwn(source, key));
         if (alias) {
           const candidate = source[alias];
           if (typeof candidate === "string") source.note = candidate;

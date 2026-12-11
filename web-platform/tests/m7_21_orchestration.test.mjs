@@ -1359,3 +1359,65 @@ test("malformed locator metadata remains a strict validation failure", async () 
   assert.equal(json.app_state.execution.submitted, false);
   assert.equal(json.app_state.execution.requires_approval, true);
 });
+
+
+test("statement string and structured values normalize to unverified evidence notes", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const originalSubmitJob = double.submitJob.bind(double);
+  double.submitJob = async (...args) => {
+    const result = await originalSubmitJob(...args);
+    result.output.structured.sources_evidence = [
+      { ref: PROJECT_A, statement: "Owner-scoped project metadata." },
+      {
+        ref: DATASET_A,
+        statement: { observation: "Dataset registration metadata", measurement: false }
+      },
+      { ref: "proj_foreign00000001", statement: "Foreign project evidence." }
+    ];
+    result.output.text = JSON.stringify(result.output.structured);
+    return result;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+  assert.equal(response.status, 200);
+  assert.equal(json.available, true);
+  assert.deepEqual(json.generated.sources_evidence, [
+    { ref: PROJECT_A, note: "Owner-scoped project metadata." },
+    {
+      ref: DATASET_A,
+      note: JSON.stringify({ observation: "Dataset registration metadata", measurement: false })
+    }
+  ]);
+  assert.deepEqual(json.app_state.validation.rejected_sources, [
+    { reason_code: "not_in_supplied_context" }
+  ]);
+  assert.equal(json.app_state.validation.valid, true);
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
+
+test("unknown evidence fields are still rejected alongside a valid statement alias", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const originalSubmitJob = double.submitJob.bind(double);
+  double.submitJob = async (...args) => {
+    const result = await originalSubmitJob(...args);
+    result.output.structured.sources_evidence = [{
+      ref: PROJECT_A,
+      statement: "Owner-scoped project metadata.",
+      fabricated_status: "approved"
+    }];
+    result.output.text = JSON.stringify(result.output.structured);
+    return result;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+  assert.equal(response.status, 502);
+  assert.equal(json.available, false);
+  assert.equal(json.app_state.validation.valid, false);
+  assert.ok(json.app_state.validation.errors.some((error) =>
+    error === "sources_evidence[0].fabricated_status is not an allowlisted field."));
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
