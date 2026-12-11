@@ -28,12 +28,14 @@ const prohibitedSubmissions = [];
 const rawSequencePosts = [];
 const pageErrors = [];
 const microbiomeWorkflowSubmissions = [];
+const aiWorkspacePlanPosts = [];
 page.on("pageerror", (error) => pageErrors.push(error.message));
 page.on("request", (request) => {
   if (request.method() !== "POST") return;
   let pathname = "";
   try { pathname = new URL(request.url()).pathname; } catch { return; }
   const postBody = request.postData() || "";
+  if (pathname === "/api/ai/requests") aiWorkspacePlanPosts.push(pathname);
   const rawInputs = [fasta, ...Object.values(microbiomeFiles).map((item) => item.content)];
   if (rawInputs.some((value) => postBody.includes(value) || postBody.includes(JSON.stringify(value).slice(1, -1)))) rawSequencePosts.push(pathname);
   if (pathname.startsWith("/api/workspace/projects/") && pathname.endsWith("/datasets")) {
@@ -301,6 +303,32 @@ try {
   assert.deepEqual(prohibitedSubmissions, [], "Auto-planning must not approve, upload or execute a scientific workflow.");
   assert.equal(pageErrors.length, 0, "Workbench automation must not raise browser exceptions.");
 
+  // Reuse this exact model recommendation in AI Workspace, without submitting
+  // another plan request or bypassing its review/approval controls.
+  await page.waitForSelector("#wb-orch-open-ai", { timeout: 15000 });
+  const handoffUrl = page.waitForURL((url) => url.pathname.endsWith("/ai.html"), { timeout: 30000 });
+  await page.click("#wb-orch-open-ai");
+  await handoffUrl;
+  const handoffProject = new URL(page.url()).searchParams.get("project");
+  await page.waitForFunction((expectedProject) =>
+    document.getElementById("question")?.value.includes("Recommend the single best next research analysis")
+      && document.getElementById("project-id")?.value === expectedProject
+      && document.getElementById("workbench-handoff")?.hidden === false,
+    handoffProject, { timeout: 30000 });
+  await page.waitForFunction((expectedFasta) =>
+    document.getElementById("fasta-text")?.value === expectedFasta, fasta, { timeout: 30000 });
+  assert.equal(await page.locator("#fasta-file").evaluate((input) => input.files?.[0]?.name), "autopilot_test.fasta");
+  assert.match(await page.locator("#workbench-handoff-content").innerText(), /Model recommendation/);
+  assert.match(await page.locator("#workbench-handoff-provenance").innerText(), /unverified/i);
+  assert.match(await page.locator("#workbench-handoff-status").innerText(), /SHA-256/i);
+  assert.equal(await page.locator("#plan-panel").isHidden(), true, "Handoff must not build or approve an AI Workspace plan.");
+  assert.equal(await page.locator("#results-panel").isHidden(), true, "Handoff must not produce a result.");
+  assert.equal(aiWorkspacePlanPosts.length, 0, "Opening the handoff must not POST /api/ai/requests.");
+  assert.equal(await page.evaluate(() => sessionStorage.getItem("smartbio.workbench-ai-handoff.v1")), null,
+    "The recommendation envelope must be consumed once.");
+  assert.equal(new URL(page.url()).search.includes("ACGT"), false,
+    "Sequence content must never be placed in the destination URL.");
+
   console.log("LIVE_STAGING_WORKBENCH_AUTOPILOT " + JSON.stringify({
     auth: { session_verified: identity.session_verified, authenticated: identity.authenticated },
     project: { auto_opened_on_reload: true, project_id_in_url_required: false },
@@ -361,6 +389,14 @@ try {
       metadata_only_prompt: true,
       app_state_present: true,
       submitted_or_executed: false
+    },
+    ai_workspace_handoff: {
+      opened: true,
+      project_and_question_prefilled: true,
+      fasta_restored_and_sha256_reverified: true,
+      recommendation_visible_as_unverified: true,
+      plan_requests_before_review: aiWorkspacePlanPosts.length,
+      plan_or_execution_submitted: false
     },
     prohibited_scientific_submissions: prohibitedSubmissions.length,
     browser_exceptions: pageErrors.length

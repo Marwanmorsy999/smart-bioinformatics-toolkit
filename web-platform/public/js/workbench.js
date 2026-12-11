@@ -14,6 +14,7 @@ import * as D from "./workbench-data.js";
 import { chooseDefaultDataset, chooseDefaultProject, buildAutomaticPlanQuestion } from "./autopilot-context.js?v=autopilot-context-20261210-2";
 import { describeLocalDatasetFile, datasetFormatFromFilename } from "./dataset-file-metadata.js?v=dataset-file-metadata-20261210-1";
 import { saveLocalDatasetCopy, hasLocalDatasetCopy, deleteLocalDatasetCopy, saveLocalDatasetBundle, hasLocalDatasetBundle, deleteLocalDatasetBundle } from "./local-dataset-handoff.js?v=local-dataset-handoff-20261210-2";
+import { createWorkbenchAiHandoff, WORKBENCH_AI_HANDOFF_KEY } from "./workbench-ai-handoff.js?v=workbench-ai-handoff-20261212-1";
 
 const $ = (id) => document.getElementById(id);
 
@@ -1640,7 +1641,7 @@ async function runOrchestration({ automatic = false } = {}) {
     // label and kept distinct from server facts. `generated: false` omits it.
     const generatedView = D.orchestrationGeneratedView(body);
     if (generatedView) timeline(generatedView.label, generatedView.tone, generatedView.lines);
-    renderOrchestration(output, body);
+    renderOrchestration(output, body, question);
     // 503 / unavailable-with-app_state: keep server/catalog timeline + app
     // facts, render verified app facts + "no model generated", never invent.
     timeline("Verified app facts · server/catalog state", "", [
@@ -1687,7 +1688,7 @@ function scalarText(value) {
   return null; // only scalars are rendered; nothing nested is invented
 }
 
-function renderOrchestration(output, body) {
+function renderOrchestration(output, body, question = "") {
   output.replaceChildren();
   output.hidden = false;
   const view = D.orchestrationPlanView(body);
@@ -1919,6 +1920,46 @@ function renderOrchestration(output, body) {
   if (!rejectedList.childElementCount) rejectedList.append(el("li", "", "none rejected"));
   rejectedSection.append(orchBadge("rejected", `observations not matched to supplied context: ${view?.ungrounded_observations_count ?? 0}`));
   rejectedSection.append(rejectedList);
+
+  // Offer the handoff only for a validated real-model response. Dataset bytes
+  // remain in this browser; the destination rechecks owner and SHA-256.
+  const fastaDatasets = state.datasets.filter((item) =>
+    item && item.file_format === "fasta" && item.is_demo !== true
+    && (!item.project_id || item.project_id === state.currentProjectId));
+  const requestedDatasetId = typeof view?.dataset_id === "string" ? view.dataset_id : "";
+  const selectedDataset = fastaDatasets.find((item) => item.id === requestedDatasetId)
+    ?? chooseDefaultDataset(fastaDatasets);
+  const handoff = createWorkbenchAiHandoff({
+    projectId: state.currentProjectId,
+    datasetId: selectedDataset?.id ?? null,
+    dataset: selectedDataset ? {
+      filename: selectedDataset.filename,
+      sizeBytes: Number(selectedDataset.size_bytes),
+      fileFormat: selectedDataset.file_format
+    } : null,
+    question,
+    body
+  });
+  if (handoff) {
+    const handoffSection = orchSection(output, "Continue in AI Research Workspace", "wb-orch-handoff");
+    handoffSection.append(el("p", "wb-note",
+      "Open the review workspace with this question and project prefilled. A saved FASTA is restored only from this browser after owner and SHA-256 checks. The imported model text remains advisory; AI Workspace builds its own allowlisted plan, and opening it does not submit, approve or execute anything."));
+    const openButton = el("button", "wb-btn primary", "Open AI Workspace with this recommendation");
+    openButton.id = "wb-orch-open-ai";
+    openButton.type = "button";
+    openButton.addEventListener("click", () => {
+      try {
+        window.sessionStorage.setItem(WORKBENCH_AI_HANDOFF_KEY, JSON.stringify(handoff));
+        const params = new URLSearchParams();
+        params.set("project", handoff.projectId);
+        if (handoff.datasetId) params.set("dataset", handoff.datasetId);
+        window.location.assign("ai.html?" + params.toString());
+      } catch {
+        setStatus("The recommendation could not be transferred in this tab. Nothing was submitted or executed.");
+      }
+    });
+    handoffSection.append(openButton);
+  }
 }
 
 function renderOrchestrationFollowUps(container, body) {

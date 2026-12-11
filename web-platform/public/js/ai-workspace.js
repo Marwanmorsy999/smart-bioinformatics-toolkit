@@ -2,6 +2,8 @@
 // scientific values come from validated agent results, never from this file.
 
 import { safeCsvCell } from "./csv-safe.js";
+import { consumeWorkbenchAiHandoff } from "./workbench-ai-handoff.js?v=workbench-ai-handoff-20261212-1";
+import { loadLocalDatasetCopy } from "./local-dataset-handoff.js?v=local-dataset-handoff-20261210-2";
 import {
   ROUTE_AGENT,
   ROUTE_BROWSER,
@@ -776,6 +778,142 @@ function applyExampleRoute(route, label) {
   return true;
 }
 
+function appendHandoffText(parent, className, value) {
+  if (typeof value !== "string" || !value.trim()) return;
+  const item = document.createElement("p");
+  item.className = className || "results-note";
+  item.textContent = value;
+  parent.append(item);
+}
+
+function renderWorkbenchHandoff(handoff) {
+  const card = document.getElementById("workbench-handoff");
+  const content = document.getElementById("workbench-handoff-content");
+  const provenance = document.getElementById("workbench-handoff-provenance");
+  const status = document.getElementById("workbench-handoff-status");
+  if (!card || !content || !provenance || !status) return;
+  card.hidden = false;
+  const source = [handoff.provenance.provider, handoff.provenance.model].filter(Boolean).join(" · ");
+  provenance.textContent = (source || "Model provenance not reported") + " · model-authored phrasing is unverified";
+  content.replaceChildren();
+
+  const recommendation = handoff.recommendation;
+  if (recommendation.explanation) {
+    const panel = document.createElement("article");
+    panel.className = "info-card";
+    const heading = document.createElement("h3");
+    heading.textContent = "Model recommendation";
+    const paragraph = document.createElement("p");
+    paragraph.textContent = recommendation.explanation;
+    panel.append(heading, paragraph);
+    content.append(panel);
+  }
+  if (recommendation.proposedSteps.length || recommendation.toolRecommendations.length) {
+    const heading = document.createElement("h3");
+    heading.textContent = "Suggested tools and steps · unverified";
+    content.append(heading);
+    const list = document.createElement("ol");
+    for (const step of recommendation.proposedSteps) {
+      const item = document.createElement("li");
+      const title = document.createElement("strong");
+      title.textContent = step.toolId || "Unspecified tool";
+      item.append(title);
+      appendHandoffText(item, "", step.rationale);
+      appendHandoffText(item, "", step.dataRequired ? "Data needed: " + step.dataRequired : "");
+      if (Object.keys(step.params).length) {
+        const pre = document.createElement("pre");
+        pre.className = "param-code";
+        pre.textContent = JSON.stringify(step.params, null, 2);
+        item.append(pre);
+      }
+      if (step.expectedOutputs.length) appendHandoffText(item, "", "Expected outputs: " + step.expectedOutputs.join("; "));
+      if (step.missingPrerequisites.length) appendHandoffText(item, "", "Missing prerequisites: " + step.missingPrerequisites.join("; "));
+      if (step.limitations.length) appendHandoffText(item, "", "Limitations: " + step.limitations.join("; "));
+      list.append(item);
+    }
+    for (const rec of recommendation.toolRecommendations) {
+      const item = document.createElement("li");
+      const title = document.createElement("strong");
+      title.textContent = rec.toolId || "Suggested tool";
+      item.append(title);
+      appendHandoffText(item, "", rec.why);
+      list.append(item);
+    }
+    content.append(list);
+  }
+  if (handoff.catalog.steps.length) {
+    const heading = document.createElement("h3");
+    heading.textContent = "Workbench catalog checks · proposal only";
+    content.append(heading);
+    const list = document.createElement("ul");
+    for (const step of handoff.catalog.steps) {
+      const item = document.createElement("li");
+      item.textContent = step.toolId + " · status " + (step.status || "not reported")
+        + " · catalog " + (step.catalogAvailability || "not reported")
+        + " · available " + String(step.available)
+        + " · external egress " + (step.externalEgress ? "yes" : "no")
+        + " · separate consent " + (step.consentRequired ? "required" : "not flagged");
+      list.append(item);
+    }
+    content.append(list);
+  }
+  if (recommendation.requiredInputs.length) appendHandoffText(content, "results-note", "Still required: " + recommendation.requiredInputs.join("; "));
+  if (recommendation.expectedOutputs.length) appendHandoffText(content, "results-note", "Expected outputs (unverified): " + recommendation.expectedOutputs.join("; "));
+  if (recommendation.limitations.length) appendHandoffText(content, "results-note", "Model-noted limitations (unverified): " + recommendation.limitations.join("; "));
+  appendHandoffText(content, "results-note",
+    "This is the Workbench recommendation, not an executable AI Workspace plan. Build plan below asks the AI Workspace's own allowlisted planner to construct a separate plan from this question and FASTA. Review its exact tools and parameters; approval and any external consent remain separate.");
+  status.textContent = handoff.datasetId
+    ? "Project and question restored. Checking this browser's saved FASTA copy and current project ownership…"
+    : "Project and question restored. No FASTA dataset was linked; choose a FASTA file below before building a plan.";
+}
+
+async function restoreWorkbenchHandoff() {
+  const handoff = consumeWorkbenchAiHandoff();
+  if (!handoff) return;
+  elements.projectId.value = handoff.projectId;
+  elements.question.value = handoff.question;
+  renderWorkbenchHandoff(handoff);
+  elements.build.disabled = true;
+  try {
+    if (!handoff.datasetId) return;
+    const state = document.getElementById("workbench-handoff-status");
+    if (handoff.dataset?.fileFormat !== "fasta" || !handoff.dataset.filename) {
+      state.textContent = "The linked dataset metadata is not a supported FASTA file. Choose a FASTA manually; no data was loaded.";
+      return;
+    }
+    if (handoff.dataset.sizeBytes !== null && handoff.dataset.sizeBytes > BROWSER_FASTA_MAX_BYTES) {
+      state.textContent = "The registered FASTA exceeds this workspace's 64 KiB browser-local input limit. It was not loaded; choose a smaller FASTA or use its dedicated workflow.";
+      return;
+    }
+    const result = await loadLocalDatasetCopy({ projectId: handoff.projectId, datasetId: handoff.datasetId });
+    if (result.status !== "loaded") {
+      state.textContent = (result.message || "The browser-local FASTA could not be restored.")
+        + " Choose a FASTA manually; no sequence was loaded.";
+      return;
+    }
+    const limitError = fastaLimitError(result.text, currentRoute());
+    if (limitError) {
+      state.textContent = "The registered FASTA passed ownership and SHA-256 checks, but " + limitError + " It was not loaded into the planner.";
+      return;
+    }
+    try {
+      const file = new File([result.blob], result.filename, { type: "text/plain" });
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      elements.file.files = transfer.files;
+    } catch {
+      // Text remains usable if the browser does not permit programmatic FileList assignment.
+    }
+    elements.fastaText.value = result.text;
+    state.textContent = "Loaded " + result.filename + " from this browser and re-verified SHA-256 against the current owner-scoped project metadata. The sequence stayed on this device. Review the transferred recommendation, then build a separate plan; nothing was submitted, approved or executed.";
+  } catch (error) {
+    document.getElementById("workbench-handoff-status").textContent =
+      "The project context was restored, but the FASTA could not be loaded: " + (error?.message || "unknown error") + " Choose a file manually.";
+  } finally {
+    elements.build.disabled = false;
+  }
+}
+
 elements.phyloExample.addEventListener("click", () => {
   elements.question.value = elements.phyloExample.dataset.question;
   applyExampleRoute(ROUTE_AGENT, "Phylogenetics");
@@ -822,3 +960,4 @@ elements.pollStop.addEventListener("click", cancelPolling);
 renderRouteLabel();
 renderBackendStatus();
 refreshBackendStatus();
+restoreWorkbenchHandoff().catch((error) => setStatus("Workbench context restore failed: " + error.message));
