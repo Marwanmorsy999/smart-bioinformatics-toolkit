@@ -962,6 +962,29 @@ function coerceOrchestrationArrays(raw) {
           delete source[alias];
         }
       }
+      // Routed models sometimes attach harmless evidence descriptors such as
+      // `type` and `caveat` to the {ref,note} record. Preserve those details
+      // as unverified note text, but only for these two explicitly recognized
+      // string fields. Every other unknown field remains untouched so the
+      // strict contract below continues to reject it.
+      const metadataKeys = ["type", "caveat"];
+      const hasKnownMetadata = metadataKeys.some((key) => Object.hasOwn(source, key));
+      const knownMetadataIsWellFormed = metadataKeys.every((key) =>
+        !Object.hasOwn(source, key)
+        || (typeof source[key] === "string"
+          && source[key].trim().length > 0
+          && source[key].length <= CONTRACT_LIMITS.short_string));
+      if (hasKnownMetadata && knownMetadataIsWellFormed
+          && typeof source.note === "string" && source.note.trim()) {
+        const annotations = [];
+        if (Object.hasOwn(source, "type")) annotations.push(`Evidence type: ${source.type.trim()}.`);
+        if (Object.hasOwn(source, "caveat")) annotations.push(`Caveat: ${source.caveat.trim()}`);
+        const note = [source.note.trim(), ...annotations].join(" ");
+        if (note.length <= CONTRACT_LIMITS.rationale_string) {
+          source.note = note;
+          for (const key of metadataKeys) delete source[key];
+        }
+      }
       return source;
     });
   }

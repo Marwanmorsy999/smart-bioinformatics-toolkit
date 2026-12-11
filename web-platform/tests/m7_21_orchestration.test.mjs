@@ -1060,3 +1060,69 @@ test("function-typed param response fails closed with validation_error", async (
   assert.equal(appState.includes("untrustedFunction"), false);
   assert.equal(appState.includes(MODEL_ONLY_SENTINELS.rationale), false);
 });
+
+
+test("known evidence type/caveat metadata is retained as unverified note text and owner-filtered", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const originalSubmitJob = double.submitJob.bind(double);
+  double.submitJob = async (...args) => {
+    const result = await originalSubmitJob(...args);
+    result.output.structured.sources_evidence = [
+      {
+        ref: PROJECT_A,
+        note: "Owner-scoped project metadata.",
+        type: "project_metadata",
+        caveat: "Metadata only; it is not a scientific measurement."
+      },
+      {
+        ref: "proj_foreign00000001",
+        note: "A foreign project reference.",
+        type: "project_metadata",
+        caveat: "This reference is not present in the owner's context."
+      }
+    ];
+    result.output.text = JSON.stringify(result.output.structured);
+    return result;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+  assert.equal(response.status, 200);
+  assert.equal(json.available, true);
+  assert.deepEqual(json.generated.sources_evidence, [{
+    ref: PROJECT_A,
+    note: "Owner-scoped project metadata. Evidence type: project_metadata. Caveat: Metadata only; it is not a scientific measurement."
+  }]);
+  assert.deepEqual(json.app_state.validation.rejected_sources, [
+    { reason_code: "not_in_supplied_context" }
+  ]);
+  assert.equal(json.app_state.validation.valid, true);
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
+
+test("unknown evidence metadata remains a strict validation error", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const originalSubmitJob = double.submitJob.bind(double);
+  double.submitJob = async (...args) => {
+    const result = await originalSubmitJob(...args);
+    result.output.structured.sources_evidence = [{
+      ref: PROJECT_A,
+      note: "Owner-scoped evidence.",
+      fabricated_scope: "must not be silently accepted"
+    }];
+    result.output.text = JSON.stringify(result.output.structured);
+    return result;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+  assert.equal(response.status, 502);
+  assert.equal(json.available, false);
+  assert.equal(json.app_state.validation.valid, false);
+  assert.equal(json.app_state.validation.model_response_received, true);
+  assert.ok(json.app_state.validation.errors.some((error) =>
+    error === "sources_evidence[0].fabricated_scope is not an allowlisted field."));
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
