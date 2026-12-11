@@ -1126,3 +1126,85 @@ test("unknown evidence metadata remains a strict validation error", async () => 
   assert.equal(json.app_state.execution.submitted, false);
   assert.equal(json.app_state.execution.requires_approval, true);
 });
+
+
+test("nested evidence arrays and category maps normalize only explicit references; structured observations remain verbatim JSON text", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const originalSubmitJob = double.submitJob.bind(double);
+  double.submitJob = async (...args) => {
+    const result = await originalSubmitJob(...args);
+    result.output.structured.dataset_observations = [{
+      project_id: PROJECT_A,
+      status: "draft"
+    }];
+    result.output.structured.sources_evidence = [
+      [
+        {
+          ref: PROJECT_A,
+          note: "Project metadata from the owner-scoped context API.",
+          type: "project_metadata",
+          caveat: "Metadata only; not a measurement."
+        },
+        {
+          ref: "proj_foreign00000001",
+          note: "A foreign project reference."
+        }
+      ],
+      {
+        catalog: [
+          { ref: DATASET_A, note: "Dataset record from the supplied catalog context." }
+        ],
+        document_reference: [
+          { ref: "document_not_in_context", note: "Unrecognized document reference." }
+        ]
+      }
+    ];
+    result.output.text = JSON.stringify(result.output.structured);
+    return result;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+  assert.equal(response.status, 200);
+  assert.equal(json.available, true);
+  assert.deepEqual(json.generated.dataset_observations, [
+    JSON.stringify({ project_id: PROJECT_A, status: "draft" })
+  ]);
+  assert.deepEqual(json.generated.sources_evidence, [
+    {
+      ref: PROJECT_A,
+      note: "Project metadata from the owner-scoped context API. Evidence type: project_metadata. Caveat: Metadata only; not a measurement."
+    },
+    {
+      ref: DATASET_A,
+      note: "Dataset record from the supplied catalog context."
+    }
+  ]);
+  assert.deepEqual(json.app_state.validation.rejected_sources, [
+    { reason_code: "not_in_supplied_context" },
+    { reason_code: "not_in_supplied_context" }
+  ]);
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
+
+test("bare category labels inside sources_evidence are not promoted to references", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const originalSubmitJob = double.submitJob.bind(double);
+  double.submitJob = async (...args) => {
+    const result = await originalSubmitJob(...args);
+    result.output.structured.sources_evidence = ["catalog", "document_reference"];
+    result.output.text = JSON.stringify(result.output.structured);
+    return result;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+  assert.equal(response.status, 502);
+  assert.equal(json.available, false);
+  assert.equal(json.app_state.validation.valid, false);
+  assert.ok(json.app_state.validation.errors.some((error) =>
+    error === "sources_evidence[0] must be a plain object."));
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});

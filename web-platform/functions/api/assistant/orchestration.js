@@ -728,7 +728,17 @@ export async function onOrchestrationStatus(context) {
 }
 
 function toStringArray(value) {
-  if (Array.isArray(value)) return value;
+  if (Array.isArray(value)) {
+    // Preserve structured model-authored entries exactly as JSON text so the
+    // strict string-array contract can accept them without inventing content.
+    return value.map((item) => {
+      if (item && typeof item === "object") {
+        try { return JSON.stringify(item); }
+        catch { return item; }
+      }
+      return item;
+    });
+  }
   if (typeof value === "string" && value.trim()) return [value.trim()];
   if (value === null || value === undefined) return [];
   if (typeof value === "object") {
@@ -760,6 +770,11 @@ function safeModelFieldShape(value) {
     return { type: "object", keys };
   }
   return { type: typeof value };
+}
+
+function safeModelArrayItemShapes(value, maxItems = 8) {
+  if (!Array.isArray(value)) return null;
+  return value.slice(0, maxItems).map((item) => safeModelFieldShape(item));
 }
 
 function isKnownEvidenceReference(value) {
@@ -890,6 +905,24 @@ function coerceOrchestrationArrays(raw) {
     } else {
       out.sources_evidence = collectEvidenceObjectRecords(candidate);
     }
+  }
+  if (Array.isArray(out.sources_evidence)) {
+    // Compatible routed models may wrap evidence in nested arrays or
+    // category maps. Flatten only explicit reference-bearing records. Category
+    // names are never promoted to refs; unsupported primitive entries remain
+    // untouched so strict validation still rejects them.
+    const flattenedEvidence = [];
+    const referenceKeys = ["ref", "id", "source_id", "source_key", "key", "source"];
+    for (const item of out.sources_evidence) {
+      if (Array.isArray(item)
+          || (item && typeof item === "object" && !Array.isArray(item)
+            && !referenceKeys.some((key) => Object.hasOwn(item, key)))) {
+        collectEvidenceObjectRecords(item, flattenedEvidence);
+      } else {
+        flattenedEvidence.push(item);
+      }
+    }
+    out.sources_evidence = flattenedEvidence;
   }
   if (Array.isArray(out.sources_evidence)) {
     const evidenceRecords = [];
@@ -1146,7 +1179,9 @@ export async function onOrchestrationReason(context) {
           errors: checked.errors.slice(0, 20),
           // Diagnostic only: reveal shape, never model-authored field values.
           model_field_shapes: {
-            sources_evidence: safeModelFieldShape(coerced?.sources_evidence)
+            sources_evidence: safeModelFieldShape(coerced?.sources_evidence),
+            sources_evidence_items: safeModelArrayItemShapes(coerced?.sources_evidence, CONTRACT_LIMITS.sources_evidence),
+            dataset_observations_items: safeModelArrayItemShapes(coerced?.dataset_observations, CONTRACT_LIMITS.dataset_observations)
           },
           provider: outcome.meta.provider,
           model: outcome.meta.model,
