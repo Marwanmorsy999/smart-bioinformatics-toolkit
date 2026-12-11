@@ -762,6 +762,42 @@ function safeModelFieldShape(value) {
   return { type: typeof value };
 }
 
+function isKnownEvidenceReference(value) {
+  return /^(?:proj_[0-9a-f]{16}|ds_[0-9a-f]{16}|(?:job|run)_[0-9a-f]{16})$/.test(value)
+    || CONTEXT_SOURCES.includes(value) || value === RUN_RESULT_SOURCE;
+}
+
+function collectEvidenceObjectRecords(value, records = [], depth = 0) {
+  if (depth > 3 || records.length > CONTRACT_LIMITS.sources_evidence * 4) return records;
+  if (Array.isArray(value)) {
+    for (const item of value) collectEvidenceObjectRecords(item, records, depth + 1);
+    return records;
+  }
+  if (!value || typeof value !== "object") return records;
+
+  const referenceKeys = ["ref", "id", "source_id", "source_key", "key", "source"];
+  if (referenceKeys.some((key) => Object.hasOwn(value, key))) {
+    records.push(value);
+    return records;
+  }
+
+  // Some routed models return evidence as category buckets rather than an
+  // array: { catalog: [...], context: [...], document_reference: [...] }.
+  // Walk those buckets, but never treat category labels as evidence refs.
+  // A map entry is promoted only when its key is itself a known owner-resource
+  // or context reference, and its value contains an evidence note.
+  for (const [key, item] of Object.entries(value)) {
+    if (isKnownEvidenceReference(key) && typeof item === "string" && item.trim()) {
+      records.push({ ref: key, note: item });
+    } else if (isKnownEvidenceReference(key) && item && typeof item === "object" && !Array.isArray(item)) {
+      records.push({ ref: key, ...item });
+    } else if (item && typeof item === "object") {
+      collectEvidenceObjectRecords(item, records, depth + 1);
+    }
+  }
+  return records;
+}
+
 function coerceOrchestrationArrays(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
   const out = { ...raw };
@@ -840,14 +876,19 @@ function coerceOrchestrationArrays(raw) {
       out.status = status;
     }
   }
-  // A single evidence record may be returned as an object instead of a
-  // one-element array. Wrap only recognizable records; unknown object shapes
-  // remain invalid and are rejected by the strict contract.
+  // Evidence may arrive as a single record or as category buckets from a
+  // compatible routed model. Normalize only explicit reference-bearing
+  // records; category labels such as "catalog" and "document_reference" are
+  // never promoted to refs. The downstream assembler still applies the
+  // owner-scoped allowlist before retaining any item as evidence.
   if (out.sources_evidence && typeof out.sources_evidence === "object"
       && !Array.isArray(out.sources_evidence)) {
     const candidate = out.sources_evidence;
-    if (["ref", "id", "source_id", "source"].some((key) => Object.hasOwn(candidate, key))) {
+    if (["ref", "id", "source_id", "source_key", "key", "source"]
+      .some((key) => Object.hasOwn(candidate, key))) {
       out.sources_evidence = [candidate];
+    } else {
+      out.sources_evidence = collectEvidenceObjectRecords(candidate);
     }
   }
   if (Array.isArray(out.sources_evidence)) {

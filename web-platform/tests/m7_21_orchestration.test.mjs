@@ -551,6 +551,44 @@ test("claim alias normalizes to an evidence note and unowned refs remain exclude
   assert.equal(json.app_state.execution.requires_approval, true);
 });
 
+test("category-map evidence output normalizes nested records and filters refs against owner context", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const originalSubmitJob = double.submitJob.bind(double);
+  double.submitJob = async (...args) => {
+    const result = await originalSubmitJob(...args);
+    const output = result.output.structured;
+    output.sources_evidence = {
+      catalog: [
+        { id: "/api/tools/catalog", description: "The available tool catalog came from the server catalog API." }
+      ],
+      context: [
+        { id: PROJECT_A, assertion: "The project is present in the owner-scoped context." },
+        { id: "proj_foreign00000001", fact: "This foreign project must be rejected." }
+      ],
+      document_reference: [
+        { id: "doc_reference_unverified", note: "A model-created document is not an owner-scoped source." }
+      ]
+    };
+    result.output.text = JSON.stringify(output);
+    return result;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+  assert.equal(response.status, 200);
+  assert.equal(json.available, true);
+  assert.deepEqual(json.generated.sources_evidence, [
+    { ref: "/api/tools/catalog", note: "The available tool catalog came from the server catalog API." },
+    { ref: PROJECT_A, note: "The project is present in the owner-scoped context." }
+  ]);
+  assert.deepEqual(json.app_state.validation.rejected_sources, [
+    { reason_code: "not_in_supplied_context" },
+    { reason_code: "not_in_supplied_context" }
+  ]);
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
+
 test("tool cards misplaced in sources_evidence become catalog-checked recommendations, not evidence", async () => {
   const fixture = await setup();
   const catalogTool = listCatalog().find((entry) => entry.available === true);
