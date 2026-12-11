@@ -37,6 +37,15 @@ jobs:
       - name: Run JavaScript tests
         working-directory: web-platform
         run: npm test
+      - name: Run offline 16S researcher browser journey (explicit mock fixtures only)
+        working-directory: web-platform
+        run: node tests/sixteen_s.e2e.mjs
+      - name: Run genuine-snapshot Results Studio browser hardening
+        working-directory: web-platform
+        run: node tests/m7_17_1_studio_hardening.e2e.mjs
+      - name: Run local phylogenetics browser journey
+        working-directory: web-platform
+        run: node tests/phylo_page.e2e.mjs
 
   plugin-compliance:
     runs-on: ubuntu-latest
