@@ -51,8 +51,8 @@ test("handoff copies bounded advisory fields only, never sequence or approval", 
   assert.equal(handoff.datasetId, DATASET);
   assert.equal(handoff.dataset.filename, "panel.fasta");
   assert.equal(handoff.recommendation.proposedSteps[0].toolId, "example.tool");
-  assert.deepEqual(handoff.recommendation.proposedSteps[0].params, {},
-    "nested model values are not copied into the handoff");
+  assert.deepEqual(handoff.recommendation.proposedSteps[0].params, { threads: 2 },
+    "scalar parameters are retained while nested model values are excluded");
   assert.equal(JSON.stringify(handoff).includes("ACGT"), false);
   assert.equal(Object.hasOwn(handoff, "approved"), false);
   assert.equal(Object.hasOwn(handoff, "sequence"), false);
