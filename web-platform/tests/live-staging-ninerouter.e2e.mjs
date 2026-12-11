@@ -132,7 +132,7 @@ try {
   // Omit model/provider routing overrides: the server uses the configured 9Router auto policy.
   const chatInput = {
     message: "In one concise sentence, what does a FASTA header identify?",
-    category: "integration"
+    category: "explanation_evaluation"
   };
   assert.equal(Object.hasOwn(chatInput, "model"), false);
   const providerChat = await request("/api/providers/chat", "POST", chatInput);
