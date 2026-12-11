@@ -599,7 +599,7 @@ test("tool cards misplaced in sources_evidence become catalog-checked recommenda
     const result = await originalSubmitJob(...args);
     const output = result.output.structured;
     output.tool_recommendations = [];
-    output.sources_evidence = [
+    output.sources_evidence = [[
       {
         tool_id: catalogTool.id,
         purpose: "This real catalog tool matches the requested analysis.",
@@ -609,7 +609,7 @@ test("tool cards misplaced in sources_evidence become catalog-checked recommenda
         tool_id: "not.a.real.catalog.tool",
         purpose: "An unknown tool must be rejected."
       }
-    ];
+    ]];
     result.output.text = JSON.stringify(output);
     return result;
   };

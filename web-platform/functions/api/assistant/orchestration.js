@@ -782,6 +782,13 @@ function isKnownEvidenceReference(value) {
     || CONTEXT_SOURCES.includes(value) || value === RUN_RESULT_SOURCE;
 }
 
+function isMisplacedToolRecommendation(value) {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value)
+    && typeof value.tool_id === "string"
+    && ["purpose", "why", "rationale", "params", "description"]
+      .some((key) => Object.hasOwn(value, key)));
+}
+
 function collectEvidenceObjectRecords(value, records = [], depth = 0) {
   if (depth > 3 || records.length > CONTRACT_LIMITS.sources_evidence * 4) return records;
   if (Array.isArray(value)) {
@@ -789,6 +796,13 @@ function collectEvidenceObjectRecords(value, records = [], depth = 0) {
     return records;
   }
   if (!value || typeof value !== "object") return records;
+  // Keep tool cards intact until the existing catalog-checking conversion
+  // below has moved them into tool_recommendations. They are not evidence,
+  // but must not be discarded while walking nested model output.
+  if (isMisplacedToolRecommendation(value)) {
+    records.push(value);
+    return records;
+  }
 
   const referenceKeys = ["ref", "id", "source_id", "source_key", "key", "source"];
   if (referenceKeys.some((key) => Object.hasOwn(value, key))) {
@@ -928,10 +942,7 @@ function coerceOrchestrationArrays(raw) {
     const evidenceRecords = [];
     const misplacedToolRecommendations = [];
     for (const item of out.sources_evidence) {
-      if (item && typeof item === "object" && !Array.isArray(item)
-          && typeof item.tool_id === "string"
-          && ["purpose", "why", "rationale", "params", "description"]
-            .some((key) => Object.hasOwn(item, key))) {
+      if (isMisplacedToolRecommendation(item)) {
         const whyKey = ["why", "purpose", "rationale", "description"]
           .find((key) => typeof item[key] === "string");
         const why = whyKey
