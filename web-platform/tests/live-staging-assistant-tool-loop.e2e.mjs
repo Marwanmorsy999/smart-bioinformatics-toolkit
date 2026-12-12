@@ -280,7 +280,7 @@ try {
       artifacts: verified,
       report: {
         http_status: reportResponse.status,
-        html: /text\\/html/i.test(reportResponse.headers.get("content-type") || ""),
+        html: (reportResponse.headers.get("content-type") || "").toLowerCase().includes("text/html"),
         title_present: reportHtml.includes("Protein annotation report"),
         nonempty: reportHtml.length > 100
       }
