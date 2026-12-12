@@ -246,6 +246,61 @@ try {
   assert.match(domain.tool_detail, new RegExp(domainAccession));
   assert.equal(domain.reply_present, true,
     "Domain details must be followed by an actual model explanation, not a blank completion.");
+
+  // The same authenticated owner must be able to recover the real artifacts
+  // and report created by this exact stored run. Verify the persisted bytes
+  // against their server-recorded SHA-256 values; never print biological data.
+  const storedExports = await page.evaluate(async (id) => {
+    const runResponse = await fetch(`/api/ai/runs/${encodeURIComponent(id)}`, {
+      credentials: "same-origin", headers: { Accept: "application/json" }
+    });
+    const run = await runResponse.json().catch(() => ({}));
+    const artifacts = Array.isArray(run?.artifacts) ? run.artifacts : [];
+    const verified = [];
+    for (const artifact of artifacts) {
+      if (typeof artifact.content !== "string" || typeof artifact.sha256 !== "string") {
+        verified.push({ name: artifact.name, content_present: false, checksum_matches: false });
+        continue;
+      }
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(artifact.content));
+      const actual = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      verified.push({
+        name: artifact.name,
+        content_present: true,
+        checksum_matches: actual === artifact.sha256.toLowerCase()
+      });
+    }
+    const reportResponse = await fetch(`/api/ai/runs/${encodeURIComponent(id)}/report`, {
+      credentials: "same-origin"
+    });
+    const reportHtml = await reportResponse.text();
+    return {
+      http_status: runResponse.status,
+      run_id: run?.run_id ?? null,
+      artifacts: verified,
+      report: {
+        http_status: reportResponse.status,
+        html: /text\\/html/i.test(reportResponse.headers.get("content-type") || ""),
+        title_present: reportHtml.includes("Protein annotation report"),
+        nonempty: reportHtml.length > 100
+      }
+    };
+  }, runId);
+  assert.equal(storedExports.http_status, 200, "The verified owner must recover the persisted protein run.");
+  assert.equal(storedExports.run_id, runId);
+  const expectedArtifacts = [
+    "input.fasta", "annotation.json", "provider.json", "annotations.tsv",
+    "annotations.gff3", "report.txt", "summary.json"
+  ];
+  assert.deepEqual(storedExports.artifacts.map((item) => item.name).sort(), [...expectedArtifacts].sort(),
+    "The stored protein result must expose all seven documented export artifacts.");
+  assert.ok(storedExports.artifacts.every((item) => item.content_present && item.checksum_matches),
+    "Every returned protein artifact must match its persisted SHA-256.");
+  assert.equal(storedExports.report.http_status, 200);
+  assert.equal(storedExports.report.html, true);
+  assert.equal(storedExports.report.title_present, true);
+  assert.equal(storedExports.report.nonempty, true);
+
   assert.deepEqual(prohibitedSubmissions, [],
     "Stored domain inspection must not submit an InterProScan job or any provider scientific job.");
 
