@@ -267,6 +267,24 @@ try {
   const [planRequest, planResponse] = await Promise.all([planRequestPromise, planResponsePromise]);
   const planPayload = planRequest.postDataJSON();
   const planBody = await planResponse.json();
+  if (planResponse.status() !== 200) {
+    const validation = planBody?.app_state?.validation ?? {};
+    console.log("LIVE_STAGING_WORKBENCH_PLAN_FAILURE", JSON.stringify({
+      http_status: planResponse.status(),
+      error_type: planBody?.type ?? null,
+      reason: planBody?.reason ?? null,
+      provider_reason: validation.provider_reason ?? null,
+      provider_error_code: validation.provider_error_code ?? null,
+      provider_http_status: validation.provider_http_status ?? null,
+      provider_failure_class: validation.provider_failure_class ?? null,
+      provider_response_received: validation.provider_response_received ?? null,
+      provider_finish_reason: validation.provider_finish_reason ?? null,
+      provider_output_text_length: validation.provider_output_text_length ?? null,
+      provider_tool_calls_count: validation.provider_tool_calls_count ?? null,
+      provider_refusal_present: validation.provider_refusal_present ?? null,
+      error_count: Array.isArray(validation.errors) ? validation.errors.length : null
+    }));
+  }
   // This is a live staging AI acceptance, not merely a safety-fallback
   // check. A deterministic fallback is valid product behavior during outages,
   // but it must NOT count as proof that model-backed planning works.
