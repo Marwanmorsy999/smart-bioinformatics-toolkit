@@ -117,7 +117,7 @@ test("reason: structured PLAN uses its own bounded timeout without extending ord
   const fixture = await setup();
 
   const defaultPlanDouble = createModelDouble();
-  const defaultEnv = { ...fixture.env, NINEROUTER_TIMEOUT: "25" };
+  const defaultEnv = { ...fixture.env, ...DOUBLE_ENV_FLAG, NINEROUTER_TIMEOUT: "25" };
   const defaultResult = await reasonWith(fixture, {
     env: defaultEnv,
     deps: testDeps(defaultPlanDouble)
@@ -130,6 +130,7 @@ test("reason: structured PLAN uses its own bounded timeout without extending ord
   const configuredPlanDouble = createModelDouble();
   const configuredEnv = {
     ...fixture.env,
+    ...DOUBLE_ENV_FLAG,
     NINEROUTER_TIMEOUT: "25",
     NINEROUTER_PLAN_TIMEOUT: "75"
   };
