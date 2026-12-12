@@ -202,9 +202,10 @@ function reportedUsage(usage) {
   return Object.keys(counters).length ? counters : null;
 }
 
-function timeoutMsFromEnv(env) {
-  let seconds = Number(env?.NINEROUTER_TIMEOUT);
-  if (!Number.isFinite(seconds) || seconds <= 0) seconds = 20;
+function timeoutMsFromEnv(env, { plan = false } = {}) {
+  const configured = plan ? env?.NINEROUTER_PLAN_TIMEOUT : env?.NINEROUTER_TIMEOUT;
+  let seconds = Number(configured);
+  if (!Number.isFinite(seconds) || seconds <= 0) seconds = plan ? 120 : 20;
   if (seconds > 300) seconds = Math.round(seconds / 1000);
   return Math.min(Math.max(seconds, 1), 300) * 1000;
 }
@@ -455,7 +456,7 @@ export function createOrchestrationModelClient(env = {}, deps = {}) {
         available_tools: availableToolIds
       }, {
         fetch: env?.FETCH_IMPL,
-        timeoutMs: timeoutMsFromEnv(env),
+        timeoutMs: timeoutMsFromEnv(env, { plan: true }),
         signal: request?.signal ?? null
       });
     } catch (caught) {

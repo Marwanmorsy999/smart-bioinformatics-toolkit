@@ -113,6 +113,36 @@ test("reason: paid-authorized server mode permits orchestration without zero-cos
   assert.equal(json.app_state.execution.requires_approval, true);
 });
 
+test("reason: structured PLAN uses its own bounded timeout without extending ordinary provider calls", async () => {
+  const fixture = await setup();
+
+  const defaultPlanDouble = createModelDouble();
+  const defaultEnv = { ...fixture.env, NINEROUTER_TIMEOUT: "25" };
+  const defaultResult = await reasonWith(fixture, {
+    env: defaultEnv,
+    deps: testDeps(defaultPlanDouble)
+  });
+  assert.equal(defaultResult.response.status, 200);
+  assert.equal(defaultPlanDouble.calls.length, 1);
+  assert.equal(defaultPlanDouble.calls[0].ctx.timeoutMs, 120000,
+    "PLAN defaults to a separate 120-second provider timeout.");
+
+  const configuredPlanDouble = createModelDouble();
+  const configuredEnv = {
+    ...fixture.env,
+    NINEROUTER_TIMEOUT: "25",
+    NINEROUTER_PLAN_TIMEOUT: "75"
+  };
+  const configuredResult = await reasonWith(fixture, {
+    env: configuredEnv,
+    deps: testDeps(configuredPlanDouble)
+  });
+  assert.equal(configuredResult.response.status, 200);
+  assert.equal(configuredPlanDouble.calls.length, 1);
+  assert.equal(configuredPlanDouble.calls[0].ctx.timeoutMs, 75000,
+    "The server-only PLAN timeout override must be honored independently.");
+});
+
 // ---------------------------------------------------------- authorization
 
 test("reason: configured auto planning does not depend on a separate model-discovery request", async () => {
