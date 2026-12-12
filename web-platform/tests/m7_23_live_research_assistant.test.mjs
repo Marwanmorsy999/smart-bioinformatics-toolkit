@@ -165,10 +165,13 @@ test("static workbench html keeps orchestration structure and provenance", () =>
   assert.match(html, /Nothing is approved or executed|nothing is approved or executed/i);
 });
 
-test("ninerouter bounds max_tokens server-side and never exposes secrets", () => {
+test("ninerouter keeps separate bounded server-only chat and PLAN token caps", () => {
   assert.match(ninerouter, /NINEROUTER_MAX_TOKENS/);
-  assert.match(ninerouter, /max_tokens = defaultMaxTokens/);
+  assert.match(ninerouter, /NINEROUTER_PLAN_MAX_TOKENS/);
+  assert.match(ninerouter, /max_tokens = plan === true \? defaultPlanMaxTokens : defaultMaxTokens/);
   assert.match(ninerouter, /maxTokensFrom/);
+  assert.match(ninerouter, /planMaxTokensFrom/);
+  assert.match(ninerouter, /boundedMaxTokens/);
   assert.doesNotMatch(ninerouter, /127\.0\.0\.1/);
   assert.doesNotMatch(ninerouter, /localhost/);
   assert.doesNotMatch(ninerouter, /console\.(log|info|debug|warn|error)/);
