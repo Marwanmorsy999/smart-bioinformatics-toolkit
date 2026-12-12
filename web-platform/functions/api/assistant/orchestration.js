@@ -1105,7 +1105,6 @@ export async function onOrchestrationReason(context) {
   const deterministic = deterministicFor(question, datasetId);
 
   const client = createOrchestrationModelClient(env, context.deps ?? {});
-  const providerStatus = await client.status();
   const baseValidated = emptyValidated();
   if (deterministic.plan) baseValidated.proposed_steps = deterministicSteps(deterministic, catalog);
   const baseAssembly = assembleValidatedPlan({
@@ -1126,21 +1125,11 @@ export async function onOrchestrationReason(context) {
     }
   });
 
-  // Disabled/unavailable: no model content at all. Deterministic app-owned
-  // context and plan metadata are still returned for honest display.
-  if (!providerStatus.available) {
-    const error = {
-      reason: providerStatus.reason ?? "no_enabled_llm_provider",
-      type: providerStatus.type ?? "assistant_provider_unavailable",
-      status: 503,
-      auth_ok: providerStatus.auth_ok ?? null,
-      message: "AI model unavailable: no authorized model provider is configured. Nothing was generated.",
-      notice: "Structured deterministic guidance only. No model was contacted and no text was generated.",
-      ...(providerStatus.test_double ? { test_double: true, label: providerStatus.label } : {})
-    };
-    return typedError({ error, request, app: baseApp });
-  }
-
+  // The inference seam performs its own config, authorization, governor and
+  // provider checks. Do not issue a second /v1/models discovery request here:
+  // model routing is server-pinned to "auto", and discovery can fail
+  // independently of a working /v1/chat/completions endpoint. The dedicated
+  // GET status route retains live model discovery for availability display.
   const advertised = catalog.filter((entry) => entry?.available === true).map((entry) => entry.id);
   const outcome = await client.reason({
     request,
