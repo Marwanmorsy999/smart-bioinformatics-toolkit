@@ -115,6 +115,26 @@ test("reason: paid-authorized server mode permits orchestration without zero-cos
 
 // ---------------------------------------------------------- authorization
 
+test("reason: configured auto planning does not depend on a separate model-discovery request", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  let discoveryCalls = 0;
+  double.models = async () => {
+    discoveryCalls += 1;
+    throw new Error("model discovery is temporarily unavailable");
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+
+  assert.equal(response.status, 200);
+  assert.equal(json.generated.by, "model");
+  assert.equal(json.generated.test_double, true);
+  assert.equal(double.calls.length, 1, "the authorized auto completion must be submitted exactly once");
+  assert.equal(discoveryCalls, 0, "planning must not issue redundant /v1/models discovery before inference");
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
+
 test("reason: malformed structured model output is distinct from transport failure", async () => {
   const fixture = await setup();
   const double = createModelDouble();
