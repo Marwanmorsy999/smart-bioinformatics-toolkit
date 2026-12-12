@@ -742,6 +742,37 @@ test("source/evidence alias is normalized and source identifiers remain context-
   assert.equal(json.app_state.execution.requires_approval, true);
 });
 
+test("value/ref source evidence records normalize into unverified notes and retain owner-context filtering", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const originalSubmitJob = double.submitJob.bind(double);
+  double.submitJob = async (...args) => {
+    const result = await originalSubmitJob(...args);
+    const output = result.output.structured;
+    output.sources_evidence = [
+      { ref: PROJECT_A, value: "Project metadata was supplied by the owner-scoped context API." },
+      { ref: "proj_foreign00000001", value: "A foreign project reference must still be rejected." }
+    ];
+    result.output.text = JSON.stringify(output);
+    return result;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps: testDeps(double) });
+  assert.equal(response.status, 200);
+  assert.equal(json.available, true);
+  assert.equal(json.app_state.validation.valid, true);
+  assert.equal(json.app_state.validation.model_response_received, true);
+  assert.deepEqual(json.generated.sources_evidence, [{
+    ref: PROJECT_A,
+    note: "Project metadata was supplied by the owner-scoped context API."
+  }]);
+  assert.deepEqual(json.app_state.validation.rejected_sources, [
+    { reason_code: "not_in_supplied_context" }
+  ]);
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
+
 test("missing optional top-level collections normalize to empty arrays without inventing content", async () => {
   const fixture = await setup();
   const double = createModelDouble();
