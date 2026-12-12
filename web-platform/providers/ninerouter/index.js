@@ -873,9 +873,16 @@ export function createAdapter(env = {}, deps = {}) {
           output = await streamChat(payload, ctx);
         } else {
           output = await chat(payload, ctx);
-          if (isPlan && output.text) {
-            // Models sometimes return prose/fences despite JSON mode. Parse only
-            // the actual completion; never recover fields or invent a plan.
+          if (isPlan) {
+            // A successful HTTP/provider envelope is not a successful plan.
+            // Empty content (including a refusal or a completion with no
+            // content delta) must be a typed malformed-output failure, never
+            // an empty "succeeded" structured response.
+            if (typeof output?.text !== "string" || !output.text.trim()) {
+              throw new SyntaxError("empty response body");
+            }
+            // Models sometimes return prose/fences despite JSON mode. Parse
+            // only the actual completion; never recover fields or invent a plan.
             output.structured = parseJsonObject(output.text);
           }
         }

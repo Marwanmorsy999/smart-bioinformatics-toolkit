@@ -139,6 +139,41 @@ test("9Router malformed PLAN completion returns safe output diagnostics without 
   assert.equal(JSON.stringify(result).includes("partial-json-that-must-not-leak"), false);
 });
 
+test("9Router empty PLAN completion fails closed with bounded diagnostics", async () => {
+  const calls = [];
+  const emptyPlan = {
+    ...plan,
+    choices: [{
+      index: 0,
+      message: { role: "assistant", content: null, refusal: "The model declined the request." },
+      finish_reason: "stop"
+    }],
+    usage: { prompt_tokens: 321, completion_tokens: 0, total_tokens: 321 }
+  };
+  const adapter = createAdapter(env());
+  const result = await adapter.submitJob({
+    operation: OPERATIONS.PLAN,
+    message: "Return a structured plan",
+    json_schema: { type: "object" }
+  }, { fetch: mockFetch(calls, { planResponse: emptyPlan }), sleep: noSleep() });
+
+  assert.equal(result.status, JOB_STATUS.FAILED,
+    "An empty PLAN completion must never be marked as a successful provider job.");
+  assert.equal(result.error.code, "invalid_structured_output");
+  assert.equal(result.error.status, 502);
+  assert.deepEqual(result.error.structured_output, {
+    finish_reason: "stop",
+    text_length: 0,
+    tool_calls_count: 0,
+    output_tokens: 0,
+    total_tokens: 321,
+    refusal_present: true
+  });
+  assert.equal(JSON.stringify(result).includes("The model declined the request."), false,
+    "Provider refusal text must not be copied into diagnostics.");
+  assert.equal(calls.filter((call) => call.method === "POST").length, 1);
+});
+
 test("9Router SSE streaming accumulates text and captures usage", async () => {
   const calls = [];
   const adapter = createAdapter(env());
