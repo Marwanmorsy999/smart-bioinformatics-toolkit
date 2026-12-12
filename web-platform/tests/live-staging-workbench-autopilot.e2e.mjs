@@ -281,6 +281,8 @@ try {
       provider_finish_reason: validation.provider_finish_reason ?? null,
       provider_output_text_length: validation.provider_output_text_length ?? null,
       provider_tool_calls_count: validation.provider_tool_calls_count ?? null,
+      provider_output_tokens: validation.provider_output_tokens ?? null,
+      provider_total_tokens: validation.provider_total_tokens ?? null,
       provider_refusal_present: validation.provider_refusal_present ?? null,
       error_count: Array.isArray(validation.errors) ? validation.errors.length : null,
       validation_errors: Array.isArray(validation.errors) ? validation.errors.slice(0, 6).map((item) => String(item).slice(0, 240)) : [],

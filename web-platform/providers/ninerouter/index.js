@@ -89,24 +89,30 @@ function parseJsonObject(text) {
   throw new SyntaxError("no parseable JSON object in response");
 }
 
-// Server-controlled output-token bound. `max_tokens` is computed once in
-// createAdapter from env NINEROUTER_MAX_TOKENS ONLY; it can never be set from
-// a request or browser body, is always sent (never omitted), and applies to
-// chat, JSON-mode plan and streaming alike. Non-numeric falls back to the
-// default; numeric values are truncated to an integer and clamped to
-// [1, 32000]. No token count is ever invented from responses.
+// Server-controlled per-operation output-token bounds. Chat and streaming
+// use NINEROUTER_MAX_TOKENS; structured PLAN uses NINEROUTER_PLAN_MAX_TOKENS.
+// Neither value is request/browser-readable. Both are always sent, truncated
+// to integers and clamped to [1, 32000]. No token usage is synthesized.
 const DEFAULT_MAX_TOKENS = 2048;
+const DEFAULT_PLAN_MAX_TOKENS = 4096;
 const MAX_TOKENS_MIN = 1;
 const MAX_TOKENS_MAX = 32000;
 
-function maxTokensFrom(env) {
-  const raw = env?.NINEROUTER_MAX_TOKENS;
+function boundedMaxTokens(raw, fallback) {
   let value = NaN;
   if (typeof raw === "number") value = raw;
   else if (typeof raw === "string" && raw.trim() !== "") value = Number(raw);
-  if (!Number.isFinite(value)) value = DEFAULT_MAX_TOKENS;
+  if (!Number.isFinite(value)) value = fallback;
   value = Math.trunc(value);
   return Math.min(Math.max(value, MAX_TOKENS_MIN), MAX_TOKENS_MAX);
+}
+
+function maxTokensFrom(env) {
+  return boundedMaxTokens(env?.NINEROUTER_MAX_TOKENS, DEFAULT_MAX_TOKENS);
+}
+
+function planMaxTokensFrom(env) {
+  return boundedMaxTokens(env?.NINEROUTER_PLAN_MAX_TOKENS, DEFAULT_PLAN_MAX_TOKENS);
 }
 
 function badRequest(code, message) {

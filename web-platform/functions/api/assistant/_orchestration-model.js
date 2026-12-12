@@ -49,7 +49,7 @@ ORCHESTRATION OUTPUT (M7.21)
 - The supplied context comes from owner-scoped platform APIs and is metadata only, not a measurement. Do not infer values, statistics, accessions or results from it.
 - Every proposed step must use an advertised tool id and only declared parameters. If data is missing, say so; never invent a value.
 - A taxa-association question cannot be answered by sequence identification. Do not propose BLAST/taxonomy tools for it.
-- In the explanation field, separately cover within-sample (alpha) diversity, Bray-Curtis between-sample distances, PCoA axes and their reported variance, missing metadata, which statements are supported by the supplied artifact, which remain hypotheses, and what cannot yet be concluded. Name appropriate next analyses and say why each recommended real tool fits.
+- For stored-result or microbiome questions only, cover within-sample (alpha) diversity, Bray-Curtis between-sample distances, PCoA axes and their reported variance, missing metadata, supported observations versus hypotheses, and what cannot yet be concluded. For other questions, explain only the evidence and limitations relevant to that domain; do not introduce unrelated microbiome metrics. Name appropriate next analyses and say why each recommended real tool fits.
 - Copy supplied numeric values verbatim. Do not compute ranges, percentages, differences, p-values or any summary that was not supplied.
 - You may only propose. You cannot approve, consent, submit or execute anything. Never claim that a step ran or that a result exists.`;
 

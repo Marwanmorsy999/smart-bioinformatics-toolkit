@@ -219,23 +219,38 @@ test("9Router polling methods accept request objects with provider_job_id alias 
 
 // ------------------------------- M7.23 bounded server-controlled max_tokens
 
-test("9Router sends a bounded server max_tokens on every chat/plan/stream body", async () => {
+test("9Router uses separate bounded server output caps for chat, plan and stream", async () => {
   const calls = [];
-  const adapter = createAdapter(env()); // no NINEROUTER_MAX_TOKENS -> default
-  // chat
+  const adapter = createAdapter(env()); // chat/stream 2048; plan 4096
   await adapter.submitJob({ operation: OPERATIONS.CHAT, message: "hi" }, { fetch: mockFetch(calls), sleep: noSleep() });
-  // plan (JSON mode)
   await adapter.submitJob({ operation: OPERATIONS.PLAN, message: "plan", json_schema: { type: "object" } }, { fetch: mockFetch(calls), sleep: noSleep() });
-  // stream
   await adapter.submitJob({ operation: OPERATIONS.CHAT_STREAM, message: "stream" }, { fetch: mockFetch(calls, { stream: true }), sleep: noSleep() });
   const bodies = calls.filter((call) => call.method === "POST").map((call) => JSON.parse(call.body));
-  assert.ok(bodies.length >= 3, `expected >=3 POST bodies, got ${bodies.length}`);
+  assert.equal(bodies.length, 3);
+  assert.deepEqual(bodies.map((body) => body.max_tokens), [2048, 4096, 2048]);
   for (const body of bodies) {
     assert.equal(typeof body.max_tokens, "number", "max_tokens must always be set");
     assert.ok(Number.isInteger(body.max_tokens), "max_tokens must be an integer");
-    assert.equal(body.max_tokens, 2048, "default max_tokens is 2048");
     assert.ok(body.max_tokens >= 1 && body.max_tokens <= 32000);
   }
+});
+
+test("9Router clamps the server-only PLAN token cap and ignores request-supplied caps", async () => {
+  async function planTokens(raw, extra = {}) {
+    const calls = [];
+    const adapter = createAdapter(env(raw === undefined ? {} : { NINEROUTER_PLAN_MAX_TOKENS: raw }));
+    await adapter.submitJob({
+      operation: OPERATIONS.PLAN, message: "plan", json_schema: { type: "object" },
+      max_tokens: 1, plan_max_tokens: 2, ...extra
+    }, { fetch: mockFetch(calls), sleep: noSleep() });
+    return JSON.parse(calls.find((call) => call.method === "POST").body).max_tokens;
+  }
+  assert.equal(await planTokens(undefined), 4096);
+  assert.equal(await planTokens("8192"), 8192);
+  assert.equal(await planTokens("50000"), 32000);
+  assert.equal(await planTokens("0"), 1);
+  assert.equal(await planTokens("not-a-number"), 4096);
+  assert.equal(await planTokens(undefined, { params: { max_tokens: 999999 } }), 4096);
 });
 
 test("9Router clamps NINEROUTER_MAX_TOKENS to [1,32000]; non-numeric falls back to default", async () => {
