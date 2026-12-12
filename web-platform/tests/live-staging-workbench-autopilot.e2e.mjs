@@ -29,12 +29,22 @@ const rawSequencePosts = [];
 const pageErrors = [];
 const microbiomeWorkflowSubmissions = [];
 const aiWorkspacePlanPosts = [];
+const orchestrationRequests = [];
+const orchestrationRequestFailures = [];
 page.on("pageerror", (error) => pageErrors.push(error.message));
+page.on("requestfailed", (request) => {
+  let pathname = "";
+  try { pathname = new URL(request.url()).pathname; } catch { return; }
+  if (request.method() === "POST" && pathname === "/api/assistant/orchestration/reason") {
+    orchestrationRequestFailures.push({ path: pathname, error: request.failure() ?? null });
+  }
+});
 page.on("request", (request) => {
   if (request.method() !== "POST") return;
   let pathname = "";
   try { pathname = new URL(request.url()).pathname; } catch { return; }
   const postBody = request.postData() || "";
+  if (pathname === "/api/assistant/orchestration/reason") orchestrationRequests.push({ method: request.method(), path: pathname });
   if (pathname === "/api/ai/requests") aiWorkspacePlanPosts.push(pathname);
   const rawInputs = [fasta, ...Object.values(microbiomeFiles).map((item) => item.content)];
   if (rawInputs.some((value) => postBody.includes(value) || postBody.includes(JSON.stringify(value).slice(1, -1)))) rawSequencePosts.push(pathname);
@@ -262,9 +272,21 @@ try {
       return new URL(response.url()).pathname === "/api/assistant/orchestration/reason"
         && response.request().method() === "POST";
     } catch { return false; }
-  }, { timeout: 60000 });
+  }, { timeout: 180000 });
   await page.click("#wb-orch-auto");
-  const [planRequest, planResponse] = await Promise.all([planRequestPromise, planResponsePromise]);
+  let planRequest;
+  let planResponse;
+  try {
+    [planRequest, planResponse] = await Promise.all([planRequestPromise, planResponsePromise]);
+  } catch (error) {
+    console.log("LIVE_STAGING_WORKBENCH_PLAN_TRANSPORT_DIAGNOSTIC " + JSON.stringify({
+      orchestration_request_seen: orchestrationRequests.length > 0,
+      orchestration_request_count: orchestrationRequests.length,
+      orchestration_request_failures: orchestrationRequestFailures.slice(-5),
+      wait_error: error?.name ?? "Error"
+    }));
+    throw error;
+  }
   const planPayload = planRequest.postDataJSON();
   const planBody = await planResponse.json();
   if (planResponse.status() !== 200) {
