@@ -265,6 +265,8 @@ export function createAdapter(env = {}, deps = {}) {
   const defaultTimeout = timeoutMsFrom(env);
   // Server-only output-token bound; never readable from a request/browser.
   const defaultMaxTokens = maxTokensFrom(env);
+  // PLAN uses its own bounded allowance for reasoning plus final JSON.
+  const defaultPlanMaxTokens = planMaxTokensFrom(env);
   const discoveredModels = [];
   const completed = new Map();
   const counters = { input_tokens: 0, output_tokens: 0, total_tokens: 0, requests: 0 };
@@ -442,7 +444,7 @@ export function createAdapter(env = {}, deps = {}) {
     throw badRequest("invalid_tool_choice", "tool_choice must be auto, none, required or a named function.");
   }
 
-  function buildChatBody(request, { stream = false, jsonMode = false, ctx } = {}) {
+  function buildChatBody(request, { stream = false, jsonMode = false, plan = false, ctx } = {}) {
     // Fail closed before constructing any inference payload. Re-checked on
     // every call against current server env; never a captured snapshot.
     requireZeroCost(ctx);
@@ -457,9 +459,9 @@ export function createAdapter(env = {}, deps = {}) {
     // Explicit flag in BOTH directions: 9Router may default to SSE when the
     // field is absent, which breaks JSON-expecting callers. Never omit it.
     body.stream = stream === true;
-    // Server-controlled bounded output-token limit; applies to chat, plan and
-    // stream. Never readable from the request; never omitted.
-    body.max_tokens = defaultMaxTokens;
+    // Server-controlled bounded output-token limit. PLAN has its own larger
+    // allowance; neither cap can be read from the request or browser.
+    body.max_tokens = plan === true ? defaultPlanMaxTokens : defaultMaxTokens;
     return { body, model };
   }
 
@@ -541,7 +543,11 @@ export function createAdapter(env = {}, deps = {}) {
   // instead of a fabricated text.
   async function chat(request = {}, ctx = {}) {
     requireZeroCost(ctx);
-    const { body, model } = buildChatBody(request, { jsonMode: request.json_schema !== undefined, ctx });
+    const { body, model } = buildChatBody(request, {
+      jsonMode: request.json_schema !== undefined,
+      plan: request.operation === OPERATIONS.PLAN,
+      ctx
+    });
     // Keep the response body unparsed until we know whether it is JSON or SSE.
     // The deadline from call() stays active until cleanup() in the finally.
     const { response, cleanup } = await call("POST", "chat/completions", body, ctx, {
