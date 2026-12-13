@@ -435,3 +435,75 @@ jobs:
           path: web-platform/test-results/live-staging-assistant-tool-loop/
           if-no-files-found: warn
           retention-days: 14
+
+  staging-16s-approval:
+    name: Live staging 16S plan and single-use consent gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [deploy-staging]
+    if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[run-live-16s-approval]') && needs.deploy-staging.result == 'success' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install locked dependencies
+        working-directory: web-platform
+        run: npm ci
+      - name: Install Chromium and required system dependencies
+        working-directory: web-platform
+        run: npx playwright install --with-deps chromium
+      - name: Verify Chromium before live 16S acceptance
+        working-directory: web-platform
+        run: node scripts/test-preflight.mjs --browser
+      - name: Exercise live authenticated 16S plan and consent gate without NCBI submission
+        working-directory: web-platform
+        env:
+          STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
+        run: |
+          mkdir -p test-results/live-staging-16s-approval
+          node tests/live-staging-16s-approval.e2e.mjs | tee test-results/live-staging-16s-approval/result.log
+      - name: Upload live 16S acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-staging-16s-approval
+          path: web-platform/test-results/live-staging-16s-approval/
+          if-no-files-found: warn
+          retention-days: 14
+
+  staging-results-studio:
+    name: Live staging Results Studio public result and exports
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [deploy-staging]
+    if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[run-live-results-studio]') && needs.deploy-staging.result == 'success' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install locked dependencies
+        working-directory: web-platform
+        run: npm ci
+      - name: Install Chromium and required system dependencies
+        working-directory: web-platform
+        run: npx playwright install --with-deps chromium
+      - name: Verify Chromium before Results Studio acceptance
+        working-directory: web-platform
+        run: node scripts/test-preflight.mjs --browser
+      - name: Recover the existing allowlisted result and verify all eight real exports
+        working-directory: web-platform
+        env:
+          STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
+        run: |
+          mkdir -p test-results/live-staging-results-studio
+          node tests/live-staging-results-studio.e2e.mjs | tee test-results/live-staging-results-studio/result.log
+      - name: Upload live Results Studio evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-staging-results-studio
+          path: web-platform/test-results/live-staging-results-studio/
+          if-no-files-found: warn
+          retention-days: 14
