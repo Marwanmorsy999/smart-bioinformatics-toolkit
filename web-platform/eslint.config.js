@@ -4,7 +4,7 @@ export default [{
     Blob:"readonly",URL:"readonly",console:"readonly",document:"readonly",process:"readonly",setTimeout:"readonly",window:"readonly",
   }},
   rules:{
-    eqeqeq:["error","always"],"no-duplicate-imports":"error","no-eval":"error",
+    eqeqeq:["error","always",{null:"ignore"}],"no-duplicate-imports":"error","no-eval":"error",
     "no-implied-eval":"error","no-new-func":"error","no-undef":"error","no-unreachable":"error",
     "no-unused-vars":["error",{argsIgnorePattern:"^_",varsIgnorePattern:"^_"}],
   },
