@@ -56,14 +56,17 @@ async function main(){
   const workbench=workspaceGroup.locator('a[href="workbench.html"]').first();
   check("Workbench link becomes visible after opening Workspace menu",await workbench.isVisible());
   const targetUrl=new URL(await workbench.getAttribute("href"),BASE_URL+"/");
+  // Workers static assets use clean URLs: /workbench.html canonically resolves to /workbench.
+  const expectedPath=targetUrl.pathname.replace(/\.html$/,"");
   await workbench.click();
   try {
-   await page.waitForURL(url=>url.pathname===targetUrl.pathname,{timeout:15000});
+   await page.waitForURL(url=>url.pathname===expectedPath,{timeout:15000});
   } catch (error) {
-   const diagnostic={current_url:page.url(),expected_url:targetUrl.toString(),href:await workbench.getAttribute("href"),title:await page.title()};
-   throw new Error("Workbench link did not navigate: "+JSON.stringify(diagnostic)+"; "+String(error.message||error));
+   const diagnostic={current_url:page.url(),expected_clean_path:expectedPath,href:await workbench.getAttribute("href"),title:await page.title()};
+   throw new Error("Workbench link did not reach its clean URL: "+JSON.stringify(diagnostic)+"; "+String(error.message||error));
   }
-  check("Workbench navigation follows the actual link target",new URL(page.url()).pathname===targetUrl.pathname,page.url());
+  check("Workbench navigation follows its canonical clean URL",
+   new URL(page.url()).pathname===expectedPath && (await page.title()).includes("Research workbench"),page.url());
   await page.goto(BASE_URL+"/",{waitUntil:"networkidle"});
   // The FASTA test is browser-local: no uploaded file, provider call or scientific job.
   await page.locator("#load-example").click();await page.locator("#run-primary").click();await page.locator("#result-status").waitFor({state:"visible"});
