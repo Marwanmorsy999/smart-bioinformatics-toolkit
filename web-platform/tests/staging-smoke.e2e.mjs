@@ -48,7 +48,11 @@ async function main(){
   check("API Cache-Control no-store",/no-store/i.test(ah["cache-control"]||""));
   let valid=false;try{const body=await api.json();valid=typeof body.catalog_version==="string"&&Array.isArray(body.tools)&&body.tools.length>0;}catch{}
   check("tool catalog JSON shape",valid);
-  const workbench=page.locator('a[href="workbench.html"]').first();check("visible Workbench navigation exists",await workbench.count()>0);
+  const workspaceGroup=page.locator('details.nav-group[data-nav-group="workspace"]');
+  check("Workspace navigation group exists",await workspaceGroup.count()===1);
+  await workspaceGroup.locator("summary").click();
+  const workbench=workspaceGroup.locator('a[href="workbench.html"]').first();
+  check("Workbench link becomes visible after opening Workspace menu",await workbench.isVisible());
   await workbench.click();await page.waitForURL(url=>url.pathname.endsWith("/workbench.html"),{timeout:15000});
   check("Workbench navigation succeeds",new URL(page.url()).pathname.endsWith("/workbench.html"));
   await page.goto(BASE_URL+"/",{waitUntil:"networkidle"});
