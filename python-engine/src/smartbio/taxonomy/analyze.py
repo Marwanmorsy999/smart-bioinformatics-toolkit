@@ -6,7 +6,6 @@ from typing import Any
 
 from smartbio.taxonomy.ambiguity import report_ambiguity
 from smartbio.taxonomy.consensus import (
-    ConsensusResult,
     consensus_to_dict,
     compute_consensus,
     select_candidates,

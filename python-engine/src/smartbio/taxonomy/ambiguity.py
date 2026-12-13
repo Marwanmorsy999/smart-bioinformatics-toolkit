@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from smartbio.taxonomy.lineage import Lineage, TAXONOMIC_RANKS
 from smartbio.taxonomy.consensus import ConsensusResult
 
 

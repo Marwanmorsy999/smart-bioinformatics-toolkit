@@ -7,7 +7,6 @@ sys.path.insert(0, str(ENGINE_ROOT / "src"))
 from smartbio.blast import parse_blast_text, analyze_blast
 from smartbio.taxonomy import (
     Lineage,
-    TAXONOMIC_RANKS,
     lowest_common_ancestor,
     run_taxonomy_analysis,
     TaxonomyResolver,
@@ -17,7 +16,6 @@ from smartbio.taxonomy import (
 )
 from smartbio.taxonomy.lineage import (
     lineage_from_mapping,
-    lineage_from_ncbi_lineage_ex,
     rank_entry,
 )
 from smartbio.taxonomy.resolver import TaxonInfo

@@ -15,7 +15,7 @@ npm test
 npm run test:e2e
 npm run lint:js
 python -m pip install -r ../python-engine/requirements-dev.txt
-python -m ruff check ../python-engine/src/smartbio/taxonomy ../python-engine/tests/test_taxonomy.py ../python-engine/tests/test_verdict.py ../python-engine/tests/test_report.py
+python -m ruff check --config ../python-engine/pyproject.toml ../python-engine/src/smartbio/taxonomy ../python-engine/tests/test_taxonomy.py ../python-engine/tests/test_verdict.py ../python-engine/tests/test_report.py
 ```
 
 On Linux CI runners, install Chromium and its system dependencies with `npx playwright install --with-deps chromium`.

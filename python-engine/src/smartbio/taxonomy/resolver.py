@@ -166,7 +166,7 @@ class NcbiEutilsClient:
         try:
             with urllib.request.urlopen(url, timeout=self.timeout) as response:
                 body = response.read().decode("utf-8")
-        except (urllib.error.URLError, urllib.error.HTTPError, OSError) as exc:
+        except (urllib.error.URLError, urllib.error.HTTPError, OSError):
             # Network failure: return None for uncached IDs; caller decides.
             for key in unique_strs:
                 results[key] = None
