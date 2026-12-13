@@ -6,6 +6,7 @@ import {
   parseTaxonomyMap, analyzeTaxonomy
 } from "./taxonomy.js";
 import { buildReportHtml } from "./report.js";
+import { safeEvidenceHref, consensusStatusToken, verdictStatusToken } from "./taxonomy-render-security.js";
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const elements = {
@@ -83,13 +84,6 @@ function createSummaryCard(label, value) {
   return card;
 }
 
-function escapeHtml(text) {
-  if (text == null) return "";
-  const div = document.createElement("div");
-  div.textContent = String(text);
-  return div.innerHTML;
-}
-
 function renderEvidenceTable(container, evidence) {
   const table = document.createElement("table");
   table.className = "compact";
@@ -130,115 +124,144 @@ const VERDICT_LABELS = {
   insufficient_evidence: "Insufficient evidence",
 };
 
+function displayText(value, fallback = "—") {
+  if (typeof value === "string" && value.length <= 20000) return value;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return fallback;
+}
+function displayMetric(value) {
+  return typeof value === "number" && Number.isFinite(value) ? String(value) : "—";
+}
+function appendLabeledText(container, label, value) {
+  const strong = document.createElement("strong");
+  strong.textContent = label;
+  container.append(strong, document.createTextNode(` ${displayText(value)}`));
+}
 function renderVerdict(verdict) {
+  const status = verdictStatusToken(verdict.status);
   const box = document.createElement("div");
-  box.className = `verdict-box verdict-${verdict.status}`;
+  box.className = `verdict-box verdict-${status}`;
   const head = document.createElement("p");
   head.className = "verdict-head";
-  const label = VERDICT_LABELS[verdict.status] || verdict.status;
-  const taxon = verdict.reported_taxon
-    ? ` &middot; ${escapeHtml(verdict.reported_rank || "")}: <em>${escapeHtml(verdict.reported_taxon)}</em>`
-    : "";
-  head.innerHTML = `<strong>Verdict: ${escapeHtml(label)}</strong>${taxon}`;
+  const labelNode = document.createElement("strong");
+  labelNode.textContent = `Verdict: ${VERDICT_LABELS[status]}`;
+  head.append(labelNode);
+  if (verdict.reported_taxon) {
+    const rank = displayText(verdict.reported_rank);
+    const taxon = document.createElement("em");
+    taxon.textContent = displayText(verdict.reported_taxon);
+    head.append(document.createTextNode(` · ${rank}: `), taxon);
+  }
   box.append(head);
   const ev = verdict.evidence_summary || {};
   const meta = document.createElement("p");
   meta.className = "small";
   meta.textContent =
-    `Top identity: ${ev.top_identity ?? "n/a"}% · top query coverage: ${ev.top_query_coverage ?? "n/a"}% · ` +
-    `screening reference: ${ev.species_threshold}%`;
+    `Top identity: ${displayMetric(ev.top_identity)}% · top query coverage: ${displayMetric(ev.top_query_coverage)}% · ` +
+    `screening reference: ${displayMetric(ev.species_threshold)}%`;
   box.append(meta);
   for (const reason of verdict.reasons || []) {
     const item = document.createElement("p");
     item.className = "small";
-    item.textContent = reason;
+    item.textContent = displayText(reason, "");
     box.append(item);
   }
   for (const group of verdict.difficult_groups || []) {
     const note = document.createElement("p");
     note.className = "small verdict-group";
-    const link = document.createElement("a");
-    link.href = group.source_url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.textContent = "evidence";
-    note.append(document.createTextNode(`${group.display_name}: ${group.note} (`), link, document.createTextNode(")"));
+    note.append(document.createTextNode(
+      `${displayText(group.display_name, "Reference group")}: ${displayText(group.note, "")} (`
+    ));
+    const href = safeEvidenceHref(group.source_url);
+    if (href) {
+      const link = document.createElement("a");
+      link.href = href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "evidence";
+      note.append(link);
+    } else {
+      note.append(document.createTextNode("evidence link unavailable"));
+    }
+    note.append(document.createTextNode(")"));
     box.append(note);
   }
   const disc = document.createElement("p");
   disc.className = "small verdict-disclaimer";
-  disc.textContent = verdict.disclaimer;
+  disc.textContent = displayText(verdict.disclaimer, "");
   box.append(disc);
   return box;
 }
-
 function renderQueryCard(queryId, entry) {
   const card = document.createElement("article");
   card.className = "result-card";
   const cons = entry.consensus;
-  const amb = entry.ambiguity;
-
+  const amb = entry.ambiguity || {};
   const header = document.createElement("div");
   header.className = "card-header";
   const qTitle = document.createElement("h4");
-  qTitle.textContent = `Query: ${escapeHtml(queryId)}`;
+  qTitle.textContent = `Query: ${displayText(queryId, "")}`;
+  const status = consensusStatusToken(cons.status);
   const statusBadge = document.createElement("span");
-  statusBadge.className = `pill ${cons.status}`;
-  statusBadge.textContent = cons.status;
+  statusBadge.className = `pill ${status}`;
+  statusBadge.textContent = status;
   header.append(qTitle, statusBadge);
   card.append(header);
   if (entry.verdict) card.append(renderVerdict(entry.verdict));
-
   const summary = document.createElement("div");
   summary.className = "consensus-summary";
   const rankLine = document.createElement("p");
-  rankLine.innerHTML = `<strong>Supported rank:</strong> ${escapeHtml(cons.supported_rank || "—")}`;
+  appendLabeledText(rankLine, "Supported rank:", cons.supported_rank || "—");
   const taxonLine = document.createElement("p");
-  taxonLine.innerHTML = `<strong>Consensus taxon:</strong> ${escapeHtml(cons.consensus_taxon || "—")}`;
+  appendLabeledText(taxonLine, "Consensus taxon:", cons.consensus_taxon || "—");
   const sup = cons.support || {};
   const supportLine = document.createElement("p");
-  supportLine.innerHTML = `<strong>Evidence support:</strong> genus ${sup.genus_support != null ? sup.genus_support : "—"}, species ${sup.species_support != null ? sup.species_support : "—"} &middot; unique species: ${sup.unique_species != null ? sup.unique_species : "—"} &middot; unique accessions: ${sup.unique_accessions != null ? sup.unique_accessions : "—"} &middot; reference hits: ${sup.reference_hits != null ? sup.reference_hits : "—"}`;
+  const supportLabel = document.createElement("strong");
+  supportLabel.textContent = "Evidence support:";
+  supportLine.append(supportLabel, document.createTextNode(
+    ` genus ${displayMetric(sup.genus_support)}, species ${displayMetric(sup.species_support)} · unique species: ${displayMetric(sup.unique_species)} · unique accessions: ${displayMetric(sup.unique_accessions)} · reference hits: ${displayMetric(sup.reference_hits)}`
+  ));
   summary.append(rankLine, taxonLine, supportLine);
   card.append(summary);
-
-  if (cons.candidate_species && cons.candidate_species.length) {
+  if (Array.isArray(cons.candidate_species) && cons.candidate_species.length) {
     const sp = document.createElement("p");
-    sp.innerHTML = `<strong>Candidate species:</strong> ${cons.candidate_species.map(escapeHtml).join(", ")}`;
+    const speciesLabel = document.createElement("strong");
+    speciesLabel.textContent = "Candidate species:";
+    sp.append(speciesLabel, document.createTextNode(
+      ` ${cons.candidate_species.map((item) => displayText(item, "")).join(", ")}`
+    ));
     card.append(sp);
   }
-
-  if (amb.messages && amb.messages.length) {
+  if (Array.isArray(amb.messages) && amb.messages.length) {
     const warn = document.createElement("div");
     warn.className = "message-list";
     const warnTitle = document.createElement("p");
     warnTitle.className = "small-title";
     warnTitle.textContent = "Why this rank / caveats";
     warn.append(warnTitle);
-    for (const m of amb.messages) {
+    for (const message of amb.messages) {
       const item = document.createElement("div");
       item.className = "message warning";
-      item.textContent = m;
+      item.textContent = displayText(message, "");
       warn.append(item);
     }
     card.append(warn);
   }
-
-  if (cons.evidence && cons.evidence.length) {
+  if (Array.isArray(cons.evidence) && cons.evidence.length) {
     const evTitle = document.createElement("p");
     evTitle.className = "small-title";
     evTitle.textContent = "Supporting evidence (candidates)";
     card.append(evTitle);
     renderEvidenceTable(card, cons.evidence);
   }
-
   const meta = document.createElement("p");
   meta.className = "small";
-  meta.innerHTML = `Candidates: ${entry.candidate_count} &middot; Passing hits: ${entry.passing_hit_count} &middot; ${entry.truncated ? "Candidate set truncated at top-N." : "Not truncated."}`;
+  meta.textContent =
+    `Candidates: ${displayMetric(entry.candidate_count)} · Passing hits: ${displayMetric(entry.passing_hit_count)} · ` +
+    `${entry.truncated === true ? "Candidate set truncated at top-N." : "Not truncated."}`;
   card.append(meta);
-
   return card;
 }
-
 function parseQueryIdList(text) {
   return text
     .split(/\r?\n/)

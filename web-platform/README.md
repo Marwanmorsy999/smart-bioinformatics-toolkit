@@ -2,21 +2,35 @@
 
 The static website is in `public/`. It uses plain HTML, CSS and vanilla JavaScript ES modules. No frontend framework and no npm runtime dependencies are required.
 
+## Install and test
+
+Use Node.js **22.5.0 or newer**. CI uses Node 24.
+
+From this directory, perform the canonical clean install, install the browser once, and run the required suites:
+
+```bash
+npm ci
+npx playwright install chromium
+npm test
+npm run test:e2e
+npm run lint:js
+python -m pip install -r ../python-engine/requirements-dev.txt
+python -m ruff check ../python-engine/src/smartbio/taxonomy ../python-engine/tests/test_taxonomy.py ../python-engine/tests/test_verdict.py ../python-engine/tests/test_report.py
+```
+
+On Linux CI runners, install Chromium and its system dependencies with `npx playwright install --with-deps chromium`.
+
+The preflight fails before tests when Node is older than 22.5.0 or Playwright Chromium is unavailable. It prints the detected version and exact remediation command. Browser tests are required and are never silently skipped.
+
 ## Local development
 
-From this directory:
+To serve the static website in a second terminal:
 
 ```bash
 python -m http.server 8000 --directory public
 ```
 
 Open <http://localhost:8000>.
-
-## Tests
-
-```bash
-npm test
-```
 
 ## Cloudflare Pages deployment
 
