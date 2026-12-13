@@ -145,10 +145,14 @@
       }
     });
 
-    // Following a link closes the panel so it never covers the new page.
+    // Do not remove the activated anchor during its click dispatch: some browsers
+    // cancel native navigation when its ancestor is synchronously collapsed.
+    // Close the panel on the next task, after the browser handles the link action.
     nav.addEventListener("click", function (event) {
       const target = event.target;
-      if (target instanceof Element && target.closest("a")) setOpen(false);
+      if (target instanceof Element && target.closest("a")) {
+        window.setTimeout(function () { setOpen(false); }, 0);
+      }
     });
 
     // Clicking outside the header closes the panel.

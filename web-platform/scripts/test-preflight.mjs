@@ -22,10 +22,10 @@ export function supportsRequiredNode(version) {
   return !String(version).includes("-");
 }
 
-export async function verifyChromium() {
+export async function verifyChromium({ loadPlaywright = () => import("playwright"), checkExecutable = (path) => access(path, constants.F_OK) } = {}) {
   let chromium;
   try {
-    ({ chromium } = await import("playwright"));
+    ({ chromium } = await loadPlaywright());
   } catch (error) {
     throw new Error(
       `Playwright is not installed (${error?.code || error?.name || "import failed"}). Run npm ci, then npx playwright install chromium.`
@@ -33,7 +33,7 @@ export async function verifyChromium() {
   }
   const executable = chromium.executablePath();
   try {
-    await access(executable, constants.F_OK);
+    await checkExecutable(executable);
   } catch {
     throw new Error(
       `Playwright Chromium is missing at ${executable}. Run npx playwright install chromium. On Linux CI, use npx playwright install --with-deps chromium.`

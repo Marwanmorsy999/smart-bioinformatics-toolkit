@@ -375,10 +375,29 @@ async function serveAsset(request, env) {
  * Build the Worker `fetch` handler.
  * @param {Record<string, (context: object) => Response | Promise<Response>>} handlerMap
  */
+const STRICT_TRANSPORT_SECURITY = "max-age=31536000";
+
+function withStrictTransportSecurity(response, request) {
+  if (!(response instanceof Response)) return response;
+  try {
+    if (new URL(request.url).protocol !== "https:") return response;
+  } catch {
+    return response;
+  }
+
+  const headers = new Headers(response.headers);
+  headers.set("Strict-Transport-Security", STRICT_TRANSPORT_SECURITY);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers
+  });
+}
+
 export function createFetch(handlerMap = handlers) {
   const routes = ROUTES.map((route) => ({ ...route, handler: handlerMap[route.key] }));
 
-  return async function workerFetch(request, env, _ctx) {
+  const dispatch = async function workerDispatch(request, env, _ctx) {
     let pathname;
     try {
       pathname = new URL(request.url).pathname;
@@ -415,6 +434,11 @@ export function createFetch(handlerMap = handlers) {
 
     // Unknown API paths fail closed. Never hand an /api/** request to assets.
     return errorResponse("API route not found.", 404, request);
+  };
+
+  return async function workerFetch(request, env, ctx) {
+    const response = await dispatch(request, env, ctx);
+    return withStrictTransportSecurity(response, request);
   };
 }
 

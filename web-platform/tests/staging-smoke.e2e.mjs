@@ -20,6 +20,7 @@ function checkStatic(name,h){
  check(name+" nosniff",h["x-content-type-options"]?.toLowerCase()==="nosniff");
  check(name+" Referrer-Policy",h["referrer-policy"]==="strict-origin-when-cross-origin");
  check(name+" Permissions-Policy",Boolean(h["permissions-policy"]));
+ check(name+" host-only HSTS",h["strict-transport-security"]==="max-age=31536000",h["strict-transport-security"]||"missing");
 }
 async function main(){
  const base=new URL(BASE_URL);check("staging URL is HTTPS",base.protocol==="https:");check("target is approved staging Worker",base.hostname===EXPECTED_HOST,base.hostname);
@@ -46,6 +47,7 @@ async function main(){
   check("tool catalog API HTTP 200",api.status()===200,String(api.status()));check("API CSP present",Boolean(ah["content-security-policy"]));
   check("API nosniff",ah["x-content-type-options"]?.toLowerCase()==="nosniff");check("API Referrer-Policy",Boolean(ah["referrer-policy"]));
   check("API Cache-Control no-store",/no-store/i.test(ah["cache-control"]||""));
+  check("API host-only HSTS",ah["strict-transport-security"]==="max-age=31536000",ah["strict-transport-security"]||"missing");
   let valid=false;try{const body=await api.json();valid=typeof body.catalog_version==="string"&&Array.isArray(body.tools)&&body.tools.length>0;}catch{}
   check("tool catalog JSON shape",valid);
   const workspaceGroup=page.locator('details.nav-group[data-nav-group="workspace"]');
@@ -53,8 +55,15 @@ async function main(){
   await workspaceGroup.locator("summary").click();
   const workbench=workspaceGroup.locator('a[href="workbench.html"]').first();
   check("Workbench link becomes visible after opening Workspace menu",await workbench.isVisible());
-  await workbench.click();await page.waitForURL(url=>url.pathname.endsWith("/workbench.html"),{timeout:15000});
-  check("Workbench navigation succeeds",new URL(page.url()).pathname.endsWith("/workbench.html"));
+  const targetUrl=new URL(await workbench.getAttribute("href"),BASE_URL+"/");
+  await workbench.click();
+  try {
+   await page.waitForURL(url=>url.pathname===targetUrl.pathname,{timeout:15000});
+  } catch (error) {
+   const diagnostic={current_url:page.url(),expected_url:targetUrl.toString(),href:await workbench.getAttribute("href"),title:await page.title()};
+   throw new Error("Workbench link did not navigate: "+JSON.stringify(diagnostic)+"; "+String(error.message||error));
+  }
+  check("Workbench navigation follows the actual link target",new URL(page.url()).pathname===targetUrl.pathname,page.url());
   await page.goto(BASE_URL+"/",{waitUntil:"networkidle"});
   // The FASTA test is browser-local: no uploaded file, provider call or scientific job.
   await page.locator("#load-example").click();await page.locator("#run-primary").click();await page.locator("#result-status").waitFor({state:"visible"});
@@ -65,8 +74,10 @@ async function main(){
    &&document.querySelector("#results-title")?.textContent?.trim()==="Sequence statistics",null,{timeout:10000});
   const summary=await page.locator("#summary-cards").innerText();check("local sequence statistics pass",summary.includes("Analyzed sequences")&&summary.includes("N50"));
   await page.screenshot({path:resolve(OUT,"sequence-statistics-desktop.png"),fullPage:true});
-  const hsts=Object.values(headers).map(v=>v.hsts).filter(Boolean);
-  checks.push({name:"HTTPS HSTS observation",pass:true,detail:hsts.length?"present: "+hsts[0]:"not observed on sampled responses; smoke did not change HSTS"});
+  const hsts=Object.values(headers).map(v=>v.hsts);
+  check("host-only HSTS present on all sampled HTTPS responses",
+   hsts.length>0&&hsts.every(v=>v==="max-age=31536000"),
+   JSON.stringify(hsts));
   check("no first-party static request failed",failedRequests.length===0,JSON.stringify(failedRequests));
   check("no first-party static 4xx/5xx response",failedResponses.length===0,JSON.stringify(failedResponses));
   check("no first-party non-GET request",nonReadRequests.length===0,JSON.stringify(nonReadRequests));
@@ -78,6 +89,7 @@ let fatal=null;
 try{await main();}catch(error){fatal=String(error?.stack||error).slice(0,1200);findings.push({name:"staging smoke did not complete",pass:false,detail:fatal});console.error("FAIL staging smoke",fatal);}
 finally{await mkdir(OUT,{recursive:true});await writeFile(resolve(OUT,"staging-smoke.json"),JSON.stringify({
  generated_at:new Date().toISOString(),target:BASE_URL,evidence_grade:"REAL STAGING BROWSER SMOKE; local FASTA analysis only",
+ hsts_policy:"Strict-Transport-Security: max-age=31536000; host-only; no includeSubDomains or preload",
  prohibited_external_submissions:0,checks,findings,console_errors:consoleErrors,page_errors:pageErrors,
  failed_first_party_requests:failedRequests,failed_first_party_responses:failedResponses,non_read_requests:nonReadRequests,
  response_headers:headers,fatal_error:fatal

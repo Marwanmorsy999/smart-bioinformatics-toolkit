@@ -81,7 +81,7 @@ test("every known API route reaches its stubbed handler with parsed params and c
   assert.equal(assetCalls.length, 0, "API routes must not be delegated to assets");
 });
 
-test("static paths are delegated to the ASSETS binding and its response is returned unchanged", async () => {
+test("static paths are delegated to ASSETS with original headers preserved and HSTS added", async () => {
   const assetCalls = [];
   const seen = [];
   const env = makeEnv(makeAssets(assetCalls));
@@ -92,6 +92,7 @@ test("static paths are delegated to the ASSETS binding and its response is retur
     const response = await workerFetch(request, env, {});
     assert.equal(response.status, 200, path);
     assert.equal(response.headers.get("X-Asset-Served"), "1", path);
+    assert.equal(response.headers.get("Strict-Transport-Security"), "max-age=31536000", path);
     assert.match(await response.text(), /Static page/, path);
   }
 
@@ -141,6 +142,7 @@ test("handler CSP and nosniff headers are preserved verbatim", async () => {
   for (const [name, value] of Object.entries(originalHeaders)) {
     assert.equal(response.headers.get(name), value, name);
   }
+  assert.equal(response.headers.get("Strict-Transport-Security"), "max-age=31536000");
   assert.equal(seen.length, 0);
 });
 
@@ -198,4 +200,27 @@ test("a thrown ASSETS.fetch fails closed with the same security headers", async 
   assert.equal(response.headers.get("X-Content-Type-Options"), "nosniff");
   assert.equal(response.headers.get("Content-Security-Policy"), "default-src 'none'");
   assert.match(await response.text(), /Static assets are unavailable/);
+});
+
+test("Strict-Transport-Security is added only to HTTPS Worker responses", async () => {
+  const assets = [];
+  const workerFetch = createFetch({
+    tools: async () => new Response("ok", {
+      status: 200,
+      headers: { "Content-Type": "text/plain", "X-Origin": "handler" }
+    })
+  });
+
+  const secure = await workerFetch(new Request("https://worker.example.test/api/tools"), makeEnv(makeAssets(assets)), {});
+  assert.equal(secure.headers.get("Strict-Transport-Security"), "max-age=31536000");
+  assert.equal(secure.headers.get("X-Origin"), "handler");
+
+  const insecure = await workerFetch(new Request("http://worker.example.test/api/tools"), makeEnv(makeAssets(assets)), {});
+  assert.equal(insecure.headers.get("Strict-Transport-Security"), null);
+  assert.equal(insecure.headers.get("X-Origin"), "handler");
+
+  const secureAsset = await workerFetch(new Request("https://worker.example.test/index.html"), makeEnv(makeAssets(assets)), {});
+  assert.equal(secureAsset.headers.get("Strict-Transport-Security"), "max-age=31536000");
+  const insecureAsset = await workerFetch(new Request("http://worker.example.test/index.html"), makeEnv(makeAssets(assets)), {});
+  assert.equal(insecureAsset.headers.get("Strict-Transport-Security"), null);
 });

@@ -22,3 +22,11 @@ Baseline: `60cb1c320536e6afd2e103195da3b186315ca0f0`. This patch does not change
 ## Conclusion
 
 **No exploitable XSS was confirmed in this focused source-to-sink audit.** This is defense in depth, not a formal security certification of the full repository. The benchmark page has a separately documented inline-script/style conflict with strict CSP; that is an availability issue, not demonstrated XSS, and is not changed here.
+
+## Staging HTTPS response headers and HSTS
+
+The first real Worker smoke run verified that HTML, CSS, JavaScript and the tool-catalog API already return the declared CSP, X-Frame-Options, nosniff and Referrer-Policy headers; static assets also return Permissions-Policy, and the catalog API returns Cache-Control: no-store. The same responses did not include Strict-Transport-Security.
+
+The Worker response wrapper now adds `Strict-Transport-Security: max-age=31536000` only when the incoming request URL is HTTPS. It wraps both `ASSETS.fetch` and API route responses, preserving the existing response body, status and headers. The policy is host-only: no `includeSubDomains` and no `preload`. It is intentionally not added to HTTP responses. Automated Worker routing tests cover HTTPS static/API responses and verify the header is absent for HTTP.
+
+This avoids configuring HSTS in the static `_headers` file alone, which would not govern API responses returned by the Worker router.
