@@ -1235,10 +1235,18 @@ function renderOrchestration(payload) {
     (item) => `${item.tool_id}: ${item.reason}`);
 
   const row = el("p", "ra-studio-link");
-  const approval = el("a", "", "Review and decide in the existing approval UI");
-  approval.href = "ai.html#plan-panel";
+  const savedApproval = payload?.approval ?? null;
+  const planId = typeof savedApproval?.plan_id === "string" ? savedApproval.plan_id : "";
+  const approvalReady = savedApproval?.available === true && /^plan_[0-9a-f]{16}$/.test(planId);
+  const approval = el("a", "", approvalReady ? "Review saved plan in AI Workspace" : "Open AI Workspace");
+  approval.href = approvalReady
+    ? `ai.html?plan_id=${encodeURIComponent(planId)}#plan-panel`
+    : "ai.html";
   row.append(approval);
-  row.append(document.createTextNode(" — this page never submits, approves or grants consent."));
+  const handoffNote = approvalReady
+    ? " — the owner-scoped plan is saved but no job or consent was created. Review the exact plan and approve it explicitly in AI Workspace."
+    : ` — ${savedApproval?.message || "No approval-ready plan was saved for this dataset."}`;
+  row.append(document.createTextNode(handoffNote + " This page never submits, approves or grants consent."));
   dom.orchApp.append(row);
 }
 
