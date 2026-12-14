@@ -1141,6 +1141,9 @@ test("function-typed param response fails closed with validation_error", async (
   assert.equal(response.status, 502);
   assert.equal(json.reason, "validation_error");
   assert.equal(json.generated, false);
+  assert.equal(json.approval.available, true);
+  assert.equal(json.plan.plan_id, json.approval.plan_id);
+  assert.equal(json.app_state.execution.approval_available, true);
   const appState = JSON.stringify(json.app_state);
   assert.equal(appState.includes("untrustedFunction"), false);
   assert.equal(appState.includes(MODEL_ONLY_SENTINELS.rationale), false);
