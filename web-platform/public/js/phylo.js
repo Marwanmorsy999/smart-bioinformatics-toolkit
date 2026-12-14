@@ -25,6 +25,14 @@ const STEP_TEMPLATE = Object.freeze([
 ]);
 
 let state = { fasta: "", filename: "", objective: "", validation: null, plan: null, body: null, treeView: null, pollTimer: null };
+let fastaRevision = 0;
+
+function invalidateReviewedPlan() {
+  state.plan = null;
+  $("phylo-plan-view").hidden = true;
+  $("phylo-approve-check").checked = false;
+  $("phylo-run").disabled = true;
+}
 
 // Optional RECOVERY parameters. Strict allow-list + length limit: only a real
 // job id / history id is forwarded, never a token, key or arbitrary string.
@@ -54,7 +62,9 @@ async function sha256(text) {
     const hash = await crypto.subtle.digest("SHA-256", bytes);
     return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   } catch {
-    return "computed-by-worker";
+    // Fingerprinting failure must not create an approval-ready plan. The Worker
+    // independently recomputes this digest before honoring the approval.
+    return null;
   }
 }
 
@@ -173,10 +183,19 @@ function renderFastaStats(validation) {
   $("phylo-plan").disabled = !validation.valid;
 }
 
-function syncFasta() {
-  state.fasta = $("phylo-fasta-text").value;
+function syncFasta({ forceInvalidate = false } = {}) {
+  const nextFasta = $("phylo-fasta-text").value;
+  const changed = forceInvalidate || nextFasta !== state.fasta;
+  if (changed) {
+    // The old plan and checked consent refer to the previous exact sequence.
+    // Clear both before any later submit can run.
+    fastaRevision += 1;
+    invalidateReviewedPlan();
+  }
+  state.fasta = nextFasta;
   state.validation = validateMultiFasta(state.fasta);
   renderFastaStats(state.validation);
+  return changed;
 }
 
 $("phylo-file").addEventListener("change", async (event) => {
@@ -185,19 +204,28 @@ $("phylo-file").addEventListener("change", async (event) => {
   const text = await file.text();
   $("phylo-fasta-text").value = text;
   state.filename = file.name;
-  syncFasta();
+  syncFasta({ forceInvalidate: true });
   if (state.validation.valid) {
     fillDefaultObjective($("phylo-objective"), "phylogenetics");
     await inspectPlan(); // browser-local hashing and proposal only; no request/upload
   }
   $("phylo-status").textContent = state.validation.valid
-    ? "Valid FASTA loaded and local plan prepared. Review it, then approve any Galaxy upload."
+    ? "Valid FASTA loaded and a fresh local plan prepared. Review it and explicitly approve this sequence for Galaxy upload."
     : `Loaded ${file.name}. Fix the local validation issues shown above; nothing was uploaded.`;
 });
 
 $("phylo-fasta-text").addEventListener("input", () => {
-  syncFasta();
-  $("phylo-status").textContent = "";
+  const changed = syncFasta();
+  $("phylo-status").textContent = changed
+    ? "FASTA changed. The previous plan and upload approval were cleared. Inspect the current sequence before approving again."
+    : "";
+});
+
+$("phylo-objective").addEventListener("input", () => {
+  if (state.plan && $("phylo-objective").value.trim() !== state.plan.objective) {
+    invalidateReviewedPlan();
+    $("phylo-status").textContent = "Research objective changed. The previous plan and upload approval were cleared; inspect the current inputs again.";
+  }
 });
 
 function renderPlan() {
@@ -214,28 +242,46 @@ function renderPlan() {
 }
 
 async function inspectPlan() {
-  // Re-read synchronously so a just-completed file selection cannot race the
-  // plan inspection click in an automated browser.
-  state.fasta = $("phylo-fasta-text").value || state.fasta;
-  state.validation = validateMultiFasta(state.fasta);
-  renderFastaStats(state.validation);
+  // Snapshot the exact textarea value and revision. If the researcher edits the
+  // FASTA while asynchronous hashing is in flight, discard this stale plan.
+  syncFasta();
+  const fastaSnapshot = state.fasta;
+  const revision = fastaRevision;
   if (!state.validation.valid) {
+    invalidateReviewedPlan();
     $("phylo-status").textContent = "Fix the validation issues before inspecting the plan.";
     return;
   }
   fillDefaultObjective($("phylo-objective"), "phylogenetics");
   $("phylo-status").textContent = "Validating input and preparing a local plan (no provider connection or upload)…";
-  state.objective = $("phylo-objective").value.trim();
-  const hash = await sha256(state.fasta);
-  state.plan = { input_sha256: hash, filename: state.filename, objective: state.objective };
+  const objectiveSnapshot = $("phylo-objective").value.trim();
+  const filenameSnapshot = state.filename;
+  state.objective = objectiveSnapshot;
+  const hash = await sha256(fastaSnapshot);
+  if (revision !== fastaRevision
+      || $("phylo-fasta-text").value !== fastaSnapshot
+      || $("phylo-objective").value.trim() !== objectiveSnapshot
+      || state.filename !== filenameSnapshot) {
+    invalidateReviewedPlan();
+    $("phylo-status").textContent = "Inputs changed while preparing the plan. Inspect the current inputs again; no approval or upload is active.";
+    return;
+  }
+  if (typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash)) {
+    invalidateReviewedPlan();
+    $("phylo-status").textContent = "Could not fingerprint this FASTA in the browser. No approval-ready plan was created.";
+    return;
+  }
+  state.plan = { input_sha256: hash, filename: filenameSnapshot, objective: objectiveSnapshot };
+  $("phylo-approve-check").checked = false;
+  $("phylo-run").disabled = true;
   renderPlan();
   $("phylo-plan-view").hidden = false;
-  $("phylo-status").textContent = "Plan ready. No provider request has been made — approve to execute.";
+  $("phylo-status").textContent = "Plan ready for this exact FASTA. No provider request has been made — review it and explicitly approve to execute.";
 }
 $("phylo-plan").addEventListener("click", inspectPlan);
 
 $("phylo-approve-check").addEventListener("change", (event) => {
-  $("phylo-run").disabled = !event.target.checked;
+  $("phylo-run").disabled = !(event.target.checked === true && state.plan?.input_sha256);
 });
 
 function friendlyError(body, status) {
@@ -432,8 +478,31 @@ function renderReopen(body) {
 }
 
 $("phylo-run").addEventListener("click", async () => {
+  // Re-check the exact current input immediately before submission. This guards
+  // programmatic edits that did not dispatch an input event as well as normal
+  // edits, which clear the plan/checkbox synchronously.
+  const plan = state.plan;
+  const revision = fastaRevision;
+  const fastaSnapshot = $("phylo-fasta-text").value;
+  const approved = $("phylo-approve-check")?.checked === true;
+  if (!approved || !plan || fastaSnapshot !== state.fasta) {
+    invalidateReviewedPlan();
+    $("phylo-status").textContent = "The current FASTA has not been reviewed and approved. Inspect the current inputs and check the upload approval before running.";
+    return;
+  }
   $("phylo-run").disabled = true;
-  $("phylo-status").textContent = "Approved — submitting the validated dataset to Galaxy…";
+  const currentHash = await sha256(fastaSnapshot);
+  if (revision !== fastaRevision
+      || state.plan !== plan
+      || $("phylo-fasta-text").value !== fastaSnapshot
+      || $("phylo-approve-check")?.checked !== true
+      || currentHash !== plan.input_sha256) {
+    invalidateReviewedPlan();
+    $("phylo-status").textContent = "The FASTA changed after review. The previous approval was cleared; inspect and approve the current sequence before running.";
+    return;
+  }
+
+  $("phylo-status").textContent = "Approved — submitting the reviewed dataset to Galaxy…";
   $("phylo-progress").hidden = false;
   $("phylo-job-list").replaceChildren();
   appendLine($("phylo-job-list"), "Submitting the approved dataset. No job state is claimed yet.");
@@ -441,13 +510,13 @@ $("phylo-run").addEventListener("click", async () => {
   let body;
   try {
     // The approval checkbox is the user's explicit per-request approval and
-    // consent. Its checked state is sent to the server, which re-checks both.
-    const approved = $("phylo-approve-check")?.checked === true;
+    // consent. The Worker recomputes this fingerprint and rejects any mismatch.
     response = await fetch("/api/ai/workflows/phylo/run", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fasta_text: state.fasta, filename: state.filename || "phylo.fasta",
-        objective: state.objective, sequence_type: "dna",
-        approved, consent_granted: approved,
+      body: JSON.stringify({ fasta_text: fastaSnapshot, filename: state.filename || "phylo.fasta",
+        objective: plan.objective, sequence_type: "dna",
+        reviewed_input_sha256: plan.input_sha256,
+        approved: true, consent_granted: true,
         ...(RESUME_PARAMS.resume_provider_job_id ? { resume_provider_job_id: RESUME_PARAMS.resume_provider_job_id } : {}),
         ...(RESUME_PARAMS.resume_iqtree_provider_job_id ? { resume_iqtree_provider_job_id: RESUME_PARAMS.resume_iqtree_provider_job_id } : {}),
         ...(RESUME_PARAMS.history_id ? { history_id: RESUME_PARAMS.history_id } : {}) })

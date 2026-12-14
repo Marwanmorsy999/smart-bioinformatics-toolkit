@@ -255,20 +255,44 @@ export async function onRequest(context) {
   if (!hasApprovalFlag(payload)) return approvalRequired(request, null);
 
   const fasta = typeof payload.fasta_text === "string" ? payload.fasta_text : "";
+  // A local plan is reviewed against an exact FASTA fingerprint. Require the
+  // client to echo that fingerprint with the approval click, then recompute it
+  // at the Worker boundary. This prevents a stale browser approval from being
+  // carried over after the FASTA textarea/file changes.
+  const inputHash = await hashInput(fasta);
+  const reviewedHash = typeof payload.reviewed_input_sha256 === "string"
+    ? payload.reviewed_input_sha256.trim().toLowerCase() : "";
+  if (!/^[0-9a-f]{64}$/.test(reviewedHash) || reviewedHash !== inputHash) {
+    await auditDecision(env, {
+      actor: principal.owner,
+      action: "phylo_execution_denied",
+      target: inputHash,
+      decision: "deny",
+      reason: "reviewed_input_hash_mismatch"
+    });
+    return policyError(request, "approval_input_mismatch",
+      "The submitted FASTA does not match the reviewed plan. Rebuild the plan and explicitly approve the current sequence data.", 409);
+  }
+
   const datasetId = typeof payload.dataset_id === "string" ? payload.dataset_id : "";
-  let inputHash;
   if (datasetId) {
-    // Ownership is checked BEFORE the dataset row is used for anything.
+    // Ownership is checked BEFORE the dataset row is used for anything. The
+    // registered digest must also match the exact FASTA bytes submitted below;
+    // otherwise consent for one registered dataset could authorize different
+    // inline sequence content.
     const owned = await verifyOwnedDataset(db, datasetId, principal.owner);
     if (owned.error) {
       await auditDecision(env, { actor: principal.owner, action: "phylo_execution_denied",
         target: null, decision: "deny", reason: "dataset_owner_mismatch" });
       return policyError(request, "dataset_access_denied", "The dataset is not available to this principal.", 403);
     }
-    inputHash = String(owned.dataset.sha256 ?? "");
-  } else {
-    // Inline FASTA is supported: no private dataset row is read at all.
-    inputHash = await hashInput(fasta);
+    const registeredHash = String(owned.dataset.sha256 ?? "").trim().toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(registeredHash) || registeredHash !== inputHash) {
+      await auditDecision(env, { actor: principal.owner, action: "phylo_execution_denied",
+        target: inputHash, decision: "deny", reason: "dataset_content_hash_mismatch" });
+      return policyError(request, "dataset_content_mismatch",
+        "The supplied FASTA does not match the owner-verified registered dataset. Consent cannot authorize different sequence content.", 403);
+    }
   }
 
   const consentId = typeof payload.consent_id === "string" ? payload.consent_id : "";
