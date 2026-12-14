@@ -57,6 +57,12 @@ try {
   assert.deepEqual(identity, { status: 200, authenticated: true, mode: "human_session" });
 
   await page.goto(BASE + "/16s.html", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() =>
+    document.getElementById("blast-history-status")?.textContent
+      ?.includes("No saved 16S searches") === true,
+    null, { timeout: 20000 });
+  assert.equal(await page.locator("#blast-history-list li").count(), 0,
+    "A new researcher must see only their own empty account history.");
   assert.equal(await page.locator("#submit-blast").isDisabled(), true);
   assert.equal(await page.locator("#create-request").isDisabled(), true);
 
@@ -128,6 +134,47 @@ try {
   assert.equal(history.status, 200);
   assert.equal(history.count, 0);
   assert.deepEqual(history.submissions, []);
+  assert.ok(apiRequests.some((item) => item.method === "GET" && item.path === "/api/blast/history"),
+    "The 16S screen must load authenticated account history automatically.");
+
+  // UI-only synthetic fixture: exercise list rendering/resume without writing
+  // a D1 row, submitting FASTA, or making any NCBI/provider request.
+  const fixtureRid = "MOCKHISTORY000001";
+  await page.route("**/api/blast/history", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      submissions: [{ rid: fixtureRid, status: "complete", created_at: "2026-12-14T12:00:00.000Z" }],
+      count: 1,
+      mock: true
+    })
+  }));
+  await page.route("**/api/blast/results/" + fixtureRid + "*", (route) => route.fulfill({
+    status: 404,
+    contentType: "application/json",
+    body: JSON.stringify({ error: "Synthetic UI fixture has no cached result.", code: "not_found" })
+  }));
+  await page.route("**/api/blast/status/" + fixtureRid + "*", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({ status: "failed", fixture: "synthetic-ui-only" })
+  }));
+  await page.click("#blast-history-refresh");
+  await page.waitForSelector("#blast-history-list [data-blast-history-rid=\"" + fixtureRid + "\"]", { timeout: 15000 });
+  const historyEntry = await page.locator("#blast-history-list [data-blast-history-rid=\"" + fixtureRid + "\"]").innerText();
+  assert.match(historyEntry, /MOCKHISTORY000001/);
+  assert.match(historyEntry, /Resume/);
+  const cachedReadPromise = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === "/api/blast/results/" + fixtureRid
+    && response.request().method() === "GET");
+  const statusReadPromise = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === "/api/blast/status/" + fixtureRid
+    && response.request().method() === "GET");
+  await page.click("#blast-history-list [data-blast-history-rid=\"" + fixtureRid + "\"]");
+  const [cachedRead, statusRead] = await Promise.all([cachedReadPromise, statusReadPromise]);
+  assert.equal(cachedRead.status(), 404, "A missing cached fixture must fall back to a read-only RID status check.");
+  assert.equal(statusRead.status(), 200);
+  assert.equal(await page.locator("#submit-blast").isDisabled(), true);
 
   const blastPosts = apiRequests.filter((item) => item.method === "POST" && item.path === "/api/blast/submit");
   assert.deepEqual(blastPosts, [], "The workflow must stop before the NCBI submit endpoint.");
@@ -142,6 +189,8 @@ try {
     explicit_approval: "passed",
     single_use_consent: "issued; token not logged or exposed in UI",
     blast_history_after_approval: history.count,
+    account_history_ui: "owner-scoped empty state and synthetic resume control passed",
+    read_only_resume_fixture: "cached result GET then RID status GET; no submission",
     blast_submit_posts: blastPosts.length,
     browser_external_hosts: externalHosts.length,
     submission_performed: false

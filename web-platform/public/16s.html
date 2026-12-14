@@ -151,6 +151,15 @@
             <input id="resume-rid" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="NCBI RID">
             <button id="resume-rid-button" type="button" class="secondary-button small-button">Resume by RID</button>
           </div>
+          <section class="blast-history" aria-labelledby="blast-history-title">
+            <div class="blast-history-head">
+              <h3 id="blast-history-title">Your previous 16S searches</h3>
+              <button id="blast-history-refresh" type="button" class="secondary-button small-button">Refresh list</button>
+            </div>
+            <p id="blast-history-status" class="blast-history-status" role="status" aria-live="polite">Loading saved searches for this account…</p>
+            <ul id="blast-history-list" class="blast-history-list" aria-live="polite"></ul>
+            <p class="small">Only searches belonging to your signed-in account are listed. Resuming reads the saved result or checks its RID; it never submits another job.</p>
+          </section>
           <div class="small">
             <p>Status is checked at most once per minute (the server enforces this too). Checking does not fetch results until the job is complete. No result is shown unless a real tabular report is retrieved and validated.</p>
             <p>NCBI may occasionally return inconsistent status information. When this happens, monitoring stops and the request is held for verification. No scientific result is shown until the platform retrieves and validates a real results file.</p>

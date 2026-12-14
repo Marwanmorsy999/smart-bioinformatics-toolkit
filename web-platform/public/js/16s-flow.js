@@ -56,6 +56,9 @@ const ui = {
   providerStatus: byId("provider-status"),
   resumeRid: byId("resume-rid"),
   resumeButton: byId("resume-rid-button"),
+  blastHistoryStatus: byId("blast-history-status"),
+  blastHistoryList: byId("blast-history-list"),
+  blastHistoryRefresh: byId("blast-history-refresh"),
   checkStatus: byId("check-status"),
   countdown: byId("status-countdown"),
   clearError: byId("clear-error"),
@@ -686,6 +689,11 @@ async function resumeFromRid(value) {
   }
   clearPollTimer();
   resetResults();
+  try {
+    sessionStorage.setItem(RID_STORAGE_KEY, value);
+  } catch {
+    // Storage may be disabled; the current page can still resume this RID.
+  }
   state.rid = value;
   state.status = "queued";
   state.rtoe = null;
@@ -710,6 +718,109 @@ async function resumeFromRid(value) {
 ui.resumeButton.addEventListener("click", () => {
   resumeFromRid(String(ui.resumeRid.value ?? "").trim());
 });
+
+const BLAST_HISTORY_RID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+const BLAST_HISTORY_STATUS_LABELS = Object.freeze({
+  queued: "Queued",
+  running: "Running",
+  waiting: "Waiting",
+  complete: "Complete",
+  failed: "Failed",
+  error: "Failed",
+  unavailable: "Unavailable",
+  no_hits: "No hits",
+  status_conflict: "Needs verification"
+});
+
+function blastHistoryDate(value) {
+  if (typeof value !== "string" || !value.trim()) return "date not reported";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "date not reported" : date.toLocaleString();
+}
+
+async function loadBlastHistory() {
+  if (!ui.blastHistoryStatus || !ui.blastHistoryList) return;
+  if (ui.blastHistoryRefresh) ui.blastHistoryRefresh.disabled = true;
+  ui.blastHistoryStatus.textContent = "Loading saved searches for this account…";
+  ui.blastHistoryList.replaceChildren();
+
+  try {
+    const response = await fetch("/api/blast/history", {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      credentials: "same-origin"
+    });
+    const body = await response.json().catch(() => null);
+
+    if (response.status === 401) {
+      ui.blastHistoryStatus.replaceChildren(
+        element("span", "", "Sign in to view your private 16S search history. ")
+      );
+      const link = element("a", "", "Open Research Workbench sign-in");
+      link.href = "/workbench";
+      ui.blastHistoryStatus.append(link);
+      return;
+    }
+    if (response.status === 503) {
+      ui.blastHistoryStatus.textContent =
+        "Account history is temporarily unavailable. You can still resume by entering an RID you already have.";
+      return;
+    }
+    if (!response.ok || !body || !Array.isArray(body.submissions)) {
+      throw new Error("The saved history response was unavailable.");
+    }
+
+    const submissions = body.submissions.filter((entry) =>
+      entry && typeof entry === "object"
+      && typeof entry.rid === "string" && BLAST_HISTORY_RID_PATTERN.test(entry.rid)
+      && typeof entry.status === "string"
+    );
+    if (!submissions.length) {
+      ui.blastHistoryStatus.textContent = "No saved 16S searches are associated with this account yet.";
+      return;
+    }
+
+    ui.blastHistoryStatus.textContent =
+      "Showing " + submissions.length + " saved 16S search" + (submissions.length === 1 ? "" : "es") + " from this account.";
+    for (const entry of submissions) {
+      const item = element("li", "blast-history-item");
+      const details = element("span", "blast-history-entry-copy");
+      details.append(
+        element("strong", "blast-history-entry-rid", entry.rid),
+        element("span", "blast-history-entry-meta",
+          (BLAST_HISTORY_STATUS_LABELS[entry.status] ?? "Status not reported")
+          + " · " + blastHistoryDate(entry.created_at)
+          + (/^MOCK/i.test(entry.rid) ? " · synthetic/mock" : ""))
+      );
+      const button = element("button", "secondary-button small-button", "Resume");
+      button.type = "button";
+      button.dataset.blastHistoryRid = entry.rid;
+      button.setAttribute("aria-label", "Resume saved 16S search " + entry.rid);
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        ui.resumeRid.value = entry.rid;
+        try {
+          await resumeFromRid(entry.rid);
+        } finally {
+          button.disabled = false;
+        }
+      });
+      item.append(details, button);
+      ui.blastHistoryList.append(item);
+    }
+    if (body.mock === true) {
+      ui.blastHistoryStatus.append(element("span", "blast-history-mode",
+        " Staging is using mock NCBI mode; mock records are labelled."));
+    }
+  } catch {
+    ui.blastHistoryStatus.textContent =
+      "Saved 16S history could not be loaded. You can still resume manually by RID.";
+  } finally {
+    if (ui.blastHistoryRefresh) ui.blastHistoryRefresh.disabled = false;
+  }
+}
+
+ui.blastHistoryRefresh?.addEventListener("click", loadBlastHistory);
 
 // ------------------------------------------------------------------ step 4
 function detectSchema(tsv) {
@@ -1106,6 +1217,7 @@ ui.downloadCsv.disabled = true;
 ui.downloadReport.disabled = true;
 ui.downloadAlignment.disabled = true;
 refreshInput();
+void loadBlastHistory();
 try {
   const savedRid = String(sessionStorage.getItem(RID_STORAGE_KEY) ?? "").trim();
   if (savedRid && /^[A-Za-z0-9_-]{8,64}$/.test(savedRid)) {
