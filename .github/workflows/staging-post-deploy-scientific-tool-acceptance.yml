@@ -19,7 +19,8 @@ concurrency:
 
 jobs:
   live-scientific-tool-acceptance:
-    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'phase-1-robustness-safety' }}
+    # Live provider calls consume the operator-configured 9Router request budget and require the local 9Router tunnel. Keep them opt-in; ordinary staging deploys must not spend paid quota or fail on an offline local connector.
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'phase-1-robustness-safety' && contains(github.event.workflow_run.head_commit.message, '[run-live-provider-acceptance]') }}
     name: Live sequence, protein, and 16S Worker tool acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 30
