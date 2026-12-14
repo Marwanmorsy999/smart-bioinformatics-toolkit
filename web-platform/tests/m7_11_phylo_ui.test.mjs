@@ -304,8 +304,13 @@ test("FIXTURE UI: editing FASTA after approval clears the plan and requires fres
   assert.equal(await page.locator("#phylo-run").isDisabled(), true,
     "the old approval must not enable a run");
 
-  // Checking the box alone cannot revive a plan for the old FASTA.
-  await page.check("#phylo-approve-check");
+  // Even a programmatic change event on the hidden checkbox cannot revive
+  // approval because the reviewed plan has been invalidated.
+  await page.locator("#phylo-approve-check").evaluate((checkbox) => {
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  assert.equal(await page.locator("#phylo-approve-check").isChecked(), true);
   assert.equal(await page.locator("#phylo-run").isDisabled(), true);
   assert.deepEqual(await page.evaluate(() => window.__calls), []);
 
