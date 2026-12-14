@@ -99,10 +99,31 @@ test("PLAN: accession resolution and FASTA validation are server-side; route B n
   assert.equal(plan.metadata.reviewed, true);
   assert.equal(plan.plan.route_availability.precomputed.label, "precomputed_reference_annotation");
   assert.equal(plan.plan.route_availability.iprscan6.available, false);
+  assert.equal(plan.plan.route_availability.iprscan6.readiness_state, "unavailable_no_contact_email");
+  assert.equal(plan.plan.route_availability.iprscan6.contact_email_configured, false);
+  assert.equal(plan.plan.route_availability.iprscan6.provider_reachability_verified, false);
   assert.match(plan.plan.route_availability.iprscan6.reason, /route_b_unavailable_no_contact_email/);
   const fastaPlan = await handlePlan(post({ mode: "fasta", fasta_text: fasta },
     "/api/ai/workflows/protein/plan"), noEmail.env, { fetchImpl: noEmail.fetchImpl });
   assert.equal((await fastaPlan.json()).input.md5, MD5.toUpperCase());
+
+  // Configuration is not provider verification. Plan inspection does not
+  // contact the InterProScan dispatcher or create an external job.
+  const configured = setup(genuineFetch, { email: "protein-contact@example.org" });
+  const configuredResponse = await handlePlan(post({ mode: "fasta", fasta_text: fasta },
+    "/api/ai/workflows/protein/plan"), configured.env, { fetchImpl: configured.fetchImpl });
+  assert.equal(configuredResponse.status, 200);
+  const configuredPlan = await configuredResponse.json();
+  const routeB = configuredPlan.plan.route_availability.iprscan6;
+  assert.equal(routeB.available, true, "a configured route remains selectable for explicit submission");
+  assert.equal(routeB.readiness_state, "configured_not_live_verified");
+  assert.equal(routeB.contact_email_configured, true);
+  assert.equal(routeB.provider_reachability_verified, false);
+  assert.match(routeB.readiness_note, /reachability has not been tested/i);
+  assert.equal(configured.calls.some((call) => /\/iprscan6\/(run|status|result)\//.test(call.url)
+    || /\/iprscan6\/(run|status|result)$/.test(call.url)), false);
+  assert.equal(configured.calls.some((call) => call.url.endsWith("/iprscan6/run")), false,
+    "plan inspection never submits an InterProScan job");
   const bad = await handlePlan(post({ mode: "fasta", fasta_text: ">a\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT" },
     "/api/ai/workflows/protein/plan"), noEmail.env, { fetchImpl: noEmail.fetchImpl });
   assert.equal(bad.status, 400);
