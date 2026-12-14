@@ -987,7 +987,8 @@ test("approval boundary is fixed by app code and no execution endpoint is called
   assert.equal(execution.submitted, false);
   assert.equal(execution.requires_approval, true);
   assert.equal(execution.approval_via, "existing plan approval UI");
-  assert.equal(execution.approval_endpoint_hint, "/api/ai/plans/:id/approve");
+  assert.match(execution.approval_endpoint_hint, /^\/api\/ai\/plans\/plan_[0-9a-f]{16}\/approve$/);
+  assert.equal(json.approval.available, true);
   assert.match(execution.notice, /Nothing was submitted, approved or executed/);
   assert.equal(json.app_state.plan.status === "approved", false);
   assert.equal(json.app_state.plan.status === "executed", false);
