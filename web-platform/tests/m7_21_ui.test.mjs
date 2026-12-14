@@ -99,7 +99,8 @@ test("UI: generated and deterministic sections are rendered separately", () => {
   assert.match(js, /const plan = app\.plan/);
   assert.match(js, /const execution = app\.execution/);
   assert.match(js, /generatedCard\.hidden = !generated/);
-  assert.match(js, /ai\.html#plan-panel/);
+  assert.match(js, /ai\.html\?plan_id=/);
+  assert.match(js, /encodeURIComponent\(planId\)/);
 });
 
 test("UI: browser-local conversation persistence is unchanged", () => {
@@ -128,4 +129,17 @@ test("status handler rejects non-GET via shared method gate", async () => {
   const fixture = await setup();
   const response = await onOrchestrationStatus(makeContext(fixture.env, { method: "POST" }));
   assert.equal(response.status, 405);
+});
+
+test("UI: approval handoff uses only an opaque canonical plan id and AI Workspace reads the existing owner-scoped route", () => {
+  const workspace = read("../public/js/ai-workspace.js");
+  assert.match(js, /savedApproval\?\.available === true/);
+  assert.match(js, /\^plan_\[0-9a-f\]\{16\}\$/);
+  assert.match(js, /ai\.html\?plan_id=\$\{encodeURIComponent\(planId\)\}#plan-panel/);
+  assert.doesNotMatch(js, /approval\.href\s*=\s*[^;]*fasta/i);
+  assert.match(workspace, /function restoreApprovalPlanFromUrl\(\)/);
+  assert.match(workspace, /searchParams\.get\("plan_id"\)/);
+  assert.match(workspace, /api\/ai\/plans\/\$\{encodeURIComponent\(planId\)\}/);
+  assert.match(workspace, /renderPlan\(plan, plan\.fasta_preflight \?\? null\)/);
+  assert.match(workspace, /restoreApprovalPlanFromUrl\(\)/);
 });
