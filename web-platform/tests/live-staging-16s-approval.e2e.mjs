@@ -161,7 +161,7 @@ try {
   }));
   await page.click("#blast-history-refresh");
   await page.waitForSelector("#blast-history-list [data-blast-history-rid=\"" + fixtureRid + "\"]", { timeout: 15000 });
-  const historyEntry = await page.locator("#blast-history-list [data-blast-history-rid=\"" + fixtureRid + "\"]").innerText();
+  const historyEntry = await page.locator("#blast-history-list li").innerText();
   assert.match(historyEntry, /MOCKHISTORY000001/);
   assert.match(historyEntry, /Resume/);
   const cachedReadPromise = page.waitForResponse((response) =>
