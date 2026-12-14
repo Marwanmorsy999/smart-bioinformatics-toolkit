@@ -751,6 +751,13 @@ export async function persistApprovalHandoff({
   if (!built.plan) {
     return unavailable("no_supported_plan", built.clarifyingQuestion);
   }
+  // The validation summary is deterministic and bounded. It contains no
+  // sequence bytes and lets Workspace distinguish server preflight from an
+  // unavailable browser-side FASTA copy after the persisted plan is loaded.
+  built.plan.fasta_preflight = {
+    valid: true,
+    records: inputCheck.preflight.records
+  };
   const checked = validatePlan(built.plan);
   if (!checked.valid) {
     return unavailable("canonical_plan_invalid", "The deterministic plan did not satisfy the existing AI approval contract.");
