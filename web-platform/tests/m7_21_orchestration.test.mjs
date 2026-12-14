@@ -1625,3 +1625,22 @@ test("16S orchestration handoff preserves the existing separate consent gate", a
   assert.equal((fixture.state.tables.blast_consents ?? []).length, 0);
   assert.equal(fixture.records.length, 0);
 });
+
+
+test("taxa-association intent cannot create an approval-ready BLAST plan", async () => {
+  const fixture = await setup();
+  const body = {
+    ...DEFAULT_BODY,
+    question: "Compare taxa abundance between disease and control samples."
+  };
+  const { json } = await reasonWith(fixture, { body });
+  assert.equal(json.app_state.plan.association_blocked, true);
+  assert.equal(json.approval.available, false);
+  assert.equal(json.approval.reason, "no_supported_plan");
+  assert.equal(json.plan, null);
+  assert.equal((fixture.state.tables.ai_requests ?? []).length, 0);
+  assert.equal((fixture.state.tables.plans ?? []).length, 0);
+  assert.equal((fixture.state.tables.jobs ?? []).length, 0);
+  assert.equal((fixture.state.tables.blast_consents ?? []).length, 0);
+  assert.equal(fixture.records.length, 0);
+});
