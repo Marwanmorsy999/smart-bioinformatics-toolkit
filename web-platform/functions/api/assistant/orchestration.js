@@ -10,7 +10,9 @@
 // object is deterministic, server-verified metadata assembled by this module.
 
 import {
-  jsonResponse, errorResponse, readJsonBody, safeString, nowIso, requireMethod
+  SQL, audit, getDb, getRow, insertRow, makeId,
+  jsonResponse, errorResponse, readJsonBody, safeString, nowIso, requireMethod,
+  validatePlan, validateRequestPayload
 } from "../ai/_lib.js";
 import { loadResearchContext, isValidProjectId, RESEARCH_NOTICE } from "./_research-context.js";
 import { loadInterpretationResult } from "./_result-access.js";
@@ -692,8 +694,123 @@ async function requireHuman(request, env) {
   return { principal };
 }
 
+/**
+ * Persist an orchestration handoff into the existing canonical AI plan tables.
+ * Only the deterministic planner output is persisted; model-authored text never
+ * becomes executable. The selected dataset is re-read and verified against
+ * the authenticated owner/project before its stored FASTA is validated.
+ */
+export async function persistApprovalHandoff({
+  env, owner, projectId, datasetId, question, deterministic, idFactory, now = Date.now()
+} = {}) {
+  const unavailable = (reason, message) => ({
+    available: false,
+    reason,
+    message: message || "A saved, approvable AI Workspace plan could not be created."
+  });
+  if (!datasetId) {
+    return unavailable("dataset_required", "Select an owned FASTA dataset before opening an approval-ready plan.");
+  }
+  if (!deterministic?.plan) {
+    return unavailable("no_supported_plan", "The deterministic planner did not produce a supported executable plan.");
+  }
+  const db = getDb(env);
+  if (!db) return unavailable("database_unavailable", "The research database is unavailable; no approval plan was saved.");
+
+  let dataset;
+  try {
+    dataset = await getRow(db, SQL.getDataset, [datasetId]);
+  } catch {
+    return unavailable("dataset_lookup_failed", "The selected dataset could not be checked; no approval plan was saved.");
+  }
+  if (!dataset || dataset.owner !== owner || dataset.project_id !== projectId) {
+    return unavailable("dataset_not_owned", "The selected dataset is not available in this researcher's project.");
+  }
+
+  const inputCheck = validateRequestPayload({
+    text: question,
+    fasta: dataset.fasta_text,
+    filename: dataset.filename,
+    project_id: projectId
+  });
+  if (!inputCheck.valid) {
+    const reason = typeof dataset.fasta_text === "string" && dataset.fasta_text.trim()
+      ? "dataset_fasta_invalid" : "dataset_bytes_unavailable";
+    return unavailable(reason, reason === "dataset_bytes_unavailable"
+      ? "This project dataset is metadata-only. The existing approval flow requires valid FASTA bytes stored with the owned dataset; no job or approval was created."
+      : "The stored FASTA failed validation. No approval-ready plan was saved.");
+  }
+
+  const createdAt = typeof now === "string" ? now : nowIso(now);
+  const requestId = makeId("req", idFactory);
+  const planId = makeId("plan", idFactory);
+  const built = buildPlan({
+    text: question, datasetId, requestId, planId, createdAt, idFactory,
+    provider: DETERMINISTIC_PROVIDER
+  });
+  if (!built.plan) {
+    return unavailable("no_supported_plan", built.clarifyingQuestion);
+  }
+  const checked = validatePlan(built.plan);
+  if (!checked.valid) {
+    return unavailable("canonical_plan_invalid", "The deterministic plan did not satisfy the existing AI approval contract.");
+  }
+
+  try {
+    await insertRow(db, SQL.insertRequest, [
+      requestId, projectId, datasetId, question.slice(0, 4000),
+      built.plan.intent, built.plan.confidence, createdAt
+    ]);
+    await insertRow(db, SQL.setAiRequestOwner, [owner, requestId]);
+    await insertRow(db, SQL.insertPlan, [
+      planId, requestId, 1, JSON.stringify(built.plan), createdAt
+    ]);
+    await insertRow(db, SQL.setPlanOwner, [owner, planId]);
+  } catch {
+    return unavailable("plan_persistence_failed", "The plan could not be saved. No job was created.");
+  }
+
+  // Audit failure must not orphan a successfully persisted plan or convert a
+  // safe, unsubmitted proposal into a failed request.
+  try {
+    await audit(db, {
+      actor: owner,
+      action: "assistant_orchestration_plan_created",
+      target: planId,
+      detail: { request_id: requestId, project_id: projectId, dataset_id: datasetId, intent: built.plan.intent },
+      timestamp: createdAt,
+      idFactory
+    });
+  } catch { /* best-effort audit after the owner-scoped plan rows are stored */ }
+
+  return {
+    available: true,
+    status: "pending_user_approval",
+    plan_id: planId,
+    plan: built.plan,
+    retrieval_endpoint: `/api/ai/plans/${planId}`,
+    approval_endpoint: `/api/ai/plans/${planId}/approve`,
+    notice: "The deterministic plan is saved for review. Saving or retrieving it creates no job and grants no consent."
+  };
+}
+
 function deterministicFor(question, datasetId) {
   return buildPlan({ text: question, datasetId: datasetId ?? "", provider: DETERMINISTIC_PROVIDER });
+}
+
+function attachApprovalHandoff(assembly, approval) {
+  if (!assembly?.plan) return;
+  assembly.plan.approval_plan_id = approval?.available === true ? approval.plan_id : null;
+  assembly.plan.execution = {
+    ...assembly.plan.execution,
+    approval_available: approval?.available === true,
+    approval_plan_id: approval?.available === true ? approval.plan_id : null,
+    retrieval_endpoint: approval?.available === true ? approval.retrieval_endpoint : null,
+    approval_endpoint: approval?.available === true ? approval.approval_endpoint : null,
+    approval_unavailable_reason: approval?.available === false ? approval.reason : null,
+    approval_notice: approval?.message ?? approval?.notice ?? null,
+    approval_endpoint_hint: approval?.available === true ? approval.approval_endpoint : null
+  };
 }
 
 // --------------------------------------------------------------- GET /status
@@ -1103,6 +1220,16 @@ export async function onOrchestrationReason(context) {
   const minimized = buildModelContext({ context: loaded.context, catalog, resultObservations: result.observations });
   if (result.note) minimized.context.result_context_note = scrub(result.note, 300);
   const deterministic = deterministicFor(question, datasetId);
+  const approval = await persistApprovalHandoff({
+    env,
+    owner: auth.principal.owner,
+    projectId: payload.project,
+    datasetId,
+    question,
+    deterministic,
+    idFactory: context.deps?.idFactory,
+    now: typeof context.deps?.now === "function" ? context.deps.now() : Date.now()
+  });
 
   const client = createOrchestrationModelClient(env, context.deps ?? {});
   const baseValidated = emptyValidated();
@@ -1110,6 +1237,7 @@ export async function onOrchestrationReason(context) {
   const baseAssembly = assembleValidatedPlan({
     validated: baseValidated, catalog, question, minimized, deterministic, datasetId
   });
+  attachApprovalHandoff(baseAssembly, approval);
   const baseApp = appState({
     minimized,
     assembly: baseAssembly,
@@ -1149,6 +1277,7 @@ export async function onOrchestrationReason(context) {
         ...(outcome.meta?.test_double ? { test_double: true, label: outcome.meta.label } : {})
       },
       request,
+      extra: { plan: approval.available ? approval.plan : null, approval },
       app: {
         ...baseApp,
         validation: {
@@ -1215,6 +1344,7 @@ export async function onOrchestrationReason(context) {
   const assembly = assembleValidatedPlan({
     validated: checked.value, catalog, question, minimized, deterministic, datasetId
   });
+  attachApprovalHandoff(assembly, approval);
   // Provenance boundary: every model-authored string lives in this object.
   // `app_state` below is assembled from server/catalog facts only.
   const generated = {
@@ -1236,6 +1366,8 @@ export async function onOrchestrationReason(context) {
   return jsonResponse({
     available: true,
     generated,
+    plan: approval.available ? approval.plan : null,
+    approval,
     app_state: appState({
       minimized,
       assembly,
