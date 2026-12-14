@@ -268,11 +268,70 @@ test("FIXTURE UI: URL resume params are forwarded only after approval; no secret
   runCalls = await page.evaluate(() => window.__calls.filter((item) => item.url.includes("/api/ai/workflows/phylo/run")));
   assert.equal(runCalls.length, 1);
   const body = JSON.parse(runCalls[0].body);
+  const expectedHash = await page.evaluate(async (fasta) => {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(fasta));
+    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  }, FASTA);
+  assert.equal(body.reviewed_input_sha256, expectedHash,
+    "the Worker receives the exact fingerprint of the reviewed FASTA");
   assert.equal(body.resume_provider_job_id, jobId);
   assert.equal(body.resume_iqtree_provider_job_id, iqtreeJobId);
   assert.equal(body.history_id, historyId);
   assert.equal(body.api_key, undefined);
   assert.doesNotMatch(runCalls[0].body, /stub-secret|X-API-Key/i);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+
+test("FIXTURE UI: editing FASTA after approval clears the plan and requires fresh approval", async () => {
+  const { page, errors } = await openPage();
+  await loadFasta(page, FASTA);
+  await page.click("#phylo-plan");
+  await page.waitForSelector("#phylo-plan-view:not([hidden])");
+  assert.equal(await page.locator("#phylo-approve-check").isChecked(), false);
+  await page.check("#phylo-approve-check");
+  assert.equal(await page.locator("#phylo-run").isEnabled(), true);
+  assert.deepEqual(await page.evaluate(() => window.__calls), [],
+    "plan review and the first approval checkbox do not submit a request");
+
+  const changedFasta = FASTA.replace("taxon_b", "taxon_b_revised");
+  await loadFasta(page, changedFasta);
+  assert.equal(await page.locator("#phylo-plan-view").isHidden(), true,
+    "the previous plan must be hidden when its FASTA changes");
+  assert.equal(await page.locator("#phylo-approve-check").isChecked(), false,
+    "consent for previous bytes must be cleared");
+  assert.equal(await page.locator("#phylo-run").isDisabled(), true,
+    "the old approval must not enable a run");
+  assert.match(await page.locator("#phylo-status").innerText(), /previous plan and upload approval were cleared/i);
+
+  // Checking the box alone cannot revive a plan for the old FASTA.
+  await page.check("#phylo-approve-check");
+  assert.equal(await page.locator("#phylo-run").isDisabled(), true);
+  assert.deepEqual(await page.evaluate(() => window.__calls), []);
+
+  // Re-inspect the new FASTA; this produces a new fingerprint and resets the
+  // checkbox again. Only a new explicit approval enables the run.
+  await page.click("#phylo-plan");
+  await page.waitForSelector("#phylo-plan-view:not([hidden])");
+  assert.equal(await page.locator("#phylo-approve-check").isChecked(), false);
+  await page.check("#phylo-approve-check");
+  assert.equal(await page.locator("#phylo-run").isEnabled(), true);
+  await page.click("#phylo-run");
+  await page.waitForSelector("#phylo-results:not([hidden])");
+
+  const runCalls = await page.evaluate(() => window.__calls.filter((item) =>
+    item.url.includes("/api/ai/workflows/phylo/run")));
+  assert.equal(runCalls.length, 1);
+  const body = JSON.parse(runCalls[0].body);
+  const expectedHash = await page.evaluate(async (fasta) => {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(fasta));
+    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  }, changedFasta);
+  assert.equal(body.fasta_text, changedFasta);
+  assert.equal(body.reviewed_input_sha256, expectedHash);
+  assert.equal(body.approved, true);
+  assert.equal(body.consent_granted, true);
   assert.deepEqual(errors, []);
   await page.close();
 });
