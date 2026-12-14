@@ -236,7 +236,20 @@ try {
   await page.locator(".ra-advanced-planner > summary").click();
   await page.locator("#ra-orch-question").fill("Profile this FASTA with local statistics");
   await page.locator("#ra-orch-run").click();
-  await page.waitForFunction(() => Boolean(document.querySelector("#ra-orch-app a[href*='plan_id=']")));
+  await page.waitForFunction(() => !document.getElementById("ra-orch-output")?.hidden, null, { timeout: 8000 }).catch(() => null);
+  const firstHandoffDiagnostics = await page.evaluate(() => ({
+    error: document.getElementById("ra-error")?.textContent ?? "",
+    outputHidden: document.getElementById("ra-orch-output")?.hidden ?? null,
+    appText: document.getElementById("ra-orch-app")?.innerText ?? "",
+    buttonDisabled: document.getElementById("ra-orch-run")?.disabled ?? null,
+    question: document.getElementById("ra-orch-question")?.value ?? ""
+  }));
+  const firstHandoffLinkCount = await page.locator("#ra-orch-app a[href*=\"plan_id=\"]").count();
+  assert.equal(firstHandoffLinkCount, 1, JSON.stringify({
+    diagnostics: firstHandoffDiagnostics,
+    orchestrationRequests,
+    apiCalls: calls.filter((call) => call.path.includes("orchestration") || call.path.includes("assistant/context"))
+  }));
   assert.equal(orchestrationRequests.length, 1);
   assert.equal(orchestrationRequests[0].project, PROJECT);
   assert.equal(orchestrationRequests[0].dataset, DATASET);
