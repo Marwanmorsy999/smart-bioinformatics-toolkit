@@ -929,6 +929,39 @@ elements.fastaExample.addEventListener("click", () => {
 elements.form.addEventListener("submit", submitRequest);
 elements.approve.addEventListener("click", approvePlan);
 elements.decline.addEventListener("click", declinePlan);
+
+async function restoreApprovalPlanFromUrl() {
+  let planId = "";
+  try {
+    planId = new URLSearchParams(window.location.search).get("plan_id") || "";
+  } catch {
+    return;
+  }
+  if (!planId) return;
+  if (!/^plan_[0-9a-f]{16}$/.test(planId)) {
+    showError("The saved plan link is invalid. Open the Research Assistant and request a new plan.");
+    return;
+  }
+
+  const wasDisabled = elements.approve.disabled;
+  elements.approve.disabled = true;
+  setStatus("Loading the saved, owner-scoped plan…");
+  try {
+    const plan = await fetchJson(`/api/ai/plans/${encodeURIComponent(planId)}`);
+    if (!plan || plan.plan_id !== planId || !Array.isArray(plan.steps) || !plan.steps.length) {
+      throw new Error("The saved plan response did not match the requested plan.");
+    }
+    renderPlan(plan, plan.fasta_preflight ?? null);
+    setStatus(`Saved plan ${planId} loaded. Review its exact tools, inputs and consent requirements; no job has been created.`);
+    elements.planPanel.scrollIntoView({ block: "start" });
+  } catch (error) {
+    showError(error.message || "Could not load the saved plan. Confirm that you are signed in to the owning research account.");
+    setStatus("The saved plan was not loaded. No job was created.");
+  } finally {
+    elements.approve.disabled = wasDisabled;
+  }
+}
+
 function renderRouteLabel() {
   elements.buildLabel.textContent = currentRoute() === ROUTE_AGENT ? "Build plan" : "Analyze locally";
 }
@@ -960,4 +993,11 @@ elements.pollStop.addEventListener("click", cancelPolling);
 renderRouteLabel();
 renderBackendStatus();
 refreshBackendStatus();
-restoreWorkbenchHandoff().catch((error) => setStatus("Workbench context restore failed: " + error.message));
+(async () => {
+  try {
+    await restoreWorkbenchHandoff();
+  } catch (error) {
+    setStatus("Workbench context restore failed: " + error.message);
+  }
+  await restoreApprovalPlanFromUrl();
+})();
