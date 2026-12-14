@@ -1227,13 +1227,22 @@ export async function onOrchestrationReason(context) {
   const minimized = buildModelContext({ context: loaded.context, catalog, resultObservations: result.observations });
   if (result.note) minimized.context.result_context_note = scrub(result.note, 300);
   const deterministic = deterministicFor(question, datasetId);
+  // The persisted canonical plan must obey the same intent guards as the
+  // orchestration display plan. In particular, a taxa-association question is
+  // not an identification request; an incidental "taxa"/"species" token must
+  // never create an approval-ready BLAST step.
+  const associationBlocked = hasAssociationIntent(question)
+    || classifyQuestion(question) === "taxa_association";
+  const explicitIdentification = EXPLICIT_IDENTIFICATION_PATTERN.test(question) && !associationBlocked;
+  const handoffAllowed = !associationBlocked
+    && (deterministic?.plan?.intent !== "identify_taxa" || explicitIdentification);
   const approval = await persistApprovalHandoff({
     env,
     owner: auth.principal.owner,
     projectId: payload.project,
     datasetId,
     question,
-    deterministic,
+    deterministic: handoffAllowed ? deterministic : { plan: null, clarifyingQuestion: ASSOCIATION_NOTE },
     idFactory: context.deps?.idFactory,
     now: typeof context.deps?.now === "function" ? context.deps.now() : Date.now()
   });
