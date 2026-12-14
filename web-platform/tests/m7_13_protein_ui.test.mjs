@@ -207,7 +207,7 @@ test("PAGE: InterProScan contact configuration is not presented as live provider
   const calls = await page.evaluate(() => window.__calls);
   assert.equal(calls.filter((call) => call.url.includes("/api/ai/workflows/protein/annotate")).length, 0,
     "selecting Route B and checking confirmation do not submit the job");
-  assert.deepEqual(calls.filter((call) => /ebi\\.ac\\.uk|uniprot\\.org/.test(call.url)), [],
+  assert.deepEqual(calls.filter((call) => call.url.includes("ebi.ac.uk") || call.url.includes("uniprot.org")), [],
     "the browser does not contact external providers");
   await page.close();
   await context.close();
