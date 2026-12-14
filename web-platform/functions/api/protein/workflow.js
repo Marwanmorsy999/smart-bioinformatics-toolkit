@@ -343,8 +343,20 @@ export async function handlePlan(request, env, options = {}) {
       route_availability: {
         precomputed: { available: true, label: ROUTE_LABELS.precomputed,
           source: ENDPOINTS.matches("MD5") },
-        iprscan6: { available: Boolean(email), label: ROUTE_LABELS.iprscan6,
-          reason: email ? null : "route_b_unavailable_no_contact_email: no server-side INTERPROSCAN_EMAIL is configured." }
+        iprscan6: {
+          // A valid contact email makes explicit submission possible, but plan
+          // inspection does not probe the EBI dispatcher. Keep configuration
+          // and provider reachability as separate readiness facts.
+          available: Boolean(email),
+          readiness_state: email ? "configured_not_live_verified" : "unavailable_no_contact_email",
+          contact_email_configured: Boolean(email),
+          provider_reachability_verified: false,
+          readiness_note: email
+            ? "A server-side contact email is configured. EBI InterProScan reachability has not been tested; the dispatcher is contacted only after explicit Route B confirmation and submission."
+            : "No server-side INTERPROSCAN_EMAIL is configured. Route B cannot be submitted.",
+          label: ROUTE_LABELS.iprscan6,
+          reason: email ? null : "route_b_unavailable_no_contact_email: no server-side INTERPROSCAN_EMAIL is configured."
+        }
       }
     },
     input: {

@@ -200,11 +200,13 @@ $("protein-plan").addEventListener("click", async () => {
     state.plan = body;
     $("protein-route-fieldset").hidden = false;
     const availability = body?.plan?.route_availability ?? {};
+    const routeBAvailability = availability.iprscan6 ?? {};
     const routeB = document.querySelector('input[name="protein-route"][value="iprscan6"]');
-    routeB.disabled = !availability.iprscan6?.available;
-    $("protein-route-note").textContent = availability.iprscan6?.available
-      ? "Route B is available: a server-side contact email is configured. One job is submitted per protein; refresh reuses the stored job id."
-      : `Route B unavailable: ${availability.iprscan6?.reason ?? "no contact email configured"}. Route A remains available.`;
+    routeB.disabled = routeBAvailability.available !== true;
+    $("protein-route-note").textContent = routeBAvailability.available === true
+      ? `Route B configured · not live-verified. ${routeBAvailability.readiness_note
+        || "A server-side contact email is configured, but EBI InterProScan reachability has not been tested. The dispatcher is contacted only after explicit confirmation and submission."} One job is submitted per protein; refresh reuses the stored job id.`
+      : `Route B unavailable: ${routeBAvailability.reason ?? "no server-side contact email configured"}. Route A remains available.`;
     $("protein-route-confirm-group").hidden = true;
     document.querySelector('input[name="protein-route"][value="precomputed"]').checked = true;
     $("protein-annotate").disabled = false;
