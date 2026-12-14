@@ -129,6 +129,14 @@ before(async () => {
 
   browser = await chromium.launch({ headless: true });
   context = await browser.newContext({ viewport: DESKTOP });
+  await context.route("**/api/blast/history", async (route) => {
+    fetchAttempts.push(route.request().url());
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ submissions: [], count: 0, mock: true })
+    });
+  });
   await context.route("**/api/ai/requests", async (route) => {
     fetchAttempts.push(route.request().url());
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(REQUEST_FIXTURE) });
