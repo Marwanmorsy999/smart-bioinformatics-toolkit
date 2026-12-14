@@ -70,8 +70,8 @@ async function genuineServerRun() {
   return { body, runRow, recovery };
 }
 
-async function installStubs(server) {
-  await context.addInitScript(({ payload, run, recovered, runId }) => {
+async function installStubs(server, { routeBConfigured = false } = {}) {
+  await context.addInitScript(({ payload, run, recovered, runId, routeBConfigured }) => {
     window.__calls = [];
     window.fetch = async (input, init = {}) => {
       const url = typeof input === "string" ? input : (input?.url ?? String(input));
@@ -81,7 +81,16 @@ async function installStubs(server) {
         data = { workflow_type: "protein", input: { mode: "fasta", md5: payload.input.md5,
           sequences: payload.input.sequences }, plan: { route_availability: {
             precomputed: { available: true, label: "precomputed_reference_annotation" },
-            iprscan6: { available: false, reason: "route_b_unavailable_no_contact_email: no contact email configured." }
+            iprscan6: {
+              available: routeBConfigured,
+              readiness_state: routeBConfigured ? "configured_not_live_verified" : "unavailable_no_contact_email",
+              contact_email_configured: routeBConfigured,
+              provider_reachability_verified: false,
+              readiness_note: routeBConfigured
+                ? "A server-side contact email is configured. EBI InterProScan reachability has not been tested."
+                : null,
+              reason: routeBConfigured ? null : "route_b_unavailable_no_contact_email: no contact email configured."
+            }
           } } };
       } else if (url.includes("/api/ai/workflows/protein/annotate")) data = payload;
       else if (url.includes(`/api/ai/runs/${runId}/recovery`)) data = recovered;
@@ -91,7 +100,8 @@ async function installStubs(server) {
       return new Response(JSON.stringify(data), { status: 200,
         headers: { "Content-Type": "application/json" } });
     };
-  }, { payload: server.body, run: server.runRow, recovered: server.recovery, runId: server.body.run_id });
+  }, { payload: server.body, run: server.runRow, recovered: server.recovery,
+    runId: server.body.run_id, routeBConfigured });
 }
 
 before(async () => {
@@ -168,6 +178,37 @@ test("PAGE: genuine evidence renders viewer, table, report, exports and detail o
   const external = (await page.evaluate(() => window.__calls))
     .filter((call) => /ebi\.ac\.uk|uniprot\.org/.test(call.url));
   assert.deepEqual(external, [], "zero browser-side external calls");
+  await page.close();
+  await context.close();
+});
+
+test("PAGE: InterProScan contact configuration is not presented as live provider verification", async () => {
+  const server = await genuineServerRun();
+  context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await installStubs(server, { routeBConfigured: true });
+  const page = await context.newPage();
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(PROTEIN_PAGE);
+  await page.fill("#protein-fasta-text", fasta);
+  await page.click("#protein-plan");
+  await page.waitForFunction(() => !document.getElementById("protein-annotate").disabled);
+
+  const routeB = page.locator('input[name="protein-route"][value="iprscan6"]');
+  assert.equal(await routeB.isDisabled(), false, "configured Route B remains selectable");
+  assert.match(await page.locator("#protein-route-note").innerText(), /configured · not live-verified/i);
+  assert.match(await page.locator("#protein-route-note").innerText(), /reachability has not been tested/i);
+  await routeB.check();
+  assert.equal(await page.locator("#protein-route-confirm-group").isVisible(), true);
+  assert.equal(await page.locator("#protein-route-confirm").isChecked(), false);
+  assert.equal(await page.locator("#protein-annotate").isDisabled(), true,
+    "submission stays disabled until the explicit Route B confirmation is checked");
+  await page.locator("#protein-route-confirm").check();
+  assert.equal(await page.locator("#protein-annotate").isEnabled(), true);
+  const calls = await page.evaluate(() => window.__calls);
+  assert.equal(calls.filter((call) => call.url.includes("/api/ai/workflows/protein/annotate")).length, 0,
+    "selecting Route B and checking confirmation do not submit the job");
+  assert.deepEqual(calls.filter((call) => /ebi\\.ac\\.uk|uniprot\\.org/.test(call.url)), [],
+    "the browser does not contact external providers");
   await page.close();
   await context.close();
 });
