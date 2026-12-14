@@ -1336,6 +1336,7 @@ export async function onOrchestrationReason(context) {
         ...(outcome.meta?.test_double ? { test_double: true, label: outcome.meta.label } : {})
       },
       request,
+      extra: { plan: approval.available ? approval.plan : null, approval },
       app: {
         ...baseApp,
         validation: {
