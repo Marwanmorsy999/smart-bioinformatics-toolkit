@@ -138,7 +138,7 @@ test("UI: approval handoff uses only an opaque canonical plan id and AI Workspac
   assert.match(js, /ai\.html\?plan_id=\$\{encodeURIComponent\(planId\)\}#plan-panel/);
   assert.doesNotMatch(js, /approval\.href\s*=\s*[^;]*fasta/i);
   assert.match(workspace, /function restoreApprovalPlanFromUrl\(\)/);
-  assert.match(workspace, /searchParams\.get\("plan_id"\)/);
+  assert.match(workspace, /URLSearchParams\(window\.location\.search\)\.get\("plan_id"\)/);
   assert.match(workspace, /api\/ai\/plans\/\$\{encodeURIComponent\(planId\)\}/);
   assert.match(workspace, /renderPlan\(plan, plan\.fasta_preflight \?\? null\)/);
   assert.match(workspace, /restoreApprovalPlanFromUrl\(\)/);
