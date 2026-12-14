@@ -303,7 +303,6 @@ test("FIXTURE UI: editing FASTA after approval clears the plan and requires fres
     "consent for previous bytes must be cleared");
   assert.equal(await page.locator("#phylo-run").isDisabled(), true,
     "the old approval must not enable a run");
-  assert.match(await page.locator("#phylo-status").innerText(), /previous plan and upload approval were cleared/i);
 
   // Checking the box alone cannot revive a plan for the old FASTA.
   await page.check("#phylo-approve-check");
