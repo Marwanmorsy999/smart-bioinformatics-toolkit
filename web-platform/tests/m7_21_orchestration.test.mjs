@@ -16,6 +16,8 @@ import {
 } from "../functions/api/assistant/orchestration.js";
 import { listCatalog, getCatalogEntry } from "../providers/tools/registry.js";
 import { buildPlan, DETERMINISTIC_PROVIDER } from "../functions/api/ai/planner.js";
+import { onRequest as getStoredPlan } from "../functions/api/ai/plans/[id]/index.js";
+import { onRequest as approveStoredPlan } from "../functions/api/ai/plans/[id]/approve.js";
 import {
   createModelDouble, validDoubleResponse, TEST_DOUBLE_LABEL,
   MODEL_ONLY_SENTINELS, ALL_SENTINELS
@@ -1502,4 +1504,123 @@ test("unknown evidence fields are still rejected alongside a valid statement ali
     error === "sources_evidence[0].fabricated_status is not an allowlisted field."));
   assert.equal(json.app_state.execution.submitted, false);
   assert.equal(json.app_state.execution.requires_approval, true);
+});
+
+
+// ----------------------------------------------------- saved approval handoff
+
+test("orchestration persists a canonical owner-scoped plan that Workspace can retrieve and explicitly approve", async () => {
+  const fixture = await setup();
+  const { json } = await reasonWith(fixture);
+  assert.equal(json.approval.available, true);
+  assert.match(json.approval.plan_id, /^plan_[0-9a-f]{16}$/);
+  assert.equal(json.plan.plan_id, json.approval.plan_id);
+  assert.equal(json.plan.fasta_preflight.valid, true);
+  assert.equal(json.app_state.execution.approval_available, true);
+  assert.equal(json.app_state.execution.approval_endpoint, json.approval.approval_endpoint);
+
+  // Generation persists request/plan metadata but never queues work or grants consent.
+  const requestRow = fixture.state.tables.ai_requests.find((row) => row.public_id === json.plan.request_id);
+  const planRow = fixture.state.tables.plans.find((row) => row.public_id === json.plan.plan_id);
+  assert.ok(requestRow);
+  assert.equal(requestRow.owner, fixture.session.owner);
+  assert.equal(requestRow.dataset_id, DATASET_A);
+  assert.ok(planRow);
+  assert.equal(planRow.owner, fixture.session.owner);
+  assert.equal(JSON.parse(planRow.plan_json).plan_id, json.plan.plan_id);
+  assert.equal((fixture.state.tables.jobs ?? []).length, 0);
+  assert.equal((fixture.state.tables.blast_consents ?? []).length, 0);
+
+  // Workspace uses the existing owner-checked plan retrieval route.
+  const read = makeContext(fixture.env, {
+    method: "GET", path: `/api/ai/plans/${json.plan.plan_id}`, session: fixture.session
+  });
+  read.params = { id: json.plan.plan_id };
+  const readResponse = await getStoredPlan(read);
+  assert.equal(readResponse.status, 200);
+  const stored = await readResponse.json();
+  assert.equal(stored.plan_id, json.plan.plan_id);
+  assert.equal(stored.steps[0].id, "step_1");
+
+  // Another verified researcher cannot retrieve the saved plan.
+  const stranger = await secondHuman(fixture.fetchImpl, fixture.db);
+  const crossOwnerRead = makeContext(stranger.env, {
+    method: "GET", path: `/api/ai/plans/${json.plan.plan_id}`, session: stranger.session
+  });
+  crossOwnerRead.params = { id: json.plan.plan_id };
+  const denied = await getStoredPlan(crossOwnerRead);
+  assert.equal(denied.status, 403);
+
+  // Only the explicit approval request queues a job; repeated approval is idempotent.
+  const approvalBody = {
+    approvals: [{ step_id: stored.steps[0].id, approved: true, consent_granted: true }],
+    consents: []
+  };
+  const approveContext = makeContext(fixture.env, {
+    method: "POST", path: `/api/ai/plans/${json.plan.plan_id}/approve`,
+    body: approvalBody, session: fixture.session
+  });
+  approveContext.params = { id: json.plan.plan_id };
+  const approved = await approveStoredPlan(approveContext);
+  assert.equal(approved.status, 200);
+  const approvedBody = await approved.json();
+  assert.equal(approvedBody.job_ids.length, 1);
+  assert.equal((fixture.state.tables.jobs ?? []).length, 1);
+
+  const repeatedContext = makeContext(fixture.env, {
+    method: "POST", path: `/api/ai/plans/${json.plan.plan_id}/approve`,
+    body: approvalBody, session: fixture.session
+  });
+  repeatedContext.params = { id: json.plan.plan_id };
+  const repeated = await approveStoredPlan(repeatedContext);
+  assert.equal(repeated.status, 200);
+  assert.deepEqual((await repeated.json()).job_ids, approvedBody.job_ids);
+  assert.equal((fixture.state.tables.jobs ?? []).length, 1);
+  assert.equal(fixture.records.length, 0);
+});
+
+test("metadata-only registered datasets never produce an approval-ready or empty-input plan", async () => {
+  const fixture = await setup();
+  const dataset = fixture.state.tables.datasets.find((row) => row.public_id === DATASET_A);
+  dataset.fasta_text = null;
+
+  const { json } = await reasonWith(fixture);
+  assert.equal(json.approval.available, false);
+  assert.equal(json.approval.reason, "dataset_bytes_unavailable");
+  assert.equal(json.plan, null);
+  assert.equal(json.app_state.execution.approval_available, false);
+  assert.equal((fixture.state.tables.ai_requests ?? []).length, 0);
+  assert.equal((fixture.state.tables.plans ?? []).length, 0);
+  assert.equal((fixture.state.tables.jobs ?? []).length, 0);
+});
+
+test("16S orchestration handoff preserves the existing separate consent gate", async () => {
+  const fixture = await setup();
+  const body = {
+    ...DEFAULT_BODY,
+    question: "Identify taxa from this 16S sequence using BLAST"
+  };
+  const { json } = await reasonWith(fixture, { body });
+  assert.equal(json.approval.available, true);
+  assert.equal(json.plan.steps[0].tool_id, "ncbi.blastn");
+  assert.equal(json.plan.steps[0].external_egress, true);
+  assert.equal(json.plan.steps[0].consent_required, true);
+  assert.equal((fixture.state.tables.jobs ?? []).length, 0);
+  assert.equal((fixture.state.tables.blast_consents ?? []).length, 0);
+
+  const approveWithoutConsent = makeContext(fixture.env, {
+    method: "POST",
+    path: `/api/ai/plans/${json.plan.plan_id}/approve`,
+    body: { approvals: [{ step_id: "step_1", approved: true, consent_granted: false }] },
+    session: fixture.session
+  });
+  approveWithoutConsent.params = { id: json.plan.plan_id };
+  const response = await approveStoredPlan(approveWithoutConsent);
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.deepEqual(result.skipped, [{ step_id: "step_1", reason: "consent_denied" }]);
+  assert.equal(result.job_ids.length, 0);
+  assert.equal((fixture.state.tables.jobs ?? []).length, 0);
+  assert.equal((fixture.state.tables.blast_consents ?? []).length, 0);
+  assert.equal(fixture.records.length, 0);
 });
