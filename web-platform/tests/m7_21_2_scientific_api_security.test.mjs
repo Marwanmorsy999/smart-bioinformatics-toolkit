@@ -68,6 +68,7 @@ const PROTEIN_MATCHES = JSON.parse(readFileSync(new URL("./fixtures/m7_13_protei
 const PROTEIN_UNIPROT = JSON.parse(readFileSync(new URL("./fixtures/m7_13_protein/uniprot-P04637.json", import.meta.url), "utf8"));
 const PROTEIN_INTERPRO = JSON.parse(readFileSync(new URL("./fixtures/m7_13_protein/interpro-protein-P04637.json", import.meta.url), "utf8"));
 const PHYLO_INPUT = ">taxon_a\nACGTACGTACG\n>taxon_b\nACGTACGTTCG\n>taxon_c\nACGTTCGTACG\n";
+const PHYLO_INPUT_SHA256 = new Sha256Stream().update(new TextEncoder().encode(PHYLO_INPUT)).digestHex();
 const PHYLO_ALIGNMENT = readFileSync(new URL("./fixtures/m7_11_phylo/mafft_output.fasta", import.meta.url), "utf8");
 const PHYLO_TREE = "(taxon_a:0.1,(taxon_b:0.2,taxon_c:0.3)95/87:0.4);\n";
 const GALAXY_FIXTURE = JSON.parse(readFileSync(
@@ -595,7 +596,7 @@ test("10 protein /plan stays unchanged: input validation only, no stored read or
 // ===========================================================================
 
 const PHYLO_BODY = { fasta_text: PHYLO_INPUT, filename: "phylo.fasta", objective: "m7212 offline",
-  sequence_type: "dna", approved: true, consent_granted: true };
+  sequence_type: "dna", reviewed_input_sha256: PHYLO_INPUT_SHA256, approved: true, consent_granted: true };
 
 test("11 phylo run anonymous: 401 with zero adapter discovery, fetch and private D1 reads", async () => {
   const f = await setup();
@@ -642,6 +643,9 @@ test("13 phylo run human + approval + strict consent: allowed through the gated 
 
 test("14 phylo run stored consent bound to an owned dataset and hash: allowed", async (t) => {
   const f = await setup();
+  // The registered dataset + stored consent refer to these exact phylo bytes.
+  f.state.tables.datasets.find((row) => row.public_id === DS_A).sha256 = PHYLO_INPUT_SHA256;
+  f.state.tables.provider_consents.find((row) => row.public_id === CONSENT_A).dataset_sha256 = PHYLO_INPUT_SHA256;
   const stub = galaxyStub(f.records);
   const originalFetch = globalThis.fetch;
   globalThis.fetch = stub.fetchImpl;
@@ -688,7 +692,7 @@ test("17 phylo run missing consent: 400 consent_required with zero fetch and zer
   const governorOut = {};
   const response = await onPhyloRun(phyloContext(f, {
     headers: { ...human(f.sessionA), "CF-Connecting-IP": "m7212-no-consent" },
-    body: { fasta_text: PHYLO_INPUT, approved: true }, governorOut
+    body: { fasta_text: PHYLO_INPUT, reviewed_input_sha256: PHYLO_INPUT_SHA256, approved: true }, governorOut
   }));
   assert.equal(response.status, 400);
   assert.equal(JSON.parse(await bodyText(response)).code, "consent_required");
@@ -745,6 +749,63 @@ test("21 phylo run cross-owner dataset_id: denied with zero fetch and zero reser
   assert.equal(f.records.length, 0);
   assert.equal(callsFor(f.state, SQL.insertDataset).length, 0);
   assertNoReservation(governorOut, "cross-owner dataset");
+});
+
+
+test("23 phylo execution rejects a stale fingerprint before consent or budget reservation", async () => {
+  const f = await setup();
+  const governorOut = {};
+  const response = await onPhyloRun(phyloContext(f, {
+    headers: { ...human(f.sessionA), "CF-Connecting-IP": "m7212-stale-input-hash" },
+    body: { ...PHYLO_BODY, reviewed_input_sha256: "d".repeat(64) },
+    governorOut
+  }));
+  assert.equal(response.status, 409);
+  assert.equal(JSON.parse(await bodyText(response)).code, "approval_input_mismatch");
+  assert.equal(f.records.length, 0);
+  assertNoReservation(governorOut, "stale reviewed phylo FASTA");
+});
+
+test("24 phylo execution rejects FASTA bytes that differ from the owned registered dataset", async () => {
+  const f = await setup();
+  const changedFasta = PHYLO_INPUT.replace("taxon_b", "taxon_b_changed");
+  const changedHash = new Sha256Stream().update(new TextEncoder().encode(changedFasta)).digestHex();
+  const response = await onPhyloRun(phyloContext(f, {
+    headers: { ...human(f.sessionA), "CF-Connecting-IP": "m7212-dataset-content-mismatch" },
+    body: {
+      ...PHYLO_BODY,
+      fasta_text: changedFasta,
+      reviewed_input_sha256: changedHash,
+      dataset_id: DS_A,
+      consent_id: CONSENT_A,
+      consent_granted: undefined
+    }
+  }));
+  assert.equal(response.status, 403);
+  assert.equal(JSON.parse(await bodyText(response)).code, "dataset_content_mismatch");
+  assert.equal(f.records.length, 0, "dataset/content mismatch is denied before any Galaxy request");
+  assert.equal(callsFor(f.state, SQL.insertDataset).length, 0);
+});
+
+test("25 matching owned dataset and reviewed FASTA reach governor but stop before Galaxy", async () => {
+  const f = await setup();
+  f.state.tables.datasets.find((row) => row.public_id === DS_A).sha256 = PHYLO_INPUT_SHA256;
+  f.state.tables.provider_consents.find((row) => row.public_id === CONSENT_A).dataset_sha256 = PHYLO_INPUT_SHA256;
+  const context = phyloContext(f, {
+    headers: { ...human(f.sessionA), "CF-Connecting-IP": "m7212-dataset-content-match" },
+    body: {
+      ...PHYLO_BODY,
+      dataset_id: DS_A,
+      consent_id: CONSENT_A,
+      consent_granted: undefined
+    }
+  });
+  context.deps.governorFactory = async () => { throw new Error("OFFLINE_STOP_BEFORE_GALAXY"); };
+  const response = await onPhyloRun(context);
+  assert.equal(response.status, 503);
+  assert.equal(JSON.parse(await bodyText(response)).code, "governor_unavailable");
+  assert.equal(f.records.length, 0);
+  assert.equal(callsFor(f.state, SQL.insertDataset).length, 0);
 });
 
 test("22 phylo tool probe: anonymous/operator/disabled denied with zero fetch; human enabled allowed", async (t) => {
