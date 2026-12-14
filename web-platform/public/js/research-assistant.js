@@ -71,6 +71,7 @@ const dom = {
   sendModel: byId("ra-send-model"),
   composerHelp: byId("ra-composer-help"),
   // M7.21 orchestration panel. It never appends to localStorage conversations.
+  orch: byId("ra-orch"),
   orchForm: byId("ra-orch-form"),
   orchQuestion: byId("ra-orch-question"),
   orchRun: byId("ra-orch-run"),
