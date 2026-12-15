@@ -24,6 +24,8 @@ import {
   jsonResponse,
   MOCK_TSV,
   mockRid,
+  NCBI_SUBMIT_LIMIT,
+  NCBI_SUBMIT_WINDOW_MS,
   ncbiFetchText,
   parsePutResponse,
   parseStatusResponse,
@@ -50,6 +52,11 @@ test("validateFasta rejects unsafe or empty FASTA inputs", () => {
   assert.equal(validateFasta(">seq1\n>seq2\nACGT\n").valid, false);
   assert.equal(validateFasta(">\nACGT\n").valid, false);
   assert.equal(validateFasta(">seq1\n\n").valid, false);
+});
+
+test("real NCBI BLAST submissions are limited to one contact per ten-second window", () => {
+  assert.equal(NCBI_SUBMIT_WINDOW_MS, 10_000);
+  assert.equal(NCBI_SUBMIT_LIMIT, 1);
 });
 
 test("ALLOWED_DATABASE is the canonical NCBI 16S rRNA identifier", () => {
