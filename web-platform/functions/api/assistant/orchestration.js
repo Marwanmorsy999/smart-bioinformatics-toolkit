@@ -138,14 +138,29 @@ export function buildModelContext({ context, catalog = listCatalog(), resultObse
     () => modelContext.runs.length ? (modelContext.runs.pop(), true) : false,
     () => modelContext.catalog_limitations.length ? (modelContext.catalog_limitations.pop(), true) : false,
     () => modelContext.datasets.length > 1 ? (modelContext.datasets.pop(), true) : false,
+    // Keep genuine stored-result observations ahead of verbose catalog detail.
+    // Readiness flags themselves are retained; secondary descriptions, extra
+    // limits and parameter names are progressively shortened first.
+    () => {
+      const tool = modelContext.advertised_tools.find((item) => item.limitations?.length > 1);
+      if (!tool) return false;
+      tool.limitations.pop();
+      return true;
+    },
     () => {
       const tool = modelContext.advertised_tools.find((item) => item.params_schema_property_names?.length);
       if (!tool) return false;
       tool.params_schema_property_names.pop();
       return true;
     },
-    () => modelContext.result_observations.length ? (modelContext.result_observations.pop(), true) : false,
+    () => {
+      const tool = modelContext.advertised_tools.find((item) => item.execution_location?.length > 1);
+      if (!tool) return false;
+      tool.execution_location.pop();
+      return true;
+    },
     () => modelContext.advertised_tools.length > 6 ? (modelContext.advertised_tools.pop(), true) : false,
+    () => modelContext.result_observations.length ? (modelContext.result_observations.pop(), true) : false,
     () => modelContext.advertised_tools.length ? (modelContext.advertised_tools.pop(), true) : false
   ];
   while (text.length > MAX_MODEL_CONTEXT_CHARS) {
