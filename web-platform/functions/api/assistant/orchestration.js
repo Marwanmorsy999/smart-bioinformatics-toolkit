@@ -33,7 +33,9 @@ import {
 import { CONTRACT_LIMITS, validateOrchestrationResponse } from "./_orchestration-contract.js";
 
 export const MAX_ORCHESTRATION_BODY_CHARS = 16 * 1024;
-export const MAX_MODEL_CONTEXT_CHARS = 6000;
+// Leave room for the model policy/output schema envelope in the final
+// provider request; this is the metadata JSON budget, not the whole prompt.
+export const MAX_MODEL_CONTEXT_CHARS = 4800;
 export const CONTEXT_SOURCES = Object.freeze([
   "/api/assistant/context", "/api/tools/catalog"
 ]);
