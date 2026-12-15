@@ -335,6 +335,45 @@ test("buildModelContext bounds serialized size and advertises only available too
   assert.equal(minimized.context.datasets.every((item) => !Object.hasOwn(item, "size_bytes")), true);
 });
 
+test("model context preserves partial capability readiness instead of upgrading availability to live readiness", () => {
+  const minimized = buildModelContext({
+    context: { project: { id: "proj_a1b2c3d4e5f60718", name: "Phylo project" }, datasets: [], runs: [] },
+    catalog: [
+      {
+        id: "msa-phylogenetics",
+        available: true,
+        availability: "partial",
+        production_ready: false,
+        availability_reason: "remote end-to-end result not verified",
+        execution_location: ["python", "external"],
+        scientific_purpose: "Build an alignment and phylogenetic tree.",
+        limitations: ["Live MAFFT → IQ-TREE completion is not verified."]
+      },
+      {
+        id: "disabled.private-tool",
+        available: false,
+        availability: "disabled",
+        scientific_purpose: "Must not be advertised."
+      }
+    ]
+  });
+
+  assert.equal(minimized.context.advertised_tools.length, 1,
+    "disabled capabilities stay out of the model's advertised tool list");
+  const [phylo] = minimized.context.advertised_tools;
+  assert.equal(phylo.id, "msa-phylogenetics");
+  assert.equal(phylo.available, true,
+    "available still means a catalog path exists, not that execution is verified");
+  assert.equal(phylo.availability, "partial");
+  assert.equal(phylo.production_ready, false);
+  assert.equal(phylo.availability_reason, "remote end-to-end result not verified");
+  assert.deepEqual(phylo.execution_location, ["python", "external"]);
+  assert.match(phylo.limitations.join(" "), /Live MAFFT/);
+  assert.match(minimized.context.notice, /not an end-to-end verified execution path/i);
+  assert.match(minimized.context.notice, /genuine provider job\/result and provenance/i);
+  assert.ok(minimized.chars <= MAX_MODEL_CONTEXT_CHARS);
+});
+
 test("model context carries an explicit not-a-measurement notice", async () => {
   const fixture = await setup();
   const { double } = await reasonWith(fixture);
