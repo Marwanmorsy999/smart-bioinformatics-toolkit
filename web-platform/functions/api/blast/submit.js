@@ -195,10 +195,10 @@ export async function handleSubmit(request, env, { now = Date.now(), principal =
       return consentErrorResponse("consent_used", request);
     }
   } catch {
-    if (submitReservationId) {
-      try { await releaseBlastSubmitSlot(db, submitReservationId); } catch { /* fail closed */ }
-    }
-    return errorResponse("Could not claim consent for this submission.", 500, request);
+    // A D1 write can be ambiguous: the atomic claim may have committed even
+    // when its response failed. Keep the slot reserved for the full interval;
+    // releasing it here could allow a second NCBI contact inside ten seconds.
+    return errorResponse("Could not confirm the consent claim. The NCBI submission slot remains reserved briefly; no automatic retry was made.", 500, request);
   }
 
   const createdAt = new Date(now).toISOString();
@@ -226,6 +226,11 @@ export async function handleSubmit(request, env, { now = Date.now(), principal =
       timestamp: createdAt
     });
   } catch (error) {
+    // No NCBI fetch has started yet, so releasing this caller's reservation
+    // cannot permit an extra server contact inside the usage window.
+    if (submitReservationId) {
+      try { await releaseBlastSubmitSlot(db, submitReservationId); } catch { /* fail closed */ }
+    }
     if (error instanceof BlastCryptoUnavailableError) return cryptoUnavailableResponse(request);
     return errorResponse("Could not record BLAST egress audit.", 500, request);
   }
