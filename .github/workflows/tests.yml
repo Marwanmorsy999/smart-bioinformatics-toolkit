@@ -480,7 +480,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: [deploy-staging]
-    if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[run-live-results-studio]') && needs.deploy-staging.result == 'success' }}
+    # This is a read-only acceptance of an existing allowlisted public result.
+    # It downloads stored exports only; it submits no job and makes no writes.
+    # Keep it automatic after every successful staging deploy. Scientific job
+    # acceptance suites below remain explicitly opt-in.
+    if: ${{ needs.deploy-staging.result == 'success' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
