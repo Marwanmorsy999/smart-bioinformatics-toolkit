@@ -268,6 +268,91 @@ test("two simultaneous submissions with one token: only one is authorized", asyn
   assert.equal(state.auditEvents.length, 1, "only one egress was audited");
 });
 
+test("real NCBI submissions are atomically spaced at least ten seconds apart", async () => {
+  const { db, state } = createFakeD1();
+  const env = { BLAST_DB: db, NCBI_TOOL: "tests", NCBI_EMAIL: "tests@example.invalid" };
+  const first = await withConsent(VALID_PAYLOAD, db, { now: SUBMIT_AT });
+  const second = await withConsent({
+    ...VALID_PAYLOAD,
+    fasta: ">different\nACGTACGTAA\n"
+  }, db, { now: SUBMIT_AT });
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    const rid = fetchCalls === 1 ? "ABC123XYZ" : "DEF456UVW";
+    return new Response(`RID = ${rid}\nRTOE = 1\n`, {
+      status: 200,
+      headers: { "Content-Type": "text/plain" }
+    });
+  };
+  try {
+    const firstResponse = await handleSubmit(makePostRequest(first), env, { now: SUBMIT_AT });
+    assert.equal(firstResponse.status, 200);
+    assert.equal((await firstResponse.json()).rid, "ABC123XYZ");
+
+    const throttled = await handleSubmit(makePostRequest(second), env, { now: SUBMIT_AT + 1 });
+    assert.equal(throttled.status, 429);
+    const throttleBody = await throttled.json();
+    assert.equal(throttleBody.code, "ncbi_submit_throttled");
+    assert.equal(throttleBody.limit, 1);
+    assert.equal(throttleBody.window_seconds, 10);
+    assert.equal(throttleBody.retry_after_seconds, 10);
+    assert.equal(throttled.headers.get("Retry-After"), "10");
+    assert.equal(fetchCalls, 1, "the rejected request never contacts NCBI");
+    assert.equal(state.consents.find((row) => row.token === second.consent_token).used_at, null,
+      "rate limiting does not consume explicit consent");
+
+    const acceptedAfterWindow = await handleSubmit(makePostRequest(second), env, { now: SUBMIT_AT + 10000 });
+    assert.equal(acceptedAfterWindow.status, 200);
+    assert.equal((await acceptedAfterWindow.json()).rid, "DEF456UVW");
+    assert.equal(fetchCalls, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("invalid consent does not reserve the global NCBI submission slot", async () => {
+  const { db, state } = createFakeD1();
+  const env = { BLAST_DB: db, NCBI_TOOL: "tests", NCBI_EMAIL: "tests@example.invalid" };
+  const missing = await handleSubmit(makePostRequest(VALID_PAYLOAD), env, { now: SUBMIT_AT });
+  assert.equal(missing.status, 403);
+  assert.equal((await missing.json()).code, "consent_missing");
+  assert.equal(state.throttle.next_allowed_at, 0);
+  assert.equal(state.throttle.reservation_id, null);
+});
+
+test("concurrent distinct consents cannot reserve the same NCBI submission interval", async () => {
+  const { db, state } = createFakeD1();
+  const env = { BLAST_DB: db, NCBI_TOOL: "tests", NCBI_EMAIL: "tests@example.invalid" };
+  const first = await withConsent(VALID_PAYLOAD, db, { now: SUBMIT_AT });
+  const second = await withConsent({
+    ...VALID_PAYLOAD,
+    fasta: ">another\nACGTACGTCC\n"
+  }, db, { now: SUBMIT_AT });
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    return new Response(`RID = ABC123XYZ\nRTOE = 1\n`, { status: 200 });
+  };
+  try {
+    const responses = await Promise.all([
+      handleSubmit(makePostRequest(first), env, { now: SUBMIT_AT }),
+      handleSubmit(makePostRequest(second), env, { now: SUBMIT_AT })
+    ]);
+    assert.deepEqual(responses.map((response) => response.status).sort(), [200, 429]);
+    const limited = responses.find((response) => response.status === 429);
+    assert.equal((await limited.json()).code, "ncbi_submit_throttled");
+    assert.equal(fetchCalls, 1, "only the atomic slot winner contacts NCBI");
+    assert.equal(state.consents.filter((row) => row.used_at !== null).length, 1);
+    assert.equal(state.auditEvents.length, 1);
+    assert.equal(state.rows.length, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("a failed NCBI submission still burns the token", async () => {
   const { db, state } = createFakeD1();
   // No MOCK_NCBI: this takes the real CMD=Put branch.
