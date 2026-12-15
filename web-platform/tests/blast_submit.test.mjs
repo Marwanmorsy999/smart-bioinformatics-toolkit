@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handleSubmit, onRequest } from "../functions/api/blast/submit.js";
-import { hashInput } from "../functions/api/blast/_lib.js";
+import { hashInput, SQL as BLAST_SQL } from "../functions/api/blast/_lib.js";
 import { createFakeD1, makePostRequest, mockEnv, VALID_PAYLOAD, withConsent } from "./helpers/fake-d1.mjs";
 import { humanHeaders, humanSession } from "./helpers/human-session.js";
 
@@ -320,6 +320,42 @@ test("invalid consent does not reserve the global NCBI submission slot", async (
   assert.equal((await missing.json()).code, "consent_missing");
   assert.equal(state.throttle.next_allowed_at, 0);
   assert.equal(state.throttle.reservation_id, null);
+});
+
+test("a lost consent claim releases only its own uncommitted throttle reservation", async () => {
+  const { db, state } = createFakeD1();
+  const env = { BLAST_DB: db, NCBI_TOOL: "tests", NCBI_EMAIL: "tests@example.invalid" };
+  const granted = await withConsent(VALID_PAYLOAD, db, { now: SUBMIT_AT });
+  const originalPrepare = db.prepare.bind(db);
+  db.prepare = (sql) => {
+    const statement = originalPrepare(sql);
+    if (sql === BLAST_SQL.reserveSubmitSlot) {
+      const originalAll = statement.all.bind(statement);
+      statement.all = async () => {
+        const result = await originalAll();
+        // Simulate another in-flight request consuming this token after
+        // resolveBlastConsent but before this request's atomic claim.
+        state.consents.find((row) => row.token === granted.consent_token).used_at =
+          new Date(SUBMIT_AT).toISOString();
+        return result;
+      };
+    }
+    return statement;
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = () => { throw new Error("NCBI must not be contacted when consent claim loses"); };
+  try {
+    const response = await handleSubmit(makePostRequest(granted), env, { now: SUBMIT_AT });
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, "consent_used");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.equal(state.throttle.next_allowed_at, 0,
+    "a failed consent claim releases the caller's still-uncommitted slot");
+  assert.equal(state.throttle.reservation_id, null);
+  assert.equal(state.auditEvents.length, 0);
+  assert.equal(state.rows.length, 0);
 });
 
 test("concurrent distinct consents cannot reserve the same NCBI submission interval", async () => {
