@@ -17,10 +17,10 @@ export const HISTORY_LIMIT = 20;
 export const MOCK_RID_PREFIX = "MOCK";
 export const DEFAULT_CONSENT_TTL_SECONDS = 15 * 60;
 
-// Server-enforced global throttle for real NCBI CMD=Put submissions. It reuses
-// blast_requests.created_at and the existing request list; no new table/column.
-export const NCBI_SUBMIT_WINDOW_MS = 60 * 1000;
-export const NCBI_SUBMIT_LIMIT = 10;
+// NCBI BLAST's documented URL API rule is no more than one contact every
+// 10 seconds. The D1-backed single-slot gate below enforces this atomically.
+export const NCBI_SUBMIT_WINDOW_MS = 10 * 1000;
+export const NCBI_SUBMIT_LIMIT = 1;
 export const NCBI_FETCH_TIMEOUT_MS = 15 * 1000;
 export const QBLAST_PARSER_SCHEMA = "qblast-strict-1";
 
@@ -53,7 +53,10 @@ export const SQL = {
   updateBlastAudit: "UPDATE audit_events SET detail_json = ? WHERE public_id = ?",
   // Earliest original-retrieval record for a RID. audit_events has no
   // created_at column in the 0002 schema: its `timestamp` IS the creation time.
-  selectBlastRetrieval: "SELECT public_id, detail_json, timestamp FROM audit_events WHERE action = ? AND target = ? ORDER BY timestamp ASC LIMIT 1"
+  selectBlastRetrieval: "SELECT public_id, detail_json, timestamp FROM audit_events WHERE action = ? AND target = ? ORDER BY timestamp ASC LIMIT 1",
+  reserveSubmitSlot: "UPDATE blast_submit_throttle SET next_allowed_at = ?, reservation_id = ? WHERE singleton_id = 1 AND next_allowed_at <= ? RETURNING next_allowed_at",
+  selectSubmitSlot: "SELECT next_allowed_at FROM blast_submit_throttle WHERE singleton_id = 1",
+  releaseSubmitSlot: "UPDATE blast_submit_throttle SET next_allowed_at = 0, reservation_id = NULL WHERE singleton_id = 1 AND reservation_id = ?"
 };
 
 export const BLAST_RETRIEVAL_ACTION = "blast_result_retrieval";
@@ -200,6 +203,55 @@ function randomHex(byteLength) {
 
 export function makeConsentToken() {
   return "consent_" + randomHex(16);
+}
+
+export function makeSubmitReservationId() {
+  return "blast_slot_" + randomHex(16);
+}
+
+/**
+ * Atomically reserve the single global NCBI CMD=Put slot.
+ *
+ * The one-row D1 table serializes concurrent Workers: only one UPDATE can
+ * advance next_allowed_at for a given ten-second interval. The slot is
+ * reserved only after a matching consent token has been resolved, but before
+ * the token is consumed. A failed atomic consent claim releases only this
+ * caller's reservation. Once consent is consumed, the slot is never released,
+ * including timeout/ambiguous provider outcomes.
+ */
+export async function reserveBlastSubmitSlot(db, {
+  reservationId,
+  now = Date.now(),
+  windowMs = NCBI_SUBMIT_WINDOW_MS
+} = {}) {
+  if (!db) throw new Error("D1 binding is unavailable for the NCBI submit throttle.");
+  if (typeof reservationId !== "string" || !/^blast_slot_[0-9a-f]{32}$/.test(reservationId)) {
+    throw new Error("A valid submit reservation id is required.");
+  }
+  const safeWindow = Math.max(NCBI_SUBMIT_WINDOW_MS, Number.isFinite(Number(windowMs))
+    ? Math.floor(Number(windowMs)) : NCBI_SUBMIT_WINDOW_MS);
+  const nextAllowedAt = Number(now) + safeWindow;
+  const reserved = await db.prepare(SQL.reserveSubmitSlot)
+    .bind(nextAllowedAt, reservationId, Number(now)).all();
+  if ((reserved.results ?? []).length > 0) {
+    return { reserved: true, nextAllowedAt, retryAfterSeconds: 0, windowMs: safeWindow };
+  }
+
+  const currentResult = await db.prepare(SQL.selectSubmitSlot).all();
+  const current = Number(currentResult.results?.[0]?.next_allowed_at);
+  if (!Number.isFinite(current)) throw new Error("The NCBI submit throttle row is unavailable.");
+  return {
+    reserved: false,
+    nextAllowedAt: current,
+    retryAfterSeconds: Math.max(1, Math.ceil((current - Number(now)) / 1000)),
+    windowMs: safeWindow
+  };
+}
+
+export async function releaseBlastSubmitSlot(db, reservationId) {
+  if (!db || typeof reservationId !== "string" || !reservationId) return false;
+  const result = await db.prepare(SQL.releaseSubmitSlot).bind(reservationId).run();
+  return Number(result.meta?.changes ?? 0) === 1;
 }
 
 export function cryptoUnavailableResponse(request = null) {
