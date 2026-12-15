@@ -78,6 +78,17 @@ export function buildModelContext({ context, catalog = listCatalog(), resultObse
   const tools = advertised.map((entry) => ({
     id: scrub(entry.id, 120),
     scientific_purpose: scrub(entry.scientific_purpose, 240),
+    // "available" means the catalog exposes a path, not that end-to-end
+    // execution has been verified. Preserve the catalog's readiness grade so
+    // the model cannot silently upgrade a partial workflow into a live claim.
+    availability: scrub(entry.availability ?? "unspecified", 40),
+    available: entry.available === true,
+    production_ready: typeof entry.production_ready === "boolean" ? entry.production_ready : null,
+    availability_reason: scrub(entry.availability_reason, 180),
+    execution_location: Array.isArray(entry.execution_location)
+      ? entry.execution_location.slice(0, 4).map((location) => scrub(location, 40)) : [],
+    limitations: unique(Array.isArray(entry.limitations) ? entry.limitations : [])
+      .slice(0, 3).map((item) => scrub(item, 180)),
     params_schema_property_names: Object.keys(entry?.params_schema?.properties ?? entry?.input_schema?.properties ?? {})
       .slice(0, 20).map((name) => scrub(name, 100))
   }));
@@ -112,7 +123,9 @@ export function buildModelContext({ context, catalog = listCatalog(), resultObse
     result_observations: resultObservations.slice(0, 30).map((item) => scrub(item, 300)),
     notice: "This context was supplied by owner-scoped server APIs "
       + "(/api/assistant/context and /api/tools/catalog) and is metadata only. "
-      + "It is not a measurement, a scientific result, an approval or a consent grant."
+      + "A catalog entry marked partial or production_ready=false is not an end-to-end verified execution path. "
+      + "Never claim such a workflow ran or completed without a genuine provider job/result and provenance. "
+      + "This context is not a measurement, a scientific result, an approval or a consent grant."
   };
 
   // Every mutation must be followed by a fresh serialization so `chars` and
