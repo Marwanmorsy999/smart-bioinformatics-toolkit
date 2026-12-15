@@ -13,7 +13,13 @@ SQL_META[SQL_LIST_AGENT_QUEUED_JOBS] = {
 };
 
 export function createFakeD1(initialRows = []) {
-  const state = { rows: initialRows.map((row) => ({ ...row })), consents: [], auditEvents: [], calls: [] };
+  const state = {
+    rows: initialRows.map((row) => ({ ...row })),
+    consents: [],
+    auditEvents: [],
+    calls: [],
+    throttle: { next_allowed_at: 0, reservation_id: null }
+  };
 
   const db = {
     prepare(sql) {
@@ -75,6 +81,15 @@ export function createFakeD1(initialRows = []) {
             if (row) row.detail_json = detail_json;
             return { success: true, meta: { changes: row ? 1 : 0 } };
           }
+          if (sql === SQL.releaseSubmitSlot) {
+            const [reservationId] = statement.values;
+            const matches = state.throttle.reservation_id === reservationId;
+            if (matches) {
+              state.throttle.next_allowed_at = 0;
+              state.throttle.reservation_id = null;
+            }
+            return { success: true, meta: { changes: matches ? 1 : 0 } };
+          }
           if (sql === SQL.claimConsent) {
             // [used_at, now_iso, token, input_hash, database, program, owner]
             const [used_at, nowIso, token, input_hash, database, program, owner] = statement.values;
@@ -120,6 +135,18 @@ export function createFakeD1(initialRows = []) {
               .slice(0, limit)
               .map((row) => ({ rid: row.rid, status: row.status, created_at: row.created_at }));
             return { success: true, results: rows };
+          }
+          if (sql === SQL.reserveSubmitSlot) {
+            const [nextAllowedAt, reservationId, now] = statement.values;
+            if (state.throttle.next_allowed_at <= now) {
+              state.throttle.next_allowed_at = nextAllowedAt;
+              state.throttle.reservation_id = reservationId;
+              return { success: true, results: [{ next_allowed_at: nextAllowedAt }] };
+            }
+            return { success: true, results: [] };
+          }
+          if (sql === SQL.selectSubmitSlot) {
+            return { success: true, results: [{ ...state.throttle }] };
           }
           if (sql === SQL.selectConsentByToken) {
             const [token] = statement.values;
