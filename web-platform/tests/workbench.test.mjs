@@ -375,6 +375,41 @@ test("workflowResultsTarget returns the DTO link and never substitutes the demo"
   }
 });
 
+test("workflow workspace-run target only returns an owned run_ detail and Studio rejects unowned job_ ids", () => {
+  const runId = "run_1111111111111111";
+  const dto = {
+    runs: [{ id: runId }],
+    results: {
+      workspace_run_id: runId,
+      workspace_run_url: `/api/workspace/runs/${runId}`
+    }
+  };
+  assert.equal(D.isWorkspaceRunId(runId), true);
+  assert.equal(D.workflowWorkspaceRunId(dto), runId);
+  assert.equal(D.workflowWorkspaceRunId({
+    ...dto, results: { ...dto.results, workspace_run_url: `/api/ai/runs/${runId}` }
+  }), null);
+  assert.equal(D.workflowWorkspaceRunId({ ...dto, runs: [] }), null);
+  assert.equal(D.workflowWorkspaceRunId({
+    ...dto, results: { ...dto.results, workspace_run_id: "run_ffffffffffffffff" }
+  }), null);
+  assert.equal(D.isWorkspaceRunId("job_1111111111111111"), false);
+  assert.equal(D.workflowResultsTarget({
+    runs: [{ id: runId }],
+    results: {
+      studio_url: "microbiome-studio.html?run_id=job_2222222222222222",
+      public_demo_run_id: "job_a8817e35d7534d98"
+    }
+  }), null, "a syntactically valid job_ id is not owned merely because the user supplied it");
+  assert.equal(D.workflowResultsTarget({
+    runs: [],
+    results: {
+      studio_url: "microbiome-studio.html?run_id=job_a8817e35d7534d98",
+      public_demo_run_id: "job_a8817e35d7534d98"
+    }
+  }), "microbiome-studio.html?run_id=job_a8817e35d7534d98", "the labelled demo is allowed when no owned run exists");
+});
+
 test("workflow hints are validated context, never authorization", () => {
   assert.deepEqual(D.parseWorkflowHints(
     "?project=proj_0000000000000001&dataset=ds_aaaaaaaaaaaaaaaa&run=job_bbbbbbbbbbbbbbbb"),
