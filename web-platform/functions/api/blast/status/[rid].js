@@ -6,17 +6,22 @@
 
 import {
   BLAST_API_URL,
+  BlastCryptoUnavailableError,
   buildStatusParams,
+  cryptoUnavailableResponse,
   errorResponse,
   fetchUpstream,
   getRequest,
   isMock,
   isValidRid,
   jsonResponse,
+  makeSubmitReservationId,
+  ncbiContactThrottledResponse,
   parseQBlastStatus,
   POLL_INTERVAL_MS,
   preflightResponse,
   QBLAST_TERMINAL_STATES,
+  reserveBlastSubmitSlot,
   updateStatus
 } from "../_lib.js";
 // Production defines only BLAST_DB; AI_DB is a test-only alias for the app
@@ -112,6 +117,20 @@ export async function handleStatus(rid, request, env, { now = Date.now(), fetchI
       return errorResponse("Could not update the BLAST request.", 500, request);
     }
     return typedStatusResponse(safeRid, row.status, request);
+  }
+
+  // Share one atomic ten-second contact slot across submissions, status
+  // checks and result retrievals. The per-RID one-minute poll gate above stays
+  // in force as an additional, stricter limit for repeated checks of one RID.
+  try {
+    const reservationId = makeSubmitReservationId();
+    const reservation = await reserveBlastSubmitSlot(db, { reservationId, now });
+    if (!reservation.reserved) {
+      return ncbiContactThrottledResponse(request, reservation.retryAfterSeconds, { command: "Get" });
+    }
+  } catch (error) {
+    if (error instanceof BlastCryptoUnavailableError) return cryptoUnavailableResponse(request);
+    return errorResponse("The NCBI contact throttle is unavailable. No request was sent.", 503, request);
   }
 
   const url = `${BLAST_API_URL}?${buildStatusParams(safeRid, env).toString()}`;
