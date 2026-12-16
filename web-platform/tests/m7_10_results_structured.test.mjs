@@ -108,7 +108,7 @@ test("FIXTURE: a single JSON2 CMD=Get status page reports no-hits or status conf
 
 test("FIXTURE: a QBlastInfo status returned by results is persisted without a second NCBI request", async () => {
   const { db: waitingDb, state: waitingState } = createFakeD1([realRow()]);
-  const waitingBody = "<!-- QBlastInfoBegin\\nStatus=WAITING\\nQBlastInfoEnd -->";
+  const waitingBody = "<!-- QBlastInfoBegin\nStatus=WAITING\nQBlastInfoEnd -->";
   const waitingFetch = stubProvider({ json2Body: waitingBody });
   const waiting = await handleResults(RID, request(), envFor(waitingDb), { now: T0, fetchImpl: waitingFetch.impl });
   assert.equal(waiting.status, 409);
