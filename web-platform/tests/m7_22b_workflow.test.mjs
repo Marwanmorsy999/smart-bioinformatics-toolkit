@@ -273,6 +273,51 @@ test("buildWorkflowJourney is deterministic, bounded and never invents a route",
   assert.ok(source.includes("\\/api\\/workflow\\/?"));
 });
 
+test("an owned dataset and run beyond the 200-row window stay selectable without expanding the DTO", () => {
+  const datasets = Array.from({ length: 205 }, (_, index) => ({
+    id: `ds_${index.toString(16).padStart(16, "0")}`,
+    filename: `sample-${index}.fastq`,
+    validation_state: "passed",
+    size_bytes: index + 1,
+    source: "metadata-import"
+  }));
+  const runs = Array.from({ length: 205 }, (_, index) => ({
+    id: `run_${index.toString(16).padStart(16, "0")}`,
+    workflow_id: "16s-rrna-identification",
+    state: "draft",
+    execution_mode: "real"
+  }));
+  const selectedDataset = datasets.at(-1).id;
+  const selectedRun = runs.at(-1).id;
+
+  const body = buildWorkflowJourney({
+    ownerKind: "human_session",
+    generatedAt: "2026-12-16T00:00:00.000Z",
+    project: {
+      id: "proj_0000000000000001",
+      name: "Windowed study",
+      status: "active",
+      dataset_count: datasets.length,
+      run_count: runs.length
+    },
+    datasets,
+    runs,
+    requestedDataset: selectedDataset,
+    requestedRun: selectedRun
+  });
+
+  assert.equal(body.datasets.length, 200);
+  assert.equal(body.runs.length, 200);
+  assert.ok(body.datasets.some((dataset) => dataset.id === selectedDataset),
+    "the requested owned dataset remains in the bounded DTO");
+  assert.ok(body.runs.some((run) => run.id === selectedRun),
+    "the requested owned run remains in the bounded DTO");
+  assert.equal(body.steps.find((step) => step.id === "dataset").state, "ready");
+  assert.equal(body.steps.find((step) => step.id === "recovery").state, "ready");
+  assert.ok(body.results.studio_url.endsWith(`run_id=${selectedRun}`));
+  assert.equal(body.results.note.includes("public demonstration"), false);
+});
+
 test("a labelled test double is never promoted to real AI availability", () => {
   const body = buildWorkflowJourney({
     ownerKind: "human_session",
