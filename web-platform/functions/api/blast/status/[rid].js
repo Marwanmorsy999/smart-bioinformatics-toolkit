@@ -109,9 +109,14 @@ export async function handleStatus(rid, request, env, { now = Date.now(), fetchI
     return jsonResponse({ status: "complete" }, 200, request);
   }
 
-  // Terminal jobs are served from stored state; there is no provider contact
-  // and therefore no new poll timestamp to record.
+  // Terminal jobs are never polled again: no provider contact, but advance
+  // the read gate so repeated status reads cannot spam the Worker.
   if (QBLAST_TERMINAL_STATES.has(row.status)) {
+    try {
+      await updateStatus(db, safeRid, row.status, new Date(now).toISOString());
+    } catch {
+      return errorResponse("Could not update the BLAST request.", 500, request);
+    }
     return typedStatusResponse(safeRid, row.status, request);
   }
 
