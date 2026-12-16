@@ -412,7 +412,7 @@ test("an audit failure releases a reserved slot before any NCBI contact", async 
   try {
     const response = await handleSubmit(makePostRequest(granted), env, { now: SUBMIT_AT });
     assert.equal(response.status, 500);
-    assert.match((await response.json()).error, /record the BLAST egress audit/i);
+    assert.match((await response.json()).error, /could not record BLAST egress audit/i);
   } finally {
     globalThis.fetch = originalFetch;
   }
