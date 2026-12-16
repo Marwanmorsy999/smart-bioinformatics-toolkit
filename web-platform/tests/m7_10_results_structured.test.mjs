@@ -257,6 +257,16 @@ test("FIXTURE: fetchUpstreamJson2 accepts plain BlastOutput2 JSON and returns tr
   assert.equal(calls.length, 1);
 });
 
+test("FIXTURE: JSON2 transport preserves canonical QBlastInfo status pages for single-contact classification", async () => {
+  const upstream = await fetchUpstreamJson2("https://example.invalid/json2", {
+    fetchImpl: async () => response(CONFLICT_BODY, "text/html")
+  });
+  assert.equal(upstream.ok, true);
+  assert.equal(upstream.contentType, "text/html");
+  assert.equal(upstream.body, CONFLICT_BODY);
+  assert.match(upstream.body, /QBlastInfoBegin/);
+});
+
 test("FIXTURE: fetchUpstreamJson2 unwraps NCBI ZIP _0 + _1 without synthesizing", async () => {
   const zip = ncbiJson2Zip();
   const upstream = await fetchUpstreamJson2("https://example.invalid/json2", {
