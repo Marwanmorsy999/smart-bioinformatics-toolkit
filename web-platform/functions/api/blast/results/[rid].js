@@ -14,7 +14,7 @@ import {
   errorResponse, extractTabular, fetchUpstream, fetchUpstreamJson2, getRequest,
   hashInput, isMock, isValidRid, jsonResponse, makeSubmitReservationId, MOCK_RID_PREFIX,
   MOCK_TSV, ncbiContactThrottledResponse, parseQBlastStatus, preflightResponse,
-  QBLAST_PARSER_SCHEMA, recordBlastRetrieval, reserveBlastSubmitSlot, textResponse
+  QBLAST_PARSER_SCHEMA, recordBlastRetrieval, reserveBlastSubmitSlot, textResponse, updateStatus
 } from "../_lib.js";
 // Production defines only BLAST_DB; AI_DB is a test-only alias for the app
 // tables, so getDb(env) falls back to BLAST_DB. Never swap the binding order.
@@ -175,6 +175,11 @@ async function structuredHitsResponse(request, rid, env, { now, fetchImpl, statu
     const parsed = parseQBlastStatus(raw, {
       rid, httpStatus: upstream.httpStatus, at: now, mode: "canonical"
     });
+    try {
+      await updateStatus(db, rid, parsed.state, new Date(now).toISOString());
+    } catch {
+      return errorResponse("Could not persist the NCBI status returned with the result request.", 500, request);
+    }
     if (parsed.state === "status_conflict") return statusConflictResponse(request, parsed);
     if (parsed.state !== "complete") return providerFailureResponse(request, parsed);
     if (parsed.evidence.there_are_hits === "no" || parsed.evidence.no_hits === true) {
@@ -450,6 +455,11 @@ export async function handleResults(rid, request, env, { now = Date.now(), fetch
       errorCode: upstream.errorCode, mode: "canonical"
     });
     evidence = parsed.evidence;
+    try {
+      await updateStatus(db, safeRid, parsed.state, new Date(now).toISOString());
+    } catch {
+      return errorResponse("Could not persist the NCBI status returned with the result request.", 500, request);
+    }
     if (parsed.state === "status_conflict") return statusConflictResponse(request, parsed);
     if (parsed.state !== "complete") return providerFailureResponse(request, parsed);
     if (parsed.evidence.there_are_hits === "no" || parsed.evidence.no_hits === true) {
