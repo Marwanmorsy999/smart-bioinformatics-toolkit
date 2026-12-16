@@ -106,6 +106,29 @@ test("FIXTURE: a single JSON2 CMD=Get status page reports no-hits or status conf
   assert.deepEqual(conflictFetch.calls, ["results-json2"]);
 });
 
+test("FIXTURE: a QBlastInfo status returned by results is persisted without a second NCBI request", async () => {
+  const waitingDb = createFakeD1([realRow()]).db;
+  const waitingBody = "<!-- QBlastInfoBegin\\nStatus=WAITING\\nQBlastInfoEnd -->";
+  const waitingFetch = stubProvider({ json2Body: waitingBody });
+  const waiting = await handleResults(RID, request(), envFor(waitingDb), { now: T0, fetchImpl: waitingFetch.impl });
+  assert.equal(waiting.status, 409);
+  assert.equal((await waiting.json()).state, "queued");
+  const stored = await waitingDb.prepare("SELECT rid, status, last_checked_at FROM blast_requests WHERE rid = ?")
+    .bind(RID).first();
+  assert.equal(stored.status, "queued");
+  assert.equal(stored.last_checked_at, new Date(T0).toISOString());
+  assert.deepEqual(waitingFetch.calls, ["results-json2"]);
+
+  const noHitsDb = createFakeD1([realRow()]).db;
+  const noHitsFetch = stubProvider({ json2Body: JSON2_NO_HITS_FIXTURE_TEXT });
+  const noHits = await handleResults(RID, request(), envFor(noHitsDb), { now: T0, fetchImpl: noHitsFetch.impl });
+  assert.equal(noHits.status, 200);
+  assert.equal((await noHits.json()).outcome, "no_hits");
+  const noHitsStored = await noHitsDb.prepare("SELECT status FROM blast_requests WHERE rid = ?").bind(RID).first();
+  assert.equal(noHitsStored.status, "complete");
+  assert.deepEqual(noHitsFetch.calls, ["results-json2"]);
+});
+
 test("FIXTURE: results requests share the global ten-second contact slot and cached reloads do not consume it", async () => {
   const { db } = createFakeD1([realRow()]);
   const { impl, calls } = stubProvider();
