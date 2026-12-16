@@ -74,8 +74,17 @@ function strings(value, max = MAX_NOTICE, itemMax = MAX_TEXT) {
   return result;
 }
 
-function rows(value, max = MAX_ROWS) {
-  return Array.isArray(value) ? value.slice(0, max) : [];
+function rows(value, max = MAX_ROWS, requestedId = null) {
+  if (!Array.isArray(value)) return [];
+  const bounded = value.slice(0, max);
+  if (!requestedId || bounded.some((row) => text(row?.id, MAX_SHORT) === requestedId)) return bounded;
+
+  // Keep the response bounded while preserving a valid, already-authorized
+  // selection from beyond the default window. The requested row replaces only
+  // the last slot; unrequested projects/records remain outside the DTO.
+  const selected = value.find((row) => text(row?.id, MAX_SHORT) === requestedId);
+  if (!selected) return bounded;
+  return [...bounded.slice(0, Math.max(0, max - 1)), selected];
 }
 
 function count(value) {
@@ -163,13 +172,13 @@ export function buildWorkflowJourney(input = {}) {
   const generatedAt = text(input.generatedAt, 60) || new Date(0).toISOString();
   const executionMode = text(input.executionMode, 40) || "real";
 
-  const project = projectView(input.project);
-  const projects = rows(input.projects).map(projectSummary).filter(Boolean);
-  const datasets = rows(input.datasets).map(datasetView);
-  const runs = rows(input.runs).map(runView);
-
   const requestedDataset = text(input.requestedDataset, MAX_SHORT);
   const requestedRun = text(input.requestedRun, MAX_SHORT);
+
+  const project = projectView(input.project);
+  const projects = rows(input.projects).map(projectSummary).filter(Boolean);
+  const datasets = rows(input.datasets, MAX_ROWS, requestedDataset).map(datasetView);
+  const runs = rows(input.runs, MAX_ROWS, requestedRun).map(runView);
 
   // ------------------------------------------------------------ real AI state
   const status = input.aiStatus && typeof input.aiStatus === "object" ? input.aiStatus : {};
