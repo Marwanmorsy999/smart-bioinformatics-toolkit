@@ -106,6 +106,7 @@ const CATALOG_FIXTURE = {
 
 const fetchAttempts = [];
 const browserErrors = [];
+let throttleNextResultRead = false;
 let server;
 let browser;
 let context;
@@ -157,6 +158,23 @@ before(async () => {
     fetchAttempts.push(route.request().url());
     const wantsJson = new URL(route.request().url()).searchParams.get("format") === "json"
       || /application\/json/i.test(route.request().headers()["accept"] ?? "");
+    if (wantsJson && throttleNextResultRead) {
+      throttleNextResultRead = false;
+      await route.fulfill({
+        status: 429,
+        headers: { "Retry-After": "1" },
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: "The global NCBI contact limit is active. No provider request was sent.",
+          code: "ncbi_contact_throttled",
+          command: "Get",
+          limit: 1,
+          window_seconds: 10,
+          retry_after_seconds: 1
+        })
+      });
+      return;
+    }
     if (wantsJson) {
       await route.fulfill({
         status: 200, contentType: "application/json", body: JSON.stringify(RESULTS_ENVELOPE_FIXTURE)
@@ -277,10 +295,19 @@ test("(offline fixture) full 16S chain ends in a clearly labelled synthetic resu
   assert.equal(await page.locator("#check-status").isDisabled(), true, "RID poll is gated for 60s");
   assert.match(await page.locator("#status-countdown").innerText(), /Next status check allowed in \d+ s/);
 
-  // Advance the browser clock past the single permitted poll interval. The
-  // scheduled poll runs automatically; no tight loop or manual bypass exists.
+  // Advance past the per-RID status poll interval. The result read receives an
+  // explicit global-contact 429 (no NCBI contact was made), waits for exactly
+  // Retry-After, then retries the stored-result read once.
+  throttleNextResultRead = true;
   await page.clock.fastForward(61 * 1000);
+  await page.waitForFunction(() => document.querySelector("#flow-error")?.textContent.includes("retrying once"));
+  await page.clock.fastForward(1000);
   await page.waitForSelector("#results:not([hidden])");
+  assert.equal(await page.locator("#flow-error").isHidden(), true,
+    "the temporary pacing notice clears after the successful retry");
+  assert.equal(throttleNextResultRead, false, "the first result read consumed the single throttle fixture");
+  assert.equal(fetchAttempts.filter((url) => url.includes("/api/blast/results/")).length, 2,
+    "the browser made one safe retry after the typed no-egress 429");
   const banner = await page.locator("#results-banner").innerText();
   assert.match(banner, /SYNTHETIC \/ MOCK DATA/);
   assert.match(banner, /NOT a real NCBI result/);
@@ -313,10 +340,15 @@ test("(offline fixture) full 16S chain ends in a clearly labelled synthetic resu
   await page.close();
 });
 
-test("(offline fixture) no live NCBI endpoint was contacted and no browser error occurred", () => {
+test("(offline fixture) no live NCBI endpoint was contacted and no unexpected browser error occurred", () => {
   const live = fetchAttempts.filter((url) => !/\/api\//.test(url));
   assert.deepEqual(live, [], `unexpected non-API fetch: ${JSON.stringify(live)}`);
-  assert.deepEqual(browserErrors, [], `browser errors: ${JSON.stringify(browserErrors)}`);
+  const expectedThrottleErrors = browserErrors.filter((message) =>
+    /^sixteen: Failed to load resource: the server responded with a status of 429 \(Too Many Requests\)$/.test(message)
+  );
+  const unexpectedErrors = browserErrors.filter((message) => !expectedThrottleErrors.includes(message));
+  assert.equal(expectedThrottleErrors.length, 1, "the fixture emits exactly one expected HTTP 429");
+  assert.deepEqual(unexpectedErrors, [], `unexpected browser errors: ${JSON.stringify(unexpectedErrors)}`);
 });
 
 test("(live path) real NCBI submission is opt-in and was not exercised here", (t) => {

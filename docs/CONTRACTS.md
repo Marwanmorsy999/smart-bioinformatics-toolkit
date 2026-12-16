@@ -13,7 +13,7 @@ These interfaces are binding for all agents. Changes require orchestrator approv
 
 ## API interfaces
 
-- NCBI BLAST URL API (verified: `docs/NCBI_API_NOTES.md`): `https://blast.ncbi.nlm.nih.gov/Blast.cgi`; `CMD=Put` (QUERY, DATABASE=`16S_ribosomal_RNA`, PROGRAM=`blastn`, MEGABLAST, EXPECT, HITLIST_SIZE, FILTER, FORMAT_TYPE) returns RID; `CMD=Get` (RID, FORMAT_TYPE=Text&ALIGNMENT_VIEW=Tabular) returns status/results. Limits: <=1 submit/10s, poll a RID <=1/min, identify with `tool` and `email` from env.
+- NCBI BLAST URL API (verified: `docs/NCBI_API_NOTES.md`): `https://blast.ncbi.nlm.nih.gov/Blast.cgi`; `CMD=Put` (QUERY, DATABASE=`rRNA_typestrains/16S_ribosomal_RNA`, PROGRAM=`blastn`, MEGABLAST, EXPECT, HITLIST_SIZE, FILTER, FORMAT_TYPE) returns RID; `CMD=Get` (RID, FORMAT_TYPE=Text&ALIGNMENT_VIEW=Tabular) returns status/results. Enforced application limits: one global provider contact per ten seconds across `CMD=Put` and `CMD=Get`, plus at most one status poll per RID per minute. Throttles return HTTP 429 with `Retry-After`; real contacts reserve the shared D1 slot atomically before provider egress. Identify with `tool` and `email` from env where configured.
 - Pages Functions (plain ES modules): `POST /api/blast/submit` -> `{rid,status}`; `GET /api/blast/status/:rid` -> `{status}` or `429`+`Retry-After`; `GET /api/blast/results/:rid` -> `text/plain` TSV or `409`; `GET /api/blast/history` -> `{submissions:[{rid,status,created_at}],count,mock}`. D1 binding `BLAST_DB`, table `blast_requests`. `MOCK_NCBI=1` is the only mode used in tests.
 
 ## Error formats

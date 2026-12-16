@@ -6,17 +6,23 @@
 
 import {
   BLAST_API_URL,
+  BlastCryptoUnavailableError,
   buildStatusParams,
+  cryptoUnavailableResponse,
   errorResponse,
   fetchUpstream,
   getRequest,
   isMock,
   isValidRid,
   jsonResponse,
+  makeSubmitReservationId,
+  ncbiContactThrottledResponse,
   parseQBlastStatus,
   POLL_INTERVAL_MS,
   preflightResponse,
   QBLAST_TERMINAL_STATES,
+  releaseBlastSubmitSlot,
+  reserveBlastSubmitSlot,
   updateStatus
 } from "../_lib.js";
 // Production defines only BLAST_DB; AI_DB is a test-only alias for the app
@@ -103,8 +109,8 @@ export async function handleStatus(rid, request, env, { now = Date.now(), fetchI
     return jsonResponse({ status: "complete" }, 200, request);
   }
 
-  // Terminal jobs are never polled again: no egress, no extra provider load.
-  // The gate timestamp still advances so a client cannot spam status reads.
+  // Terminal jobs are never polled again: no provider contact, but advance
+  // the read gate so repeated status reads cannot spam the Worker.
   if (QBLAST_TERMINAL_STATES.has(row.status)) {
     try {
       await updateStatus(db, safeRid, row.status, new Date(now).toISOString());
@@ -112,6 +118,31 @@ export async function handleStatus(rid, request, env, { now = Date.now(), fetchI
       return errorResponse("Could not update the BLAST request.", 500, request);
     }
     return typedStatusResponse(safeRid, row.status, request);
+  }
+
+  // Share one atomic ten-second contact slot across submissions, status
+  // checks and result retrievals. The per-RID one-minute poll gate above stays
+  // in force as an additional, stricter limit for repeated checks of one RID.
+  let reservationId = null;
+  try {
+    reservationId = makeSubmitReservationId();
+    const reservation = await reserveBlastSubmitSlot(db, { reservationId, now });
+    if (!reservation.reserved) {
+      return ncbiContactThrottledResponse(request, reservation.retryAfterSeconds, { command: "Get" });
+    }
+  } catch (error) {
+    if (error instanceof BlastCryptoUnavailableError) return cryptoUnavailableResponse(request);
+    return errorResponse("The NCBI contact throttle is unavailable. No request was sent.", 503, request);
+  }
+
+  // Commit the per-RID poll timestamp before provider egress. If the Worker
+  // times out after sending the request, the same RID remains gated for one
+  // minute and cannot be polled again as an automatic retry.
+  try {
+    await updateStatus(db, safeRid, row.status, new Date(now).toISOString());
+  } catch {
+    try { await releaseBlastSubmitSlot(db, reservationId); } catch { /* keep fail-closed */ }
+    return errorResponse("Could not reserve the per-RID poll timestamp. No request was sent.", 503, request);
   }
 
   const url = `${BLAST_API_URL}?${buildStatusParams(safeRid, env).toString()}`;

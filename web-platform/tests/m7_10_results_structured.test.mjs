@@ -61,7 +61,7 @@ function request(query = "?format=json&structured=1") {
   return makeGetRequest(`/api/blast/results/${RID}${query}`);
 }
 
-test("FIXTURE: structured=1 performs one JSON2 results fetch after the canonical status gate", async () => {
+test("FIXTURE: structured=1 performs exactly one globally paced JSON2 CMD=Get contact", async () => {
   const { db, state } = createFakeD1([realRow()]);
   const { impl, calls } = stubProvider();
   const result = await handleResults(RID, request(), envFor(db), { now: T0, fetchImpl: impl });
@@ -79,28 +79,74 @@ test("FIXTURE: structured=1 performs one JSON2 results fetch after the canonical
   assert.equal(body.provenance.sha256, await hashInput(JSON2_FIXTURE_TEXT));
   assert.equal(body.provenance.retrieved_at, new Date(T0).toISOString());
   assert.equal(body.provenance.database, ALLOWED_DATABASE);
-  assert.equal(body.evidence.qblast_status, "READY");
-  // Exactly one status preflight and one JSON2 retrieval; no tabular fetch.
-  assert.deepEqual(calls, ["status", "results-json2"]);
+  assert.equal(body.evidence.source, "persisted_canonical_status_check");
+  assert.equal(body.evidence.state, "complete");
+  // The prior canonical status check is persisted; this request performs only
+  // one provider contact for the actual JSON2 result.
+  assert.deepEqual(calls, ["results-json2"]);
   // RAW JSON2 is cached, not the derived TSV.
   assert.equal(state.rows[0].result_tsv, JSON2_FIXTURE_TEXT);
 });
 
-test("FIXTURE: structured no-hit and contradictory status behave like the default gate", async () => {
-  const { db } = createFakeD1([realRow()]);
-  const noHitsFetch = stubProvider({ statusBody: NO_HITS_BODY });
-  const noHits = await handleResults(RID, request(), envFor(db), { now: T0, fetchImpl: noHitsFetch.impl });
+test("FIXTURE: a single JSON2 CMD=Get status page reports no-hits or status conflicts without a second call", async () => {
+  const { db: noHitsDb, state: noHitsState } = createFakeD1([realRow()]);
+  const noHitsFetch = stubProvider({ json2Body: NO_HITS_BODY });
+  const noHits = await handleResults(RID, request(), envFor(noHitsDb), { now: T0, fetchImpl: noHitsFetch.impl });
   assert.equal(noHits.status, 200);
   const noHitsBody = await noHits.json();
   assert.equal(noHitsBody.outcome, "no_hits");
   assert.equal(noHitsBody.tsv, null);
-  assert.deepEqual(noHitsFetch.calls, ["status"], "no results fetch is made for no-hits");
+  assert.deepEqual(noHitsFetch.calls, ["results-json2"], "the status page is parsed from the only CMD=Get contact");
 
-  const conflictFetch = stubProvider({ statusBody: CONFLICT_BODY });
-  const conflict = await handleResults(RID, request(), envFor(db), { now: T0, fetchImpl: conflictFetch.impl });
+  const conflictDb = createFakeD1([realRow()]).db;
+  const conflictFetch = stubProvider({ json2Body: CONFLICT_BODY });
+  const conflict = await handleResults(RID, request(), envFor(conflictDb), { now: T0, fetchImpl: conflictFetch.impl });
   assert.equal(conflict.status, 409);
   assert.equal((await conflict.json()).state, "status_conflict");
-  assert.deepEqual(conflictFetch.calls, ["status"]);
+  assert.deepEqual(conflictFetch.calls, ["results-json2"]);
+});
+
+test("FIXTURE: a QBlastInfo status returned by results is persisted without a second NCBI request", async () => {
+  const { db: waitingDb, state: waitingState } = createFakeD1([realRow()]);
+  const waitingBody = "<!-- QBlastInfoBegin\nStatus=WAITING\nQBlastInfoEnd -->";
+  const waitingFetch = stubProvider({ json2Body: waitingBody });
+  const waiting = await handleResults(RID, request(), envFor(waitingDb), { now: T0, fetchImpl: waitingFetch.impl });
+  assert.equal(waiting.status, 409);
+  assert.equal((await waiting.json()).state, "queued");
+  assert.equal(waitingState.rows[0].status, "queued");
+  assert.equal(waitingState.rows[0].last_checked_at, new Date(T0).toISOString());
+  assert.deepEqual(waitingFetch.calls, ["results-json2"]);
+
+  const { db: noHitsDb, state: noHitsState } = createFakeD1([realRow()]);
+  const noHitsFetch = stubProvider({ json2Body: JSON2_NO_HITS_FIXTURE_TEXT });
+  const noHits = await handleResults(RID, request(), envFor(noHitsDb), { now: T0, fetchImpl: noHitsFetch.impl });
+  assert.equal(noHits.status, 200);
+  assert.equal((await noHits.json()).outcome, "no_hits");
+  assert.equal(noHitsState.rows[0].status, "complete");
+  assert.deepEqual(noHitsFetch.calls, ["results-json2"]);
+});
+
+test("FIXTURE: results requests share the global ten-second contact slot and cached reloads do not consume it", async () => {
+  const { db } = createFakeD1([realRow()]);
+  const { impl, calls } = stubProvider();
+  const first = await handleResults(RID, request(), envFor(db), { now: T0, fetchImpl: impl });
+  assert.equal(first.status, 200);
+  assert.deepEqual(calls, ["results-json2"]);
+
+  const blocked = await handleResults(RID, request(), envFor(db), { now: T0 + 1000, fetchImpl: impl });
+  assert.equal(blocked.status, 429);
+  const blockedBody = await blocked.json();
+  assert.equal(blockedBody.code, "ncbi_contact_throttled");
+  assert.equal(blockedBody.command, "Get");
+  assert.equal(blocked.headers.get("Retry-After"), "9");
+  assert.deepEqual(calls, ["results-json2"], "throttled calls never reach the provider");
+
+  const cached = await handleResults(
+    RID, request("?format=json&structured=1&cached=1"), envFor(db), { now: T0 + 1001,
+      fetchImpl: async () => { throw new Error("cached retrieval must not contact NCBI"); } }
+  );
+  assert.equal(cached.status, 200);
+  assert.equal((await cached.json()).cached, true);
 });
 
 test("FIXTURE: malformed JSON2 is rejected without fabricating a table", async () => {
@@ -183,7 +229,7 @@ test("FIXTURE: default path is unchanged when structured=1 is given without form
   const body = await result.json();
   assert.equal(body.tsv, TSV_FIXTURE);
   assert.equal(body.result, undefined);
-  assert.deepEqual(calls, ["status", "results-tabular"]);
+  assert.deepEqual(calls, ["results-tabular"]);
 });
 
 test("FIXTURE: structured no-hit JSON2 body is a typed no_hits outcome", async () => {
@@ -229,6 +275,16 @@ test("FIXTURE: fetchUpstreamJson2 accepts plain BlastOutput2 JSON and returns tr
     errorCode: null
   });
   assert.equal(calls.length, 1);
+});
+
+test("FIXTURE: JSON2 transport preserves canonical QBlastInfo status pages for single-contact classification", async () => {
+  const upstream = await fetchUpstreamJson2("https://example.invalid/json2", {
+    fetchImpl: async () => response(CONFLICT_BODY, "text/html")
+  });
+  assert.equal(upstream.ok, true);
+  assert.equal(upstream.contentType, "text/html");
+  assert.equal(upstream.body, CONFLICT_BODY);
+  assert.match(upstream.body, /QBlastInfoBegin/);
 });
 
 test("FIXTURE: fetchUpstreamJson2 unwraps NCBI ZIP _0 + _1 without synthesizing", async () => {
@@ -312,7 +368,7 @@ test("FIXTURE: handleResults structured=1 canonical READY + NCBI ZIP _1 returns 
   assert.equal(body.provenance.derived_from, "json2");
   assert.equal(body.provenance.sha256, sha256);
   assert.equal(body.provenance.retrieved_at, new Date(T0).toISOString());
-  assert.deepEqual(calls, ["status", "results-json2"], "no extra status/results calls");
+  assert.deepEqual(calls, ["results-json2"], "only one CMD=Get result request is made");
 
   assert.equal(state.rows[0].result_tsv, extractedRaw, "cached raw JSON2 is exactly extracted _1 content");
   assert.equal(state.rows[0].status, "complete");
@@ -350,7 +406,7 @@ test("FIXTURE: malformed NCBI ZIP is 502 with no table, no cache and no result f
   assert.equal(body.tsv, undefined);
   assert.equal(body.result, undefined);
   assert.match(body.message, /no result was fabricated/i);
-  assert.deepEqual(calls, ["status", "results-json2"]);
+  assert.deepEqual(calls, ["results-json2"]);
 
   assert.equal(state.rows[0].result_tsv, null, "result_tsv is not populated or marked complete");
   assert.equal(state.rows[0].result_tsv?.trim?.() ?? "", "");

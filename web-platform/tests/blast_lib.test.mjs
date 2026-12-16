@@ -27,6 +27,7 @@ import {
   NCBI_SUBMIT_LIMIT,
   NCBI_SUBMIT_WINDOW_MS,
   ncbiFetchText,
+  ncbiContactThrottledResponse,
   parsePutResponse,
   parseStatusResponse,
   textResponse,
@@ -153,22 +154,34 @@ test("NCBI response parsing helpers", () => {
   assert.equal(extractTabular("<html>\nq1\thitA\t99\n</html>"), "q1\thitA\t99\n");
 });
 
-test("ncbiFetchText retries retryable statuses and stops on client errors", async () => {
+test("ncbiFetchText makes exactly one contact and never retries inside the global pacing window", async () => {
   let calls = 0;
-  const retryingFetch = async () => {
+  const retryableFailure = async () => {
     calls += 1;
-    return calls < 3 ? new Response("busy", { status: 503 }) : new Response("ok");
+    return new Response("busy", { status: 503 });
   };
-  assert.equal(await ncbiFetchText("https://example.test/x", { fetchImpl: retryingFetch, delays: [0, 0, 0] }), "ok");
-  assert.equal(calls, 3);
+  await assert.rejects(() => ncbiFetchText("https://example.test/x", { fetchImpl: retryableFailure }), /HTTP 503/);
+  assert.equal(calls, 1, "a retryable HTTP response must not trigger another NCBI contact");
 
   let badCalls = 0;
   const badFetch = async () => {
     badCalls += 1;
     return new Response("bad", { status: 400 });
   };
-  await assert.rejects(() => ncbiFetchText("https://example.test/x", { fetchImpl: badFetch, delays: [0, 0, 0] }), /HTTP 400/);
+  await assert.rejects(() => ncbiFetchText("https://example.test/x", { fetchImpl: badFetch }), /HTTP 400/);
   assert.equal(badCalls, 1);
+});
+
+test("global NCBI contact throttle response is typed and carries Retry-After", async () => {
+  const response = ncbiContactThrottledResponse(makeGetRequest("/api/blast/status/ABC123"), 7, { command: "Get" });
+  assert.equal(response.status, 429);
+  assert.equal(response.headers.get("Retry-After"), "7");
+  const body = await response.json();
+  assert.equal(body.code, "ncbi_contact_throttled");
+  assert.equal(body.command, "Get");
+  assert.equal(body.limit, 1);
+  assert.equal(body.window_seconds, 10);
+  assert.equal(body.retry_after_seconds, 7);
 });
 
 test("mock TSV is labelled blastn_local_v1 with the 12-column schema", () => {

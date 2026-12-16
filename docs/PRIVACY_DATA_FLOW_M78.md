@@ -131,8 +131,15 @@ no auth header). The full outgoing NCBI URL **is never logged** because a
 
 **Status / results (`CMD=Get`):** `GET ...CMD=Get&RID=...` for status, and
 `CMD=Get&RID=...&FORMAT_TYPE=Text&ALIGNMENT_VIEW=Tabular` for results; **only
-the RID** is sent; **no sequence**; not consent-gated. GET-only, bounded
-retry/backoff for 429/5xx/network, `NCBI_FETCH_TIMEOUT_MS`.
+the RID** is sent; **no sequence**; not consent-gated. Each real provider
+contact is preceded by the shared atomic D1 ten-second contact slot, which is
+common to submissions, status and result requests. Each request makes at most
+one provider HTTP attempt; automatic sub-ten-second retries are deliberately
+not made. The status endpoint also enforces one poll per RID per minute and
+persists that poll reservation before provider egress. A global or per-RID
+throttle returns 429 with `Retry-After`; users can retry after the indicated
+interval. Cached and server-mock reads do not contact NCBI or consume the live
+contact slot. Requests use `NCBI_FETCH_TIMEOUT_MS` timeout handling.
 
 **Nothing else is sent to external services.** No other external egress in this
 flow.

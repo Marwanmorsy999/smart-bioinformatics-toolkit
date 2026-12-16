@@ -39,6 +39,13 @@ function createD1() {
       rid TEXT PRIMARY KEY, status TEXT NOT NULL, created_at TEXT NOT NULL,
       last_checked_at TEXT, input_hash TEXT NOT NULL, result_tsv TEXT, owner TEXT
     );
+    CREATE TABLE blast_submit_throttle (
+      singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
+      next_allowed_at INTEGER NOT NULL DEFAULT 0,
+      reservation_id TEXT
+    );
+    INSERT INTO blast_submit_throttle(singleton_id, next_allowed_at, reservation_id)
+      VALUES (1, 0, NULL);
     CREATE TABLE projects (public_id TEXT UNIQUE, owner TEXT, name TEXT, created_at TEXT);
     CREATE TABLE datasets (
       public_id TEXT UNIQUE, project_id TEXT, owner TEXT, filename TEXT NOT NULL,
@@ -276,7 +283,7 @@ test("one-time trusted reconciliation verifies chain, canonical output, 50 hits,
   assert.equal(output.stored.retrieval_audit_kind, "original_retrieval");
   assert.equal(output.already_reconciled, false);
   assert.equal(beforeRetrieval, 0);
-  assert.equal(calls.length, 3, "one status + one canonical results check + one JSON2 retrieval");
+  assert.equal(calls.length, 1, "one canonical JSON2 results retrieval; no separate status contact");
   assert.equal(calls.filter((url) => new URL(url).searchParams.get("FORMAT_TYPE") === "JSON2").length, 1);
   assert.equal(calls.filter((url) => new URL(url).searchParams.get("CMD") === "Put").length, 0);
   assert.equal(calls.filter((url) => new URL(url).searchParams.get("CMD") !== "Get").length, 0);
@@ -432,7 +439,7 @@ test("canonical no-hit, provider failure, synthetic output and wrong provider ou
       if (format === "JSON2") return new Response(JSON.stringify({ BlastOutput2: { report: { results: { search: { query_len: 100, hits: [] } } } } }), { status: 200 });
       return new Response("Status=READY\nThereAreHits=no".replace("Status=READY\nThereAreHits=no", "<!-- QBlastInfoBegin\nStatus=READY\nThereAreHits=no\nQBlastInfoEnd -->"), { status: 200 });
     };
-    await assert.rejects(reconcileExistingBlastResult(env, { fetchImpl: noHitFetch }), /no_hits|hit_count/);
+    await assert.rejects(reconcileExistingBlastResult(env, { fetchImpl: noHitFetch }), /canonical_result_document_complete|no_hits|hit_count/);
     assert.ok(!calls.some((url) => new URL(url).searchParams.get("CMD") === "Put"));
     assert.equal(sqlFor(db).prepare("SELECT COUNT(*) AS count FROM audit_events WHERE action='blast_result_retrieval' AND target=?").get(RID).count, 0);
   }
@@ -443,14 +450,14 @@ test("canonical no-hit, provider failure, synthetic output and wrong provider ou
   }
   {
     const { db, env } = await seedChain();
-    await assert.rejects(reconcileExistingBlastResult(env, { fetchImpl: async () => new Response("", { status: 503 }) }), /canonical_complete/);
+    await assert.rejects(reconcileExistingBlastResult(env, { fetchImpl: async () => new Response("", { status: 503 }) }), /handle_results_http/);
     assert.equal(sqlFor(db).prepare("SELECT COUNT(*) AS count FROM audit_events WHERE action='blast_result_retrieval'").get().count, 0);
   }
   {
     const { db, env } = await seedChain();
     const { fetchImpl } = provider();
     // Wrong-RID targets are rejected before provider use; wrong-RID provider
-    // output cannot satisfy this RID's canonical status evidence.
+    // output cannot satisfy this RID's one-time result-retrieval evidence.
     await assert.rejects(reconcileExistingBlastResult(env, { rid: "OTHER", fetchImpl }), /rid_exact_target/);
     assert.equal(sqlFor(db).prepare("SELECT COUNT(*) AS count FROM audit_events WHERE action='blast_result_retrieval'").get().count, 0);
   }
@@ -484,7 +491,7 @@ test("atomic claim permits only one concurrent retrieval; append-only originals 
   ]);
   const fulfilled = results.filter((result) => result.status === "fulfilled");
   assert.equal(fulfilled.length, 1, JSON.stringify(results.map((result) => result.status === "rejected" ? result.reason.message : result.value)));
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 1, "the winning one-time claim makes exactly one provider contact");
   assert.equal(sqlFor(db).prepare("SELECT COUNT(*) AS count FROM audit_events WHERE action='blast_result_retrieval' AND target=?").get(RID).count, 1);
   assert.equal(sqlFor(db).prepare("SELECT COUNT(*) AS count FROM audit_events WHERE action=? AND target=?").get(TRUSTED_RECONCILIATION_ACTION, RID).count, 1);
   assert.deepEqual(originalRetrievalRows, []);

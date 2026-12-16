@@ -32,10 +32,11 @@
 
 - `CMD=Put` / `CMD=Get` against `https://blast.ncbi.nlm.nih.gov/Blast.cgi` (`functions/api/blast/_lib.js`: `BLAST_API_URL`, `buildPutParams`, `buildStatusParams`, `buildResultsParams`).
 - Sequence egress is now **gated**: `CMD=Put` requires an approved, single-use consent token (`migrations/0003_blast_consent.sql`, `resolveBlastConsent` / `consumeBlastConsent`). `CMD=Get` carries only the RID and needs no consent.
-- Documented but **unenforced** in current code: 10-second contact floor, no more than ~100 searches per 24 h, avoid peak hours (`docs/NCBI_API_NOTES.md:24-29`). The new consent gate does not replace these provider limits.
+- The shared **one-contact-per-ten-seconds** server rule is enforced atomically by the singleton `blast_submit_throttle` D1 row for real `CMD=Put` and all real `CMD=Get` status/result requests. Only one Worker request reserves each global interval. Each reservation leads to at most one provider HTTP attempt; ambiguous outcomes retain the slot. A throttled request receives 429 + `Retry-After`.
+- Status polling additionally enforces **one poll per RID per minute**. The per-RID poll timestamp is committed before provider egress, so a timed-out or ambiguous poll is not immediately re-sent. Cached and mock reads do not consume live provider slots.
+- Still not enforced in this application: the NCBI daily volume guidance (about 100 searches/24 h), peak-hour guidance, and any separate usage accounting beyond the shared ten-second floor (`docs/NCBI_API_NOTES.md:24-29`). The ten-second limiter is not a daily quota.
 - RID lifetime/expiry is **still not handled** — a stale RID is treated like any other failure. **Open gap.**
 - Identification is **partially implemented**: `withIdentification` in `blast/_lib.js` adds `tool`/`email` from env when configured, but `wrangler.toml` sets neither. **Open configuration gap.**
-- There is **no global submit rate limit**; only status polling is limited to one call per minute per RID (429 + `Retry-After`). **Open gap** under multi-user use.
 - Exact transmitted bytes are identified by SHA-256 (`input_hash` in `blast_consents`, `blast_requests` and the `ai_blast_consent_issued` audit event). See `docs/DATA_TRANSPORT.md`.
 - Full terms/limits must be re-verified before enabling new API agents; see the evidence ledger.
 

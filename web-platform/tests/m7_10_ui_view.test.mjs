@@ -145,7 +145,9 @@ test("OFFLINE HARNESS: e2e stubs assistant chat with an honestly labelled fixtur
   assert.match(e2e, /generated: false/);
   assert.match(e2e, /available: false/);
   assert.match(e2e, /offline_fixture/);
-  // The zero-console-error assertion itself is unchanged (no error filtering).
-  assert.match(e2e, /assert\.deepEqual\(browserErrors, \[\]/);
-  assert.doesNotMatch(e2e, /browserErrors\.filter/);
+  // The single injected HTTP 429 is expected; every unrelated browser
+  // error must still fail the offline journey.
+  assert.match(e2e, /expectedThrottleErrors\.length, 1/);
+  assert.match(e2e, /assert\.deepEqual\(unexpectedErrors, \[\]/);
+  assert.match(e2e, /browserErrors\.filter/);
 });

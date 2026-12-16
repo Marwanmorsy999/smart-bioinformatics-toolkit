@@ -1,7 +1,7 @@
-// GET /api/blast/results/:rid - return tabular results only after the search
-// is genuinely complete on a canonical CMD=Get body. A formatting-request
-// READY, a SearchInfo-only page or contradictory status evidence never unlocks
-// retrieval; only canonical complete does.
+// GET /api/blast/results/:rid - return results only for a RID whose persisted
+// state was set to complete by the canonical status parser. One results request
+// makes at most one CMD=Get contact; a returned QBlastInfo status page is parsed
+// directly rather than causing a second immediate status request.
 // LIMITATION: blast_requests has no retrieval-timestamp column; M7.6 added no
 // migration, so provenance is returned in the response (JSON with ?format=json,
 // or X-Blast-* headers on the plain-text response). The ORIGINAL retrieval time
@@ -9,29 +9,12 @@
 // table, keyed by RID, and reused verbatim on ?cached=1 reloads.
 
 import {
-  ALLOWED_DATABASE,
-  BLAST_API_URL,
-  buildResultsParams,
-  buildStatusParams,
-  cacheResults,
-  DATABASE_LABEL,
-  earliestBlastRetrieval,
-  errorResponse,
-  extractTabular,
-  fetchUpstream,
-  fetchUpstreamJson2,
-  getRequest,
-  hashInput,
-  isMock,
-  isValidRid,
-  jsonResponse,
-  MOCK_RID_PREFIX,
-  MOCK_TSV,
-  parseQBlastStatus,
-  preflightResponse,
-  QBLAST_PARSER_SCHEMA,
-  recordBlastRetrieval,
-  textResponse
+  ALLOWED_DATABASE, BLAST_API_URL, BlastCryptoUnavailableError, buildResultsParams,
+  cacheResults, cryptoUnavailableResponse, DATABASE_LABEL, earliestBlastRetrieval,
+  errorResponse, extractTabular, fetchUpstream, fetchUpstreamJson2, getRequest,
+  hashInput, isMock, isValidRid, jsonResponse, makeSubmitReservationId, MOCK_RID_PREFIX,
+  MOCK_TSV, ncbiContactThrottledResponse, parseQBlastStatus, preflightResponse,
+  QBLAST_PARSER_SCHEMA, recordBlastRetrieval, reserveBlastSubmitSlot, textResponse, updateStatus
 } from "../_lib.js";
 // Production defines only BLAST_DB; AI_DB is a test-only alias for the app
 // tables, so getDb(env) falls back to BLAST_DB. Never swap the binding order.
@@ -175,54 +158,87 @@ async function cachedResultResponse(request, rid, raw, { structured = false, moc
   return textResponse(rawText, 200, request, provenanceHeaders(provenance));
 }
 
-// Structured JSON2 retrieval. Called only AFTER the same canonical status gate
-// used by the tabular path, so no-hit/failure states behave identically.
-async function structuredHitsResponse(request, rid, env, { now, fetchImpl, parsed, db }) {
+// Structured JSON2 retrieval. This is the only CMD=Get contact for the request.
+// If NCBI returns a QBlastInfo status page instead of JSON2, classify that body
+// here and do not make an immediate second provider request.
+async function structuredHitsResponse(request, rid, env, { now, fetchImpl, statusEvidence, db, allowQueued = false }) {
   const resultsUrl = `${BLAST_API_URL}?${buildResultsParams(rid, env, { format: "json2" }).toString()}`;
   const upstream = await fetchUpstreamJson2(resultsUrl, { fetchImpl });
   if (!upstream.ok) {
     return rejectedResponse(request,
       `NCBI did not return a usable JSON2 report (HTTP ${upstream.httpStatus ?? "unknown"}). No result was fabricated.`,
-      parsed.evidence);
+      statusEvidence);
   }
 
   const raw = upstream.body;
+  if (/QBlastInfoBegin/i.test(raw)) {
+    const parsed = parseQBlastStatus(raw, {
+      rid, httpStatus: upstream.httpStatus, at: now, mode: "canonical"
+    });
+    try {
+      await updateStatus(db, rid, parsed.state, new Date(now).toISOString());
+    } catch {
+      return errorResponse("Could not persist the NCBI status returned with the result request.", 500, request);
+    }
+    if (parsed.state === "status_conflict") return statusConflictResponse(request, parsed);
+    if (parsed.state !== "complete") return providerFailureResponse(request, parsed);
+    if (parsed.evidence.there_are_hits === "no" || parsed.evidence.no_hits === true) {
+      return noHitsResponse(request, rid, parsed.evidence, new Date(now).toISOString());
+    }
+    return rejectedResponse(request,
+      "NCBI reported completion but returned a status page instead of a JSON2 result. No second request was made; retry retrieval in a later request.",
+      parsed.evidence);
+  }
+
   const contentType = String(upstream.contentType ?? "").toLowerCase();
   if (!raw.trim()
     || /text\/html|application\/xml/i.test(contentType)
-    || /<!doctype|<html|QBlastInfoBegin|\bError:\s*No alias/i.test(raw)) {
+    || /<!doctype|<html|\bError:\s*No alias/i.test(raw)) {
     return rejectedResponse(request,
       "NCBI returned an HTML, error or empty body instead of a JSON2 report. No result was fabricated.",
-      parsed.evidence);
+      statusEvidence);
   }
 
   const result = parseBlastJson2(raw);
   if (!isJson2Report(result)) {
     return rejectedResponse(request,
       "NCBI returned a body with no usable JSON2 search object. No result was fabricated.",
-      parsed.evidence);
+      statusEvidence);
   }
   const retrievedAt = new Date(now).toISOString();
+  const resultEvidence = allowQueued
+    ? { rid, state: "complete", source: "validated_json2_result_document", checked_at: retrievedAt }
+    : statusEvidence;
   if (result.no_hits && !result.hits.length) {
-    return noHitsResponse(request, rid, parsed, retrievedAt, {
+    try {
+      await updateStatus(db, rid, "complete", retrievedAt);
+    } catch {
+      return errorResponse("Could not persist the completed no-hits result state.", 500, request);
+    }
+    return noHitsResponse(request, rid, resultEvidence, retrievedAt, {
       cachedProof: { sha256: await hashInput(raw), warnings: result.warnings }
     });
+  }
+
+  if (allowQueued) {
+    try {
+      // A validated JSON2 result document is canonical completion evidence
+      // for the private one-time recovery path. Persist it before the result
+      // audit/cache writes so the stored RID cannot remain falsely queued.
+      await updateStatus(db, rid, "complete", retrievedAt);
+    } catch {
+      return errorResponse("Could not persist the completed NCBI result state.", 500, request);
+    }
   }
 
   const tsv = toDerivedTabular(result);
   const sha256 = await hashInput(raw);
   const provenance = baseProvenance(rid, retrievedAt, false, {
-    outcome: "hits",
-    result_format: "json2",
-    derived_from: "json2",
-    sha256,
-    ...countRows(tsv),
-    warnings: [...result.warnings]
+    outcome: "hits", result_format: "json2", derived_from: "json2",
+    sha256, ...countRows(tsv), warnings: [...result.warnings]
   });
   provenance.retrieved_at = await rememberBlastRetrieval(db, rid, retrievedAt, sha256, "json2", provenance.warnings);
-  if (provenance.rows_rejected > 0) {
-    provenance.warnings.push(`${provenance.rows_rejected} derived line(s) were rejected.`);
-  }
+  if (provenance.rows_rejected > 0) provenance.warnings.push(`${provenance.rows_rejected} derived line(s) were rejected.`);
 
   try {
     // Store extracted raw _1 BlastOutput2 JSON; later ?cached=1 reloads re-serve
@@ -236,8 +252,7 @@ async function structuredHitsResponse(request, rid, env, { now, fetchImpl, parse
     status: "complete", state: "complete", outcome: "hits", terminal: true,
     result, tsv, table: null, mock: false, cached: false,
     message: "Real structured JSON2 BLAST report retrieved from NCBI. Independent interpretation is required.",
-    evidence: parsed.evidence,
-    provenance
+    evidence: resultEvidence, provenance
   }, 200, request);
 }
 
@@ -284,28 +299,29 @@ function baseProvenance(rid, retrievedAt, mock, extra = {}) {
   };
 }
 
-function noHitsResponse(request, rid, parsed, retrievedAt, { cachedProof = null } = {}) {
+function noHitsResponse(request, rid, parsedOrEvidence, retrievedAt, { cachedProof = null } = {}) {
+  const evidence = parsedOrEvidence?.evidence ?? parsedOrEvidence ?? null;
   const provenance = baseProvenance(rid, retrievedAt, false, {
-    outcome: "no_hits",
-    there_are_hits: "no",
-    sha256: cachedProof?.sha256 ?? null,
+    outcome: "no_hits", there_are_hits: "no", sha256: cachedProof?.sha256 ?? null,
     warnings: [
       ...(cachedProof?.warnings ?? []),
       "NCBI reported ThereAreHits=no. No tabular rows were retrieved and none were synthesised."
     ]
   });
   return jsonResponse({
-    status: "no_hits",
-    state: "no_hits",
-    terminal: true,
-    outcome: "no_hits",
-    table: null,
-    tsv: null,
+    status: "no_hits", state: "no_hits", terminal: true, outcome: "no_hits",
+    table: null, tsv: null,
     message: "NCBI completed the search with no hits. There is no result table to display and none was fabricated.",
-    evidence: parsed?.evidence ?? null,
-    mock: false,
-    provenance
+    evidence, mock: false, provenance
   }, 200, request);
+}
+
+function statusConflictResponse(request, parsed) {
+  return jsonResponse({
+    status: "status_conflict", state: "status_conflict", code: "status_conflict",
+    reason: parsed.reason ?? "status_conflict", terminal: true, outcome: "status_conflict",
+    table: null, message: parsed.message, evidence: parsed.evidence, mock: false
+  }, 409, request);
 }
 
 function providerFailureResponse(request, parsed) {
@@ -348,7 +364,7 @@ export async function onRequest(context) {
   return handleResults(rid, request, env);
 }
 
-export async function handleResults(rid, request, env, { now = Date.now(), fetchImpl } = {}) {
+export async function handleResults(rid, request, env, { now = Date.now(), fetchImpl, allowQueued = false } = {}) {
   const safeRid = typeof rid === "string" ? rid.trim() : "";
   if (!isValidRid(safeRid)) return errorResponse("Invalid request ID.", 400, request);
 
@@ -362,7 +378,8 @@ export async function handleResults(rid, request, env, { now = Date.now(), fetch
     return errorResponse("BLAST database is unavailable.", 503, request);
   }
   if (!row) return errorResponse(`Unknown request ID: ${safeRid}.`, 404, request);
-  if (row.status !== "complete") {
+  const queuedInternalRetrieval = allowQueued === true && row.status === "queued";
+  if (row.status !== "complete" && !queuedInternalRetrieval) {
     return errorResponse(`Results are not ready. Current status: ${row.status}.`, 409, request);
   }
 
@@ -412,39 +429,30 @@ export async function handleResults(rid, request, env, { now = Date.now(), fetch
     return textResponse(tsv, 200, request, provenanceHeaders(provenance));
   }
 
-  // Re-verify the provider immediately before retrieval on a CANONICAL CMD=Get
-  // body (no FORMAT_OBJECT). Only canonical complete unlocks; contradictory
-  // status evidence is typed status_conflict (409); ThereAreHits=no is no_hits.
-  const statusUrl = `${BLAST_API_URL}?${buildStatusParams(safeRid, env).toString()}`;
-  const statusFetch = await fetchUpstream(statusUrl, { fetchImpl });
-  const parsed = parseQBlastStatus(statusFetch.body, {
-    rid: safeRid,
-    httpStatus: statusFetch.httpStatus,
-    at: now,
-    errorCode: statusFetch.errorCode,
-    mode: "canonical"
-  });
-  if (parsed.state === "status_conflict") {
-    return jsonResponse({
-      status: "status_conflict",
-      state: "status_conflict",
-      code: "status_conflict",
-      reason: parsed.reason ?? "status_conflict",
-      terminal: true,
-      outcome: "status_conflict",
-      table: null,
-      message: parsed.message,
-      evidence: parsed.evidence,
-      mock: false
-    }, 409, request);
+  // The stored complete state was produced only by the canonical status
+  // parser. This result request is the one and only CMD=Get contact for this
+  // HTTP request; if NCBI returns a status page it is classified directly below.
+  const statusEvidence = queuedInternalRetrieval
+    ? { rid: safeRid, state: "queued", source: "trusted_single_request_result_retrieval" }
+    : {
+        rid: safeRid, state: "complete",
+        source: "persisted_canonical_status_check",
+        checked_at: row.last_checked_at ?? null
+      };
+  let reservation;
+  try {
+    const reservationId = makeSubmitReservationId();
+    reservation = await reserveBlastSubmitSlot(db, { reservationId, now });
+  } catch (error) {
+    if (error instanceof BlastCryptoUnavailableError) return cryptoUnavailableResponse(request);
+    return errorResponse("The NCBI contact throttle is unavailable. No request was sent.", 503, request);
   }
-  if (parsed.state !== "complete") return providerFailureResponse(request, parsed);
-  if (parsed.evidence.there_are_hits === "no" || parsed.evidence.no_hits === true) {
-    return noHitsResponse(request, safeRid, parsed, new Date(now).toISOString());
+  if (!reservation.reserved) {
+    return ncbiContactThrottledResponse(request, reservation.retryAfterSeconds, { command: "Get" });
   }
 
   if (options.structured) {
-    return structuredHitsResponse(request, safeRid, env, { now, fetchImpl, parsed, db });
+    return structuredHitsResponse(request, safeRid, env, { now, fetchImpl, statusEvidence, db, allowQueued: queuedInternalRetrieval });
   }
 
   const resultsUrl = `${BLAST_API_URL}?${buildResultsParams(safeRid, env).toString()}`;
@@ -452,29 +460,46 @@ export async function handleResults(rid, request, env, { now = Date.now(), fetch
   if (!upstream.ok) {
     return rejectedResponse(request,
       `NCBI did not return a usable report (HTTP ${upstream.httpStatus ?? "unknown"}). No result table was fabricated.`,
-      parsed.evidence);
+      statusEvidence);
   }
 
   const raw = upstream.body;
+  let evidence = statusEvidence;
+  if (/QBlastInfoBegin/i.test(raw)) {
+    const parsed = parseQBlastStatus(raw, {
+      rid: safeRid, httpStatus: upstream.httpStatus, at: now,
+      errorCode: upstream.errorCode, mode: "canonical"
+    });
+    evidence = parsed.evidence;
+    try {
+      await updateStatus(db, safeRid, parsed.state, new Date(now).toISOString());
+    } catch {
+      return errorResponse("Could not persist the NCBI status returned with the result request.", 500, request);
+    }
+    if (parsed.state === "status_conflict") return statusConflictResponse(request, parsed);
+    if (parsed.state !== "complete") return providerFailureResponse(request, parsed);
+    if (parsed.evidence.there_are_hits === "no" || parsed.evidence.no_hits === true) {
+      return noHitsResponse(request, safeRid, evidence, new Date(now).toISOString());
+    }
+  }
+
   const contentType = String(upstream.contentType ?? "").toLowerCase();
   if (!raw.trim()
     || /text\/html|application\/json|application\/xml/i.test(contentType)
-    || /<!doctype|<html|QBlastInfoBegin|\bError:\s*No alias/i.test(raw)) {
+    || /<!doctype|<html|\bError:\s*No alias/i.test(raw)) {
     return rejectedResponse(request,
       "NCBI returned an HTML, error or empty body instead of a tabular report. No result table was fabricated.",
-      parsed.evidence);
+      evidence);
   }
 
   const tsv = extractTabular(raw);
   if (!tsv.trim()) {
     if (/ThereAreHits=no|No hits found/i.test(raw)) {
-      return noHitsResponse(request, safeRid, parsed, new Date(now).toISOString());
+      return noHitsResponse(request, safeRid, evidence, new Date(now).toISOString());
     }
     return rejectedResponse(request,
-      "NCBI returned no tabular lines. No result table was fabricated.", parsed.evidence);
-  }
-
-  const retrievedAt = new Date(now).toISOString();
+      "NCBI returned no tabular lines. No result table was fabricated.", evidence);
+  }  const retrievedAt = new Date(now).toISOString();
   const warnings = [];
   if (/\t/.test(raw.replace(/\r\n?/g, "\n").split("\n").filter((line) => line.includes("<")).join(""))) {
     warnings.push("The provider report contained markup; only tabular lines were retained.");
@@ -502,7 +527,7 @@ export async function handleResults(rid, request, env, { now = Date.now(), fetch
       status: "complete", state: "complete", outcome: "hits", terminal: true,
       tsv, table: null, mock: false,
       message: "Real tabular BLAST report retrieved from NCBI. Independent interpretation is required.",
-      evidence: parsed.evidence,
+      evidence,
       provenance
     }, 200, request);
   }
