@@ -220,6 +220,17 @@ async function structuredHitsResponse(request, rid, env, { now, fetchImpl, statu
     });
   }
 
+  if (allowQueued) {
+    try {
+      // A validated JSON2 result document is canonical completion evidence
+      // for the private one-time recovery path. Persist it before the result
+      // audit/cache writes so the stored RID cannot remain falsely queued.
+      await updateStatus(db, rid, "complete", retrievedAt);
+    } catch {
+      return errorResponse("Could not persist the completed NCBI result state.", 500, request);
+    }
+  }
+
   const tsv = toDerivedTabular(result);
   const sha256 = await hashInput(raw);
   const provenance = baseProvenance(rid, retrievedAt, false, {
