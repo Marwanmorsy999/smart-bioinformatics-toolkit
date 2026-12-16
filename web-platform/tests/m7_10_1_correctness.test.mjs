@@ -297,7 +297,8 @@ test("FIXTURE B: fresh tabular and JSON2 retrievals record the original timestam
     const noSecrets = JSON.stringify(state.auditEvents);
     assert.equal(noSecrets.includes("Fixture organism"), false, label);
     assert.equal(noSecrets.includes(ALLOWED_DATABASE), false, label);
-    assert.equal(calls.includes("status"), true, label);
+    assert.equal(calls.length, 1, label);
+    assert.equal(calls[0], expectedFormat === "json2" ? "results-json2" : "results-tabular", label);
   }
 });
 
