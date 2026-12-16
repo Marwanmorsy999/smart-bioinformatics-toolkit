@@ -44,7 +44,7 @@ The only implemented external sequence transmission is the legacy NCBI BLAST URL
 
 `GET /api/blast/status/:rid` and `GET /api/blast/results/:rid` call NCBI with `CMD=Get&RID=...` only (`buildStatusParams`, `buildResultsParams`); they carry **no sequence**, use the RID as the sole identifier, and are not consent-gated (no user bytes are transmitted). This is confirmed in `functions/api/blast/status/[rid].js` and `results/[rid].js` and asserted by `tests/blast_lib.test.mjs`.
 
-Other services in `docs/API_CATALOG.md` are CATALOG-ONLY; no browser or Worker code transmits datasets to them. `docs/API_INTEGRATION_ROADMAP.md` records the remaining gaps (RID TTL, global rate limit, tool/email identification, ledger disagreement).
+Other services in `docs/API_CATALOG.md` are CATALOG-ONLY; no browser or Worker code transmits datasets to them. The current NCBI contact floor is enforced by the shared atomic D1 throttle for every real `CMD=Put` and `CMD=Get` request; status polling also has a one-minute per-RID gate. Remaining NCBI gaps are daily-volume/peak-hour guidance, RID TTL, and configured `tool`/`email` identification; see `API_INTEGRATION_ROADMAP.md`.
 
 ## 2. Transport matrix
 
