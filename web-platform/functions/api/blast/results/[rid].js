@@ -495,7 +495,7 @@ export async function handleResults(rid, request, env, { now = Date.now(), fetch
       status: "complete", state: "complete", outcome: "hits", terminal: true,
       tsv, table: null, mock: false,
       message: "Real tabular BLAST report retrieved from NCBI. Independent interpretation is required.",
-      evidence: parsed.evidence,
+      evidence,
       provenance
     }, 200, request);
   }
