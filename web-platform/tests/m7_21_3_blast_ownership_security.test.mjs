@@ -75,6 +75,9 @@ const M7213_META = {
   [BLAST_SQL.insertBlastAudit]: { op: "insert", table: "audit_events", columns: ["public_id", "actor", "action", "target", "detail_json", "timestamp"] },
   [BLAST_SQL.updateBlastAudit]: { op: "update", table: "audit_events", where: ["public_id"], assignments: { detail_json: 0 } },
   [BLAST_SQL.selectBlastRetrieval]: { op: "select", table: "audit_events", where: ["action", "target"], columns: ["public_id", "detail_json", "timestamp"], orderBy: "timestamp", limit: 1 },
+  [BLAST_SQL.reserveSubmitSlot]: { op: "slotReserve", table: "blast_submit_throttle" },
+  [BLAST_SQL.selectSubmitSlot]: { op: "slotSelect", table: "blast_submit_throttle" },
+  [BLAST_SQL.releaseSubmitSlot]: { op: "slotRelease", table: "blast_submit_throttle" },
   [PROVIDER_SQL.getDatasetByPublicId]: { op: "select", table: "datasets", where: ["public_id"] },
   [PROVIDER_SQL.getProjectByPublicId]: { op: "select", table: "projects", where: ["public_id"] },
   [PROVIDER_SQL.getConsentRecord]: { op: "select", table: "provider_consents", where: ["public_id"] }
@@ -82,7 +85,7 @@ const M7213_META = {
 
 /** Labelled D1 fake: records every {sql, values}; has an explicit fault mode. */
 function createM7213D1(initialTables = {}) {
-  const state = { tables: {}, calls: [] };
+  const state = { tables: {}, calls: [], throttle: { next_allowed_at: 0, reservation_id: null } };
   for (const [table, rows] of Object.entries(initialTables)) {
     state.tables[table] = rows.map((row) => ({ ...row }));
   }
@@ -99,6 +102,15 @@ function createM7213D1(initialTables = {}) {
         bind(...values) { statement.values = values; return statement; },
         async run() {
           state.calls.push({ sql, kind: "run", values: [...statement.values] });
+          if (sql === BLAST_SQL.releaseSubmitSlot) {
+            const [reservationId] = statement.values;
+            const matches = state.throttle.reservation_id === reservationId;
+            if (matches) {
+              state.throttle.next_allowed_at = 0;
+              state.throttle.reservation_id = null;
+            }
+            return { success: true, meta: { changes: matches ? 1 : 0 } };
+          }
           const rows = ensure(meta.table);
           if (meta.op === "insert" || meta.op === "upsert") {
             const row = {};
@@ -141,6 +153,18 @@ function createM7213D1(initialTables = {}) {
         },
         async all() {
           state.calls.push({ sql, kind: "all", values: [...statement.values] });
+          if (sql === BLAST_SQL.reserveSubmitSlot) {
+            const [nextAllowedAt, reservationId, now] = statement.values;
+            if (state.throttle.next_allowed_at <= now) {
+              state.throttle.next_allowed_at = nextAllowedAt;
+              state.throttle.reservation_id = reservationId;
+              return { success: true, results: [{ next_allowed_at: nextAllowedAt }] };
+            }
+            return { success: true, results: [] };
+          }
+          if (sql === BLAST_SQL.selectSubmitSlot) {
+            return { success: true, results: [{ ...state.throttle }] };
+          }
           if (meta.op !== "select") throw new Error(`M7213 unexpected all SQL: ${sql}`);
           let rows = ensure(meta.table).filter((row) => matches(row, meta.where, statement.values));
           if (meta.orderBy) {

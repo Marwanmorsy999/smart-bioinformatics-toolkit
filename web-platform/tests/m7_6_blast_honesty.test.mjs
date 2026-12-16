@@ -365,13 +365,15 @@ test("real TSV response carries SHA-256 and full provenance", async () => {
 });
 
 // ------------------------------------------- throttle, resume, real/mock split
-test("global throttle returns typed 429 with Retry-After before consuming consent", async () => {
+test("atomic global throttle returns typed 429 before consuming consent", async () => {
   const recent = [1, 2].map((offset) => realRow({
     rid: `REALRID00${offset}`,
     created_at: new Date(T0 - offset * 1000).toISOString()
   }));
   const { db, state } = createFakeD1(recent);
-  const env = realEnv(db, { NCBI_SUBMIT_LIMIT: 2, NCBI_SUBMIT_WINDOW_MS: 60000 });
+  state.throttle.next_allowed_at = T0 + 5000;
+  state.throttle.reservation_id = "another-request-holds-the-slot";
+  const env = realEnv(db);
   const granted = await withConsent(VALID_PAYLOAD, db, { now: T0 });
   const originalFetch = globalThis.fetch;
   globalThis.fetch = () => { throw new Error("throttled submission must not contact NCBI"); };
@@ -380,7 +382,9 @@ test("global throttle returns typed 429 with Retry-After before consuming consen
     assert.equal(result.status, 429);
     const body = await result.json();
     assert.equal(body.code, "ncbi_submit_throttled");
-    assert.ok(body.retry_after_seconds > 0);
+    assert.equal(body.limit, 1);
+    assert.equal(body.window_seconds, 10);
+    assert.equal(body.retry_after_seconds, 5);
     assert.equal(Number(result.headers.get("Retry-After")), body.retry_after_seconds);
   } finally {
     globalThis.fetch = originalFetch;

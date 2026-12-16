@@ -19,15 +19,15 @@ import {
   isMock,
   isValidRid,
   jsonResponse,
-  listRecent,
+  makeSubmitReservationId,
   mockRid,
   NCBI_SUBMIT_LIMIT,
   NCBI_SUBMIT_WINDOW_MS,
   preflightResponse,
-  recentRealSubmissionCount,
+  releaseBlastSubmitSlot,
+  reserveBlastSubmitSlot,
   resolveBlastConsent,
   SUBMISSION_UNKNOWN_CODE,
-  submissionRetryAfter,
   throttledResponse,
   validateDatabase,
   validateFasta,
@@ -133,35 +133,8 @@ export async function handleSubmit(request, env, { now = Date.now(), principal =
     return jsonResponse({ rid: existing.rid, status: existing.status, resumed: true }, 200, request);
   }
 
-  // Global throttle for real CMD=Put submissions only. It runs BEFORE consent
-  // resolution/claim so a rejected request never burns single-use consent.
-  // Mock mode is distinguishable server-side and does not contact NCBI.
-  // LIMITATION: this is a best-effort, non-atomic check over blast_requests;
-  // no migration or counter column was added. Concurrent or unsuccessful
-  // submissions can slip through, and with more than HISTORY_LIMIT submissions
-  // in the window the oldest visible row makes Retry-After conservative.
-  if (!mock) {
-    const numericWindow = Number(env?.NCBI_SUBMIT_WINDOW_MS);
-    const numericLimit = Number(env?.NCBI_SUBMIT_LIMIT);
-    const windowMs = Number.isFinite(numericWindow) && numericWindow > 0 ? numericWindow : NCBI_SUBMIT_WINDOW_MS;
-    const limit = Number.isInteger(numericLimit) && numericLimit > 0 ? numericLimit : NCBI_SUBMIT_LIMIT;
-    let recentRows;
-    try {
-      recentRows = await listRecent(db);
-    } catch {
-      return errorResponse("BLAST database is unavailable.", 503, request);
-    }
-    const count = recentRealSubmissionCount(recentRows, { now, windowMs });
-    if (count >= limit) {
-      const retryAfter = submissionRetryAfter(recentRows, { now, windowMs, limit });
-      return throttledResponse(request, retryAfter, { limit, windowMs });
-    }
-  }
-
-  // Fail-closed consent gate: applies in mock mode too. A direct POST without a
-  // valid, matching, unexpired and unused token never reaches this point's NCBI
-  // call (and never stores a BLAST request). `resolve` supplies typed rejection
-  // codes; the atomic claim below is the authority that prevents double egress.
+  // Fail-closed consent preflight applies in mock and real mode. Resolve first
+  // so malformed/expired/mismatched tokens cannot consume the global NCBI slot.
   const consent = await resolveBlastConsent(db, payload.consent_token, {
     inputHash,
     database: payload.database,
@@ -171,10 +144,41 @@ export async function handleSubmit(request, env, { now = Date.now(), principal =
   });
   if (!consent.valid) return consentErrorResponse(consent.code, request);
 
+  // NCBI's BLAST URL API requires no more than one server contact every ten
+  // seconds. Reserve one global D1 slot atomically, after consent preflight but
+  // before the token claim. A throttled request leaves its one-use consent
+  // untouched; concurrent Workers cannot both reserve the same interval.
+  let submitReservationId = null;
+  let submitWindowMs = NCBI_SUBMIT_WINDOW_MS;
+  if (!mock) {
+    try {
+      const configuredWindow = Number(env?.NCBI_SUBMIT_WINDOW_MS);
+      submitWindowMs = Number.isFinite(configuredWindow)
+        ? Math.max(NCBI_SUBMIT_WINDOW_MS, Math.floor(configuredWindow))
+        : NCBI_SUBMIT_WINDOW_MS;
+      submitReservationId = makeSubmitReservationId();
+      const reservation = await reserveBlastSubmitSlot(db, {
+        reservationId: submitReservationId,
+        now,
+        windowMs: submitWindowMs
+      });
+      if (!reservation.reserved) {
+        return throttledResponse(request, reservation.retryAfterSeconds, {
+          limit: NCBI_SUBMIT_LIMIT,
+          windowMs: submitWindowMs
+        });
+      }
+    } catch (error) {
+      if (error instanceof BlastCryptoUnavailableError) return cryptoUnavailableResponse(request);
+      return errorResponse("The NCBI submission throttle is unavailable. No request was sent.", 503, request);
+    }
+  }
+
   // Claim (burn) the token BEFORE any external call. The single UPDATE enforces
   // expiry, grant, hash, database, program and unused state atomically; exactly
-  // one caller can claim a token. A concurrent loser gets consent_used, and a
-  // failed NCBI submission leaves the token burned rather than reusable.
+  // one caller can claim one token. If another request won the same token race,
+  // release only this request's not-yet-used rate slot. Once consent is claimed,
+  // the rate slot is never released, including timeout/ambiguous provider outcomes.
   try {
     const claimed = await consumeBlastConsent(db, {
       token: payload.consent_token,
@@ -184,9 +188,17 @@ export async function handleSubmit(request, env, { now = Date.now(), principal =
       owner,
       now
     });
-    if (!claimed) return consentErrorResponse("consent_used", request);
+    if (!claimed) {
+      if (submitReservationId) {
+        try { await releaseBlastSubmitSlot(db, submitReservationId); } catch { /* fail closed */ }
+      }
+      return consentErrorResponse("consent_used", request);
+    }
   } catch {
-    return errorResponse("Could not claim consent for this submission.", 500, request);
+    // A D1 write can be ambiguous: the atomic claim may have committed even
+    // when its response failed. Keep the slot reserved for the full interval;
+    // releasing it here could allow a second NCBI contact inside ten seconds.
+    return errorResponse("Could not confirm the consent claim. The NCBI submission slot remains reserved briefly; no automatic retry was made.", 500, request);
   }
 
   const createdAt = new Date(now).toISOString();
@@ -214,6 +226,11 @@ export async function handleSubmit(request, env, { now = Date.now(), principal =
       timestamp: createdAt
     });
   } catch (error) {
+    // No NCBI fetch has started yet, so releasing this caller's reservation
+    // cannot permit an extra server contact inside the usage window.
+    if (submitReservationId) {
+      try { await releaseBlastSubmitSlot(db, submitReservationId); } catch { /* fail closed */ }
+    }
     if (error instanceof BlastCryptoUnavailableError) return cryptoUnavailableResponse(request);
     return errorResponse("Could not record BLAST egress audit.", 500, request);
   }

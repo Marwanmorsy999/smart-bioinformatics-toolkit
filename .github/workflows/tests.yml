@@ -119,6 +119,9 @@ jobs:
       - name: Install locked dependencies
         working-directory: web-platform
         run: npm ci
+      - name: Apply additive migrations to staging D1 only
+        working-directory: web-platform
+        run: npx wrangler@4.170.0 d1 migrations apply smart-bioinformatics-toolkit-staging --remote --env staging
       - name: Deploy existing staging Worker (never production)
         working-directory: web-platform
         run: npx wrangler@4.170.0 deploy --env staging --keep-vars --message "GitHub $GITHUB_SHA"

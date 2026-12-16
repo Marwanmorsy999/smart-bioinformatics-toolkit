@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handleSubmit, onRequest } from "../functions/api/blast/submit.js";
-import { hashInput } from "../functions/api/blast/_lib.js";
+import { hashInput, SQL as BLAST_SQL } from "../functions/api/blast/_lib.js";
 import { createFakeD1, makePostRequest, mockEnv, VALID_PAYLOAD, withConsent } from "./helpers/fake-d1.mjs";
 import { humanHeaders, humanSession } from "./helpers/human-session.js";
 
@@ -266,6 +266,193 @@ test("two simultaneous submissions with one token: only one is authorized", asyn
   assert.equal(state.rows.length, 1, "one consent authorizes exactly one submit");
   assert.equal(state.consents[0].used_at, new Date(SUBMIT_AT).toISOString());
   assert.equal(state.auditEvents.length, 1, "only one egress was audited");
+});
+
+test("real NCBI submissions are atomically spaced at least ten seconds apart", async () => {
+  const { db, state } = createFakeD1();
+  const env = { BLAST_DB: db, NCBI_TOOL: "tests", NCBI_EMAIL: "tests@example.invalid" };
+  const first = await withConsent(VALID_PAYLOAD, db, { now: SUBMIT_AT });
+  const second = await withConsent({
+    ...VALID_PAYLOAD,
+    fasta: ">different\nACGTACGTAA\n"
+  }, db, { now: SUBMIT_AT });
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    const rid = fetchCalls === 1 ? "ABC123XYZ" : "DEF456UVW";
+    return new Response(`RID = ${rid}\nRTOE = 1\n`, {
+      status: 200,
+      headers: { "Content-Type": "text/plain" }
+    });
+  };
+  try {
+    const firstResponse = await handleSubmit(makePostRequest(first), env, { now: SUBMIT_AT });
+    assert.equal(firstResponse.status, 200);
+    assert.equal((await firstResponse.json()).rid, "ABC123XYZ");
+
+    const throttled = await handleSubmit(makePostRequest(second), env, { now: SUBMIT_AT + 1 });
+    assert.equal(throttled.status, 429);
+    const throttleBody = await throttled.json();
+    assert.equal(throttleBody.code, "ncbi_submit_throttled");
+    assert.equal(throttleBody.limit, 1);
+    assert.equal(throttleBody.window_seconds, 10);
+    assert.equal(throttleBody.retry_after_seconds, 10);
+    assert.equal(throttled.headers.get("Retry-After"), "10");
+    assert.equal(fetchCalls, 1, "the rejected request never contacts NCBI");
+    assert.equal(state.consents.find((row) => row.token === second.consent_token).used_at, null,
+      "rate limiting does not consume explicit consent");
+
+    const acceptedAfterWindow = await handleSubmit(makePostRequest(second), env, { now: SUBMIT_AT + 10000 });
+    assert.equal(acceptedAfterWindow.status, 200);
+    assert.equal((await acceptedAfterWindow.json()).rid, "DEF456UVW");
+    assert.equal(fetchCalls, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("invalid consent does not reserve the global NCBI submission slot", async () => {
+  const { db, state } = createFakeD1();
+  const env = { BLAST_DB: db, NCBI_TOOL: "tests", NCBI_EMAIL: "tests@example.invalid" };
+  const missing = await handleSubmit(makePostRequest(VALID_PAYLOAD), env, { now: SUBMIT_AT });
+  assert.equal(missing.status, 403);
+  assert.equal((await missing.json()).code, "consent_missing");
+  assert.equal(state.throttle.next_allowed_at, 0);
+  assert.equal(state.throttle.reservation_id, null);
+});
+
+test("a lost consent claim releases only its own uncommitted throttle reservation", async () => {
+  const { db, state } = createFakeD1();
+  const env = { BLAST_DB: db, NCBI_TOOL: "tests", NCBI_EMAIL: "tests@example.invalid" };
+  const granted = await withConsent(VALID_PAYLOAD, db, { now: SUBMIT_AT });
+  const originalPrepare = db.prepare.bind(db);
+  db.prepare = (sql) => {
+    const statement = originalPrepare(sql);
+    if (sql === BLAST_SQL.reserveSubmitSlot) {
+      const originalAll = statement.all.bind(statement);
+      statement.all = async () => {
+        const result = await originalAll();
+        // Simulate another in-flight request consuming this token after
+        // resolveBlastConsent but before this request's atomic claim.
+        state.consents.find((row) => row.token === granted.consent_token).used_at =
+          new Date(SUBMIT_AT).toISOString();
+        return result;
+      };
+    }
+    return statement;
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = () => { throw new Error("NCBI must not be contacted when consent claim loses"); };
+  try {
+    const response = await handleSubmit(makePostRequest(granted), env, { now: SUBMIT_AT });
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, "consent_used");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.equal(state.throttle.next_allowed_at, 0,
+    "a failed consent claim releases the caller's still-uncommitted slot");
+  assert.equal(state.throttle.reservation_id, null);
+  assert.equal(state.auditEvents.length, 0);
+  assert.equal(state.rows.length, 0);
+});
+
+test("an ambiguous D1 consent-claim failure retains the rate slot", async () => {
+  const { db, state } = createFakeD1();
+  const env = { BLAST_DB: db, NCBI_TOOL: "tests", NCBI_EMAIL: "tests@example.invalid" };
+  const granted = await withConsent(VALID_PAYLOAD, db, { now: SUBMIT_AT });
+  const originalPrepare = db.prepare.bind(db);
+  db.prepare = (sql) => {
+    const statement = originalPrepare(sql);
+    if (sql === BLAST_SQL.claimConsent) {
+      statement.run = async () => {
+        // Simulate D1 committing the single-use claim but losing its response.
+        state.consents.find((row) => row.token === granted.consent_token).used_at =
+          new Date(SUBMIT_AT).toISOString();
+        throw new Error("simulated lost D1 response after commit");
+      };
+    }
+    return statement;
+  };
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = () => { throw new Error("NCBI must not be contacted after an ambiguous consent claim"); };
+  try {
+    const response = await handleSubmit(makePostRequest(granted), env, { now: SUBMIT_AT });
+    assert.equal(response.status, 500);
+    assert.match((await response.json()).error, /slot remains reserved/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.equal(state.consents[0].used_at, new Date(SUBMIT_AT).toISOString());
+  assert.equal(state.throttle.next_allowed_at, SUBMIT_AT + 10000,
+    "the slot is retained when the claim outcome is ambiguous");
+  assert.match(state.throttle.reservation_id, /^blast_slot_[0-9a-f]{32}$/);
+  assert.equal(state.auditEvents.length, 0);
+  assert.equal(state.rows.length, 0);
+});
+
+test("an audit failure releases a reserved slot before any NCBI contact", async () => {
+  const { db, state } = createFakeD1();
+  const env = { BLAST_DB: db, NCBI_TOOL: "tests", NCBI_EMAIL: "tests@example.invalid" };
+  const granted = await withConsent(VALID_PAYLOAD, db, { now: SUBMIT_AT });
+  const originalPrepare = db.prepare.bind(db);
+  db.prepare = (sql) => {
+    const statement = originalPrepare(sql);
+    if (sql === BLAST_SQL.insertBlastAudit) {
+      statement.run = async () => { throw new Error("simulated audit store failure"); };
+    }
+    return statement;
+  };
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = () => { throw new Error("NCBI must not be contacted when the audit write fails"); };
+  try {
+    const response = await handleSubmit(makePostRequest(granted), env, { now: SUBMIT_AT });
+    assert.equal(response.status, 500);
+    assert.match((await response.json()).error, /could not record BLAST egress audit/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.equal(state.consents[0].used_at, new Date(SUBMIT_AT).toISOString());
+  assert.equal(state.throttle.next_allowed_at, 0);
+  assert.equal(state.throttle.reservation_id, null);
+  assert.equal(state.auditEvents.length, 0);
+  assert.equal(state.rows.length, 0);
+});
+
+test("concurrent distinct consents cannot reserve the same NCBI submission interval", async () => {
+  const { db, state } = createFakeD1();
+  const env = { BLAST_DB: db, NCBI_TOOL: "tests", NCBI_EMAIL: "tests@example.invalid" };
+  const first = await withConsent(VALID_PAYLOAD, db, { now: SUBMIT_AT });
+  const second = await withConsent({
+    ...VALID_PAYLOAD,
+    fasta: ">another\nACGTACGTCC\n"
+  }, db, { now: SUBMIT_AT });
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    return new Response(`RID = ABC123XYZ\nRTOE = 1\n`, { status: 200 });
+  };
+  try {
+    const responses = await Promise.all([
+      handleSubmit(makePostRequest(first), env, { now: SUBMIT_AT }),
+      handleSubmit(makePostRequest(second), env, { now: SUBMIT_AT })
+    ]);
+    assert.deepEqual(responses.map((response) => response.status).sort(), [200, 429]);
+    const limited = responses.find((response) => response.status === 429);
+    assert.equal((await limited.json()).code, "ncbi_submit_throttled");
+    assert.equal(fetchCalls, 1, "only the atomic slot winner contacts NCBI");
+    assert.equal(state.consents.filter((row) => row.used_at !== null).length, 1);
+    assert.equal(state.auditEvents.length, 1);
+    assert.equal(state.rows.length, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("a failed NCBI submission still burns the token", async () => {
