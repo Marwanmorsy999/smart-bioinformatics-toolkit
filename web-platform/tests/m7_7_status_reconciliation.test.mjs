@@ -16,6 +16,7 @@ import {
   parseQBlastStatus,
   parseRtoe,
   reconcileStatusEvidence,
+  SQL as BLAST_SQL,
   validateDatabase
 } from "../functions/api/blast/_lib.js";
 import { handleSubmit } from "../functions/api/blast/submit.js";
@@ -257,6 +258,32 @@ test("all real NCBI CMD=Get checks share one global ten-second slot while per-RI
   assert.equal(sameRidTooSoon.status, 429);
   assert.match((await sameRidTooSoon.json()).error, /one minute/i);
   assert.equal(fetchCalls, 2, "the existing per-RID one-minute limit is preserved");
+});
+
+test("status poll timestamp is persisted before provider egress and storage failure releases the reserved global slot", async () => {
+  const rid = "PREWRITE000001";
+  const { db, state } = createFakeD1([realRow({ rid, status: "queued", last_checked_at: null })]);
+  const originalPrepare = db.prepare.bind(db);
+  db.prepare = (sql) => {
+    const statement = originalPrepare(sql);
+    if (sql === BLAST_SQL.updateStatus) {
+      statement.run = async () => { throw new Error("simulated pre-egress D1 failure"); };
+    }
+    return statement;
+  };
+  let fetchCalls = 0;
+  const response = await handleStatus(rid, makeGetRequest(`/api/blast/status/${rid}`), realEnv(db), {
+    now: T0,
+    fetchImpl: async () => {
+      fetchCalls += 1;
+      return resp(QB("RUNNING"));
+    }
+  });
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /no request was sent/i);
+  assert.equal(fetchCalls, 0, "provider is not contacted when the per-RID gate cannot be committed");
+  assert.equal(state.throttle.next_allowed_at, 0, "the pre-egress failure releases this request's global slot");
+  assert.equal(state.throttle.reservation_id, null);
 });
 
 test("CMD=Put and CMD=Get consume the same global NCBI contact slot", async () => {
