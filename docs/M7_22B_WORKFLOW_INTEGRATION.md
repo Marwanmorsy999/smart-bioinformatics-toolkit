@@ -58,10 +58,14 @@ expected_result,next_action,api_hints:[...]}`. `state` is one of `complete`, `re
 `needs_input`, `requires_approval`, `unavailable`, `verify_with_studio`. Every `uses`
 and `api_hints` value is an existing `worker.js` route; none is invented by this module.
 
-The builder bounds output to the first 200 owned projects, datasets and runs. A valid
-`?project=` is resolved directly by id and is not subject to that window; a valid
-`?run` or `?dataset` beyond the first 200 entries of the selected project has no
-matching DTO entry, so the result link falls back to the labelled public demo run.
+The builder bounds output to 200 owned projects, datasets and runs. A valid
+`?project=` is resolved directly by id and is not subject to that window. If a
+requested `?dataset=` or `?run=` belongs to the selected owner/project but falls
+beyond the default 200-row window, that one selected record replaces the last
+unrequested slot in the bounded DTO. This preserves the researcher's explicit
+selection without expanding the response or treating the hint as authorization.
+Unknown or foreign IDs are not echoed; the result link retains the labelled public
+demo fallback when no owned run matches.
 
 `ai` is derived from the real `onOrchestrationStatus` result (with empty `deps`, so
 no test double is injected). While the provider is disabled, no provider is contacted;
