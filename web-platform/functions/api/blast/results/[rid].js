@@ -161,7 +161,7 @@ async function cachedResultResponse(request, rid, raw, { structured = false, moc
 // Structured JSON2 retrieval. This is the only CMD=Get contact for the request.
 // If NCBI returns a QBlastInfo status page instead of JSON2, classify that body
 // here and do not make an immediate second provider request.
-async function structuredHitsResponse(request, rid, env, { now, fetchImpl, statusEvidence, db }) {
+async function structuredHitsResponse(request, rid, env, { now, fetchImpl, statusEvidence, db, allowQueued = false }) {
   const resultsUrl = `${BLAST_API_URL}?${buildResultsParams(rid, env, { format: "json2" }).toString()}`;
   const upstream = await fetchUpstreamJson2(resultsUrl, { fetchImpl });
   if (!upstream.ok) {
@@ -201,8 +201,11 @@ async function structuredHitsResponse(request, rid, env, { now, fetchImpl, statu
       statusEvidence);
   }
   const retrievedAt = new Date(now).toISOString();
+  const resultEvidence = allowQueued
+    ? { rid, state: "complete", source: "validated_json2_result_document", checked_at: retrievedAt }
+    : statusEvidence;
   if (result.no_hits && !result.hits.length) {
-    return noHitsResponse(request, rid, statusEvidence, retrievedAt, {
+    return noHitsResponse(request, rid, resultEvidence, retrievedAt, {
       cachedProof: { sha256: await hashInput(raw), warnings: result.warnings }
     });
   }
@@ -228,7 +231,7 @@ async function structuredHitsResponse(request, rid, env, { now, fetchImpl, statu
     status: "complete", state: "complete", outcome: "hits", terminal: true,
     result, tsv, table: null, mock: false, cached: false,
     message: "Real structured JSON2 BLAST report retrieved from NCBI. Independent interpretation is required.",
-    evidence: statusEvidence, provenance
+    evidence: resultEvidence, provenance
   }, 200, request);
 }
 
@@ -340,7 +343,7 @@ export async function onRequest(context) {
   return handleResults(rid, request, env);
 }
 
-export async function handleResults(rid, request, env, { now = Date.now(), fetchImpl } = {}) {
+export async function handleResults(rid, request, env, { now = Date.now(), fetchImpl, allowQueued = false } = {}) {
   const safeRid = typeof rid === "string" ? rid.trim() : "";
   if (!isValidRid(safeRid)) return errorResponse("Invalid request ID.", 400, request);
 
@@ -354,7 +357,8 @@ export async function handleResults(rid, request, env, { now = Date.now(), fetch
     return errorResponse("BLAST database is unavailable.", 503, request);
   }
   if (!row) return errorResponse(`Unknown request ID: ${safeRid}.`, 404, request);
-  if (row.status !== "complete") {
+  const queuedInternalRetrieval = allowQueued === true && row.status === "queued";
+  if (row.status !== "complete" && !queuedInternalRetrieval) {
     return errorResponse(`Results are not ready. Current status: ${row.status}.`, 409, request);
   }
 
@@ -407,11 +411,13 @@ export async function handleResults(rid, request, env, { now = Date.now(), fetch
   // The stored complete state was produced only by the canonical status
   // parser. This result request is the one and only CMD=Get contact for this
   // HTTP request; if NCBI returns a status page it is classified directly below.
-  const statusEvidence = {
-    rid: safeRid, state: "complete",
-    source: "persisted_canonical_status_check",
-    checked_at: row.last_checked_at ?? null
-  };
+  const statusEvidence = queuedInternalRetrieval
+    ? { rid: safeRid, state: "queued", source: "trusted_single_request_result_retrieval" }
+    : {
+        rid: safeRid, state: "complete",
+        source: "persisted_canonical_status_check",
+        checked_at: row.last_checked_at ?? null
+      };
   let reservation;
   try {
     const reservationId = makeSubmitReservationId();
@@ -425,7 +431,7 @@ export async function handleResults(rid, request, env, { now = Date.now(), fetch
   }
 
   if (options.structured) {
-    return structuredHitsResponse(request, safeRid, env, { now, fetchImpl, statusEvidence, db });
+    return structuredHitsResponse(request, safeRid, env, { now, fetchImpl, statusEvidence, db, allowQueued: queuedInternalRetrieval });
   }
 
   const resultsUrl = `${BLAST_API_URL}?${buildResultsParams(safeRid, env).toString()}`;
