@@ -210,13 +210,12 @@ export function makeSubmitReservationId() {
 }
 
 /**
- * Atomically reserve the single global NCBI CMD=Put slot.
+ * Atomically reserve the single global NCBI contact slot for CMD=Put and
+ * CMD=Get. Every possible provider request consumes this same ten-second slot.
  *
- * The one-row D1 table serializes concurrent Workers: only one UPDATE can
- * advance next_allowed_at for a given ten-second interval. The slot is
- * reserved only after a matching consent token has been resolved, but before
- * the token is consumed. A failed atomic consent claim releases only this
- * caller's reservation. Once consent is consumed, the slot is never released,
+ * For CMD=Put, reserve after consent preflight but before the atomic single-use
+ * claim. A definite losing claim may release only its own reservation. Once a
+ * provider request may have started, the reservation is never released,
  * including timeout/ambiguous provider outcomes.
  */
 export async function reserveBlastSubmitSlot(db, {
@@ -252,6 +251,18 @@ export async function releaseBlastSubmitSlot(db, reservationId) {
   if (!db || typeof reservationId !== "string" || !reservationId) return false;
   const result = await db.prepare(SQL.releaseSubmitSlot).bind(reservationId).run();
   return Number(result.meta?.changes ?? 0) === 1;
+}
+
+export function ncbiContactThrottledResponse(request, retryAfterSeconds, { command = "Get" } = {}) {
+  const retryAfter = Math.max(1, Math.floor(Number(retryAfterSeconds) || 1));
+  return jsonResponse({
+    error: "The global NCBI contact limit is active. No provider request was sent.",
+    code: "ncbi_contact_throttled",
+    command,
+    limit: 1,
+    window_seconds: NCBI_SUBMIT_WINDOW_MS / 1000,
+    retry_after_seconds: retryAfter
+  }, 429, request, { "Retry-After": String(retryAfter) });
 }
 
 export function cryptoUnavailableResponse(request = null) {
@@ -470,35 +481,29 @@ export function buildResultsParams(rid, env, { format } = {}) {
   return withIdentification(params, env);
 }
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// GET-only NCBI calls. Retries 429/5xx and network failures with backoff.
-// The URL is never logged: a CMD=Put URL contains the user's FASTA.
-export async function ncbiFetchText(url, { fetchImpl, delays = [0, 250, 500] } = {}) {
+// A submission has already reserved the shared global contact slot before
+// this helper is called. It therefore makes exactly one HTTP attempt: retrying
+// here (even after 250 ms) would violate NCBI's ten-second server-contact rule.
+// The URL is never logged because a CMD=Put URL contains the user's FASTA.
+export async function ncbiFetchText(url, { fetchImpl } = {}) {
   const doFetch = fetchImpl || globalThis.fetch;
   if (typeof doFetch !== "function") throw new Error("No fetch implementation is available.");
-  let lastError = null;
-  for (let attempt = 0; attempt < delays.length; attempt += 1) {
-    if (delays[attempt] > 0) await sleep(delays[attempt]);
-    let response;
-    try {
-      response = await doFetch(url, { method: "GET", headers: { "User-Agent": "smart-bioinformatics-toolkit" } });
-    } catch (error) {
-      lastError = error;
-      continue;
-    }
-    if (response.status === 429 || response.status >= 500) {
-      lastError = new Error(`NCBI returned HTTP ${response.status}`);
-      continue;
-    }
-    if (!response.ok) {
-      const error = new Error(`NCBI returned HTTP ${response.status}`);
-      error.status = response.status;
-      throw error;
-    }
-    return await response.text();
+  let response;
+  try {
+    response = await doFetch(url, { method: "GET", headers: { "User-Agent": "smart-bioinformatics-toolkit" } });
+  } catch {
+    throw new Error("NCBI request failed due to a network error.");
   }
-  throw lastError || new Error("NCBI request failed.");
+  if (!response.ok) {
+    const error = new Error(`NCBI returned HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
+  try {
+    return await response.text();
+  } catch {
+    throw new Error("NCBI response could not be read.");
+  }
 }
 
 // ------------------------------------------------------------- CMD=Put parsing
@@ -1410,7 +1415,9 @@ export async function fetchUpstreamJson2(url, { fetchImpl, timeoutMs = NCBI_FETC
     } catch {
       return { ok: false, httpStatus, contentType, body: "", errorCode: "network_error" };
     }
-    const body = extractBlastOutput2Json(bytes);
+    const decoded = new TextDecoder().decode(bytes);
+    const body = extractBlastOutput2Json(bytes)
+      || (/QBlastInfoBegin/i.test(decoded) ? decoded : "");
     return { ok: true, httpStatus, contentType, body, errorCode: null };
   } catch (error) {
     const message = String(error?.message ?? "");
