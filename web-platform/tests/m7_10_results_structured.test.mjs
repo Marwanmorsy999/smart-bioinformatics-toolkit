@@ -117,7 +117,7 @@ test("FIXTURE: a QBlastInfo status returned by results is persisted without a se
   assert.equal(waitingState.rows[0].last_checked_at, new Date(T0).toISOString());
   assert.deepEqual(waitingFetch.calls, ["results-json2"]);
 
-  const noHitsDb = createFakeD1([realRow()]).db;
+  const { db: noHitsDb, state: noHitsState } = createFakeD1([realRow()]);
   const noHitsFetch = stubProvider({ json2Body: JSON2_NO_HITS_FIXTURE_TEXT });
   const noHits = await handleResults(RID, request(), envFor(noHitsDb), { now: T0, fetchImpl: noHitsFetch.impl });
   assert.equal(noHits.status, 200);
