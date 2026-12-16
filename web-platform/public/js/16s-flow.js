@@ -836,9 +836,26 @@ async function fetchResults({ cached = false } = {}) {
   if (!state.rid) return false;
   try {
     const suffix = `?format=json&structured=1${cached ? "&cached=1" : ""}`;
-    const response = await fetch(`${RESULT_ENDPOINT}${encodeURIComponent(state.rid)}${suffix}`, {
+    const resultUrl = `${RESULT_ENDPOINT}${encodeURIComponent(state.rid)}${suffix}`;
+    const requestResult = () => fetch(resultUrl, {
       method: "GET", headers: { Accept: "application/json" }, credentials: "same-origin"
     });
+    let response = await requestResult();
+
+    // A typed global-contact 429 is returned before NCBI is contacted. Wait
+    // for the server's Retry-After, then retry this read once. Do not retry
+    // network errors, provider failures, submissions or ambiguous outcomes.
+    if (!response.ok && response.status === 429) {
+      const throttled = await response.clone().json().catch(() => null);
+      const retryAfter = Number(response.headers.get("Retry-After"));
+      if (throttled?.code === "ncbi_contact_throttled"
+        && Number.isInteger(retryAfter) && retryAfter >= 1 && retryAfter <= 60) {
+        setError(`NCBI is pacing requests. No provider contact was made for this read; retrying once in ${retryAfter} seconds.`);
+        await new Promise((resolve) => window.setTimeout(resolve, retryAfter * 1000));
+        response = await requestResult();
+      }
+    }
+
     let envelope;
     if (!response.ok) {
       // Typed errors carry honest messages and safe provider evidence. Never
@@ -854,7 +871,9 @@ async function fetchResults({ cached = false } = {}) {
         ? typed.evidence.provider_error : null;
       const baseMessage = typeof typed?.message === "string" && typed.message.trim()
         ? typed.message
-        : `Results request failed (HTTP ${response.status}). No result table was fabricated.`;
+        : typeof typed?.error === "string" && typed.error.trim()
+          ? typed.error
+          : `Results request failed (HTTP ${response.status}). No result table was fabricated.`;
       envelope = {
         outcome: ["no_hits", "provider_failure", "unavailable"].includes(typed?.outcome)
           ? typed.outcome : "unavailable",
