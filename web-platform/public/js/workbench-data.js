@@ -40,6 +40,7 @@ export const PLAN_ID_PATTERN = /^plan_[A-Za-z0-9_-]+$/;
 // The Results Studio accepts only this exact reference form. A workspace
 // `run_...` id is deliberately NOT a studio reference.
 export const STUDIO_RUN_ID_PATTERN = /^job_[0-9a-f]{16}$/;
+export const WORKSPACE_RUN_ID_PATTERN = /^run_(?:[0-9a-f]{16}|local_[A-Za-z0-9_-]+)$/;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 
 export function emptyLocalState() {
@@ -345,7 +346,13 @@ export function isStudioRunId(value) {
   return STUDIO_RUN_ID_PATTERN.test(String(value ?? ""));
 }
 
-/** Human-readable summary of a stage for the strip; never upgrades status. */
+export function isWorkspaceRunId(value) {
+  return WORKSPACE_RUN_ID_PATTERN.test(String(value ?? ""));
+}
+
+/**
+ * Human-readable summary of a stage for the strip; never upgrades status.
+ */
 export function stageSummary(stages) {
   return (Array.isArray(stages) ? stages : [])
     .map((stage) => `${stage.label}: ${stage.status}`).join(" · ");
@@ -693,8 +700,23 @@ export function workflowResultsTarget(dto) {
   const demoId = boundText(dto?.results?.public_demo_run_id, 80);
   const ownedIds = (Array.isArray(dto?.runs) ? dto.runs : [])
     .map((run) => boundText(run?.id, 80)).filter(Boolean);
-  if (ownedIds.length > 0 && runId === demoId && !ownedIds.includes(runId)) return null;
+  if (runId === demoId) {
+    if (ownedIds.length > 0) return null;
+  } else if (!ownedIds.includes(runId)) {
+    return null;
+  }
   return url;
+}
+
+/** A project-level run_ record is opened in Workbench, never in Results Studio. */
+export function workflowWorkspaceRunId(dto) {
+  const id = boundText(dto?.results?.workspace_run_id, 80);
+  if (!WORKSPACE_RUN_ID_PATTERN.test(id)) return null;
+  const owned = (Array.isArray(dto?.runs) ? dto.runs : [])
+    .some((run) => boundText(run?.id, 80) === id);
+  if (!owned) return null;
+  const expected = `/api/workspace/runs/${encodeURIComponent(id)}`;
+  return dto?.results?.workspace_run_url === expected ? id : null;
 }
 
 /** Optional context hints are never authorization; malformed hints are dropped. */
