@@ -379,6 +379,36 @@ try {
     eq("S03.draft_is_draft", afterDraft.body?.runs?.find((r) => r.id === runId)?.state, "draft");
     ok("S03.no_sha256_in_dto", !response.text.includes(datasetDigest), "SHA-256 not present in workflow DTO");
     ok("S03.no_storage_ref_in_dto", !/r2:\/\/|storage_ref|fasta_text|ACGT/.test(response.text), "no storage reference or sequence bytes");
+
+    // A workspace run_ record is not a legacy AI job_/Studio result. Verify
+    // that the journey links to its owner-gated workspace detail and that the
+    // Workbench recovery control reads that record instead of calling /ai/runs.
+    const selectedJourney = await api(pageA, "GET", `/api/workflow?project=${projectId}&run=${runId}`);
+    eq("S03.selected_run_workflow_status", selectedJourney.status, 200);
+    eq("S03.workspace_run_target", selectedJourney.body?.results?.workspace_run_id, runId);
+    eq("S03.workspace_run_studio_url", selectedJourney.body?.results?.studio_url, null);
+    eq("S03.workspace_run_url", selectedJourney.body?.results?.workspace_run_url, `/api/workspace/runs/${runId}`);
+    eq("S03.workspace_run_results_step", selectedJourney.body?.steps?.find((step) => step.id === "results")?.state, "ready");
+
+    await pageA.goto(`${BASE}/workbench.html?project=${encodeURIComponent(projectId)}&run=${encodeURIComponent(runId)}&view=overview`);
+    await pageA.waitForFunction(() => {
+      const button = [...document.querySelectorAll("#wb-journey-results-links button")]
+        .find((entry) => entry.textContent.includes("Inspect project run detail"));
+      return Boolean(button);
+    }, null, { timeout: 30000 });
+    await pageA.click("#wb-journey-results-links button");
+    await pageA.waitForSelector("#wb-run-detail:not([hidden])");
+    eq("S03.workspace_detail_link", await pageA.locator("#wb-recovery-link").getAttribute("href"),
+      `/api/workspace/runs/${runId}`);
+    ok("S03.workspace_detail_label",
+      (await pageA.locator("#wb-recovery-link").innerText()).includes("Workspace run record"));
+    eq("S03.workspace_load_label", await pageA.locator("#wb-recovery-load").innerText(), "Load workspace run detail");
+    await pageA.click("#wb-recovery-load");
+    await pageA.waitForFunction(() => document.getElementById("wb-recovery-output").textContent.includes('"state": "draft"'));
+    ok("S03.workspace_detail_loaded",
+      /HTTP 200/.test(await pageA.locator("#wb-recovery-output").innerText()),
+      (await pageA.locator("#wb-recovery-output").innerText()).slice(0, 160));
+
     await reportPage(contextA, "04-dataset-dto", "M7.22C dataset validation state (real workflow DTO)",
       { validation_state: dataset?.validation_state, availability: dataset?.availability,
         storage_policy: dataset?.storage_policy, size_bytes: dataset?.size_bytes,
