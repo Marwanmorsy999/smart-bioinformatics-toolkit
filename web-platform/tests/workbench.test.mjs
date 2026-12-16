@@ -219,6 +219,10 @@ test("controller honours the textContent and token-safety contract", () => {
   assert.equal(/href\s*=\s*`[^`]*\$\{state\.token\}/.test(controller), false);
   assert.equal(/fetch\(`[^`]*\$\{state\.token\}/.test(controller), false);
   assert.match(controller, /AUTH_UNCONFIGURED_MESSAGE/);
+  assert.match(controller, /D\.isWorkspaceRunId\(id\)/);
+  assert.match(controller, /api\/workspace\/runs/);
+  assert.match(controller, /api\/ai\/runs/);
+  assert.doesNotMatch(controller, /may reject a reference that is not a job_/);
 });
 
 test("orchestration generated text renders only for a genuine generated object", () => {
