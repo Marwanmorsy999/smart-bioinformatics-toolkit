@@ -39,6 +39,13 @@ function createD1() {
       rid TEXT PRIMARY KEY, status TEXT NOT NULL, created_at TEXT NOT NULL,
       last_checked_at TEXT, input_hash TEXT NOT NULL, result_tsv TEXT, owner TEXT
     );
+    CREATE TABLE blast_submit_throttle (
+      singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
+      next_allowed_at INTEGER NOT NULL DEFAULT 0,
+      reservation_id TEXT
+    );
+    INSERT INTO blast_submit_throttle(singleton_id, next_allowed_at, reservation_id)
+      VALUES (1, 0, NULL);
     CREATE TABLE projects (public_id TEXT UNIQUE, owner TEXT, name TEXT, created_at TEXT);
     CREATE TABLE datasets (
       public_id TEXT UNIQUE, project_id TEXT, owner TEXT, filename TEXT NOT NULL,
