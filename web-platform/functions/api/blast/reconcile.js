@@ -12,7 +12,6 @@ import {
   hashInput,
   isMock
 } from "./_lib.js";
-import { handleStatus } from "./status/[rid].js";
 import { handleResults } from "./results/[rid].js";
 import { isJson2Report, parseBlastJson2, toDerivedTabular } from "./json2.js";
 
@@ -809,23 +808,22 @@ export async function reconcileExistingBlastResult(env, {
   const claimed = await claimInsert(db, target, nowIso);
   check((claimed?.meta?.changes ?? claimed?.changes ?? 0) === 1, "atomic_one_time_claim");
 
-  const statusRequest = requestFor(`/api/blast/status/${rid}`);
-  const statusResponse = await handleStatus(rid, statusRequest, env, { now: numericNow, fetchImpl });
-  check(statusResponse.ok, "handle_status_http");
-  const statusBody = await statusResponse.json();
-  check(statusBody.status === "complete" && statusBody.state === "complete", "canonical_complete");
-  check(statusBody.mock === false, "handle_status_not_mock");
-  check(statusBody.evidence?.qblast_status === "READY", "canonical_qblast_ready");
-  check(statusBody.evidence?.no_hits !== true && statusBody.evidence?.there_are_hits !== "no", "canonical_not_no_hits");
-  check(statusBody.evidence?.there_are_hits !== "no", "canonical_there_are_hits_not_no");
-
-  const afterStatus = await blastRequest(db, rid);
-  check(afterStatus?.status === "complete", "stored_status_complete");
-
+  // Retrieve the already-submitted RID with one canonical CMD=Get JSON2
+  // request. The result document itself is parsed and validated; this private
+  // one-time recovery must not issue a separate status request immediately
+  // before the result request because NCBI globally paces all contacts.
   const resultsRequest = requestFor(`/api/blast/results/${rid}`, "?format=json&structured=1");
-  const resultsResponse = await handleResults(rid, resultsRequest, env, { now: numericNow, fetchImpl });
+  const resultsResponse = await handleResults(rid, resultsRequest, env, {
+    now: numericNow, fetchImpl, allowQueued: true
+  });
   check(resultsResponse.ok, "handle_results_http");
   const resultsBody = await resultsResponse.json();
+  check(resultsBody.status === "complete" && resultsBody.state === "complete", "canonical_result_document_complete");
+  check(resultsBody.mock === false, "handle_results_not_mock");
+  check(resultsBody.evidence?.source === "validated_json2_result_document", "validated_json2_result_evidence");
+
+  const afterResult = await blastRequest(db, rid);
+  check(afterResult?.status === "complete", "stored_status_complete_after_result");
   check(resultsBody.status === "complete" && resultsBody.state === "complete", "results_complete");
   check(resultsBody.outcome === "hits", "results_hits_not_no_hits_or_mock");
   check(resultsBody.mock === false, "results_not_synthetic");
