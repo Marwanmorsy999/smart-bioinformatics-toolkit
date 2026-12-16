@@ -882,6 +882,7 @@ async function fetchResults({ cached = false } = {}) {
       };
     } else {
       envelope = await response.json();
+      setError("");
     }
     state.provenance = envelope.provenance ?? null;
     state.result = envelope.result ?? null;
