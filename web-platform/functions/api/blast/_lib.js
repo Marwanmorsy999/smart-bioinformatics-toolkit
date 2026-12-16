@@ -265,6 +265,18 @@ export function ncbiContactThrottledResponse(request, retryAfterSeconds, { comma
   }, 429, request, { "Retry-After": String(retryAfter) });
 }
 
+export function ncbiRidPollThrottledResponse(request, retryAfterSeconds, { rid = null } = {}) {
+  const retryAfter = Math.max(1, Math.floor(Number(retryAfterSeconds) || 1));
+  return jsonResponse({
+    error: "This NCBI request ID was queried too recently. Wait at least one minute before contacting NCBI for this RID again.",
+    code: "ncbi_rid_poll_throttled",
+    command: "Get",
+    rid,
+    window_seconds: POLL_INTERVAL_MS / 1000,
+    retry_after_seconds: retryAfter
+  }, 429, request, { "Retry-After": String(retryAfter) });
+}
+
 export function cryptoUnavailableResponse(request = null) {
   return jsonResponse({
     error: htmlEscape("Secure token generation is unavailable."),
