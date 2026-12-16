@@ -746,7 +746,7 @@ test("M7213 17 metadata authorization SELECT strictly precedes result reads and 
   const outboundIndex = f.state.calls.findIndex((call) => call.sql === "M7213_OUTBOUND");
   assert.ok(gateIndex >= 0 && resultIndex > gateIndex, "gate before stored result");
   assert.ok(outboundIndex > gateIndex && outboundIndex > resultIndex, "gate before NCBI egress");
-  assert.equal(outbound.length >= 2, true);
+  assert.equal(outbound.length, 1, "a results retrieval makes one globally paced CMD=Get contact");
 });
 
 // ===========================================================================
