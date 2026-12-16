@@ -13,8 +13,8 @@ plain text. Every response sets a restrictive `Content-Security-Policy`, `nosnif
 | Method | Path | Description |
 | --- | --- | --- |
 | `POST` | `/api/blast/submit` | Validate a FASTA job and queue a BLAST search. Body: `{"fasta": ">id\\nACGT...", "database": "rRNA_typestrains/16S_ribosomal_RNA", "program": "blastn"}`. Returns `{"rid", "status"}`. |
-| `GET` | `/api/blast/status/:rid` | Check job status. Server-side rate limit: at most once per minute per RID (HTTP 429 with `Retry-After` otherwise). Returns `{"status"}`. |
-| `GET` | `/api/blast/results/:rid` | Return cached tabular TSV (`Content-Type: text/plain`) once status is `complete`; otherwise HTTP 409. |
+| `GET` | `/api/blast/status/:rid` | Check job status. Server-side limits: at most once per minute per RID and one global NCBI contact per ten seconds across all real submissions/status/results (HTTP 429 with `Retry-After` otherwise). The per-RID timestamp is stored before provider egress. Returns `{"status"}`. |
+| `GET` | `/api/blast/results/:rid` | Return cached tabular TSV (`Content-Type: text/plain`) once status is `complete`; otherwise HTTP 409. A live result fetch consumes the same global ten-second contact slot and may return 429 + `Retry-After`. Cached/mocked reads do not contact NCBI. |
 | `GET` | `/api/blast/history` | List recent submissions as `{"submissions": [{rid, status, created_at}], count, mock}`. Query sequences are never returned. |
 
 All endpoints accept `OPTIONS` for CORS preflight and reject other methods with HTTP 405.
