@@ -240,7 +240,7 @@ test("network timeout and non-2xx status become honest unavailable states", asyn
   });
   assert.equal((await timeout.json()).reason, "timeout");
   const http = await handleStatus("RIDHTTP503", makeGetRequest("/api/blast/status/RIDHTTP503"), realEnv(db), {
-    now: T0,
+    now: T0 + 10000,
     fetchImpl: async () => response("service down", { status: 503 })
   });
   const body = await http.json();
@@ -261,7 +261,7 @@ test("results are blocked before genuine canonical completion (production gate)"
   // non-complete body; only canonical complete unlocks. No "format_status_only".
   const CANONICAL_WAITING = `<html><body><!-- QBlastInfoBegin\nStatus=WAITING\nQBlastInfoEnd --></body></html>`;
   const { db: db2 } = createFakeD1([realRow()]);
-  const { impl } = providerFetch({ statusBody: CANONICAL_WAITING });
+  const { impl } = providerFetch({ resultsBody: CANONICAL_WAITING, contentType: "text/html" });
   const notComplete = await handleResults(RID, request, realEnv(db2), { now: T0, fetchImpl: impl });
   assert.equal(notComplete.status, 409);
   const body = await notComplete.json();
@@ -278,7 +278,7 @@ test("contradictory canonical status evidence is typed status_conflict (409)", a
 <!-- QBlastInfoBegin\nStatus=FAILED\nQBlastInfoEnd -->
 </body></html>`;
   const { db } = createFakeD1([realRow()]);
-  const { impl } = providerFetch({ statusBody: CONFLICT_BODY });
+  const { impl } = providerFetch({ resultsBody: CONFLICT_BODY, contentType: "text/html" });
   const result = await handleResults(RID, makeGetRequest(`/api/blast/results/${RID}?format=json`), realEnv(db), {
     now: T0,
     fetchImpl: impl
@@ -293,7 +293,7 @@ test("contradictory canonical status evidence is typed status_conflict (409)", a
 
 test("HTML, error bodies and non-TSV content are rejected without synthesis", async () => {
   for (const [label, resultsBody, contentType] of [
-    ["html", "<html><body>QBlastInfoBegin Error: bad database</body></html>", "text/html"],
+    ["html", "<html><body>Error: bad database</body></html>", "text/html"],
     ["empty", "", "text/plain"],
     ["prose", "no tabular data here", "text/plain"]
   ]) {
@@ -314,7 +314,7 @@ test("HTML, error bodies and non-TSV content are rejected without synthesis", as
 
 test("completed no-hits is a typed outcome, not a synthetic table", async () => {
   const { db, state } = createFakeD1([realRow()]);
-  const { impl } = providerFetch({ statusBody: NO_HITS_BODY, resultsBody: TSV });
+  const { impl } = providerFetch({ resultsBody: NO_HITS_BODY, contentType: "text/html" });
   const result = await handleResults(RID, makeGetRequest(`/api/blast/results/${RID}?format=json`), realEnv(db), {
     now: T0,
     fetchImpl: impl
@@ -350,7 +350,7 @@ test("real TSV response carries SHA-256 and full provenance", async () => {
   assert.equal(body.provenance.sha256, await hashInput(TSV));
   assert.equal(body.provenance.rows_parsed, 1);
   assert.equal(body.provenance.rows_rejected, 0);
-  assert.deepEqual(calls, ["status", "results"]);
+  assert.deepEqual(calls, ["results"]);
   assert.equal(state.rows[0].result_tsv, TSV);
 
   const { db: db2 } = createFakeD1([realRow({ result_tsv: TSV })]);
