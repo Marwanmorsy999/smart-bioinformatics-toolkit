@@ -210,6 +210,11 @@ async function structuredHitsResponse(request, rid, env, { now, fetchImpl, statu
     ? { rid, state: "complete", source: "validated_json2_result_document", checked_at: retrievedAt }
     : statusEvidence;
   if (result.no_hits && !result.hits.length) {
+    try {
+      await updateStatus(db, rid, "complete", retrievedAt);
+    } catch {
+      return errorResponse("Could not persist the completed no-hits result state.", 500, request);
+    }
     return noHitsResponse(request, rid, resultEvidence, retrievedAt, {
       cachedProof: { sha256: await hashInput(raw), warnings: result.warnings }
     });
