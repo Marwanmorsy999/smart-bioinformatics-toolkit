@@ -212,6 +212,87 @@ test("status handler: SearchInfo-style contradictory evidence is not queued; can
   assert.notEqual(body.state, "queued");
 });
 
+test("all real NCBI CMD=Get checks share one global ten-second slot while per-RID polling remains one minute", async () => {
+  const ridA = "GLOBALRID0001";
+  const ridB = "GLOBALRID0002";
+  const { db, state } = createFakeD1([
+    realRow({ rid: ridA, status: "queued", last_checked_at: null }),
+    realRow({ rid: ridB, status: "queued", last_checked_at: null })
+  ]);
+  const env = realEnv(db);
+  let fetchCalls = 0;
+  const fetchImpl = async () => {
+    fetchCalls += 1;
+    return resp(QB("RUNNING"));
+  };
+
+  const first = await handleStatus(ridA, makeGetRequest(`/api/blast/status/${ridA}`), env, {
+    now: T0, fetchImpl
+  });
+  assert.equal(first.status, 200);
+  assert.equal((await first.json()).state, "running");
+  assert.equal(fetchCalls, 1);
+
+  const globallyThrottled = await handleStatus(ridB, makeGetRequest(`/api/blast/status/${ridB}`), env, {
+    now: T0 + 1000, fetchImpl
+  });
+  assert.equal(globallyThrottled.status, 429);
+  const throttleBody = await globallyThrottled.json();
+  assert.equal(throttleBody.code, "ncbi_contact_throttled");
+  assert.equal(throttleBody.command, "Get");
+  assert.equal(globallyThrottled.headers.get("Retry-After"), "9");
+  assert.equal(fetchCalls, 1, "a globally throttled request never contacts NCBI");
+  assert.equal(state.rows.find((row) => row.rid === ridB).last_checked_at, null);
+
+  const afterGlobalWindow = await handleStatus(ridB, makeGetRequest(`/api/blast/status/${ridB}`), env, {
+    now: T0 + 10000, fetchImpl
+  });
+  assert.equal(afterGlobalWindow.status, 200);
+  assert.equal((await afterGlobalWindow.json()).state, "running");
+  assert.equal(fetchCalls, 2);
+
+  const sameRidTooSoon = await handleStatus(ridB, makeGetRequest(`/api/blast/status/${ridB}`), env, {
+    now: T0 + 11000, fetchImpl
+  });
+  assert.equal(sameRidTooSoon.status, 429);
+  assert.match((await sameRidTooSoon.json()).error, /one minute/i);
+  assert.equal(fetchCalls, 2, "the existing per-RID one-minute limit is preserved");
+});
+
+test("CMD=Put and CMD=Get consume the same global NCBI contact slot", async () => {
+  const { db, state } = createFakeD1();
+  const env = realEnv(db);
+  const granted = await withConsent(VALID_PAYLOAD, db, { now: T0 });
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    return new Response(`<input type="hidden" name="RID" value="PUTRID12345"><input type="hidden" name="RTOE" value="1">`, {
+      status: 200, headers: { "Content-Type": "text/html" }
+    });
+  };
+  try {
+    const submitted = await handleSubmit(makePostRequest(granted), env, { now: T0 });
+    assert.equal(submitted.status, 200);
+    const submittedBody = await submitted.json();
+    assert.equal(submittedBody.rid, "PUTRID12345");
+    state.rows.push(realRow({ rid: "GETRID12345", status: "queued", last_checked_at: null }));
+
+    const status = await handleStatus("GETRID12345", makeGetRequest("/api/blast/status/GETRID12345"), env, {
+      now: T0 + 1000,
+      fetchImpl: async () => {
+        fetchCalls += 1;
+        return resp(QB("RUNNING"));
+      }
+    });
+    assert.equal(status.status, 429);
+    assert.equal((await status.json()).code, "ncbi_contact_throttled");
+    assert.equal(fetchCalls, 1, "CMD=Get is blocked by the CMD=Put reservation");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 // ------------------------------------------------------- results gates
 test("results blocked before canonical complete; canonical not-complete blocks; no_hits kept; SHA-256/provenance kept", async () => {
   const request = makeGetRequest(`/api/blast/results/${RID}?format=json`);
