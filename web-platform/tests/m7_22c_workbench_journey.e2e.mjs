@@ -302,13 +302,31 @@ try {
     await pageA.fill("#wb-project-name", projectName);
     await pageA.fill("#wb-project-objective", "Assess body-site association on genuine stored evidence");
     await pageA.fill("#wb-project-description", "M7.22C continuous browser journey");
+    const createResponsePromise = pageA.waitForResponse((response) => {
+      const request = response.request();
+      let pathname = "";
+      try { pathname = new URL(response.url()).pathname; } catch { /* ignore non-URL */ }
+      return request.method() === "POST" && pathname === "/api/workspace/projects";
+    }, { timeout: 30000 });
     await pageA.click("#wb-project-create");
+    const createResponse = await createResponsePromise;
+    const createText = await createResponse.text();
+    let createBody = null;
+    try { createBody = JSON.parse(createText); } catch { /* report the bounded raw response below */ }
+    const createProjectId = createBody?.project?.id ?? createBody?.project?.public_id ?? null;
+    ok("S02.create_http_201", createResponse.status() === 201,
+      `HTTP ${createResponse.status()} body=${createText.slice(0, 500)}`);
+    ok("S02.create_response_project_id", /^proj_[0-9a-f]{16}$/.test(String(createProjectId ?? "")),
+      `project_id=${createProjectId ?? "missing"} response_keys=${Object.keys(createBody ?? {}).join(",")}`);
     await pageA.waitForSelector("#wb-project:not([hidden])", { timeout: 30000 });
     await pageA.waitForFunction(() => /Journey loaded from the read-only server workflow summary/.test(
       document.getElementById("wb-journey-status").textContent), null, { timeout: 30000 });
-    projectId = new URL(pageA.url()).searchParams.get("project");
+    const urlProjectId = new URL(pageA.url()).searchParams.get("project");
+    projectId = createProjectId;
+    eq("S02.url_project_matches_create_response", urlProjectId, projectId);
     ok("S02.project_public_id", /^proj_[0-9a-f]{16}$/.test(projectId ?? ""), projectId);
     eq("S02.project_name_rendered", await pageA.locator("#wb-view-name").innerText(), projectName);
+    ok("S02.project_url", /[?&]project=proj_[0-9a-f]{16}/.test(pageA.url()), pageA.url());
     const runs = await api(pageA, "GET", `/api/workspace/projects/${projectId}/runs`);
     eq("S02.runs_status", runs.status, 200);
     runsBefore = runs.body?.runs?.length ?? -1;
