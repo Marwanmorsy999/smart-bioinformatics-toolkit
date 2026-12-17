@@ -317,9 +317,9 @@ function renderProgress(body) {
 async function pollRunning(initial) {
   const runId = initial.run_id;
   const maxPolls = Number(initial.max_polls ?? 24);
-  const interval = Number(initial.poll_after_ms ?? 5000);
+  const interval = Math.max(5000, Number(initial.poll_after_ms ?? 5000));
   state.polls = 0;
-  $("protein-poll-note").textContent = `Executor job ${initial.provider_job_id}: polling at most ${maxPolls} times every ${interval} ms. No new job is submitted.`;
+  $("protein-poll-note").textContent = `Executor job ${initial.provider_job_id}: the server permits at most ${maxPolls} status checks every ten minutes and enforces a minimum ${interval} ms interval. No new job is submitted.`;
   const poll = async () => {
     state.polls += 1;
     try {
@@ -327,6 +327,21 @@ async function pollRunning(initial) {
       const response = await fetch(url, { headers: { Accept: "application/json" } });
       const status = await response.json();
       appendLine($("protein-job-list"), `poll ${state.polls}: ${status.state ?? status.status ?? "unknown"}`);
+
+      // The server's D1 reservation is authoritative across refreshes and
+      // parallel tabs. A typed 429 explicitly means no dispatcher request was
+      // sent, so wait exactly Retry-After and retry this read once at that time.
+      if (response.status === 429 && status.error_code === "protein_poll_throttled"
+        && status.provider_request_sent === false) {
+        const headerDelay = Number(response.headers.get("Retry-After"));
+        const bodyDelay = Number(status.retry_after_seconds);
+        const retryAfter = Number.isInteger(headerDelay) && headerDelay >= 1
+          ? headerDelay
+          : (Number.isInteger(bodyDelay) && bodyDelay >= 1 ? bodyDelay : 5);
+        $("protein-status").textContent = `InterProScan polling is server-paced. No provider request was sent for this check; retrying in ${retryAfter} seconds.`;
+        state.pollTimer = setTimeout(poll, retryAfter * 1000);
+        return;
+      }
       if (!response.ok && response.status !== 409) throw new Error(status.error ?? `http_${response.status}`);
       if (status.status === "succeeded") {
         const body = await fetchJson(`/api/ai/workflows/protein/result?run_id=${encodeURIComponent(runId)}`);
@@ -353,7 +368,7 @@ async function pollRunning(initial) {
       $("protein-annotate").disabled = false;
     }
   };
-  state.pollTimer = setTimeout(poll, Math.min(interval, 1000));
+  state.pollTimer = setTimeout(poll, interval);
 }
 
 function renderEvidenceStatus(body) {
