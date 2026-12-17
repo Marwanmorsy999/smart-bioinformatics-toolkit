@@ -481,3 +481,18 @@ test("Workbench dataset registry can fill metadata from a local file without upl
   assert.match(controller, /describeLocalDatasetFile\(file\)/);
   assert.match(controller, /No file bytes are uploaded or stored/);
 });
+
+
+test("microbiome bundle registration uses one atomic server request and retry-safe messaging", () => {
+  const start = controller.indexOf("async function registerMicrobiomeBundle");
+  const end = controller.indexOf("async function registerDataset", start);
+  assert.ok(start >= 0 && end > start, "bundle registration controller exists");
+  const handler = controller.slice(start, end);
+  assert.equal((handler.match(/await api\(/g) ?? []).length, 1,
+    "all three metadata records must use one API request");
+  assert.match(handler, /datasets:\s*roles\.map/);
+  assert.match(handler, /registeredCount\s*=\s*Object\.keys\(registered\)\.length/);
+  assert.match(handler, /atomic request/i);
+  assert.match(handler, /reuses matching role\/checksum records on retry/i);
+  assert.match(handler, /No workflow was submitted/i);
+});
