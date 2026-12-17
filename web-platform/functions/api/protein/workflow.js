@@ -77,6 +77,35 @@ function errorBody(error, request, fallbackStatus = 502) {
   }, error?.status && error.status >= 400 && error.status < 600 ? error.status : fallbackStatus, request);
 }
 
+function proteinPollThrottleResponse(request, { reason, retryAfterSeconds }) {
+  const retryAfter = Math.max(1, Math.ceil(Number(retryAfterSeconds) || 1));
+  return jsonResponse({
+    error: reason === "poll_window_limit"
+      ? "The maximum InterProScan status checks for this run were reached in the current ten-minute window."
+      : "InterProScan status was checked too recently; no new provider request was sent.",
+    error_code: "protein_poll_throttled",
+    reason,
+    provider_request_sent: false,
+    retry_after_seconds: retryAfter,
+    poll_after_ms: retryAfter * 1000,
+    max_polls: LIMITS.maxPolls,
+    poll_window_seconds: LIMITS.pollWindowMs / 1000,
+    execution_mode: "real"
+  }, 429, request, { "Retry-After": String(retryAfter), "X-Protein-Error": "protein_poll_throttled" });
+}
+
+function proteinStoredStatusResponse(request, row, stored) {
+  const finalState = finalStateOf(stored);
+  return jsonResponse({
+    workflow_type: "protein", run_id: row.public_id, status: finalState,
+    state: observedStateOf(stored), result_state: finalState,
+    route_label: stored.route_label, provider_job_id: stored.provider_job_id ?? row.provider_job_id ?? null,
+    error: stored.error ?? null,
+    result_url: `/api/ai/workflows/protein/result?run_id=${row.public_id}`,
+    deduped: true, execution_mode: "real"
+  }, 200, request);
+}
+
 async function prepareInput(payload, { ctx, cache }) {
   const mode = payload?.mode === "accession" || (payload?.accession && !payload?.fasta_text)
     ? "accession"
@@ -543,23 +572,70 @@ export async function handleStatus(request, env, options = {}) {
   if (error) return errorResponse(error, 400, request);
   if (!row) return errorResponse("No stored protein run matches this reference.", 404, request);
   const stored = readStoredResult(row);
-  // The run's own job row is the link to the plan that holds the exact input.
-  const storedJobRow = await getRow(db, SQL.getJob, [row.public_id]);
-  const statusPlanRow = storedJobRow?.plan_id ? await getRow(db, SQL.getPlan, [storedJobRow.plan_id]) : null;
-  const statusPlan = statusPlanRow ? parseJson(statusPlanRow.plan_json) : null;
-  if (stored) {
-    const finalState = finalStateOf(stored);
-    return jsonResponse({ workflow_type: "protein", run_id: row.public_id, status: finalState,
-      state: observedStateOf(stored), result_state: finalState,
-      route_label: stored.route_label, provider_job_id: stored.provider_job_id ?? row.provider_job_id ?? null,
-      error: stored.error ?? null,
-      result_url: `/api/ai/workflows/protein/result?run_id=${row.public_id}`,
-      deduped: true, execution_mode: "real" }, 200, request);
-  }
+  if (stored) return proteinStoredStatusResponse(request, row, stored);
   if (!row.provider_job_id || row.state !== "running") {
     return jsonResponse({ workflow_type: "protein", run_id: row.public_id, status: row.state ?? "unknown",
       state: null, reason: "No provider job id is stored for this run; no state was invented." }, 200, request);
   }
+
+  // Reserve the per-run poll in D1 BEFORE provider egress. This is atomic across
+  // concurrent requests and browsers; a timeout after reservation still counts
+  // as a poll, preventing an ambiguous automatic retry from duplicating EBI calls.
+  const pollNow = Number.isFinite(Number(options.now)) ? Number(options.now) : Date.now();
+  const windowCutoff = pollNow - LIMITS.pollWindowMs;
+  const pollCutoff = pollNow - LIMITS.pollIntervalMs;
+  let reservation;
+  try {
+    reservation = await db.prepare(SQL.reserveProteinPoll).bind(
+      pollNow,
+      windowCutoff,
+      pollNow,
+      windowCutoff,
+      row.public_id,
+      pollCutoff,
+      windowCutoff,
+      LIMITS.maxPolls
+    ).run();
+  } catch {
+    return errorResponse("The InterProScan poll reservation is unavailable. No provider request was sent.", 503, request);
+  }
+
+  if (Number(reservation?.meta?.changes ?? 0) !== 1) {
+    let latest;
+    try {
+      latest = await getRow(db, SQL.getProteinRunByPublicId, [row.public_id]);
+    } catch {
+      return errorResponse("Could not verify the InterProScan poll state. No provider request was sent.", 503, request);
+    }
+    if (!latest) return errorResponse("No stored protein run matches this reference.", 404, request);
+    const latestStored = readStoredResult(latest);
+    if (latestStored) return proteinStoredStatusResponse(request, latest, latestStored);
+    if (latest.state !== "running" || !latest.provider_job_id) {
+      return jsonResponse({ workflow_type: "protein", run_id: latest.public_id,
+        status: latest.state ?? "unknown", state: null,
+        reason: "The stored run changed state before a new provider poll could be reserved." }, 409, request);
+    }
+
+    const windowStarted = Number(latest.poll_window_started_at_ms);
+    const pollCount = Number(latest.poll_count ?? 0);
+    const windowActive = Number.isFinite(windowStarted) && windowStarted > 0
+      && windowStarted > windowCutoff;
+    const windowLimitReached = windowActive && pollCount >= LIMITS.maxPolls;
+    const nextAllowedAt = windowLimitReached
+      ? windowStarted + LIMITS.pollWindowMs
+      : (Number(latest.last_polled_at_ms ?? 0) + LIMITS.pollIntervalMs);
+    const retryMs = Math.max(1, nextAllowedAt - pollNow);
+    return proteinPollThrottleResponse(request, {
+      reason: windowLimitReached ? "poll_window_limit" : "poll_interval",
+      retryAfterSeconds: Math.ceil(retryMs / 1000)
+    });
+  }
+
+  // Only a successfully reserved poll may reach the provider. The D1 gate is
+  // committed before this point, and the provider helper makes one HTTP attempt.
+  const storedJobRow = await getRow(db, SQL.getJob, [row.public_id]);
+  const statusPlanRow = storedJobRow?.plan_id ? await getRow(db, SQL.getPlan, [storedJobRow.plan_id]) : null;
+  const statusPlan = statusPlanRow ? parseJson(statusPlanRow.plan_json) : null;
   const ctx = fetchContext(env, options);
   let status;
   try {
@@ -572,6 +648,7 @@ export async function handleStatus(request, env, options = {}) {
       state: status.state, state_class: status.state_class, provider_job_id: row.provider_job_id,
       result_url: `/api/ai/workflows/protein/result?run_id=${row.public_id}`,
       poll_after_ms: LIMITS.pollIntervalMs, max_polls: LIMITS.maxPolls,
+      poll_window_ms: LIMITS.pollWindowMs,
       reason: "No result is claimed until the dispatcher reports FINISHED." }, 200, request);
   }
   if (status.state_class === "failed") {
@@ -584,14 +661,14 @@ export async function handleStatus(request, env, options = {}) {
       error_code: "iprscan6_job_failed", execution_mode: "real" };
     result.report = null;
     await finalizeProteinRun(db, { runId: row.public_id, providerJobId: row.provider_job_id, result,
-      now: options.now ?? Date.now(), idFactory: options.idFactory });
+      now: pollNow, idFactory: options.idFactory });
     return jsonResponse({ error: result.error, error_code: result.error_code,
       workflow_type: "protein", run_id: row.public_id, status: "failed", state: status.state,
       result_state: "failed", provider_job_id: row.provider_job_id,
       result_url: `/api/ai/workflows/protein/result?run_id=${row.public_id}`,
       execution_mode: "real" }, 502, request, { "X-Protein-Error": "iprscan6_job_failed" });
   }
-  // FINISHED: retrieve and parse the genuine result exactly once.
+  // FINISHED: retrieve and parse the genuine result once, with no hidden retry.
   let body;
   try {
     body = await getIprscanResult(row.provider_job_id, { ctx });
@@ -617,21 +694,11 @@ export async function handleStatus(request, env, options = {}) {
   result.state = "FINISHED";
   result.report = buildProteinReport(result);
   await finalizeProteinRun(db, { runId: row.public_id, providerJobId: row.provider_job_id, result,
-    now: options.now ?? Date.now(), idFactory: options.idFactory });
+    now: pollNow, idFactory: options.idFactory });
   return jsonResponse({ ...result, status: "succeeded", state: "FINISHED", result_state: "succeeded",
     result_url: `/api/ai/workflows/protein/result?run_id=${row.public_id}` }, 200, request);
 }
 
-// D5 model-facing read: same stored row as `readStoredResult`, but minimized
-// for a chat model. Human/export callers use `readStoredResult`/`handleResult`
-// directly and are UNCHANGED. Strips input.fasta_text/fasta_text,
-// raw_provider_response, storage_ref, provider URLs with credentials, tokens,
-// owner, private refs; caps size; keeps bounded scalars + provenance ids +
-// route/status + annotation summary. Authorization is the caller's job.
-export function readStoredResultForModel(row) {
-  const stored = readStoredResult(row);
-  return stored ? sanitizeForModel(stored) : null;
-}
 export async function handleResult(request, env) {
   const rejected = requireMethod(request, "GET", "GET, OPTIONS");
   if (rejected) return rejected;
