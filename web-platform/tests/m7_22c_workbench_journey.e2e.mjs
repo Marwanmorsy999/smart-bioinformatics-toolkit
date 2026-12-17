@@ -1036,7 +1036,7 @@ const summary = {
     "The QA evidence shim serves the genuine read-only Moving Pictures snapshot for the demo run id; no new scientific job was submitted.",
     "The private-run owner/foreign-owner 403 is verified with the real recovery handler over a fake D1 fixture (same technique as M7.22B); the live HTTP check uses an unowned run id and expects 404.",
     "Report access for the freshly created draft run is honestly absent (no report exists); no report was fabricated.",
-    "Screenshots were captured in the same authenticated browser context after the continuous journey assertions, re-navigating to the same deep links for each viewport."
+    "Screenshots were captured in the same authenticated browser context after the continuous journey assertions, re-navigating to the same deep links for each viewport.",
     "The Workbench microbiome bundle check uses synthetic local files, posts metadata only in one atomic D1 batch, and submits no scientific job."
   ],
   failed_findings: failed
