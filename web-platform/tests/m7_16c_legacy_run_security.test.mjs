@@ -63,6 +63,25 @@ function makeDb() {
   };
 }
 
+test("InterProScan poll limiter migration adds persistent per-run poll state", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    for (const file of MIGRATIONS) {
+      db.exec(readFileSync(path.join(ROOT, "migrations", file), "utf8"));
+    }
+    const columns = db.prepare("PRAGMA table_info(protein_runs)").all().map((row) => row.name);
+    for (const column of ["last_polled_at_ms", "poll_window_started_at_ms", "poll_count"]) {
+      assert.ok(columns.includes(column), `missing protein_runs.${column}`);
+    }
+    const pollCount = db.prepare("SELECT dflt_value FROM pragma_table_info('protein_runs') WHERE name = 'poll_count'").get();
+    assert.equal(pollCount?.dflt_value, "0");
+    const index = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_protein_runs_poll_window'").get();
+    assert.equal(index?.name, "idx_protein_runs_poll_window");
+  } finally {
+    db.close();
+  }
+});
+
 function makeEnv(db, secret = randomBytes(32).toString("hex"), providerCalls = []) {
   return {
     BLAST_DB: db.raw,
