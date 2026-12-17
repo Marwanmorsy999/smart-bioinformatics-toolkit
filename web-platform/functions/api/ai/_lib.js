@@ -180,6 +180,9 @@ export const SQL_META = {
   [SQL.getProteinRunByPublicId]: { op: "select", table: "protein_runs", where: ["public_id"] },
   [SQL.getProteinRunByJobId]: { op: "select", table: "protein_runs", where: ["provider_job_id"] },
   [SQL.getProteinRunPublicIdByJobId]: { op: "select", table: "protein_runs", where: ["provider_job_id"] },
+  // Handled by the dedicated atomic statement branch in fake-d1.mjs. The real
+  // D1 statement is a conditional UPDATE with one-winner poll reservation.
+  [SQL.reserveProteinPoll]: { op: "custom", table: "protein_runs" },
   [SQL.updateProteinRun]: { op: "update", table: "protein_runs", where: ["public_id"], assignments: { state: 0, provider_job_id: 1, result_json: 2, completed_at: 3 } },
   [SQL.insertMicrobiomeRun]: { op: "insert", table: "microbiome_runs", columns: ["public_id", "input_sha256", "metadata_sha256", "state", "plan_id", "run_id", "state_json", "result_json", "created_at", "completed_at"] },
   [SQL.getMicrobiomeRunByPublicId]: { op: "select", table: "microbiome_runs", where: ["public_id"] },
