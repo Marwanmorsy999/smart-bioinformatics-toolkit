@@ -386,7 +386,7 @@ export function buildWorkflowJourney(input = {}) {
       api_hints: workspaceRunId
         ? [ROUTE.workspaceRun, ROUTE.workspaceRunReport, ROUTE.workspaceRunProvenance, ROUTE.workspaceRunArtifacts]
         : [ROUTE.aiRunRecovery, ROUTE.aiRunReport]
-    })    })
+    })
   ];
 
   const notice = strings([
