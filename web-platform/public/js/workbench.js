@@ -424,7 +424,7 @@ function wireAccess() {
 
 // ------------------------------------------------------------------ projects
 
-async function loadProjects({ silent = false } = {}) {
+async function loadProjects({ silent = false, autoOpenDefault = true } = {}) {
   state.projects = [];
   state.projectCounts = {};
   state.runsByProject = {};
@@ -470,9 +470,11 @@ async function loadProjects({ silent = false } = {}) {
       showHome({ push: false });
       if (!silent) setStatus("The project referenced in the URL was not found in the current access mode.");
     }
-  } else if (!state.explicitProjectLink) {
+  } else if (!state.explicitProjectLink && autoOpenDefault) {
     // Only auto-open when the verified roster has one unambiguous active
     // project. Invalid/foreign deep links never fall back to another study.
+    // Callers creating a project suppress this convenience open so they can
+    // explicitly open the newly-created record and persist its project URL.
     const selected = chooseDefaultProject(state.projects);
     const selectedId = D.resourceId(selected ?? {});
     if (selected && selectedId !== "unknown") {
@@ -2068,7 +2070,10 @@ function wireControls() {
       }
       $("wb-project-form").reset();
       $("wb-project-form").hidden = true;
-      await loadProjects();
+      // Refresh the owner-scoped roster without auto-opening a default
+      // project first. The explicit open below must be the single navigation
+      // that writes ?project=<id> for refresh/deep-link continuity.
+      await loadProjects({ autoOpenDefault: false });
       setStatus("Project created. No analysis was executed.");
       if (id && id !== "unknown") await openProject(id);
     } catch (error) { setStatus(`Create failed: ${error.message}`); }
