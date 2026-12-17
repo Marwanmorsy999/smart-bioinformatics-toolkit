@@ -582,6 +582,18 @@ export async function handleStatus(request, env, options = {}) {
   // concurrent requests and browsers; a timeout after reservation still counts
   // as a poll, preventing an ambiguous automatic retry from duplicating EBI calls.
   const pollNow = Number.isFinite(Number(options.now)) ? Number(options.now) : Date.now();
+  let statusPlan;
+  let statusPlanRow;
+  try {
+    // All local D1 reads are completed before reserving a provider poll; a
+    // storage read failure therefore does not consume one of the 24 EBI checks.
+    const storedJobRow = await getRow(db, SQL.getJob, [row.public_id]);
+    statusPlanRow = storedJobRow?.plan_id ? await getRow(db, SQL.getPlan, [storedJobRow.plan_id]) : null;
+    statusPlan = statusPlanRow ? parseJson(statusPlanRow.plan_json) : null;
+  } catch {
+    return errorResponse("Could not read the stored protein plan. No provider request was sent.", 503, request);
+  }
+  const ctx = fetchContext(env, options);
   const windowCutoff = pollNow - LIMITS.pollWindowMs;
   const pollCutoff = pollNow - LIMITS.pollIntervalMs;
   let reservation;
@@ -632,11 +644,8 @@ export async function handleStatus(request, env, options = {}) {
   }
 
   // Only a successfully reserved poll may reach the provider. The D1 gate is
-  // committed before this point, and the provider helper makes one HTTP attempt.
-  const storedJobRow = await getRow(db, SQL.getJob, [row.public_id]);
-  const statusPlanRow = storedJobRow?.plan_id ? await getRow(db, SQL.getPlan, [storedJobRow.plan_id]) : null;
-  const statusPlan = statusPlanRow ? parseJson(statusPlanRow.plan_json) : null;
-  const ctx = fetchContext(env, options);
+  // committed immediately before this point, and the provider helper makes one
+  // HTTP attempt even when the EBI response is ambiguous.
   let status;
   try {
     status = await getIprscanStatus(row.provider_job_id, { ctx });
