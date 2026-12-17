@@ -231,7 +231,7 @@ test("microbiome bundle validation rejects missing roles, bad formats and file b
   const valid = validMicrobiomeBundle();
   const invalidPayloads = [
     { datasets: valid.datasets.slice(0, 2) },
-    { datasets: [valid.datasets[0], { ...valid.datasets[0], role: "barcodes" }, valid.datasets[2]] },
+    { datasets: [valid.datasets[0], { ...valid.datasets[0], role: "reads" }, valid.datasets[2]] },
     { datasets: valid.datasets.map((item) => item.role === "metadata" ? { ...item, file_format: "fastq" } : item) },
     { datasets: valid.datasets.map((item) => item.role === "reads" ? { ...item, fasta: ">x\\nACGT" } : item) },
     { ...valid, unexpected: true }
