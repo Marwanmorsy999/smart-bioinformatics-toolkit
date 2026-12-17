@@ -26,7 +26,7 @@ import { TOKEN_A } from "./helpers/workspace.mjs";
 import { ensureRuntime, REPO_ROOT, WEB_ROOT } from "./helpers/m722b-local-runtime.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const OUT = join(REPO_ROOT, "evidence-m7-22c");
+const OUT = resolve(process.env.M722C_EVIDENCE_DIR ?? join(REPO_ROOT, "evidence-m7-22c"));
 const SNAPSHOT = JSON.parse(readFileSync(join(REPO_ROOT, "docs", "preview", "m715-result-snapshot.json"), "utf8"));
 const RUN_ID = "job_a8817e35d7534d98";
 const PRIVATE_RUN = "job_1111111111111111";
