@@ -40,7 +40,7 @@ export const PLAN_ID_PATTERN = /^plan_[A-Za-z0-9_-]+$/;
 // The Results Studio accepts only this exact reference form. A workspace
 // `run_...` id is deliberately NOT a studio reference.
 export const STUDIO_RUN_ID_PATTERN = /^job_[0-9a-f]{16}$/;
-export const WORKSPACE_RUN_ID_PATTERN = /^run_(?:[0-9a-f]{16}|local_[A-Za-z0-9_-]+)$/;
+export const WORKSPACE_RUN_ID_PATTERN = /^run_[0-9a-f]{16}$/;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 
 export function emptyLocalState() {
