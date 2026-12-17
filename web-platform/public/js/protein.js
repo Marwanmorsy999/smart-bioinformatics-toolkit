@@ -346,6 +346,9 @@ async function pollRunning(initial) {
         const retryAfter = Number.isInteger(headerDelay) && headerDelay >= 1
           ? headerDelay
           : (Number.isInteger(bodyDelay) && bodyDelay >= 1 ? bodyDelay : 5);
+        // A 429 is an app-level denial before provider egress, so it does not
+        // consume one of the browser's displayed provider-poll allowance.
+        state.polls = Math.max(0, state.polls - 1);
         $("protein-status").textContent = `InterProScan polling is server-paced. No provider request was sent for this check; retrying in ${retryAfter} seconds.`;
         state.pollTimer = setTimeout(poll, retryAfter * 1000);
         return;
