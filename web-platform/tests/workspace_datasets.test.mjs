@@ -194,7 +194,7 @@ test("microbiome bundle registers all three metadata records atomically and retr
   assert.equal(firstBody.storage_policy, "metadata-only");
   assert.equal(state.tables.datasets.length, 3);
   assert.equal(state.tables.audit_events.length, 3);
-  assert.equal(db.state.batchCalls, 1);
+  assert.equal(state.batchCalls, 1);
 
   for (const entry of firstBody.datasets) {
     assert.equal(entry.dataset.storage_ref, "metadata-only://none");
@@ -222,7 +222,7 @@ test("microbiome bundle registers all three metadata records atomically and retr
   assert.ok(secondBody.datasets.every((item) => item.reused === true));
   assert.equal(state.tables.datasets.length, 3);
   assert.equal(state.tables.audit_events.length, 3);
-  assert.equal(db.state.batchCalls, 1);
+  assert.equal(state.batchCalls, 1);
 });
 
 test("microbiome bundle validation rejects missing roles, bad formats and file bytes before any write", async () => {
@@ -271,7 +271,7 @@ test("failed D1 batch leaves no partial microbiome bundle or audit rows", async 
   assert.equal(response.status, 500);
   assert.equal((state.tables.datasets ?? []).length, 0);
   assert.equal((state.tables.audit_events ?? []).length, 0);
-  assert.equal(db.state.batchCalls, 1);
+  assert.equal(state.batchCalls, 1);
 
   const retry = await handleCreateDatasetBundle(
     makeRequest("POST", "/api/workspace/projects/" + PROJECT_A + "/datasets", TOKEN_A, validMicrobiomeBundle()),
@@ -280,5 +280,5 @@ test("failed D1 batch leaves no partial microbiome bundle or audit rows", async 
   assert.equal(retry.status, 201);
   assert.equal((state.tables.datasets ?? []).length, 3);
   assert.equal((state.tables.audit_events ?? []).length, 3);
-  assert.equal(db.state.batchCalls, 2);
+  assert.equal(state.batchCalls, 2);
 });
