@@ -318,6 +318,9 @@ try {
       `HTTP ${createResponse.status()} body=${createText.slice(0, 500)}`);
     ok("S02.create_response_project_id", /^proj_[0-9a-f]{16}$/.test(String(createProjectId ?? "")),
       `project_id=${createProjectId ?? "missing"} response_keys=${Object.keys(createBody ?? {}).join(",")}`);
+    if (createResponse.status() !== 201 || !/^proj_[0-9a-f]{16}$/.test(String(createProjectId ?? ""))) {
+      throw new Error(`Workspace project create did not return a valid project_ id: HTTP ${createResponse.status()} ${createText.slice(0, 500)}`);
+    }
     await pageA.waitForSelector("#wb-project:not([hidden])", { timeout: 30000 });
     await pageA.waitForFunction(() => /Journey loaded from the read-only server workflow summary/.test(
       document.getElementById("wb-journey-status").textContent), null, { timeout: 30000 });
