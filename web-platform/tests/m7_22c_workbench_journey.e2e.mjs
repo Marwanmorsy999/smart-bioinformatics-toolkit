@@ -933,10 +933,11 @@ try {
     ok("S13.storage_metadata_only", registered.every((item) =>
       item.storage_ref === "metadata-only://none" && item.fasta_text_present === false),
     JSON.stringify(registered.map((item) => ({ name: item.filename, storage: item.storage_ref }))));
+    ok("S13.no_workbench_job_submission", obsA.jobSubmissions.length === 0, JSON.stringify(obsA.jobSubmissions));
     await reportPage(contextA, "16-bundle-registration", "M7.22C atomic microbiome metadata bundle registration",
       { request_count: bundlePosts.length, roles: (posted.datasets ?? []).map((item) => item.role),
         registered: registered.map((item) => ({ filename: item.filename, source: item.source, state: item.validation_state })),
-        raw_bytes_sent: false, provider_jobs_submitted: 0 }, [
+        raw_bytes_sent: false, workbench_workflow_job_submissions: obsA.jobSubmissions.length }, [
       { name: "one_atomic_post", expected: 1, actual: bundlePosts.length, pass: bundlePosts.length === 1 },
       { name: "three_role_records", expected: 3, actual: registered.length, pass: registered.length === 3 },
       { name: "no_file_bytes_sent", expected: false, actual: fixtureFiles.some((file) => postedText.includes(file.body)),
