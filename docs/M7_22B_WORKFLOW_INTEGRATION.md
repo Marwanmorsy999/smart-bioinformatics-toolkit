@@ -58,8 +58,10 @@ fields are fetched, but none is projected into the DTO or returned by this endpo
 
 Each step is `{id,title,state,why,what_you_need,uses,available,requires_approval,
 expected_result,next_action,api_hints:[...]}`. `state` is one of `complete`, `ready`,
-`needs_input`, `requires_approval`, `unavailable`, `verify_with_studio`. Every `uses`
-and `api_hints` value is an existing `worker.js` route; none is invented by this module.
+`needs_input`, `requires_approval`, `unavailable`, `verify_with_studio`. For the
+results step, `ready` means the owned workspace record can be inspected; it does
+not mean a scientific result exists. Every `uses` and `api_hints` value is an
+existing `worker.js` route; none is invented by this module.
 
 The builder bounds output to 200 owned projects, datasets and runs. A valid
 `?project=` is resolved directly by id and is not subject to that window. If a
@@ -148,14 +150,14 @@ handler other than `GET /api/workflow`.
     `GET /api/ai/runs/:id/report`. Neither path resumes execution from this
     read-only Workbench.
 
-### Session A integration points (no Workbench file changed here)
+### Workbench integration points
 
 | Page / surface | Calls | State to propagate |
 | --- | --- | --- |
-| Session A Workbench page (owned by Session A) | `GET /api/workflow` | Session cookie; `?project=` on every reload; `?dataset=` and `?run=` only as deterministic hints |
-| `workspace.html` (existing, unchanged) | `/api/workspace/projects`, `/api/workspace/projects/:id/datasets`, `/api/workspace/projects/:id/runs` | Returned `proj_`/`ds_`/`run_` ids feed the Workbench `?project=` and `?run_id=` links |
+| Workbench page | `GET /api/workflow` | Session cookie; `?project=` on every reload; `?dataset=` and `?run=` only as deterministic hints |
+| `workspace.html` | `/api/workspace/projects`, `/api/workspace/projects/:id/datasets`, `/api/workspace/projects/:id/runs` | Returned `proj_`/`ds_`/`run_` ids feed the Workbench `?project=` and `?run=` hints |
 | `research-assistant.html` / `assistant.html` (existing, unchanged) | `/api/assistant/questions`, `/api/assistant/plans`, `/api/assistant/context`, `/api/tools/catalog`, `/api/assistant/orchestration/status` | Pass the same `project` and `dataset` ids so planning stays owner-scoped and consistent |
-| `microbiome-studio.html` (existing, unchanged) | `/api/ai/workflows/microbiome/result`, `/api/assistant/interpret` | Propagate `?run_id=<id>` from the workflow `results.studio_url`; show the labelled public demo run only as a demonstration |
+| `microbiome-studio.html` | `/api/ai/workflows/microbiome/result`, `/api/assistant/interpret` | Only legacy `job_` results from `results.studio_url` are passed as `?run_id=<id>`; workspace `run_` records stay in Workbench |
 | Any approval UI (existing, unchanged) | `/api/ai/requests`, `/api/ai/plans/:id/approve`, `/api/providers/consent` | Only an explicit user action; never auto-submit from the journey |
 
 ## Honesty rules (covered by `tests/m7_22b_workflow.test.mjs`)
@@ -187,10 +189,11 @@ handler other than `GET /api/workflow`.
 - No execution, job submission, progress simulation or result fabrication.
 - No provider enablement, credential change, paid call or upstream health check
   for anonymous viewers.
-- No new scientific tool, no new functional endpoint beyond `GET /api/workflow`,
-  no database migration, no change to any existing handler other than additive
-  `worker.js` wiring.
-- The journey remains read-only: no execution, new result, provider request or mutation is triggered by opening workspace detail.
+- No new scientific tool, functional endpoint or database migration is added by
+  the run-type routing fix. Existing owner-gated workspace detail/report/provenance/
+  artifact endpoints are reused.
+- The journey remains read-only: no execution, new result, provider request or
+  mutation is triggered by opening workspace detail.
 - No `?question=` parameter: the optional deterministic hint was deliberately
   omitted to keep this surface read-only and free of model text.
 
@@ -201,6 +204,8 @@ handler other than `GET /api/workflow`.
 - Execution provider flags and their credentials/dependencies must be genuinely
   configured and verified through the existing provider architecture before any
   execution endpoint is used.
-- A genuine stored result must be seeded through the existing result path before
-  Studio can verify a real run; the public demo id is demonstration-only.
+- A genuine stored legacy `job_` result must exist before Studio can verify it;
+  the public demo id is demonstration-only.
+- Project `run_` records have their own owner-gated workspace detail, report,
+  provenance and artifact routes; they are not converted into AI `job_` records.
 - Live provider execution and a genuine stored result still require the normal approval and consent gates.
