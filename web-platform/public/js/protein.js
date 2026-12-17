@@ -343,6 +343,9 @@ async function pollRunning(initial) {
         return;
       }
       if (!response.ok && response.status !== 409) throw new Error(status.error ?? `http_${response.status}`);
+      if (response.ok && status.status === "running") {
+        $("protein-status").textContent = `InterProScan state: ${status.state ?? "running"}. The next check will respect the server poll interval.`;
+      }
       if (status.status === "succeeded") {
         const body = await fetchJson(`/api/ai/workflows/protein/result?run_id=${encodeURIComponent(runId)}`);
         state.body = body;
