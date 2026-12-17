@@ -536,7 +536,8 @@ export async function handleAnnotate(request, env, options = {}) {
     return jsonResponse({ ...result,
       status_url: `/api/ai/workflows/protein/status?run_id=${encodeURIComponent(runId)}`,
       result_url: `/api/ai/workflows/protein/result?run_id=${encodeURIComponent(runId)}`,
-      poll_after_ms: LIMITS.pollIntervalMs, max_polls: LIMITS.maxPolls }, 202, request);
+      poll_after_ms: LIMITS.pollIntervalMs, max_polls: LIMITS.maxPolls,
+      poll_window_ms: LIMITS.pollWindowMs }, 202, request);
   }
 
   const annotation = await annotatePrecomputed(input, { ctx, cache });
