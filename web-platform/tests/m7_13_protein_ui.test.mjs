@@ -254,6 +254,7 @@ test("PAGE: typed poll throttle waits Retry-After and performs one safe status r
   await page.locator('input[name="protein-route"][value="iprscan6"]').check();
   await page.locator("#protein-route-confirm").check();
   await page.click("#protein-annotate");
+  await page.waitForFunction(() => document.getElementById("protein-poll-note")?.textContent.includes("server permits at most"));
 
   await page.clock.fastForward(5000);
   await page.waitForFunction(() => window.__proteinStatusCalls === 1);
