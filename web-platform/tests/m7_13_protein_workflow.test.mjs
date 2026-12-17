@@ -233,6 +233,7 @@ test("ROUTE B: job id is stored, never re-submitted, and FINISHED parses the gen
   assert.equal(queued.result_url.includes(running.run_id), true);
   assert.equal(queued.poll_after_ms, LIMITS.pollIntervalMs);
   assert.equal(queued.max_polls, LIMITS.maxPolls);
+  assert.equal(queued.poll_window_ms, LIMITS.pollWindowMs);
 
   const statusCallCount = () => ctx.calls.filter((call) => call.url.includes("/iprscan6/status/")).length;
   const tooSoon = await handleStatus(
