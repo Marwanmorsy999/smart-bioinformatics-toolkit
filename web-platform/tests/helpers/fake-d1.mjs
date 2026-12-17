@@ -337,7 +337,8 @@ export function createFakeD1AI(initialRows = {}) {
           }
         };
         return stmt;
-      }const meta = SQL_META[sql];
+      }
+      const meta = SQL_META[sql];
       if (!meta) throw new Error(`Unexpected AI SQL: ${sql}`);
       const statement = {
         sql,
