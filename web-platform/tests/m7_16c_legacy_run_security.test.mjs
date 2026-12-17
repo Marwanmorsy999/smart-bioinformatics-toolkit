@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { createFetch, handlers } from "../worker.js";
 import { createAuth } from "../functions/api/auth/config.js";
 import { operatorOwner } from "../functions/api/auth/_lib.js";
-import { hashInput } from "../functions/api/ai/_lib.js";
+import { hashInput, SQL as AI_SQL } from "../functions/api/ai/_lib.js";
 import { PUBLIC_DEMO_RUN_ID } from "../functions/api/ai/workflows/microbiome/ownership.js";
 import { PUBLIC_DATASETS } from "../public/js/microbiome-zip.js";
 
@@ -77,6 +77,62 @@ test("InterProScan poll limiter migration adds persistent per-run poll state", (
     assert.equal(pollCount?.dflt_value, "0");
     const index = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_protein_runs_poll_window'").get();
     assert.equal(index?.name, "idx_protein_runs_poll_window");
+  } finally {
+    db.close();
+  }
+});
+
+test("InterProScan poll reservation SQL enforces cadence and per-run ten-minute caps in real SQLite", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    for (const file of MIGRATIONS) {
+      db.exec(readFileSync(path.join(ROOT, "migrations", file), "utf8"));
+    }
+    const firstRun = "job_aaaaaaaaaaaaaaaa";
+    const secondRun = "job_bbbbbbbbbbbbbbbb";
+    const createdAt = "2026-12-16T00:00:00.000Z";
+    const insert = db.prepare("INSERT INTO protein_runs (public_id, md5, route, provider_job_id, state, created_at) VALUES (?, ?, ?, ?, ?, ?)");
+    insert.run(firstRun, "A".repeat(32), "iprscan6", "iprscan6-first", "running", createdAt);
+    insert.run(secondRun, "B".repeat(32), "iprscan6", "iprscan6-second", "running", createdAt);
+
+    const firstPollAt = Date.parse("2026-12-16T00:00:00.000Z");
+    const poll = (runId, now) => db.prepare(AI_SQL.reserveProteinPoll).run(
+      now,
+      now - 10 * 60 * 1000,
+      now,
+      now - 10 * 60 * 1000,
+      runId,
+      now - 5000,
+      now - 10 * 60 * 1000,
+      24
+    );
+
+    assert.equal(Number(poll(firstRun, firstPollAt).changes), 1, "the first poll is reserved");
+    assert.equal(Number(poll(firstRun, firstPollAt + 1000).changes), 0,
+      "a second status check inside five seconds is rejected");
+    assert.equal(Number(poll(secondRun, firstPollAt + 1000).changes), 1,
+      "poll limits are isolated by protein run");
+
+    // Reach exactly 24 reservations, spaced at the minimum permitted cadence.
+    for (let index = 1; index < 24; index += 1) {
+      assert.equal(Number(poll(firstRun, firstPollAt + index * 5000).changes), 1,
+        `reservation ${index + 1} is within the per-run ten-minute allowance`);
+    }
+    assert.equal(Number(poll(firstRun, firstPollAt + 24 * 5000).changes), 0,
+      "the 25th status contact in the same ten-minute window is rejected");
+
+    const capped = db.prepare("SELECT last_polled_at_ms, poll_window_started_at_ms, poll_count FROM protein_runs WHERE public_id = ?").get(firstRun);
+    assert.equal(capped.last_polled_at_ms, firstPollAt + 23 * 5000);
+    assert.equal(capped.poll_window_started_at_ms, firstPollAt);
+    assert.equal(capped.poll_count, 24);
+
+    const resetAt = firstPollAt + 10 * 60 * 1000;
+    assert.equal(Number(poll(firstRun, resetAt).changes), 1,
+      "the per-run window resets when its ten-minute lifetime expires");
+    const reset = db.prepare("SELECT last_polled_at_ms, poll_window_started_at_ms, poll_count FROM protein_runs WHERE public_id = ?").get(firstRun);
+    assert.equal(reset.last_polled_at_ms, resetAt);
+    assert.equal(reset.poll_window_started_at_ms, resetAt);
+    assert.equal(reset.poll_count, 1);
   } finally {
     db.close();
   }
