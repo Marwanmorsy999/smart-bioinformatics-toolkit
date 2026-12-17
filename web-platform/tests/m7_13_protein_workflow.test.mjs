@@ -272,6 +272,115 @@ test("ROUTE B: job id is stored, never re-submitted, and FINISHED parses the gen
   assert.equal(releases, 1);
 });
 
+test("ROUTE B: the 24-poll rolling cap is enforced by D1 and resets after ten minutes", async () => {
+  let statusCalls = 0;
+  const ctx = setup((url) => {
+    if (url.endsWith("/iprscan6/run")) return new Response(JOB_ID, { status: 200 });
+    if (url.includes("/iprscan6/status/")) {
+      statusCalls += 1;
+      return new Response("QUEUED", { status: 200 });
+    }
+    return new Response("{}", { status: 404 });
+  }, { email: "researcher@example.org" });
+  const options = { fetchImpl: ctx.fetchImpl, idFactory: ctx.idFactory, now: T0 };
+  const running = await (await handleAnnotate(post({
+    mode: "fasta", fasta_text: fasta, route: "iprscan6", confirm: true
+  }), ctx.env, options)).json();
+  const row = ctx.state.tables.protein_runs.find((item) => item.public_id === running.run_id);
+  row.poll_window_started_at_ms = T0;
+  row.last_polled_at_ms = T0 + LIMITS.pollIntervalMs;
+  row.poll_count = LIMITS.maxPolls;
+
+  const capped = await handleStatus(
+    get(`/api/ai/workflows/protein/status?run_id=${running.run_id}`), ctx.env,
+    { ...options, now: T0 + 2 * LIMITS.pollIntervalMs }
+  );
+  assert.equal(capped.status, 429);
+  const body = await capped.json();
+  assert.equal(body.error_code, "protein_poll_throttled");
+  assert.equal(body.reason, "poll_window_limit");
+  assert.equal(body.provider_request_sent, false);
+  assert.equal(body.retry_after_seconds, 600 - 2 * LIMITS.pollIntervalMs / 1000);
+  assert.equal(capped.headers.get("Retry-After"), String(body.retry_after_seconds));
+  assert.equal(statusCalls, 0, "the rolling-window cap prevents provider egress");
+
+  const afterWindow = await handleStatus(
+    get(`/api/ai/workflows/protein/status?run_id=${running.run_id}`), ctx.env,
+    { ...options, now: T0 + LIMITS.pollWindowMs }
+  );
+  assert.equal(afterWindow.status, 200, "the bounded poll window resets after ten minutes");
+  assert.equal((await afterWindow.json()).state, "QUEUED");
+  assert.equal(statusCalls, 1);
+  assert.equal(row.poll_window_started_at_ms, T0 + LIMITS.pollWindowMs);
+  assert.equal(row.poll_count, 1);
+});
+
+test("ROUTE B: concurrent status requests reserve one poll and make one EBI contact", async () => {
+  let statusCalls = 0;
+  const ctx = setup((url) => {
+    if (url.endsWith("/iprscan6/run")) return new Response(JOB_ID, { status: 200 });
+    if (url.includes("/iprscan6/status/")) {
+      statusCalls += 1;
+      return new Response("QUEUED", { status: 200 });
+    }
+    return new Response("{}", { status: 404 });
+  }, { email: "researcher@example.org" });
+  const options = { fetchImpl: ctx.fetchImpl, idFactory: ctx.idFactory, now: T0 };
+  const running = await (await handleAnnotate(post({
+    mode: "fasta", fasta_text: fasta, route: "iprscan6", confirm: true
+  }), ctx.env, options)).json();
+  const url = `/api/ai/workflows/protein/status?run_id=${running.run_id}`;
+  const responses = await Promise.all([
+    handleStatus(get(url), ctx.env, options),
+    handleStatus(get(url), ctx.env, options)
+  ]);
+  assert.deepEqual(responses.map((response) => response.status).sort(), [200, 429]);
+  const blocked = responses.find((response) => response.status === 429);
+  assert.equal((await blocked.json()).error_code, "protein_poll_throttled");
+  assert.equal(statusCalls, 1, "only the request that atomically reserved the D1 poll contacts EBI");
+  const row = ctx.state.tables.protein_runs.find((item) => item.public_id === running.run_id);
+  assert.equal(row.poll_count, 1);
+});
+
+test("ROUTE B: status and result dispatcher requests each make one outbound attempt", async () => {
+  let statusCalls = 0;
+  let resultCalls = 0;
+  let state = "QUEUED";
+  const ctx = setup((url) => {
+    if (url.endsWith("/iprscan6/run")) return new Response(JOB_ID, { status: 200 });
+    if (url.includes("/iprscan6/status/")) {
+      statusCalls += 1;
+      return statusCalls === 1
+        ? new Response("temporarily unavailable", { status: 503 })
+        : new Response(state, { status: 200 });
+    }
+    if (url.includes("/iprscan6/result/")) {
+      resultCalls += 1;
+      return new Response("temporarily unavailable", { status: 503 });
+    }
+    return new Response("{}", { status: 404 });
+  }, { email: "researcher@example.org" });
+  const options = { fetchImpl: ctx.fetchImpl, idFactory: ctx.idFactory, now: T0 };
+  const running = await (await handleAnnotate(post({
+    mode: "fasta", fasta_text: fasta, route: "iprscan6", confirm: true
+  }), ctx.env, options)).json();
+
+  const firstStatus = await handleStatus(
+    get(`/api/ai/workflows/protein/status?run_id=${running.run_id}`), ctx.env, options
+  );
+  assert.equal(firstStatus.status, 503);
+  assert.equal(statusCalls, 1, "a failing status call is not retried inside the same poll reservation");
+
+  state = "FINISHED";
+  const resultFailure = await handleStatus(
+    get(`/api/ai/workflows/protein/status?run_id=${running.run_id}`), ctx.env,
+    { ...options, now: T0 + LIMITS.pollIntervalMs }
+  );
+  assert.equal(resultFailure.status, 503);
+  assert.equal(statusCalls, 2);
+  assert.equal(resultCalls, 1, "a failed result retrieval is not hiddenly retried");
+});
+
 test("ROUTE B: ERROR state records honest failure and no fabricated result", async () => {
   const ctx = setup((url) => {
     if (url.endsWith("/iprscan6/run")) return new Response(JOB_ID, { status: 200 });
