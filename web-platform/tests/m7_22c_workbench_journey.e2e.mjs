@@ -518,7 +518,11 @@ try {
     ok("S05.app_state", Boolean(reasonBody?.app_state) && typeof reasonBody.app_state === "object");
     ok("S05.orchestration_header", typeof response.headers["x-orchestration-error"] === "string",
       response.headers["x-orchestration-error"]);
-    ok("S05.notice_no_generation", /no text was generated/i.test(reasonBody?.notice ?? ""), reasonBody?.notice);
+    const reasonJson = JSON.stringify(reasonBody ?? {});
+    ok("S05.notice_no_generation", reasonBody?.generated === false
+      && reasonBody?.available === false
+      && !/MODEL_ONLY_SENTINEL|generated_text|provider_generated_text/i.test(reasonJson),
+      "the server confirms no provider text was generated or returned");
     await pageA.waitForFunction(() => /server\/catalog state|Structured plan failed|Error/.test(
       document.getElementById("wb-assistant-timeline").textContent), null, { timeout: 10000 }).catch(() => {});
     const timeline = await pageA.locator("#wb-assistant-timeline").textContent();
@@ -591,7 +595,9 @@ try {
     eq("S07.review_step_requires_approval", review?.requires_approval, true);
     eq("S07.step_order", (workflowDto?.steps ?? []).map((s) => s.id), WORKFLOW_STEPS);
     eq("S07.plan_not_submitted", associationPlan?.execution?.submitted, false);
-    ok("S07.reason_no_submission", /no text was generated/i.test(reasonBody?.notice ?? ""));
+    ok("S07.reason_no_submission", reasonBody?.generated === false
+      && reasonBody?.available === false
+      && associationPlan?.execution?.submitted === false);
     const runsAfter = await api(pageA, "GET", `/api/workspace/projects/${projectId}/runs`);
     eq("S07.run_count_unchanged", runsAfter.body?.runs?.length, runsAfterDraft);
     ok("S07.no_succeeded_run", !(runsAfter.body?.runs ?? []).some((run) => run.state === "succeeded"));
@@ -783,9 +789,19 @@ try {
     await pageA.goto(`${BASE}/workbench.html?project=proj_zzzz`);
     await pageA.waitForFunction(() => !document.getElementById("wb-home").hidden, null, { timeout: 30000 });
     const statusText = await pageA.locator("#wb-status").innerText();
-    const bodyText = await pageA.locator("body").innerText();
-    ok("E01.ui_neutral", !bodyText.includes(projectName) && !bodyText.includes(projectId ?? "proj_")
-      && !/Journey loaded from the read-only/.test(bodyText), `status=${statusText.slice(0, 160)}`);
+    const homeVisible = !(await pageA.locator("#wb-home").isHidden());
+    const projectHidden = await pageA.locator("#wb-project").isHidden();
+    const detailName = await pageA.locator("#wb-view-name").innerText();
+    const journeyStatus = await pageA.locator("#wb-journey-status").innerText();
+    // The authenticated home roster may legitimately still list this owner's
+    // project. Neutrality means the malformed hint did not open project detail
+    // or load any project-specific journey/context; an empty status line is OK.
+    const statusNeutral = !statusText.trim() || /not found|invalid|unavailable/i.test(statusText);
+    ok("E01.ui_neutral", homeVisible && projectHidden
+      && !detailName.includes(projectName)
+      && !journeyStatus.includes("Journey loaded")
+      && statusNeutral,
+      `status=${statusText.slice(0, 160)} homeVisible=${homeVisible} projectHidden=${projectHidden} journey=${journeyStatus.slice(0, 80)}`);
     ok("E01.ui_no_context", !(await pageA.locator("#wb-view-name").innerText()).includes(projectName));
     ok("E01.project_section_hidden", await pageA.locator("#wb-project").isHidden());
   });
