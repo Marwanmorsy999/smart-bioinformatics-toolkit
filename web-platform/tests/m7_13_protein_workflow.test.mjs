@@ -273,7 +273,7 @@ test("ROUTE B: job id is stored, never re-submitted, and FINISHED parses the gen
   assert.equal(releases, 1);
 });
 
-test("ROUTE B: the 24-poll rolling cap is enforced by D1 and resets after ten minutes", async () => {
+test("ROUTE B: the 24-poll per-run ten-minute window cap is enforced by D1 and resets after ten minutes", async () => {
   let statusCalls = 0;
   const ctx = setup((url) => {
     if (url.endsWith("/iprscan6/run")) return new Response(JOB_ID, { status: 200 });
