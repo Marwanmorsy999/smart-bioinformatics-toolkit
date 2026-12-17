@@ -10,6 +10,7 @@ import {
   handleAnnotate, handleDomains, handlePlan, handleResult, handleStatus
 } from "../functions/api/protein/workflow.js";
 import { handleGetRecovery } from "../functions/api/ai/runs/[id]/recovery.js";
+import { LIMITS } from "../functions/api/protein/provider.js";
 import { SQL } from "../functions/api/ai/_lib.js";
 import { createFakeD1AI, mockAIEnv } from "./helpers/fake-d1.mjs";
 import { humanSession, attachHumanSession } from "./helpers/human-session.js";
@@ -22,6 +23,7 @@ const uniprot = JSON.parse(readFileSync(new URL("uniprot-P04637.json", FIX), "ut
 const interproProtein = JSON.parse(readFileSync(new URL("interpro-protein-P04637.json", FIX), "utf8"));
 const MD5 = "c133dfce69f606f20865e9008199f852";
 const JOB_ID = "iprscan6-R20260626-231923-0712-31578623-p1m";
+const T0 = Date.parse("2026-12-16T00:00:00.000Z");
 
 function ids(prefix = "id") {
   let counter = 1;
@@ -205,7 +207,7 @@ test("ROUTE B: job id is stored, never re-submitted, and FINISHED parses the gen
     }
     return new Response("{}", { status: 404 });
   }, { email: "researcher@example.org" });
-  const options = { fetchImpl: ctx.fetchImpl, idFactory: ctx.idFactory };
+  const options = { fetchImpl: ctx.fetchImpl, idFactory: ctx.idFactory, now: T0 };
   const submitted = await handleAnnotate(post({ mode: "fasta", fasta_text: fasta, route: "iprscan6", confirm: true }), ctx.env, options);
   assert.equal(submitted.status, 202);
   const running = await submitted.json();
@@ -221,13 +223,43 @@ test("ROUTE B: job id is stored, never re-submitted, and FINISHED parses the gen
   const resultWhileRunning = await handleResult(get(`/api/ai/workflows/protein/result?run_id=${running.run_id}`), ctx.env);
   assert.equal(resultWhileRunning.status, 409);
 
-  const queued = await (await handleStatus(get(`/api/ai/workflows/protein/status?run_id=${running.run_id}`), ctx.env, options)).json();
+  const queuedResponse = await handleStatus(
+    get(`/api/ai/workflows/protein/status?run_id=${running.run_id}`), ctx.env, options
+  );
+  assert.equal(queuedResponse.status, 200);
+  const queued = await queuedResponse.json();
   assert.equal(queued.status, "running");
   assert.equal(queued.state, "QUEUED");
   assert.equal(queued.result_url.includes(running.run_id), true);
+  assert.equal(queued.poll_after_ms, LIMITS.pollIntervalMs);
+  assert.equal(queued.max_polls, LIMITS.maxPolls);
+
+  const statusCallCount = () => ctx.calls.filter((call) => call.url.includes("/iprscan6/status/")).length;
+  const tooSoon = await handleStatus(
+    get(`/api/ai/workflows/protein/status?run_id=${running.run_id}`), ctx.env,
+    { ...options, now: T0 + 1000 }
+  );
+  assert.equal(tooSoon.status, 429);
+  const throttle = await tooSoon.json();
+  assert.equal(throttle.error_code, "protein_poll_throttled");
+  assert.equal(throttle.reason, "poll_interval");
+  assert.equal(throttle.provider_request_sent, false);
+  assert.equal(throttle.retry_after_seconds, 4);
+  assert.equal(tooSoon.headers.get("Retry-After"), "4");
+  assert.equal(statusCallCount(), 1, "a too-soon request makes no additional EBI contact");
+
+  const queuedAgain = await handleStatus(
+    get(`/api/ai/workflows/protein/status?run_id=${running.run_id}`), ctx.env,
+    { ...options, now: T0 + LIMITS.pollIntervalMs }
+  );
+  assert.equal(queuedAgain.status, 200);
+  assert.equal((await queuedAgain.json()).state, "QUEUED");
+  assert.equal(statusCallCount(), 2, "the next EBI contact is allowed after the server interval");
 
   state = "FINISHED";
-  const finished = await handleStatus(get(`/api/ai/workflows/protein/status?run_id=${running.run_id}`), ctx.env, options);
+  const finished = await handleStatus(get(`/api/ai/workflows/protein/status?run_id=${running.run_id}`), ctx.env, {
+    ...options, now: T0 + 2 * LIMITS.pollIntervalMs
+  });
   assert.equal(finished.status, 200);
   const final = await finished.json();
   assert.equal(final.status, "succeeded");
