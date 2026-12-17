@@ -55,6 +55,9 @@ jobs:
       - name: Run local phylogenetics browser journey
         working-directory: web-platform
         run: node tests/phylo_page.e2e.mjs
+      - name: Install pinned Wrangler for isolated local D1 runtime
+        working-directory: web-platform
+        run: npx --yes wrangler@4.170.0 --version
       - name: Run M7.22C Workbench end-to-end journey (disposable local D1 only)
         working-directory: web-platform
         env:
