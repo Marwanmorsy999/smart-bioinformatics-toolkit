@@ -29,6 +29,7 @@ export const LIMITS = Object.freeze({
   resultTimeoutMs: 30000,
   maxPolls: 24,
   pollIntervalMs: 5000,
+  pollWindowMs: 10 * 60 * 1000,
   retries: 1
 });
 
@@ -423,7 +424,7 @@ export async function getIprscanStatus(jobId, { ctx = {} } = {}) {
   // EBI's /status endpoint answers in plain text; the default application/json
   // Accept header makes it reject the poll with HTTP 406.
   const response = await providerRequest(`${ENDPOINTS.iprscanBase}/status/${encodeURIComponent(jobId)}`, {
-    ctx, headers: { Accept: "text/plain" }, timeoutMs: LIMITS.statusTimeoutMs
+    ctx, headers: { Accept: "text/plain" }, timeoutMs: LIMITS.statusTimeoutMs, attempts: 1
   });
   if (response.status === 404) {
     return { job_id: jobId, state: "NOT_FOUND", state_class: "failed", reason: "The job dispatcher reported NOT_FOUND." };
@@ -440,7 +441,7 @@ export async function getIprscanResult(jobId, { ctx = {} } = {}) {
     throw new ProteinProviderError("invalid_job_id", "Invalid InterProScan 6 job id.");
   }
   const response = await providerRequest(`${ENDPOINTS.iprscanBase}/result/${encodeURIComponent(jobId)}/json`, {
-    ctx, timeoutMs: LIMITS.resultTimeoutMs
+    ctx, timeoutMs: LIMITS.resultTimeoutMs, attempts: 1
   });
   if (!response.ok) {
     throw new ProteinProviderError("iprscan6_result_failed", `InterProScan 6 /result returned HTTP ${response.status}.`, response.status);
