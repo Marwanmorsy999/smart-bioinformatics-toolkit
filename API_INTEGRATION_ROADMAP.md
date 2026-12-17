@@ -70,6 +70,8 @@ Full detail and source URLs: `docs/discovery/RESEARCH_bio_databases.md`.
 
 **Consent rule:** explicit opt-in is required before transmitting any user sequence to BLAST, EBI Job Dispatcher, InterProScan or UniProt tools — especially for human or proprietary data. Cache results locally (RID / EBI 7-day expiry) and record source, release, DOI and licence. CORS is **not guaranteed** for these APIs — use a server-side proxy; keep NCBI keys and GDC tokens server-side.
 
+**InterProScan Route B polling:** the server enforces the dispatcher cadence in D1, not only in the browser: one status contact per run per five seconds and at most 24 reserved status checks in a ten-minute window. A denied poll returns HTTP 429 with `Retry-After` and confirms that no provider request was sent. Each status/result contact uses one outbound HTTP attempt; an ambiguous timeout consumes its reservation. This is a polling safety bound, not evidence that InterProScan is live/reachable or that a new annotation job was executed. The normal one-use researcher confirmation and consent gate remain required for submission.
+
 ## 3. Integration policy (applies to every new API agent)
 
 1. **Verify before enabling.** Record endpoint, terms, rate limits, licensing, attribution and access date in `docs/EVIDENCE_LEDGER.md` and the detailed research report.

@@ -70,9 +70,10 @@ async function genuineServerRun() {
   return { body, runRow, recovery };
 }
 
-async function installStubs(server, { routeBConfigured = false } = {}) {
-  await context.addInitScript(({ payload, run, recovered, runId, routeBConfigured }) => {
+async function installStubs(server, { routeBConfigured = false, pollThrottle = false } = {}) {
+  await context.addInitScript(({ payload, run, recovered, runId, routeBConfigured, pollThrottle }) => {
     window.__calls = [];
+    window.__proteinStatusCalls = 0;
     window.fetch = async (input, init = {}) => {
       const url = typeof input === "string" ? input : (input?.url ?? String(input));
       window.__calls.push({ url, method: init.method ?? "GET", body: init.body ?? null });
@@ -92,8 +93,34 @@ async function installStubs(server, { routeBConfigured = false } = {}) {
               reason: routeBConfigured ? null : "route_b_unavailable_no_contact_email: no contact email configured."
             }
           } } };
-      } else if (url.includes("/api/ai/workflows/protein/annotate")) data = payload;
-      else if (url.includes(`/api/ai/runs/${runId}/recovery`)) data = recovered;
+      } else if (url.includes("/api/ai/workflows/protein/annotate")) {
+        data = pollThrottle ? {
+          ...payload, status: "running", route_label: "executed_interproscan6_analysis",
+          provider_job_id: "iprscan6-fixture-job", poll_after_ms: 5000, max_polls: 24
+        } : payload;
+        if (pollThrottle) return new Response(JSON.stringify(data), { status: 202,
+          headers: { "Content-Type": "application/json" } });
+      } else if (url.includes("/api/ai/workflows/protein/status?run_id=") && pollThrottle) {
+        window.__proteinStatusCalls += 1;
+        if (window.__proteinStatusCalls === 1) {
+          return new Response(JSON.stringify({
+            error: "Status was checked too recently; no provider request was sent.",
+            error_code: "protein_poll_throttled",
+            reason: "poll_interval",
+            provider_request_sent: false,
+            retry_after_seconds: 1,
+            poll_after_ms: 1000,
+            max_polls: 24,
+            poll_window_seconds: 600
+          }), { status: 429, headers: {
+            "Content-Type": "application/json", "Retry-After": "1"
+          } });
+        }
+        data = {
+          workflow_type: "protein", run_id: runId, status: "running", state: "QUEUED",
+          provider_job_id: "iprscan6-fixture-job", poll_after_ms: 5000, max_polls: 24
+        };
+      } else if (url.includes(`/api/ai/runs/${runId}/recovery`)) data = recovered;
       else if (url.includes(`/api/ai/runs/${runId}`)) data = run;
       else if (url.includes("/api/assistant/chat")) data = { reply: "Plain-language phrasing, unverified." };
       else throw new Error(`OFFLINE E2E STUB: unexpected request ${url}`);
@@ -101,7 +128,7 @@ async function installStubs(server, { routeBConfigured = false } = {}) {
         headers: { "Content-Type": "application/json" } });
     };
   }, { payload: server.body, run: server.runRow, recovered: server.recovery,
-    runId: server.body.run_id, routeBConfigured });
+    runId: server.body.run_id, routeBConfigured, pollThrottle });
 }
 
 before(async () => {
@@ -209,6 +236,43 @@ test("PAGE: InterProScan contact configuration is not presented as live provider
     "selecting Route B and checking confirmation do not submit the job");
   assert.deepEqual(calls.filter((call) => call.url.includes("ebi.ac.uk") || call.url.includes("uniprot.org")), [],
     "the browser does not contact external providers");
+  await page.close();
+  await context.close();
+});
+
+test("PAGE: typed poll throttle waits Retry-After and performs one safe status retry", async () => {
+  const server = await genuineServerRun();
+  context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await installStubs(server, { routeBConfigured: true, pollThrottle: true });
+  const page = await context.newPage();
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.clock.install();
+  await page.goto(PROTEIN_PAGE);
+  await page.fill("#protein-fasta-text", fasta);
+  await page.click("#protein-plan");
+  await page.waitForFunction(() => !document.getElementById("protein-annotate").disabled);
+  await page.locator('input[name="protein-route"][value="iprscan6"]').check();
+  await page.locator("#protein-route-confirm").check();
+  await page.click("#protein-annotate");
+  await page.waitForFunction(() => document.getElementById("protein-poll-note")?.textContent.includes("server permits at most"));
+
+  await page.clock.fastForward(5000);
+  await page.waitForFunction(() => window.__proteinStatusCalls === 1);
+  assert.match(await page.locator("#protein-status").innerText(), /server-paced.*retrying in 1 seconds/i);
+  const callsAfterThrottle = await page.evaluate(() => window.__calls
+    .filter((call) => call.url.includes("/api/ai/workflows/protein/status?run_id=")).length);
+  assert.equal(callsAfterThrottle, 1);
+
+  await page.clock.fastForward(1000);
+  await page.waitForFunction(() => window.__proteinStatusCalls === 2);
+  assert.match(await page.locator("#protein-status").innerText(), /InterProScan state: QUEUED/i);
+  const calls = await page.evaluate(() => window.__calls);
+  assert.equal(calls.filter((call) => call.url.includes("/api/ai/workflows/protein/status?run_id=")).length, 2,
+    "the browser makes exactly one retry after the typed no-egress 429");
+  assert.equal(calls.filter((call) => call.url.includes("/api/ai/workflows/protein/annotate")).length, 1,
+    "poll retry never resubmits the annotation job");
+  assert.deepEqual(calls.filter((call) => /ebi\.ac\.uk|uniprot\.org/.test(call.url)), [],
+    "the browser does not contact InterProScan or UniProt directly");
   await page.close();
   await context.close();
 });

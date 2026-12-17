@@ -1,6 +1,6 @@
 ﻿// Minimal D1 stand-in implementing exactly prepare/bind/run/all, plus request helpers.
 import { SQL, hashInput, issueBlastConsent } from "../../functions/api/blast/_lib.js";
-import { SQL_META } from "../../functions/api/ai/_lib.js";
+import { SQL as AI_SQL, SQL_META } from "../../functions/api/ai/_lib.js";
 import { SQL_LIST_AGENT_QUEUED_JOBS, WORKER_EXECUTED_TOOL_IDS } from "../../functions/api/ai/jobs/index.js";
 
 SQL_META[SQL_LIST_AGENT_QUEUED_JOBS] = {
@@ -298,7 +298,47 @@ export function createFakeD1AI(initialRows = {}) {
           }
         };
         return stmt;
-      }const meta = SQL_META[sql];
+      }
+      if (sql === AI_SQL.reserveProteinPoll) {
+        const stmt = {
+          sql, values: [],
+          bind(...values) { stmt.values = values; return stmt; },
+          async all() { return { success: true, results: [] }; },
+          async run() {
+            state.calls.push({ sql, kind: "run", values: [...stmt.values] });
+            const now = stmt.values[0];
+            const windowCutoff = stmt.values[1];
+            const nowForWindow = stmt.values[2];
+            const publicId = stmt.values[4];
+            const pollCutoff = stmt.values[5];
+            const maxPolls = stmt.values[7];
+            const row = ensure("protein_runs").find((candidate) => candidate.public_id === publicId);
+            if (!row || row.state !== "running" || !row.provider_job_id) {
+              return { success: true, meta: { changes: 0 } };
+            }
+            const lastPolled = Number(row.last_polled_at_ms);
+            if (Number.isFinite(lastPolled) && lastPolled > pollCutoff) {
+              return { success: true, meta: { changes: 0 } };
+            }
+            const windowStarted = Number(row.poll_window_started_at_ms);
+            const expired = !Number.isFinite(windowStarted) || windowStarted <= windowCutoff;
+            if (!expired && Number(row.poll_count ?? 0) >= maxPolls) {
+              return { success: true, meta: { changes: 0 } };
+            }
+            row.last_polled_at_ms = now;
+            if (expired) {
+              row.poll_window_started_at_ms = nowForWindow;
+              row.poll_count = 1;
+            } else {
+              row.poll_window_started_at_ms = windowStarted;
+              row.poll_count = Number(row.poll_count ?? 0) + 1;
+            }
+            return { success: true, meta: { changes: 1 } };
+          }
+        };
+        return stmt;
+      }
+      const meta = SQL_META[sql];
       if (!meta) throw new Error(`Unexpected AI SQL: ${sql}`);
       const statement = {
         sql,

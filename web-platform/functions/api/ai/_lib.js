@@ -100,6 +100,10 @@ export const SQL = {
   // result (result_json) is read; it never discloses scientific fields itself.
   getProteinRunPublicIdByJobId: "SELECT public_id FROM protein_runs WHERE provider_job_id = ?",
   updateProteinRun: "UPDATE protein_runs SET state = ?, provider_job_id = ?, result_json = ?, completed_at = ? WHERE public_id = ?",
+  // Atomically reserve one live EBI status poll. The update commits before
+  // provider egress, enforces the minimum interval and resets the bounded
+  // 24-poll window only after its ten-minute lifetime.
+  reserveProteinPoll: "UPDATE protein_runs SET last_polled_at_ms = ?, poll_window_started_at_ms = CASE WHEN poll_window_started_at_ms IS NULL OR poll_window_started_at_ms <= ? THEN ? ELSE poll_window_started_at_ms END, poll_count = CASE WHEN poll_window_started_at_ms IS NULL OR poll_window_started_at_ms <= ? THEN 1 ELSE poll_count + 1 END WHERE public_id = ? AND state = 'running' AND provider_job_id IS NOT NULL AND (last_polled_at_ms IS NULL OR last_polled_at_ms <= ?) AND (poll_window_started_at_ms IS NULL OR poll_window_started_at_ms <= ? OR poll_count < ?)",
 
   // M7.14 microbiome workflow. Additive: one index table keyed by the exact
   // input/metadata hashes so a browser refresh never resubmits a completed
@@ -176,6 +180,9 @@ export const SQL_META = {
   [SQL.getProteinRunByPublicId]: { op: "select", table: "protein_runs", where: ["public_id"] },
   [SQL.getProteinRunByJobId]: { op: "select", table: "protein_runs", where: ["provider_job_id"] },
   [SQL.getProteinRunPublicIdByJobId]: { op: "select", table: "protein_runs", where: ["provider_job_id"] },
+  // Handled by the dedicated atomic statement branch in fake-d1.mjs. The real
+  // D1 statement is a conditional UPDATE with one-winner poll reservation.
+  [SQL.reserveProteinPoll]: { op: "custom", table: "protein_runs" },
   [SQL.updateProteinRun]: { op: "update", table: "protein_runs", where: ["public_id"], assignments: { state: 0, provider_job_id: 1, result_json: 2, completed_at: 3 } },
   [SQL.insertMicrobiomeRun]: { op: "insert", table: "microbiome_runs", columns: ["public_id", "input_sha256", "metadata_sha256", "state", "plan_id", "run_id", "state_json", "result_json", "created_at", "completed_at"] },
   [SQL.getMicrobiomeRunByPublicId]: { op: "select", table: "microbiome_runs", where: ["public_id"] },
