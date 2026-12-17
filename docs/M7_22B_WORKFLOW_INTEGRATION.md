@@ -69,8 +69,18 @@ requested `?dataset=` or `?run=` belongs to the selected owner/project but falls
 beyond the default 200-row window, that one selected record replaces the last
 unrequested slot in the bounded DTO. This preserves the researcher's explicit
 selection without expanding the response or treating the hint as authorization.
-Unknown or foreign IDs are not echoed; the result link retains the labelled public
-demo fallback when no owned run matches.
+Unknown or foreign IDs are not echoed. The labelled public demo is returned only
+when the selected project has no run records; it is never substituted for an
+existing workspace run or an invalid private result reference.
+
+The identifier namespaces are intentionally separate: project-level workspace
+records use `run_<16 hex>`; legacy AI/Results Studio jobs use `job_<16 hex>`.
+For an owned `run_` selection, the DTO returns
+`results.state:"inspect_workspace_run"`, `workspace_run_id` and the owner-gated
+`workspace_run_url`; `studio_url` is null. The Workbench opens workspace detail,
+report, provenance and artifact routes, and never sends `run_` to Results Studio.
+A `job_` Studio link is emitted only when that exact id appears in the owner's
+authorized run DTO.
 
 `ai` is derived from the real `onOrchestrationStatus` result (with empty `deps`, so
 no test double is injected). While the provider is disabled, no provider is contacted;
