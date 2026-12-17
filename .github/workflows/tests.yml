@@ -55,6 +55,21 @@ jobs:
       - name: Run local phylogenetics browser journey
         working-directory: web-platform
         run: node tests/phylo_page.e2e.mjs
+      - name: Run M7.22C Workbench end-to-end journey (disposable local D1 only)
+        working-directory: web-platform
+        env:
+          M722B_STATE_DIR: ${{ runner.temp }}/m722c-workbench-e2e-state
+          M722B_WORKER_PORT: "8797"
+          M722B_SHIM_PORT: "8747"
+        run: node tests/m7_22c_workbench_journey.e2e.mjs
+      - name: Upload M7.22C Workbench browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m7-22c-workbench-evidence
+          path: evidence-m7-22c/
+          if-no-files-found: warn
+          retention-days: 14
 
   plugin-compliance:
     runs-on: ubuntu-latest
