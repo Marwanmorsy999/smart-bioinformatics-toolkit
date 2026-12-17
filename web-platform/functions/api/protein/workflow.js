@@ -709,6 +709,14 @@ export async function handleStatus(request, env, options = {}) {
     result_url: `/api/ai/workflows/protein/result?run_id=${row.public_id}` }, 200, request);
 }
 
+// D5 model-facing read: same stored row as `readStoredResult`, but minimized
+// for a chat model. Human/export callers use `readStoredResult`/`handleResult`
+// directly and are unchanged. Authorization is enforced by the caller.
+export function readStoredResultForModel(row) {
+  const stored = readStoredResult(row);
+  return stored ? sanitizeForModel(stored) : null;
+}
+
 export async function handleResult(request, env) {
   const rejected = requireMethod(request, "GET", "GET, OPTIONS");
   if (rejected) return rejected;
