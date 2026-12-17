@@ -55,6 +55,25 @@ jobs:
       - name: Run local phylogenetics browser journey
         working-directory: web-platform
         run: node tests/phylo_page.e2e.mjs
+      - name: Install pinned Wrangler for isolated local D1 runtime
+        working-directory: web-platform
+        run: npx --yes wrangler@4.170.0 --version
+      - name: Run M7.22C Workbench end-to-end journey (disposable local D1 only)
+        working-directory: web-platform
+        env:
+          M722B_STATE_DIR: ${{ runner.temp }}/m722c-workbench-e2e-state
+          M722B_WORKER_PORT: "8797"
+          M722B_SHIM_PORT: "8747"
+          M722C_EVIDENCE_DIR: ${{ runner.temp }}/m722c-evidence
+        run: node tests/m7_22c_workbench_journey.e2e.mjs
+      - name: Upload M7.22C Workbench browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m7-22c-workbench-evidence
+          path: ${{ runner.temp }}/m722c-evidence/
+          if-no-files-found: warn
+          retention-days: 14
 
   plugin-compliance:
     runs-on: ubuntu-latest

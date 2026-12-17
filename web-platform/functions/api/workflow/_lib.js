@@ -24,6 +24,9 @@ export const ROUTE = Object.freeze({
   workspaceProjects: "/api/workspace/projects",
   workspaceProjectDatasets: "/api/workspace/projects/:id/datasets",
   workspaceRun: "/api/workspace/runs/:id",
+  workspaceRunReport: "/api/workspace/runs/:id/report",
+  workspaceRunProvenance: "/api/workspace/runs/:id/provenance",
+  workspaceRunArtifacts: "/api/workspace/runs/:id/artifacts",
   researchContext: "/api/assistant/context",
   researchQuestions: "/api/assistant/questions",
   researchPlans: "/api/assistant/plans",
@@ -222,18 +225,41 @@ export function buildWorkflowJourney(input = {}) {
   };
 
   const ownedRunIds = new Set(runs.map((run) => run.id));
-  const resultRunId = ownedRunIds.has(requestedRun)
-    ? requestedRun
-    : (runs[0]?.id || PUBLIC_DEMO_RUN_ID);
+  const selectedRun = requestedRun
+    ? (runs.find((run) => run.id === requestedRun) ?? null)
+    : (runs[0] ?? null);
+  const workspaceRunId = selectedRun && /^run_[0-9a-f]{16}$/.test(selectedRun.id)
+    ? selectedRun.id
+    : null;
+  const studioRunId = selectedRun && /^job_[0-9a-f]{16}$/.test(selectedRun.id)
+    ? selectedRun.id
+    : null;
+  // Workspace run_ records and legacy job_ Results Studio records are distinct
+  // resources. Only an exact id in this owner's authorized run list can be used.
+  const resultRunId = studioRunId || (!selectedRun && runs.length === 0 ? PUBLIC_DEMO_RUN_ID : null);
   const isDemoRun = resultRunId === PUBLIC_DEMO_RUN_ID;
   const results = {
-    state: "verify_with_studio",
-    studio_url: `microbiome-studio.html?run_id=${encodeURIComponent(resultRunId)}`,
-    endpoint_hint: `${ROUTE.microbiomeResult}?run_id=${encodeURIComponent(resultRunId)}`,
+    state: workspaceRunId ? "inspect_workspace_run" : (resultRunId ? "verify_with_studio" : "needs_selection"),
+    studio_url: resultRunId
+      ? `microbiome-studio.html?run_id=${encodeURIComponent(resultRunId)}`
+      : null,
+    workspace_run_id: workspaceRunId,
+    workspace_run_url: workspaceRunId
+      ? ROUTE.workspaceRun.replace(":id", encodeURIComponent(workspaceRunId))
+      : null,
+    endpoint_hint: studioRunId
+      ? `${ROUTE.microbiomeResult}?run_id=${encodeURIComponent(studioRunId)}`
+      : (workspaceRunId
+        ? ROUTE.workspaceRun.replace(":id", encodeURIComponent(workspaceRunId))
+        : (isDemoRun ? `${ROUTE.microbiomeResult}?run_id=${encodeURIComponent(resultRunId)}` : null)),
     public_demo_run_id: PUBLIC_DEMO_RUN_ID,
-    note: RESULT_NOTICE + (isDemoRun
-      ? " The run shown is a labelled public demonstration run; it is not a new result for your project."
-      : " The run id comes from your own registered runs; no fresh execution was triggered here.")
+    note: RESULT_NOTICE + (workspaceRunId
+      ? ` The selected id ${workspaceRunId} is a project-level workspace record, not a Results Studio job_ result. Inspect its authenticated run detail, report, provenance and artifacts; no Studio result is inferred.`
+      : isDemoRun
+        ? " The run shown is a labelled public demonstration run; it is not a new result for your project."
+        : studioRunId
+          ? " The job_ result id is present in your owned run records; no fresh execution was triggered here."
+          : " No matching owned run record was found for this selection. No unrelated run or demonstration result was substituted.")
   };
 
   // -------------------------------------------------------------------- steps
@@ -241,7 +267,7 @@ export function buildWorkflowJourney(input = {}) {
   const datasetFound = !requestedDataset || datasets.some((dataset) => dataset.id === requestedDataset);
   const hasDataset = datasets.length > 0 && datasetFound;
   const runFound = !requestedRun || ownedRunIds.has(requestedRun);
-  const hasRun = runs.length > 0 && runFound;
+  const hasRun = Boolean(selectedRun) && runFound;
   const human = access === "human_session";
 
   const steps = [
@@ -317,27 +343,49 @@ export function buildWorkflowJourney(input = {}) {
       next_action: "Check the real provider configuration; this journey cannot enable providers or submit work.",
       api_hints: [ROUTE.providers, ROUTE.aiRun, ROUTE.orchestrationStatus]
     }),
-    makeStep("results", "Verify results in Studio", {
-      state: "verify_with_studio",
-      why: "A result must be checked against stored evidence in Studio; a link on its own is not a new result.",
-      what_you_need: "A real stored result id and the existing result endpoint used to verify it.",
-      uses: ROUTE.microbiomeResult,
-      available: true,
-      expected_result: "A Studio view of a stored result after verification; no fresh execution is implied by this journey.",
-      next_action: "Open Studio with the run id and verify the stored result through the result endpoint.",
-      api_hints: [ROUTE.microbiomeResult, ROUTE.researchInterpret]
+    makeStep("results", workspaceRunId ? "Inspect project run record" : "Verify results in Studio", {
+      state: workspaceRunId ? "ready" : (resultRunId ? "verify_with_studio" : "needs_input"),
+      why: workspaceRunId
+        ? "A workspace run_ record is the project-level workflow record. It has its own owner-gated detail, report, provenance and artifact endpoints; it is not a legacy job_ result."
+        : "A Results Studio view is available only for an owned job_ result or the explicitly labelled public demonstration. A link on its own is not a new result.",
+      what_you_need: workspaceRunId
+        ? "The owned project-level run id; inspect its real state and any stored report/provenance/artifacts."
+        : "A real owned job_ result id, or use the clearly labelled public demonstration to inspect the Studio interface.",
+      uses: workspaceRunId ? ROUTE.workspaceRun : ROUTE.microbiomeResult,
+      available: Boolean(workspaceRunId || resultRunId),
+      expected_result: workspaceRunId
+        ? "The stored workspace run state and any available report, provenance or artifacts; no execution or retry is triggered."
+        : "A Studio view of a stored result after verification; no fresh execution is implied by this journey.",
+      next_action: workspaceRunId
+        ? "Open the project run detail in this Workbench and inspect its stored evidence. This does not resume or re-run the workflow."
+        : resultRunId
+          ? "Open Studio with the job_ result id and verify the stored result through the result endpoint."
+          : "Select an owned run record. A workspace run_ id is not a Studio job_ result id.",
+      api_hints: workspaceRunId
+        ? [ROUTE.workspaceRun, ROUTE.workspaceRunReport, ROUTE.workspaceRunProvenance, ROUTE.workspaceRunArtifacts]
+        : [ROUTE.microbiomeResult, ROUTE.researchInterpret]
     }),
-    makeStep("recovery", "Recover an interrupted run", {
+    makeStep("recovery", workspaceRunId ? "Inspect an interrupted workspace run" : "Recover an AI job run", {
       state: hasRun ? "ready" : "needs_input",
-      why: "Recovery examines a genuine recorded run after an interruption; it cannot invent a result that was never stored.",
-      what_you_need: "An owned run id with a real recorded state.",
-      uses: ROUTE.aiRunRecovery,
+      why: workspaceRunId
+        ? "Workspace run_ records use the project workflow lifecycle and are inspected through the workspace detail/report/provenance/artifact routes. The legacy AI recovery endpoint accepts job_ ids only."
+        : "Legacy AI job recovery examines an owned job_ record after an interruption; it cannot invent a result that was never stored.",
+      what_you_need: workspaceRunId
+        ? "An owned run_ id with its persisted project-level state."
+        : "An owned job_ id with a real recorded state.",
+      uses: workspaceRunId ? ROUTE.workspaceRun : ROUTE.aiRunRecovery,
       available: hasRun,
-      expected_result: "A recovery view grounded in the stored run; no result is fabricated when none exists.",
-      next_action: hasRun
-        ? "Request recovery for the run and inspect its reported state and report."
-        : "Select a project with a registered run first.",
-      api_hints: [ROUTE.aiRunRecovery, ROUTE.aiRunReport, ROUTE.workspaceRun]
+      expected_result: workspaceRunId
+        ? "The actual workspace run detail plus any stored report, provenance and artifacts; no retry is triggered."
+        : "A recovery view grounded in the stored AI job; no result is fabricated.",
+      next_action: workspaceRunId
+        ? "Inspect the owner-gated workspace run detail, report, provenance and artifacts. This is read-only and does not resume execution."
+        : hasRun
+          ? "Request recovery for the owned AI job and inspect its reported state and report."
+          : "Select a project with a registered run first.",
+      api_hints: workspaceRunId
+        ? [ROUTE.workspaceRun, ROUTE.workspaceRunReport, ROUTE.workspaceRunProvenance, ROUTE.workspaceRunArtifacts]
+        : [ROUTE.aiRunRecovery, ROUTE.aiRunReport]
     })
   ];
 

@@ -1,4 +1,5 @@
-biopython>=1.83,<2.0
+# Phylogenetics known-answer artifacts are verified against Biopython 1.88.
+biopython==1.88
 jsonschema>=4.18,<5
 pandas>=2.0,<4.0
 pytest>=8.0,<9.0

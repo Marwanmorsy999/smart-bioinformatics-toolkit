@@ -424,7 +424,7 @@ function wireAccess() {
 
 // ------------------------------------------------------------------ projects
 
-async function loadProjects({ silent = false } = {}) {
+async function loadProjects({ silent = false, autoOpenDefault = true } = {}) {
   state.projects = [];
   state.projectCounts = {};
   state.runsByProject = {};
@@ -470,9 +470,11 @@ async function loadProjects({ silent = false } = {}) {
       showHome({ push: false });
       if (!silent) setStatus("The project referenced in the URL was not found in the current access mode.");
     }
-  } else if (!state.explicitProjectLink) {
+  } else if (!state.explicitProjectLink && autoOpenDefault) {
     // Only auto-open when the verified roster has one unambiguous active
     // project. Invalid/foreign deep links never fall back to another study.
+    // Callers creating a project suppress this convenience open so they can
+    // explicitly open the newly-created record and persist its project URL.
     const selected = chooseDefaultProject(state.projects);
     const selectedId = D.resourceId(selected ?? {});
     if (selected && selectedId !== "unknown") {
@@ -825,12 +827,21 @@ function renderJourney(dto) {
   const results = dto.results ?? {};
   setText("wb-journey-results", `${results.state ? `State: ${String(results.state).replace(/_/g, " ").slice(0, 80)}. ` : ""}${D.researcherText(results.note, 700)}`.trim());
   const target = D.workflowResultsTarget(dto);
+  const workspaceRunId = D.workflowWorkspaceRunId(dto);
   if (target) {
     const link = el("a", "wb-btn small", "Verify stored result in Studio");
     link.href = D.withProjectParam(target, state.currentProjectId);
     $("wb-journey-results-links").append(link);
+  } else if (workspaceRunId) {
+    const button = el("button", "wb-btn small", "Inspect project run detail");
+    button.type = "button";
+    button.addEventListener("click", () => {
+      selectView("analyses");
+      openRunDetail(workspaceRunId).catch((error) => setStatus(`Run detail failed: ${error.message}`));
+    });
+    $("wb-journey-results-links").append(button);
   } else {
-    $("wb-journey-results-links").append(el("span", "wb-note", "No verified Studio link was reported."));
+    $("wb-journey-results-links").append(el("span", "wb-note", "No owned result or project run was available for this selection."));
   }
 
   const notes = $("wb-journey-limitations");
@@ -1208,10 +1219,29 @@ function renderRunDetail(run) {
   if (D.isSample(run)) add("Sample labeling", `${D.SAMPLE_LABEL} — precomputed, never a newly executed analysis`);
 
   const id = D.resourceId(run);
+  const workspaceRecord = serverMode() && D.isWorkspaceRunId(id);
+  const legacyJob = serverMode() && D.isStudioRunId(id);
   const link = $("wb-recovery-link");
-  link.href = `/api/ai/runs/${encodeURIComponent(id)}/recovery`;
-  link.textContent = "Recovery record (authenticated JSON)";
-  link.title = "Read-only authenticated JSON. The API may reject a reference that is not a job_ id; its real response is shown by the load button.";
+  const loadButton = $("wb-recovery-load");
+  if (workspaceRecord) {
+    link.href = `/api/workspace/runs/${encodeURIComponent(id)}`;
+    link.textContent = "Workspace run record (authenticated JSON)";
+    link.title = "Read-only owner-scoped workspace run detail. Related report, provenance and artifact endpoints are available when stored.";
+    loadButton.hidden = false;
+    loadButton.textContent = "Load workspace run detail";
+  } else if (legacyJob) {
+    link.href = `/api/ai/runs/${encodeURIComponent(id)}/recovery`;
+    link.textContent = "AI job recovery record (authenticated JSON)";
+    link.title = "Read-only owner-authorized recovery record for a legacy job_ run.";
+    loadButton.hidden = false;
+    loadButton.textContent = "Load recovery response";
+  } else {
+    link.href = "#";
+    link.textContent = "No server recovery endpoint for this local run";
+    link.title = "This local run record stays in the browser and has no server recovery endpoint.";
+    link.hidden = true;
+    loadButton.hidden = true;
+  }
   $("wb-recovery-output").hidden = true;
   $("wb-recovery-output").textContent = "";
   $("wb-run-detail").hidden = false;
@@ -1220,11 +1250,25 @@ function renderRunDetail(run) {
 async function loadRecovery() {
   const id = state.openRunId;
   const output = $("wb-recovery-output");
-  if (!id) { setStatus("Open a run detail before loading a recovery record."); return; }
-  const result = await apiRaw(`/api/ai/runs/${encodeURIComponent(id)}/recovery`);
+  if (!id) { setStatus("Open a run detail before loading its stored record."); return; }
+  let endpoint;
+  let label;
+  if (serverMode() && D.isWorkspaceRunId(id)) {
+    endpoint = `/api/workspace/runs/${encodeURIComponent(id)}`;
+    label = "Workspace run detail";
+  } else if (serverMode() && D.isStudioRunId(id)) {
+    endpoint = `/api/ai/runs/${encodeURIComponent(id)}/recovery`;
+    label = "AI job recovery";
+  } else {
+    output.hidden = false;
+    output.textContent = "No server recovery endpoint exists for this local run record. Its state remains in this browser.";
+    setStatus("This local run has no server recovery endpoint; no request was sent.");
+    return;
+  }
+  const result = await apiRaw(endpoint);
   output.hidden = false;
   output.textContent = `HTTP ${result.status}\n${JSON.stringify(result.body ?? { error: result.error }, null, 2)}`;
-  setStatus(`Recovery API returned HTTP ${result.status}; the response above is the real server output.`);
+  setStatus(`${label} API returned HTTP ${result.status}; the response above is the real server output.`);
 }
 
 // --------------------------------------------------------------- plan inspector
@@ -1288,10 +1332,25 @@ function renderResults() {
     const runId = params.get("run_id") ?? "unknown run";
     const isDemo = runId === state.workflow?.results?.public_demo_run_id;
     const item = el("li");
-    item.append(document.createTextNode(`${isDemo ? "Labelled public demonstration run — not a new result for your project. " : "Stored run from this project. "}${runId} · stored result to verify in Studio`));
+    item.append(document.createTextNode(`${isDemo ? "Labelled public demonstration run — not a new result for your project. " : "Owned stored job result. "}${runId} · stored result to verify in Studio`));
     const link = el("a", "", "Open in Microbiome Results Studio");
     link.href = D.withProjectParam(target, state.currentProjectId);
     item.append(document.createTextNode(" · "), link);
+    list.append(item);
+    return;
+  }
+  const workspaceRunId = D.workflowWorkspaceRunId(state.workflow);
+  if (workspaceRunId) {
+    const run = state.runs.find((item) => D.resourceId(item) === workspaceRunId);
+    const item = el("li");
+    item.append(document.createTextNode(`Project run record ${workspaceRunId} · ${run?.state ?? "state not reported"}. This is not a Studio job_ result.`));
+    const button = el("button", "wb-btn small", "View project run detail");
+    button.type = "button";
+    button.addEventListener("click", () => {
+      selectView("analyses");
+      openRunDetail(workspaceRunId).catch((error) => setStatus(`Run detail failed: ${error.message}`));
+    });
+    item.append(document.createTextNode(" · "), button);
     list.append(item);
     return;
   }
@@ -1310,7 +1369,7 @@ function renderResults() {
       item.append(document.createTextNode(" · "), link);
       item.append(document.createTextNode(" (genuine stored result reference)"));
     } else {
-      item.append(document.createTextNode(" · no studio-compatible result reference (expected job_<16 hex>); the studio was not opened."));
+      item.append(document.createTextNode(" · this project run_ record is not a Studio job_ result; inspect it through the Workbench run detail, report, provenance and artifact endpoints."));
     }
     list.append(item);
   }
@@ -2011,7 +2070,10 @@ function wireControls() {
       }
       $("wb-project-form").reset();
       $("wb-project-form").hidden = true;
-      await loadProjects();
+      // Refresh the owner-scoped roster without auto-opening a default
+      // project first. The explicit open below must be the single navigation
+      // that writes ?project=<id> for refresh/deep-link continuity.
+      await loadProjects({ autoOpenDefault: false });
       setStatus("Project created. No analysis was executed.");
       if (id && id !== "unknown") await openProject(id);
     } catch (error) { setStatus(`Create failed: ${error.message}`); }

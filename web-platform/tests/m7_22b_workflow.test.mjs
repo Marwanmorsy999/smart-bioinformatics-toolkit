@@ -313,9 +313,31 @@ test("an owned dataset and run beyond the 200-row window stay selectable without
   assert.ok(body.runs.some((run) => run.id === selectedRun),
     "the requested owned run remains in the bounded DTO");
   assert.equal(body.steps.find((step) => step.id === "dataset").state, "ready");
+  assert.equal(body.steps.find((step) => step.id === "results").state, "ready");
+  assert.equal(body.steps.find((step) => step.id === "results").uses, "/api/workspace/runs/:id");
   assert.equal(body.steps.find((step) => step.id === "recovery").state, "ready");
-  assert.ok(body.results.studio_url.endsWith(`run_id=${selectedRun}`));
+  assert.equal(body.steps.find((step) => step.id === "recovery").uses, "/api/workspace/runs/:id");
+  assert.equal(body.results.state, "inspect_workspace_run");
+  assert.equal(body.results.studio_url, null, "run_ workspace records are never sent to Studio");
+  assert.equal(body.results.workspace_run_id, selectedRun);
+  assert.equal(body.results.workspace_run_url, `/api/workspace/runs/${selectedRun}`);
+  assert.ok(body.results.note.includes("not a Results Studio job_ result"));
   assert.equal(body.results.note.includes("public demonstration"), false);
+});
+
+test("an owned legacy job_ record keeps its Results Studio link", () => {
+  const jobId = "job_1111111111111111";
+  const body = buildWorkflowJourney({
+    ownerKind: "human_session",
+    project: { id: "proj_0000000000000001", name: "Legacy result project", status: "active" },
+    runs: [{ id: jobId, workflow_id: "microbiome-analysis", state: "succeeded", execution_mode: "real" }],
+    requestedRun: jobId
+  });
+  assert.equal(body.results.state, "verify_with_studio");
+  assert.equal(body.results.workspace_run_id, null);
+  assert.equal(body.results.studio_url, `microbiome-studio.html?run_id=${jobId}`);
+  assert.equal(body.steps.find((step) => step.id === "results").state, "verify_with_studio");
+  assert.equal(body.steps.find((step) => step.id === "results").uses, "/api/ai/workflows/microbiome/result");
 });
 
 test("a labelled test double is never promoted to real AI availability", () => {

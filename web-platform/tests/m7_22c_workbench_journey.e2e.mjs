@@ -26,7 +26,7 @@ import { TOKEN_A } from "./helpers/workspace.mjs";
 import { ensureRuntime, REPO_ROOT, WEB_ROOT } from "./helpers/m722b-local-runtime.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const OUT = join(REPO_ROOT, "evidence-m7-22c");
+const OUT = resolve(process.env.M722C_EVIDENCE_DIR ?? join(REPO_ROOT, "evidence-m7-22c"));
 const SNAPSHOT = JSON.parse(readFileSync(join(REPO_ROOT, "docs", "preview", "m715-result-snapshot.json"), "utf8"));
 const RUN_ID = "job_a8817e35d7534d98";
 const PRIVATE_RUN = "job_1111111111111111";
@@ -302,13 +302,34 @@ try {
     await pageA.fill("#wb-project-name", projectName);
     await pageA.fill("#wb-project-objective", "Assess body-site association on genuine stored evidence");
     await pageA.fill("#wb-project-description", "M7.22C continuous browser journey");
+    const createResponsePromise = pageA.waitForResponse((response) => {
+      const request = response.request();
+      let pathname = "";
+      try { pathname = new URL(response.url()).pathname; } catch { /* ignore non-URL */ }
+      return request.method() === "POST" && pathname === "/api/workspace/projects";
+    }, { timeout: 30000 });
     await pageA.click("#wb-project-create");
+    const createResponse = await createResponsePromise;
+    const createText = await createResponse.text();
+    let createBody = null;
+    try { createBody = JSON.parse(createText); } catch { /* report the bounded raw response below */ }
+    const createProjectId = createBody?.project?.id ?? createBody?.project?.public_id ?? null;
+    ok("S02.create_http_201", createResponse.status() === 201,
+      `HTTP ${createResponse.status()} body=${createText.slice(0, 500)}`);
+    ok("S02.create_response_project_id", /^proj_[0-9a-f]{16}$/.test(String(createProjectId ?? "")),
+      `project_id=${createProjectId ?? "missing"} response_keys=${Object.keys(createBody ?? {}).join(",")}`);
+    if (createResponse.status() !== 201 || !/^proj_[0-9a-f]{16}$/.test(String(createProjectId ?? ""))) {
+      throw new Error(`Workspace project create did not return a valid project_ id: HTTP ${createResponse.status()} ${createText.slice(0, 500)}`);
+    }
     await pageA.waitForSelector("#wb-project:not([hidden])", { timeout: 30000 });
     await pageA.waitForFunction(() => /Journey loaded from the read-only server workflow summary/.test(
       document.getElementById("wb-journey-status").textContent), null, { timeout: 30000 });
-    projectId = new URL(pageA.url()).searchParams.get("project");
+    const urlProjectId = new URL(pageA.url()).searchParams.get("project");
+    projectId = createProjectId;
+    eq("S02.url_project_matches_create_response", urlProjectId, projectId);
     ok("S02.project_public_id", /^proj_[0-9a-f]{16}$/.test(projectId ?? ""), projectId);
     eq("S02.project_name_rendered", await pageA.locator("#wb-view-name").innerText(), projectName);
+    ok("S02.project_url", /[?&]project=proj_[0-9a-f]{16}/.test(pageA.url()), pageA.url());
     const runs = await api(pageA, "GET", `/api/workspace/projects/${projectId}/runs`);
     eq("S02.runs_status", runs.status, 200);
     runsBefore = runs.body?.runs?.length ?? -1;
@@ -379,6 +400,36 @@ try {
     eq("S03.draft_is_draft", afterDraft.body?.runs?.find((r) => r.id === runId)?.state, "draft");
     ok("S03.no_sha256_in_dto", !response.text.includes(datasetDigest), "SHA-256 not present in workflow DTO");
     ok("S03.no_storage_ref_in_dto", !/r2:\/\/|storage_ref|fasta_text|ACGT/.test(response.text), "no storage reference or sequence bytes");
+
+    // A workspace run_ record is not a legacy AI job_/Studio result. Verify
+    // that the journey links to its owner-gated workspace detail and that the
+    // Workbench recovery control reads that record instead of calling /ai/runs.
+    const selectedJourney = await api(pageA, "GET", `/api/workflow?project=${projectId}&run=${runId}`);
+    eq("S03.selected_run_workflow_status", selectedJourney.status, 200);
+    eq("S03.workspace_run_target", selectedJourney.body?.results?.workspace_run_id, runId);
+    eq("S03.workspace_run_studio_url", selectedJourney.body?.results?.studio_url, null);
+    eq("S03.workspace_run_url", selectedJourney.body?.results?.workspace_run_url, `/api/workspace/runs/${runId}`);
+    eq("S03.workspace_run_results_step", selectedJourney.body?.steps?.find((step) => step.id === "results")?.state, "ready");
+
+    await pageA.goto(`${BASE}/workbench.html?project=${encodeURIComponent(projectId)}&run=${encodeURIComponent(runId)}&view=overview`);
+    await pageA.waitForFunction(() => {
+      const button = [...document.querySelectorAll("#wb-journey-results-links button")]
+        .find((entry) => entry.textContent.includes("Inspect project run detail"));
+      return Boolean(button);
+    }, null, { timeout: 30000 });
+    await pageA.click("#wb-journey-results-links button");
+    await pageA.waitForSelector("#wb-run-detail:not([hidden])");
+    eq("S03.workspace_detail_link", await pageA.locator("#wb-recovery-link").getAttribute("href"),
+      `/api/workspace/runs/${runId}`);
+    ok("S03.workspace_detail_label",
+      (await pageA.locator("#wb-recovery-link").innerText()).includes("Workspace run record"));
+    eq("S03.workspace_load_label", await pageA.locator("#wb-recovery-load").innerText(), "Load workspace run detail");
+    await pageA.click("#wb-recovery-load");
+    await pageA.waitForFunction(() => document.getElementById("wb-recovery-output").textContent.includes('"state": "draft"'));
+    ok("S03.workspace_detail_loaded",
+      /HTTP 200/.test(await pageA.locator("#wb-recovery-output").innerText()),
+      (await pageA.locator("#wb-recovery-output").innerText()).slice(0, 160));
+
     await reportPage(contextA, "04-dataset-dto", "M7.22C dataset validation state (real workflow DTO)",
       { validation_state: dataset?.validation_state, availability: dataset?.availability,
         storage_policy: dataset?.storage_policy, size_bytes: dataset?.size_bytes,
@@ -467,7 +518,11 @@ try {
     ok("S05.app_state", Boolean(reasonBody?.app_state) && typeof reasonBody.app_state === "object");
     ok("S05.orchestration_header", typeof response.headers["x-orchestration-error"] === "string",
       response.headers["x-orchestration-error"]);
-    ok("S05.notice_no_generation", /no text was generated/i.test(reasonBody?.notice ?? ""), reasonBody?.notice);
+    const reasonJson = JSON.stringify(reasonBody ?? {});
+    ok("S05.notice_no_generation", reasonBody?.generated === false
+      && reasonBody?.available === false
+      && !/MODEL_ONLY_SENTINEL|generated_text|provider_generated_text/i.test(reasonJson),
+      "the server confirms no provider text was generated or returned");
     await pageA.waitForFunction(() => /server\/catalog state|Structured plan failed|Error/.test(
       document.getElementById("wb-assistant-timeline").textContent), null, { timeout: 10000 }).catch(() => {});
     const timeline = await pageA.locator("#wb-assistant-timeline").textContent();
@@ -540,7 +595,9 @@ try {
     eq("S07.review_step_requires_approval", review?.requires_approval, true);
     eq("S07.step_order", (workflowDto?.steps ?? []).map((s) => s.id), WORKFLOW_STEPS);
     eq("S07.plan_not_submitted", associationPlan?.execution?.submitted, false);
-    ok("S07.reason_no_submission", /no text was generated/i.test(reasonBody?.notice ?? ""));
+    ok("S07.reason_no_submission", reasonBody?.generated === false
+      && reasonBody?.available === false
+      && associationPlan?.execution?.submitted === false);
     const runsAfter = await api(pageA, "GET", `/api/workspace/projects/${projectId}/runs`);
     eq("S07.run_count_unchanged", runsAfter.body?.runs?.length, runsAfterDraft);
     ok("S07.no_succeeded_run", !(runsAfter.body?.runs ?? []).some((run) => run.state === "succeeded"));
@@ -732,9 +789,19 @@ try {
     await pageA.goto(`${BASE}/workbench.html?project=proj_zzzz`);
     await pageA.waitForFunction(() => !document.getElementById("wb-home").hidden, null, { timeout: 30000 });
     const statusText = await pageA.locator("#wb-status").innerText();
-    const bodyText = await pageA.locator("body").innerText();
-    ok("E01.ui_neutral", !bodyText.includes(projectName) && !bodyText.includes(projectId ?? "proj_")
-      && !/Journey loaded from the read-only/.test(bodyText), `status=${statusText.slice(0, 160)}`);
+    const homeVisible = !(await pageA.locator("#wb-home").isHidden());
+    const projectHidden = await pageA.locator("#wb-project").isHidden();
+    const detailName = await pageA.locator("#wb-view-name").innerText();
+    const journeyStatus = await pageA.locator("#wb-journey-status").innerText();
+    // The authenticated home roster may legitimately still list this owner's
+    // project. Neutrality means the malformed hint did not open project detail
+    // or load any project-specific journey/context; an empty status line is OK.
+    const statusNeutral = !statusText.trim() || /not found|invalid|unavailable/i.test(statusText);
+    ok("E01.ui_neutral", homeVisible && projectHidden
+      && !detailName.includes(projectName)
+      && !journeyStatus.includes("Journey loaded")
+      && statusNeutral,
+      `status=${statusText.slice(0, 160)} homeVisible=${homeVisible} projectHidden=${projectHidden} journey=${journeyStatus.slice(0, 80)}`);
     ok("E01.ui_no_context", !(await pageA.locator("#wb-view-name").innerText()).includes(projectName));
     ok("E01.project_section_hidden", await pageA.locator("#wb-project").isHidden());
   });
