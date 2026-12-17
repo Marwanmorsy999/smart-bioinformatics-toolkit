@@ -318,9 +318,17 @@ async function pollRunning(initial) {
   const runId = initial.run_id;
   const maxPolls = Number(initial.max_polls ?? 24);
   const interval = Math.max(5000, Number(initial.poll_after_ms ?? 5000));
+  const pollWindowMs = Math.max(interval, Number(initial.poll_window_ms ?? 600000));
+  let pollWindowStartedAt = Date.now();
   state.polls = 0;
-  $("protein-poll-note").textContent = `Executor job ${initial.provider_job_id}: the server permits at most ${maxPolls} status checks every ten minutes and enforces a minimum ${interval} ms interval. No new job is submitted.`;
+  $("protein-poll-note").textContent = `Executor job ${initial.provider_job_id}: the server permits at most ${maxPolls} status checks every ${Math.ceil(pollWindowMs / 60000)} minutes and enforces a minimum ${interval} ms interval. No new job is submitted.`;
   const poll = async () => {
+    // Mirror the server's bounded-window display counter. The D1 reservation
+    // remains authoritative across page refreshes, tabs and direct API callers.
+    if (Date.now() - pollWindowStartedAt >= pollWindowMs) {
+      state.polls = 0;
+      pollWindowStartedAt = Date.now();
+    }
     state.polls += 1;
     try {
       const url = `/api/ai/workflows/protein/status?run_id=${encodeURIComponent(runId)}`;
