@@ -100,6 +100,10 @@ export const SQL = {
   // result (result_json) is read; it never discloses scientific fields itself.
   getProteinRunPublicIdByJobId: "SELECT public_id FROM protein_runs WHERE provider_job_id = ?",
   updateProteinRun: "UPDATE protein_runs SET state = ?, provider_job_id = ?, result_json = ?, completed_at = ? WHERE public_id = ?",
+  // Atomically reserve one live EBI status poll. The update commits before
+  // provider egress, enforces the minimum interval and resets the bounded
+  // 24-poll window only after its ten-minute lifetime.
+  reserveProteinPoll: "UPDATE protein_runs SET last_polled_at_ms = ?, poll_window_started_at_ms = CASE WHEN poll_window_started_at_ms IS NULL OR poll_window_started_at_ms <= ? THEN ? ELSE poll_window_started_at_ms END, poll_count = CASE WHEN poll_window_started_at_ms IS NULL OR poll_window_started_at_ms <= ? THEN 1 ELSE poll_count + 1 END WHERE public_id = ? AND state = 'running' AND provider_job_id IS NOT NULL AND (last_polled_at_ms IS NULL OR last_polled_at_ms <= ?) AND (poll_window_started_at_ms IS NULL OR poll_window_started_at_ms <= ? OR poll_count < ?)",
 
   // M7.14 microbiome workflow. Additive: one index table keyed by the exact
   // input/metadata hashes so a browser refresh never resubmits a completed
