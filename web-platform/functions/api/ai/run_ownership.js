@@ -254,10 +254,33 @@ export async function authorizePlanAccess(request, env, planId, options = {}) {
   } catch {
     return deny(request, 503, { error: "AI database binding is unavailable.", code: "db_unavailable" });
   }
+  if (!plan) return missingAfterIdentity(request, env);
+
   const owners = await collectOwners(db, { plan, kind: options.kind });
   const owner = await singleOwner(owners);
-  if (!owner) return plan ? noAccess(request) : missingAfterIdentity(request, env);
-  return authorizeStoredOwner(request, env, owner, options);
+  if (owner) return authorizeStoredOwner(request, env, owner, options);
+
+  // Public anonymous plans are approved only when every linked row is also
+  // unowned and has no project relation. A random plan id alone never grants
+  // access to a signed-in researcher's data.
+  if (plan.owner === null || plan.owner === undefined) {
+    try {
+      const requestRow = await getRow(db, SQL.getAiRequest, [plan.request_id]);
+      const datasetRow = requestRow?.dataset_id
+        ? await getRow(db, SQL.getDatasetOwnership, [requestRow.dataset_id]) : null;
+      if (requestRow
+          && (requestRow.owner === null || requestRow.owner === undefined)
+          && !requestRow.project_id
+          && datasetRow
+          && (datasetRow.owner === null || datasetRow.owner === undefined)
+          && !datasetRow.project_id) {
+        return { allowed: true, owner: null, anonymous: true, operator: false, demo: false };
+      }
+    } catch {
+      return deny(request, 503, { error: "AI database binding is unavailable.", code: "db_unavailable" });
+    }
+  }
+  return noAccess(request);
 }
 
 // --------------------------------------------------------------- HTTP seams
