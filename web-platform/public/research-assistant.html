@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Project-aware AI research assistant with bounded Worker-side sequence/protein tools, owner-checked stored-result reads and explicit approval handoffs for external workflows.">
+  <meta name="description" content="Public AI bioinformatics assistant. Ask questions, attach a FASTA for local validation and statistics, and use public analysis tools without an account or workspace.">
   <meta name="theme-color" content="#F5F7F6">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <title>Research assistant · Smart Bioinformatics AI</title>
+  <title>AI Assistant · Smart Bioinformatics AI</title>
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/components.css">
@@ -29,7 +29,7 @@
       <a href="protein.html">Protein annotation</a>
       <a href="16s.html">16S</a>
       <a href="microbiome.html">Microbiome</a>
-      <a href="research-assistant.html" aria-current="page">Research assistant</a>
+      <a href="research-assistant.html" aria-current="page">AI Assistant</a>
       <a href="index.html#about">About</a>
     </nav>
     <span id="ra-backend-badge" class="local-badge unavailable">
@@ -41,7 +41,7 @@
     <header class="ra-page-head">
       <div>
         <p class="ra-eyebrow">S BIO ASSISTANT</p>
-        <h1>Ask a bioinformatics question</h1>
+        <h1>Your bioinformatics AI assistant</h1>
       </div>
       <p class="research-notice">Public chat · <a href="research-use.html">Research-use terms</a></p>
     </header>
@@ -97,7 +97,7 @@
       <section class="ra-panel" aria-labelledby="ra-assistant-title">
         <header class="ra-panel-head">
           <div>
-            <h2 id="ra-assistant-title">Conversation</h2>
+            <h2 id="ra-assistant-title">Ask about your data</h2>
             <p id="ra-assistant-state" class="ra-visually-hidden">Checking model availability…</p>
           </div>
           <span id="ra-run-badge" class="status-chip ra-stored-chip" hidden>Awaiting interpretation</span>
@@ -122,7 +122,7 @@
               <button type="button" class="ra-suggested-button" data-action="chat" data-question="Explain how MAFFT alignment and IQ-TREE phylogenetic inference work.">Explain phylogenetics</button>
               <button type="button" class="ra-suggested-button" data-action="chat" data-question="What evidence do protein domains and InterPro annotations provide?">Explain protein domains</button>
             </div>
-            <p class="ra-capability-note">Ask general questions here. For actual sequence, 16S, protein, phylogenetic or microbiome analysis, open the corresponding public tool page and click Run. Chat does not claim a computation unless a tool event is shown.</p>
+            <p class="ra-capability-note">Ask a question or attach a FASTA for local validation and statistics. Full 16S, protein, phylogenetic and microbiome workflows are available as public tools; no account or workspace is required.</p>
           </div>
         </section>
 
@@ -152,13 +152,15 @@
         <form id="ra-composer" class="ra-composer" novalidate>
           <div class="ra-composer-head">
             <label for="ra-model-input">Message</label>
-            <span id="ra-chat-state" class="ra-chip-off">Unavailable</span>
+            <span id="ra-chat-state" class="ra-chip-off">Checking model</span>
           </div>
-          <textarea id="ra-model-input" rows="1" maxlength="4000" disabled
+          <textarea id="ra-model-input" rows="3" maxlength="71680" disabled
             aria-describedby="ra-composer-help"
-            placeholder="Model chat unavailable"></textarea>
-          <p id="ra-composer-help" class="ra-visually-hidden">Checking provider status…</p>
+            placeholder="Ask about sequences, FASTA, 16S, proteins, phylogenetics or microbiome analysis…"></textarea>
+          <p id="ra-composer-help" class="ra-composer-help">Attach a FASTA up to 64 KB for local validation. The raw sequence is not sent to the AI model.</p>
           <div class="ra-composer-actions">
+            <label class="ra-attach-control" for="ra-sequence-file">Attach FASTA</label>
+            <input id="ra-sequence-file" type="file" accept=".fa,.fasta,.fna,.ffn,.fas,.faa,text/plain" hidden>
             <button id="ra-send-model" class="secondary-button small-button" type="submit" disabled>Send</button>
           </div>
         </form>
