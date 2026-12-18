@@ -156,7 +156,9 @@ export async function buildMicrobiomeConsentCanonical(resolved, env) {
 // No raw biological inputs are stored; only fingerprints + routing metadata.
 export async function issueMicrobiomeConsent(db, { owner, resolved, env, now = Date.now(), idFactory } = {}) {
   if (!db) throw new Error("D1 binding is unavailable for consent issuance.");
-  if (!owner) throw new Error("Consent owner is required.");
+  // The literal sentinel is reserved for public, account-free runs. It is
+  // never a human/operator identity and cannot authorize private results.
+  const ownerValue = owner ? String(owner) : "public";
   const { canonical, fingerprint } = await buildMicrobiomeConsentCanonical(resolved, env);
   const publicId = makeId("pcon", idFactory);
   const createdAt = new Date(now).toISOString();
@@ -181,7 +183,7 @@ export async function issueMicrobiomeConsent(db, { owner, resolved, env, now = D
   await runStatement(db, PROVIDER_SQL.insertConsentRecord, [
     publicId, datasetId, MICROBIOME_PROVIDER, canonical.destination,
     scopeJson, 1, createdAt, expiresAt,
-    String(owner), fingerprint, MICROBIOME_OPERATION, stableStringify(canonical)
+    ownerValue, fingerprint, MICROBIOME_OPERATION, stableStringify(canonical)
   ]);
   return {
     id: publicId,
@@ -191,7 +193,7 @@ export async function issueMicrobiomeConsent(db, { owner, resolved, env, now = D
     expires_at: expiresAt,
     created_at: createdAt,
     single_use: true,
-    owner: String(owner),
+    owner: ownerValue,
     fingerprint,
     reads_sha256: canonical.reads_sha256,
     barcodes_sha256: canonical.barcodes_sha256,
@@ -210,7 +212,7 @@ export async function verifyMicrobiomeConsent(db, {
   if (!db) return { ok: false, code: "consent_unavailable" };
   if (typeof consentId !== "string" || !consentId.trim()) return { ok: false, code: "consent_missing" };
   if (!CONSENT_ID_PATTERN.test(consentId)) return { ok: false, code: "consent_invalid" };
-  if (!owner) return { ok: false, code: "consent_owner_mismatch" };
+  const ownerValue = owner ? String(owner) : "public";
   let row;
   try {
     row = await getRow(db, PROVIDER_SQL.getConsentRecord, [consentId]);
@@ -219,7 +221,7 @@ export async function verifyMicrobiomeConsent(db, {
   }
   if (!row) return { ok: false, code: "consent_not_found" };
   // Owner binding: a consent issued to another principal never authorizes.
-  if (String(row.owner ?? "") !== String(owner)) return { ok: false, code: "consent_owner_mismatch" };
+  if (String(row.owner ?? "") !== ownerValue) return { ok: false, code: "consent_owner_mismatch" };
   // Provider + destination + operation binding.
   if (row.provider !== MICROBIOME_PROVIDER) return { ok: false, code: "consent_provider_mismatch" };
   if (String(row.destination ?? "") !== canonical.destination) return { ok: false, code: "consent_destination_mismatch" };
@@ -261,7 +263,7 @@ export async function consumeMicrobiomeConsent(db, {
   try {
     result = await runStatement(db, CONSUME_SQL, [
       timestamp, consentId, MICROBIOME_PROVIDER, canonical.destination,
-      MICROBIOME_OPERATION, String(owner), String(fingerprint).toLowerCase(), timestamp
+      MICROBIOME_OPERATION, owner ? String(owner) : "public", String(fingerprint).toLowerCase(), timestamp
     ]);
   } catch {
     return false;
