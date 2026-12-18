@@ -791,7 +791,9 @@ function clearStateForScopeChange() {
 }
 
 function applyScope(scope, mode = "unknown") {
-  const nextAccount = typeof scope === "string" && ACCOUNT_SCOPE.test(scope) ? scope : null;
+  // "public" is the reserved anonymous browser bucket, not an account scope.
+  // ACCOUNT_SCOPE permits six characters, so it must be excluded explicitly.
+  const nextAccount = typeof scope === "string" && scope !== "public" && ACCOUNT_SCOPE.test(scope) ? scope : null;
   const nextStorage = nextAccount ?? ((mode === "anonymous" || mode === "unconfigured") ? "public" : null);
   // Private tool authorization is server-derived and is never inferred from
   // the public browser-history bucket or provider availability.
