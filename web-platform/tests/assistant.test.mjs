@@ -258,7 +258,7 @@ test("chat validates body size, message length and empty/duplicate content", asy
     [JSON.stringify({ message: "hello", provider: "smartsbio" }), "Unsupported field: provider"],
     [JSON.stringify({ message: "hello", conversation_id: 42 }), "conversation_id is invalid"],
     [JSON.stringify({ message: "hello", project_context: "ds_not-a-real-id" }), "project_context must be a public"],
-    ["x".repeat(17 * 1024), "too large"]
+    ["x".repeat(100 * 1024), "too large"]
   ];
   for (const [body, expected] of cases) {
     const response = await onChat(post(body));
