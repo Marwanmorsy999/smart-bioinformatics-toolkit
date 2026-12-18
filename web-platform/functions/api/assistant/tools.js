@@ -50,6 +50,15 @@ function mergedParameters(tool) {
   };
 }
 
+export function getPublicAssistantToolDefinitions() {
+  // The public chat surface is limited to transient, deterministic sequence
+  // validation/statistics. It excludes protein stored-result readers,
+  // microbiome run/result tools and every external workflow operation.
+  return getAssistantToolDefinitions().filter((definition) =>
+    ASSISTANT_TOOL_IDS.includes(definition?.function?.name)
+  );
+}
+
 export function getAssistantToolDefinitions() {
   const definitions = [];
   for (const id of [...ASSISTANT_TOOL_IDS, ...PROTEIN_ASSISTANT_TOOL_IDS, ...MICROBIOME_ASSISTANT_TOOL_IDS]) {
