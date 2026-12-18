@@ -453,7 +453,11 @@ $("phylo-run").addEventListener("click", async () => {
   const fastaSnapshot = $("phylo-fasta-text").value;
   const revision = fastaRevision;
   const filenameSnapshot = state.filename || "phylo.fasta";
-  const objectiveSnapshot = $("phylo-objective").value.trim()
+  // Keep the editable field snapshot separate from its optional fallback.
+  // Comparing the raw empty field to the fallback text would reject every
+  // account-free, one-click run even when the researcher changed nothing.
+  const objectiveFieldSnapshot = $("phylo-objective").value.trim();
+  const objectiveSnapshot = objectiveFieldSnapshot
     || "Align homologous sequences and infer a phylogenetic tree";
   // Reveal the status surface before asynchronous fingerprinting. A browser
   // crypto failure or input-change race must still produce visible feedback,
@@ -481,7 +485,7 @@ $("phylo-run").addEventListener("click", async () => {
   }
   if (!currentHash || revision !== fastaRevision
       || $("phylo-fasta-text").value !== fastaSnapshot
-      || $("phylo-objective").value.trim() !== objectiveSnapshot) {
+      || $("phylo-objective").value.trim() !== objectiveFieldSnapshot) {
     $("phylo-status").textContent = !currentHash
       ? "Could not verify the FASTA fingerprint in this browser. No data was sent; reload the page or try another browser."
       : "The input changed while preparing the run. Review the current sequences and click Run again.";
