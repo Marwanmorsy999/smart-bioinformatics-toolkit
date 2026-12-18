@@ -23,10 +23,11 @@ test("PAGE: public one-click Run, included dataset and genuine progress are pres
     assert.ok(html.includes(`id="${id}"`), `${id} is missing`);
   }
   assert.match(html, /Run microbiome analysis/);
-  assert.match(html, /No sign-in, project or workspace is required/);
+  assert.match(html, /no sign-in, project or workspace is required/i);
   assert.match(html, /Moving Pictures \(included example dataset\)/);
   assert.match(html, /id="mb-upload-fields" hidden/);
   assert.match(html, /id="mb-approve-button"[^>]*hidden/);
+  assert.doesNotMatch(html, /Review workflow plan|Review and approve/);
   assert.match(html, /Each refresh performs one bounded provider poll/);
   assert.match(html, /class="footer-disclaimer">Research and educational use only\./);
 });
