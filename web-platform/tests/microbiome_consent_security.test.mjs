@@ -37,7 +37,7 @@ test("PREFLIGHT issues public single-use consent without requiring an account", 
   const { db, state } = createFakeD1AI();
   const env = envFor(db, noFetch([]));
   const res = await consentPreflight({ request: makePostRequest(PAYLOAD, "/x"), env, principal: null });
-  assert.equal(res.status, 200);
+  assert.equal(res.status, 201);
   const body = await res.json();
   assert.ok(body.consent?.id?.startsWith("pcon_"));
   assert.equal(body.owner_bound, false);
