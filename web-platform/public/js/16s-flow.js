@@ -162,17 +162,9 @@ async function refreshInput() {
   state.byteSize = new TextEncoder().encode(state.fasta).length;
   state.inputCheck = validateFasta(state.fasta, "dna");
   if (state.inputCheck.file_valid) fillDefaultObjective(ui.objective, "16s");
-  const previousInputHash = state.inputHash;
   state.inputHash = state.fasta.trim() ? await sha256(state.fasta) : null;
   if (state.submitAmbiguous && state.ambiguousInputHash
       && state.inputHash !== state.ambiguousInputHash) {
-    state.submitAmbiguous = false;
-    state.ambiguousInputHash = null;
-    if (ui.run) ui.run.textContent = "Run 16S identification";
-  }
-  if (state.submitAmbiguous && state.ambiguousInputHash
-      && state.inputHash !== state.ambiguousInputHash
-      && state.inputHash !== previousInputHash) {
     state.submitAmbiguous = false;
     state.ambiguousInputHash = null;
     if (ui.run) ui.run.textContent = "Run 16S identification";
