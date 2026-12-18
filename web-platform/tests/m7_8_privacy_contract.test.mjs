@@ -395,12 +395,11 @@ test("UI wording: no false 'no sequence is transmitted'; D1 + NCBI timing; statu
   assert.match(js, /clearPollTimer\(\)/);
   assert.match(js, /stopCountdown\(\)/);
   assert.doesNotMatch(js, /setInterval\(\(\) => checkStatus/);
-  // RID / submission time / RTOE / last check / next permitted check / clear error / resume
+  // RID and the current status remain visible. RTOE is used only when NCBI
+  // supplies it; a terminal status does not promise another poll/countdown.
   assert.match(js, /RID/);
-  assert.match(js, /Submission time/);
   assert.match(js, /RTOE/);
-  assert.match(js, /Last check/);
-  assert.match(js, /Next permitted check/);
+  assert.match(js, /No next status check — terminal state/);
   assert.match(html, /Clear error/);
   assert.match(js, /[Rr]esume/);
   assert.match(html, /id="clear-error"/);

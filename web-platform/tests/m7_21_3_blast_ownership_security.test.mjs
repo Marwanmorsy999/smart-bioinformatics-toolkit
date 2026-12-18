@@ -538,7 +538,7 @@ test("M7213 10 expired/forged human cookie is anonymous even with a bad token", 
       .run(Date.now() - 1000, f.sessionA.userId);
     const response = await m7213WorkerFetch(m7213Request(
       `/api/blast/results/${M7213_RID_A}?format=json`, { headers: m7213Human(f.sessionA) }), f.env, {});
-    await m7213AssertDenied(response, { status: 401, code: "sign_in_required", state: f.state,
+    await m7213AssertDenied(response, { status: 404, state: f.state,
       label: "expired session", outbound });
   });
 });

@@ -610,6 +610,12 @@ test("BROWSER: phylo results never auto-request chat; opt-in uses the assistant 
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(() => {
+    // file:// browser tests are not secure contexts in Chromium. Stub only
+    // the client-side digest; the Worker/HTTP handlers remain fully stubbed.
+    Object.defineProperty(window.crypto, "subtle", {
+      configurable: true,
+      value: { digest: async () => new Uint8Array(32).buffer }
+    });
     window.__calls = [];
     window.fetch = async (input, init = {}) => {
       const url = String(input);

@@ -467,7 +467,18 @@ $("phylo-run").addEventListener("click", async () => {
   $("phylo-job-list").replaceChildren();
   appendLine($("phylo-job-list"), "Checking the sequence fingerprint. No external request has been made.");
 
-  const currentHash = await sha256(fastaSnapshot);
+  let currentHash = null;
+  try {
+    currentHash = await sha256(fastaSnapshot);
+  } catch {
+    // Secure-context Web Crypto is required for the server-verifiable input
+    // fingerprint. Do not submit unverified bytes, and never leave the Run
+    // control stuck in a disabled "Preparing" state.
+    $("phylo-status").textContent = "This browser could not verify the FASTA fingerprint. No data was sent. Open the secure site (HTTPS) or use a supported browser, then try again.";
+    button.disabled = !state.validation?.valid;
+    button.textContent = "Run phylogenetics";
+    return;
+  }
   if (!currentHash || revision !== fastaRevision
       || $("phylo-fasta-text").value !== fastaSnapshot
       || $("phylo-objective").value.trim() !== objectiveSnapshot) {

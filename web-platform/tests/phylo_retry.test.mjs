@@ -22,6 +22,12 @@ test("server-error run re-enables submission; approval still required", async ()
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(() => {
+    // file:// browser tests are not secure contexts in Chromium. Stub only
+    // the client-side digest; the Worker/HTTP handlers remain fully stubbed.
+    Object.defineProperty(window.crypto, "subtle", {
+      configurable: true,
+      value: { digest: async () => new Uint8Array(32).buffer }
+    });
     window.fetch = async (input, init = {}) => {
       const url = String(input);
       const json = (value, status = 200) => new Response(JSON.stringify(value), {

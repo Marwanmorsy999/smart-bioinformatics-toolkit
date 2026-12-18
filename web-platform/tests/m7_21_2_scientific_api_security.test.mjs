@@ -654,21 +654,23 @@ test("11 public phylo run without explicit approval is rejected before adapter d
   const sentinelsBefore = f.state.calls.length;
   const response = await onPhyloRun(phyloContext(f, { headers: { "CF-Connecting-IP": "m7212-anon" } }));
   assert.equal(response.status, 400);
-  assert.equal((await response.json()).code, "approval_required");
+  const deniedText = await response.text();
+  assert.equal(JSON.parse(deniedText).code, "approval_required");
   assert.equal(f.records.length, 0);
   assert.equal(f.state.calls.slice(sentinelsBefore)
     .filter((call) => call.sql === SQL.getDataset || call.sql === SQL.getDatasetOwnership || call.sql === SQL.insertDataset).length, 0);
-  assertNoSentinel(await bodyText(response), "anonymous phylo");
+  assert.equal(deniedText.includes(SENTINEL.phylo), false);
 });
 
 test("12 operator-only caller cannot bypass public phylo approval and consent", async () => {
   const f = await setup();
   const response = await onPhyloRun(phyloContext(f, { headers: { ...operatorHeaders(), "CF-Connecting-IP": "m7212-op" } }));
   assert.equal(response.status, 400);
-  assert.equal((await response.json()).code, "approval_required");
+  const deniedText = await response.text();
+  assert.equal(JSON.parse(deniedText).code, "approval_required");
   assert.equal(f.records.length, 0);
   assert.equal(callsFor(f.state, SQL.insertDataset).length, 0);
-  assertNoSentinel(await bodyText(response), "operator phylo");
+  assert.equal(deniedText.includes(SENTINEL.phylo), false);
 });
 
 test("13 phylo run human + approval + strict consent: allowed through the gated onRequest", async (t) => {

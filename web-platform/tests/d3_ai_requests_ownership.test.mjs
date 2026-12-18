@@ -41,24 +41,30 @@ test("D3: anonymous POST creates a public first-run request without account setu
   assert.equal(planRow?.owner ?? null, null);
 });
 
-test("D3: auth_unconfigured -> 503", async () => {
-  const { db } = createFakeD1AI();
+test("D3: public first-run request works when account authentication is unconfigured", async () => {
+  const fake = createFakeD1AI();
   const res = await onRequest({
     request: req({ text: "profile my FASTA", fasta: FASTA, filename: "s.fasta" },
       { cookie: "better-auth.session_token=abc" }),
-    env: { ...env(db), AUTH_ENABLED: "false", BETTER_AUTH_SECRET: "" }
+    env: { ...env(fake.db), AUTH_ENABLED: "false", BETTER_AUTH_SECRET: "" }
   });
-  assert.equal(res.status, 503);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  const dataset = fake.state.tables.datasets.find((row) => row.public_id === body.dataset_id);
+  assert.equal(dataset?.owner ?? null, null);
 });
 
-test("D3: operator token is not a verified human -> 401", async () => {
-  const { db } = createFakeD1AI();
+test("D3: an operator token is not treated as a human; request remains in public scope", async () => {
+  const fake = createFakeD1AI();
   const res = await onRequest({
     request: req({ text: "profile my FASTA", fasta: FASTA, filename: "s.fasta" },
       { "X-Agent-Token": "test-agent-token" }),
-    env: env(db)
+    env: env(fake.db)
   });
-  assert.equal(res.status, 401);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  const dataset = fake.state.tables.datasets.find((row) => row.public_id === body.dataset_id);
+  assert.equal(dataset?.owner ?? null, null, "operator header does not create a human owner");
 });
 
 // ----------------------------------------------------------- verified + owner

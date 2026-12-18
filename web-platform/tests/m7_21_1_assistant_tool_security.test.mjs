@@ -688,6 +688,7 @@ test("25 anonymous visitors can inspect public model availability without privat
   assert.equal(body.enabled, true);
   assert.equal(body.configured, true);
   assert.equal(body.notice, UNAVAILABLE_NOTICE);
-  assert.equal(double.calls.filter((call) => call.kind === "models").length, 1);
+  assert.equal(double.calls.filter((call) => call.kind === "models").length, 0,
+    "public status is static metadata and never probes a live model provider");
   assert.deepEqual(f.records, []);
 });
