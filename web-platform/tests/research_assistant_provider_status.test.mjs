@@ -96,7 +96,7 @@ test("state.userAuthorized set in applyScope / refreshIdentity, NOT inferred fro
   const scope = js.slice(js.indexOf("function applyScope"), js.indexOf("async function refreshIdentity"));
   assert.match(scope, /state\.userAuthorized\s*=\s*nextAccount !== null && mode === "human_session"/);
   const identity = js.slice(js.indexOf("async function refreshIdentity"), js.indexOf("// A 401"));
-  assert.match(identity, /state\.userAuthorized\s*=\s*scope !== null && data\?\.authenticated === true/);
+  assert.match(identity, /state\.userAuthorized\s*=\s*accountScope !== null && data\?\.authenticated === true/);
   assert.doesNotMatch(identity, /userAuthorized\s*=\s*.*providerAvailable/);
 });
 
