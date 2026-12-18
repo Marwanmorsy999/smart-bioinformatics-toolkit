@@ -3,6 +3,7 @@ name: staging-post-deploy-scientific-tool-acceptance
 # Run only after the canonical base-branch test workflow completes. That workflow
 # includes the staging Worker deploy + asset checks, so these tests always hit
 # the SHA that is actually active on the approved staging Worker.
+# Explicit opt-in: include [run-live-provider-acceptance] in a commit message.
 on:
   workflow_run:
     workflows: ["tests"]
