@@ -253,7 +253,8 @@ test("public chat availability and private result tools keep separate authorizat
   assert.match(assistantBackend, /export async function onChat/);
   assert.match(assistantBackend, /requireMethod\(context\.request, "POST", "POST"\)/);
   assert.match(assistantBackend, /createVerifiedToolContext\(request, env\)/);
-  assert.match(assistantBackend, /allowTools: !anonymous/);
+  assert.match(assistantBackend, /toolMode: anonymous \? "public" : "full"/);
+  assert.match(assistantBackend, /PUBLIC_ASSISTANT_TOOL_IDS/);
   assert.match(assistantBackend, /Project context is not available in public chat/);
   assert.match(assistantBackend, /!config\.enabled \|\| !config\.configured/);
   assert.match(assistantBackend, /inferenceAllowed\(env \?\? \{\}\)\.satisfied/);
@@ -266,6 +267,24 @@ test("public chat availability and private result tools keep separate authorizat
   assert.match(researchBackend, /opaqueAccountScope/);
 });
 
+test("public assistant history has a separate browser-only bucket without account identity", () => {
+  assert.match(js, /storageScope: null/);
+  assert.match(js, /scope === "public"/);
+  assert.match(js, /storageKeyFor\(state\.storageScope\)/);
+  assert.match(js, /nextStorage = nextAccount \?\? \(\(mode === "anonymous" \|\| mode === "unconfigured"\) \? "public" : null\)/);
+  assert.match(js, /Public chat · history stays in this browser/);
+  assert.doesNotMatch(js, /state\.accountScope = "public"/);
+});
+
+test("Assistant page offers FASTA upload and no workspace or manual run-id setup", () => {
+  assert.match(html, /id="ra-sequence-file"/);
+  assert.match(html, /Attach FASTA/);
+  assert.match(html, /No account or workspace required/);
+  assert.doesNotMatch(html, /href="workspace\.html"/);
+  assert.doesNotMatch(html, /href="workbench\.html"/);
+  assert.doesNotMatch(html, /href="history\.html"/);
+  assert.match(html, /id="ra-model-input"[^>]*maxlength="71680"/);
+});
 test("no secrets printed; no provider added; no model routing changed", () => {
   assert.doesNotMatch(js, /NINEROUTER_API_KEY/);
   assert.doesNotMatch(js, /authorization\s*:/i);
