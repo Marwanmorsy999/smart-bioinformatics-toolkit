@@ -208,26 +208,65 @@ try {
     name: microbiomeFiles.metadata.name, mimeType: microbiomeFiles.metadata.mimeType, buffer: microbiomeBuffers.metadata
   });
   await page.locator("#wb-mb-keep-local").check();
+  const bundleResponsePromise = page.waitForResponse((response) => {
+    try {
+      const pathname = new URL(response.url()).pathname;
+      return pathname.startsWith("/api/workspace/projects/")
+        && pathname.endsWith("/datasets")
+        && response.request().method() === "POST";
+    } catch { return false; }
+  }, { timeout: 30000 });
   await page.click("#wb-mb-register-bundle");
+  const bundleResponse = await bundleResponsePromise;
+  assert.equal(bundleResponse.status(), 201, "The atomic metadata-only bundle endpoint must accept all three inputs.");
+  const bundleResult = await bundleResponse.json();
+  assert.equal(bundleResult?.count, 3, "The server must confirm three microbiome metadata records.");
+  assert.equal(bundleResult?.created_count, 3, "A new QA project must create all three records atomically.");
+  assert.equal(bundleResult?.reused_count, 0);
+  assert.equal(bundleResult?.bytes_uploaded, false);
+  assert.equal(bundleResult?.storage_policy, "metadata-only");
+  assert.equal(Array.isArray(bundleResult?.datasets), true);
+  assert.equal(bundleResult.datasets.length, 3);
+
   await page.waitForSelector('#wb-local-bundles a[data-local-dataset-handoff="microbiome"]', { timeout: 30000 });
   const microbiomeHref = await page.locator('#wb-local-bundles a[data-local-dataset-handoff="microbiome"]').getAttribute("href");
   const microbiomeUrl = new URL(microbiomeHref, BASE);
   assert.equal(microbiomeUrl.searchParams.get("project"), registeredDataset.project_id);
+
+  // The endpoint is intentionally one atomic POST with a three-item datasets
+  // array. Validate every input and returned owner-scoped record rather than
+  // incorrectly expecting three independent HTTP requests.
+  assert.equal(datasetPosts.length, registeredBeforeBundle + 1,
+    "A microbiome bundle must be registered in exactly one atomic metadata request.");
+  const bundleRequest = datasetPosts[registeredBeforeBundle];
+  assert.deepEqual(Object.keys(bundleRequest ?? {}).sort(), ["datasets"]);
+  assert.equal(Array.isArray(bundleRequest.datasets), true);
+  assert.equal(bundleRequest.datasets.length, 3);
+  assert.deepEqual(bundleRequest.datasets.map((item) => item.role), ["reads", "barcodes", "metadata"]);
+
   for (const role of ["reads", "barcodes", "metadata"]) {
-    assert.match(microbiomeUrl.searchParams.get(role) ?? "", /^ds_[0-9a-f]{16}$/);
-  }
-  assert.equal(datasetPosts.length, registeredBeforeBundle + 3, "A microbiome bundle must register exactly three metadata records.");
-  const bundlePosts = datasetPosts.slice(registeredBeforeBundle);
-  assert.deepEqual(bundlePosts.map((item) => item.filename), [
-    microbiomeFiles.reads.name, microbiomeFiles.barcodes.name, microbiomeFiles.metadata.name
-  ]);
-  for (const role of ["reads", "barcodes", "metadata"]) {
-    const payload = bundlePosts.find((item) => item.filename === microbiomeFiles[role].name);
-    assert.ok(payload, "Missing registered " + role + " metadata.");
-    assert.equal(payload.sha256, microbiomeHashes[role]);
-    assert.equal(payload.size_bytes, microbiomeBuffers[role].length);
-    assert.equal(JSON.stringify(payload).includes(JSON.stringify(microbiomeFiles[role].content).slice(1, -1)), false,
-      "Microbiome dataset registration must never contain the original file bytes.");
+    const submitted = bundleRequest.datasets.find((item) => item.role === role);
+    const returned = bundleResult.datasets.find((item) => item.role === role);
+    assert.ok(submitted, "Missing submitted " + role + " metadata.");
+    assert.ok(returned?.dataset?.id, "Missing returned " + role + " dataset record.");
+    assert.match(returned.dataset.id, /^ds_[0-9a-f]{16}$/);
+    assert.equal(returned.dataset.project_id, registeredDataset.project_id);
+    assert.equal(submitted.filename, microbiomeFiles[role].name);
+    assert.equal(submitted.sha256, microbiomeHashes[role]);
+    assert.equal(submitted.size_bytes, microbiomeBuffers[role].length);
+    assert.equal(submitted.file_format, role === "metadata" ? "tsv" : "fastq");
+    assert.equal(returned.dataset.sha256, microbiomeHashes[role]);
+    assert.equal(returned.dataset.size_bytes, microbiomeBuffers[role].length);
+    assert.equal(returned.dataset.file_format, role === "metadata" ? "tsv" : "fastq");
+    assert.equal(returned.dataset.validation_state, "unvalidated");
+    assert.equal(returned.dataset.source, "workbench-microbiome-bundle:" + role);
+    assert.equal(microbiomeUrl.searchParams.get(role), returned.dataset.id,
+      "The browser-local handoff must reference the server-returned " + role + " dataset.");
+    const rawContent = microbiomeFiles[role].content;
+    assert.equal(JSON.stringify(submitted).includes(rawContent), false,
+      "Microbiome dataset registration must never contain the original " + role + " bytes.");
+    assert.equal(JSON.stringify(returned.dataset).includes(rawContent), false,
+      "The server dataset record must never include the original " + role + " bytes.");
   }
   assert.equal(rawSequencePosts.length, 0, "No raw FASTA/FASTQ/metadata bytes may be sent in a metadata POST.");
 
@@ -382,7 +421,8 @@ try {
     },
     dataset_registration: {
       http_status: registrationResponse.status(),
-      metadata_records: datasetPosts.length,
+      metadata_records: 1 + bundleResult.count,
+      registration_requests: datasetPosts.length,
       raw_file_bytes_sent: false,
       browser_local_copy_opted_in: true,
       sha256_reverified_on_restore: true
@@ -394,7 +434,8 @@ try {
       raw_sequence_post_count: rawSequencePosts.length
     },
     microbiome_bundle: {
-      metadata_records_registered: 3,
+      metadata_records_registered: bundleResult.count,
+      registration_requests: 1,
       reads_fastq_restored: true,
       barcode_fastq_restored: true,
       metadata_tsv_restored: true,
