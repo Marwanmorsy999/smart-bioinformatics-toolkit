@@ -47,7 +47,7 @@ export const SQL = {
   // input_hash, database, program, owner] so every eligibility predicate lives
   // in the same statement that flips used_at; a second claimant sees zero rows
   // changed. The owner predicate makes a consent non-transferable.
-  claimConsent: "UPDATE blast_consents SET used_at = ? WHERE expires_at > ? AND token = ? AND used_at IS NULL AND granted = 1 AND input_hash = ? AND database = ? AND program = ? AND owner = ?",
+  claimConsent: "UPDATE blast_consents SET used_at = ? WHERE expires_at > ? AND token = ? AND used_at IS NULL AND granted = 1 AND input_hash = ? AND database = ? AND program = ? AND owner IS ?",
   // Append-only audit of the actual egress, using the 0002 audit_events schema.
   insertBlastAudit: "INSERT INTO audit_events (public_id, actor, action, target, detail_json, timestamp) VALUES (?, ?, ?, ?, ?, ?)",
   updateBlastAudit: "UPDATE audit_events SET detail_json = ? WHERE public_id = ?",
@@ -334,7 +334,7 @@ export async function resolveBlastConsent(db, token, {
     return { valid: false, code: "consent_unavailable", row: null };
   }
   if (!row) return { valid: false, code: "consent_invalid", row: null };
-  if (owner !== undefined && owner !== null && (row.owner ?? null) !== owner) {
+  if (owner !== undefined && (row.owner ?? null) !== owner) {
     return { valid: false, code: "consent_owner_mismatch", row };
   }
   if (row.granted !== 1 && row.granted !== true) return { valid: false, code: "consent_not_granted", row };
