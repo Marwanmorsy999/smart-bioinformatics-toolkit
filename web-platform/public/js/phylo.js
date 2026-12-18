@@ -29,32 +29,9 @@ let fastaRevision = 0;
 
 function invalidateReviewedPlan() {
   state.plan = null;
-  $("phylo-plan-view").hidden = true;
-  $("phylo-approve-check").checked = false;
-  $("phylo-run").disabled = true;
+  const planView = $("phylo-plan-view");
+  if (planView) planView.hidden = true;
 }
-
-// Optional RECOVERY parameters. Strict allow-list + length limit: only a real
-// job id / history id is forwarded, never a token, key or arbitrary string.
-// These are included in the POST body only after the approval gate is passed.
-function readResumeParams() {
-  const empty = { resume_provider_job_id: null, resume_iqtree_provider_job_id: null, history_id: null };
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const safe = (key) => {
-      const value = params.get(key);
-      return value && /^[A-Za-z0-9._-]+$/.test(value) ? value.slice(0, 200) : null;
-    };
-    return {
-      resume_provider_job_id: safe("resume_provider_job_id"),
-      resume_iqtree_provider_job_id: safe("resume_iqtree_provider_job_id"),
-      history_id: safe("history_id")
-    };
-  } catch {
-    return empty;
-  }
-}
-const RESUME_PARAMS = readResumeParams();
 
 async function sha256(text) {
   try {
@@ -180,7 +157,8 @@ function renderFastaStats(validation) {
     selector.append(label);
   }
   $("phylo-reference-fieldset").hidden = validation.names.length === 0;
-  $("phylo-plan").disabled = !validation.valid;
+  const runButton = $("phylo-run");
+  if (runButton) runButton.disabled = !validation.valid;
 }
 
 function syncFasta({ forceInvalidate = false } = {}) {
@@ -207,25 +185,21 @@ $("phylo-file").addEventListener("change", async (event) => {
   syncFasta({ forceInvalidate: true });
   if (state.validation.valid) {
     fillDefaultObjective($("phylo-objective"), "phylogenetics");
-    await inspectPlan(); // browser-local hashing and proposal only; no request/upload
   }
   $("phylo-status").textContent = state.validation.valid
-    ? "Valid FASTA loaded and a fresh local plan prepared. Review it and explicitly approve this sequence for Galaxy upload."
-    : `Loaded ${file.name}. Fix the local validation issues shown above; nothing was uploaded.`;
+    ? "FASTA ready. Click Run to send these sequences to Galaxy for alignment and tree inference."
+    : `Loaded ${file.name}. Fix the validation issues above before running.`;
 });
 
 $("phylo-fasta-text").addEventListener("input", () => {
   const changed = syncFasta();
   $("phylo-status").textContent = changed
-    ? "FASTA changed. The previous plan and upload approval were cleared. Inspect the current sequence before approving again."
+    ? "FASTA updated. Validation has been refreshed; click Run when ready."
     : "";
 });
 
 $("phylo-objective").addEventListener("input", () => {
-  if (state.plan && $("phylo-objective").value.trim() !== state.plan.objective) {
-    invalidateReviewedPlan();
-    $("phylo-status").textContent = "Research objective changed. The previous plan and upload approval were cleared; inspect the current inputs again.";
-  }
+  state.objective = $("phylo-objective").value.trim();
 });
 
 function renderPlan() {
@@ -278,11 +252,8 @@ async function inspectPlan() {
   $("phylo-plan-view").hidden = false;
   $("phylo-status").textContent = "Plan ready for this exact FASTA. No provider request has been made — review it and explicitly approve to execute.";
 }
-$("phylo-plan").addEventListener("click", inspectPlan);
-
-$("phylo-approve-check").addEventListener("change", (event) => {
-  $("phylo-run").disabled = !(event.target.checked === true && state.plan?.input_sha256);
-});
+// The separate plan and approval controls are retained only as legacy markup
+// compatibility. Public execution is initiated by the single Run button below.
 
 function friendlyError(body, status) {
   const message = String(body?.error ?? "");
@@ -297,20 +268,24 @@ function friendlyError(body, status) {
 function renderProgress(provenance = []) {
   const list = $("phylo-job-list");
   list.replaceChildren();
-  if (!provenance.length) {
-    appendLine(list, "No job records were returned by the workflow endpoint.");
-    return;
-  }
+  const labels = {
+    upload_input: "Preparing sequence data",
+    galaxy_mafft: "Aligning sequences (MAFFT)",
+    galaxy_iqtree: "Inferring tree (IQ-TREE)",
+    retrieve_outputs: "Retrieving analysis outputs",
+    validate_alignment: "Checking the alignment",
+    validate_tree: "Checking the phylogenetic tree",
+    generate_report: "Preparing report"
+  };
   for (const step of provenance) {
-    const details = [step.step_id, step.status];
-    if (step.tool_id) details.push(`tool ${step.tool_id}`);
-    if (step.tool_version) details.push(`v${step.tool_version}`);
-    if (step.provider_job_id) details.push(`provider job ${step.provider_job_id}`);
-    if (step.finished_at) details.push(`finished ${step.finished_at}`);
-    appendLine(list, details.join(" — "), step.status === "succeeded" ? "is-valid" : "is-invalid");
+    const label = labels[step.step_id] ?? "Analysis step";
+    const status = step.status === "succeeded" ? "Complete"
+      : step.status === "running" || step.status === "queued" ? "In progress"
+        : step.status === "skipped_due_to_failure" ? "Skipped" : "Needs attention";
+    appendLine(list, `${label} — ${status}`, step.status === "succeeded" ? "is-valid" : "is-info");
   }
+  if (!list.childElementCount) appendLine(list, "Preparing analysis…");
 }
-
 function renderMetrics(metrics, labelNormalization = null, treeSource = null) {
   const table = $("phylo-metrics");
   table.replaceChildren();
@@ -447,107 +422,81 @@ function renderDownloads(body, view) {
   }
 }
 
-function renderReopen(body) {
-  const reopen = body.reopen ?? {};
-  $("phylo-reopen-detail").textContent = `Run ${body.run_id}; plan ${body.plan_id}.${reopen.workspace_persisted ? " Workspace index record was persisted." : " No owner-scoped workspace record was created; the AI run record remains available."}`;
-  const aiButton = $("phylo-reopen-ai");
-  const wsButton = $("phylo-reopen-workspace");
-  aiButton.disabled = !reopen.ai_run_url;
-  wsButton.disabled = !reopen.workspace_run_url;
-  aiButton.onclick = async () => {
-    try {
-      const response = await fetch(reopen.ai_run_url, { headers: { Accept: "application/json" } });
-      if (!response.ok) throw new Error(`http_${response.status}`);
-      const run = await response.json();
-      const artifacts = (run.artifacts ?? []).map((item) => item.name).join(", ") || "none";
-      $("phylo-reopen-detail").textContent = `AI run ${run.run_id}: validation ${run.validation?.status ?? "unknown"}; artifacts: ${artifacts}.`;
-    } catch {
-      $("phylo-reopen-detail").textContent = "The AI run record could not be read. No additional claims are made.";
-    }
-  };
-  wsButton.onclick = async () => {
-    try {
-      const response = await fetch(reopen.workspace_run_url, { headers: { Accept: "application/json" } });
-      if (!response.ok) throw new Error(`http_${response.status}`);
-      const detail = await response.json();
-      $("phylo-reopen-detail").textContent = `Workspace run ${detail.run?.id ?? body.run_id}: state ${detail.run?.state ?? "unknown"}; validation ${detail.run?.validation?.status ?? detail.run?.validation_status ?? "unknown"}.`;
-    } catch {
-      $("phylo-reopen-detail").textContent = "Workspace reopen is owner-scoped and requires the operator token used by workspace.html. The AI run record is available without it.";
-    }
-  };
-}
 
 $("phylo-run").addEventListener("click", async () => {
-  // Re-check the exact current input immediately before submission. This guards
-  // programmatic edits that did not dispatch an input event as well as normal
-  // edits, which clear the plan/checkbox synchronously.
-  const plan = state.plan;
-  const revision = fastaRevision;
-  const fastaSnapshot = $("phylo-fasta-text").value;
-  const approved = $("phylo-approve-check")?.checked === true;
-  if (!approved || !plan || fastaSnapshot !== state.fasta) {
-    invalidateReviewedPlan();
-    $("phylo-status").textContent = "The current FASTA has not been reviewed and approved. Inspect the current inputs and check the upload approval before running.";
+  // One click is the user's explicit consent to send this exact FASTA to
+  // Galaxy Europe for MAFFT and IQ-TREE. The Worker revalidates the sequence
+  // fingerprint and checks its own provider/usage policy before submission.
+  syncFasta();
+  if (!state.validation?.valid) {
+    $("phylo-status").textContent = "Correct the FASTA validation issues before running.";
     return;
   }
-  $("phylo-run").disabled = true;
+  const fastaSnapshot = $("phylo-fasta-text").value;
+  const revision = fastaRevision;
+  const filenameSnapshot = state.filename || "phylo.fasta";
+  const objectiveSnapshot = $("phylo-objective").value.trim()
+    || "Align homologous sequences and infer a phylogenetic tree";
   const currentHash = await sha256(fastaSnapshot);
-  if (revision !== fastaRevision
-      || state.plan !== plan
+  if (!currentHash || revision !== fastaRevision
       || $("phylo-fasta-text").value !== fastaSnapshot
-      || $("phylo-approve-check")?.checked !== true
-      || currentHash !== plan.input_sha256) {
-    invalidateReviewedPlan();
-    $("phylo-status").textContent = "The FASTA changed after review. The previous approval was cleared; inspect and approve the current sequence before running.";
+      || $("phylo-objective").value.trim() !== objectiveSnapshot) {
+    $("phylo-status").textContent = "The input changed while preparing the run. Review the current sequences and click Run again.";
     return;
   }
 
-  $("phylo-status").textContent = "Approved — submitting the reviewed dataset to Galaxy…";
+  const button = $("phylo-run");
+  button.disabled = true;
+  button.textContent = "Running…";
+  $("phylo-status").textContent = "Sending the approved sequences to Galaxy for MAFFT alignment and IQ-TREE inference…";
   $("phylo-progress").hidden = false;
   $("phylo-job-list").replaceChildren();
-  appendLine($("phylo-job-list"), "Submitting the approved dataset. No job state is claimed yet.");
+  appendLine($("phylo-job-list"), "Submitting sequence data. Waiting for provider status…");
+
   let response;
   let body;
   try {
-    // The approval checkbox is the user's explicit per-request approval and
-    // consent. The Worker recomputes this fingerprint and rejects any mismatch.
     response = await fetch("/api/ai/workflows/phylo/run", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fasta_text: fastaSnapshot, filename: state.filename || "phylo.fasta",
-        objective: plan.objective, sequence_type: "dna",
-        reviewed_input_sha256: plan.input_sha256,
-        approved: true, consent_granted: true,
-        ...(RESUME_PARAMS.resume_provider_job_id ? { resume_provider_job_id: RESUME_PARAMS.resume_provider_job_id } : {}),
-        ...(RESUME_PARAMS.resume_iqtree_provider_job_id ? { resume_iqtree_provider_job_id: RESUME_PARAMS.resume_iqtree_provider_job_id } : {}),
-        ...(RESUME_PARAMS.history_id ? { history_id: RESUME_PARAMS.history_id } : {}) })
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fasta_text: fastaSnapshot,
+        filename: filenameSnapshot,
+        objective: objectiveSnapshot,
+        sequence_type: "dna",
+        reviewed_input_sha256: currentHash,
+        approved: true,
+        consent_granted: true
+      })
     });
     body = await response.json();
   } catch {
-    $("phylo-status").textContent = "The workflow endpoint could not be reached. No Galaxy job is claimed.";
-    $("phylo-run").disabled = false;
+    $("phylo-status").textContent = "The workflow service could not be reached. No result is available.";
+    button.disabled = !state.validation?.valid;
+    button.textContent = "Run phylogenetics";
     return;
   }
+
   state.body = body;
-  // Store only genuine run metadata in the browser-local research history.
-  // Server storage is authoritative; a storage failure must not break results.
   try {
-    capturePhyloRun(body, { objective: state.objective, sequence_ids: state.validation?.names ?? [] });
+    capturePhyloRun(body, { objective: objectiveSnapshot, sequence_ids: state.validation?.names ?? [] });
   } catch {
-    // No browser storage available: the run record remains on the server.
+    // Browser-local history is optional; it must never block a result.
   }
   renderProgress(body.provenance ?? []);
   const pass = body.validation?.status === "pass" || body.validation?.status === "pass_with_warnings";
   const completed = body.workflow_completed === true && pass;
   $("phylo-status").textContent = !response.ok || !completed
-    ? `Run ${body.run_id ?? "unknown"}: ${friendlyError(body, response.status)}`
+    ? `Analysis did not complete: ${friendlyError(body, response.status)}`
     : body.validation?.status === "pass_with_warnings"
-      ? `Run ${body.run_id}: outputs validated with warnings ${(body.validation.warnings ?? []).join(", ")}.`
-      : `Run ${body.run_id}: workflow outputs validated (alignment and tree checks passed).`;
+      ? `Tree generated and validated, with warnings: ${(body.validation.warnings ?? []).join(", ")}.`
+      : "Tree generated and validated successfully.";
+
   $("phylo-results").hidden = false;
   renderMetrics(body.metrics, body.validation?.label_normalization, body.tree_source);
   renderInterpretation(body);
   $("phylo-provenance").textContent = JSON.stringify(body.provenance ?? [], null, 2);
-  $("phylo-validation").textContent = `Alignment: ${body.validation?.alignment?.valid ? "PASS" : "FAIL"}; Tree: ${body.validation?.tree?.valid ? "PASS" : "FAIL"}. Retrieval: ${(body.validation?.retrieval_errors ?? []).length} issue(s) recorded.`;
+  $("phylo-validation").textContent = `Alignment: ${body.validation?.alignment?.valid ? "PASS" : "not validated"}; Tree: ${body.validation?.tree?.valid ? "PASS" : "not validated"}.`;
 
   const queryTaxon = $("phylo-query-taxon").value.trim();
   const referenceTaxa = [...$("phylo-reference-select").querySelectorAll("input:checked")].map((input) => input.value);
@@ -558,29 +507,25 @@ $("phylo-run").addEventListener("click", async () => {
       if (kind !== "tip") return;
       const inspector = $("phylo-tree")?.querySelector(".phylo-inspector");
       if (!inspector) return;
-      const token = String(name ?? "").trim().split(/\s+/)[0] || "";
+      const token = String(name ?? "").trim().split(/\\s+/)[0] || "";
       const detail = body.validation?.label_normalization === "first_token_accession"
-        ? ` Accession token: ${token}.`
-        : "";
-      inspector.textContent = `Taxon ${name ?? "unnamed"}${detail} Branch length: ${branch_length ?? "not available"}. Node ${node_id ?? "unknown"}.`;
+        ? ` Accession token: ${token}.` : "";
+      inspector.textContent = `Taxon ${name ?? "unnamed"}.${detail} Branch length: ${branch_length ?? "not available"}.`;
     }
   });
+
   const alignmentBox = $("phylo-alignment");
   if (body.alignment_text) {
     const pre = document.createElement("pre");
     pre.textContent = body.alignment_text;
     alignmentBox.replaceChildren(pre);
   } else {
-    alignmentBox.textContent = "No alignment text was retrieved by this run. Nothing is shown.";
+    alignmentBox.textContent = "No verified alignment was retrieved.";
   }
   renderDownloads(body, state.treeView);
-  renderReopen(body);
-  $("phylo-ai-optin").hidden = false;
-  $("phylo-ai-status").textContent = "AI-generated phrasing: not requested. The deterministic interpretation above is always shown.";
+  $("phylo-ai-optin").hidden = !completed;
+  $("phylo-ai-status").textContent = "AI-generated phrasing is optional and is not scientific evidence.";
   $("phylo-ai-phrasing").hidden = true;
-  // Failure recovery: a completed attempt (success OR an honest server-error
-  // response) must not leave the submit button disabled. The approval checkbox
-  // still gates re-submission; the server re-checks `approved` on every POST.
-  // (A network-unreachable failure is handled in the catch above.)
-  $("phylo-run").disabled = !$("phylo-approve-check")?.checked;
+  button.textContent = completed ? "Run again" : "Try again";
+  button.disabled = !state.validation?.valid;
 });
