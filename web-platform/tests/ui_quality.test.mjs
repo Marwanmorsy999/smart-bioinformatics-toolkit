@@ -207,10 +207,20 @@ test("research assistant uses one conversation canvas with compact context contr
   assert.match(systemCss, /\.ra-page \.ra-timeline-note\s*\{[^}]*text-align: center/);
 });
 
-test("research assistant keeps provider state honest and disables unavailable chat", () => {
+test("research assistant keeps provider state honest without disabling the public chat", () => {
   const js = read("js/research-assistant.js");
-  assert.match(js, /dom\.bannerTitle\.textContent = "Model unavailable"/);
-  assert.match(js, /dom\.modelInput\.disabled = true/);
-  assert.match(js, /dom\.chatState\.textContent = "Unavailable"/);
+  // Honest three-state public banner: loading, available, unconfirmed. The
+  // old binary "Model unavailable" wording conflated an unconfirmed check
+  // with a confirmed outage and was replaced by the public status design.
+  assert.match(js, /dom\.bannerTitle\.textContent = "Model available"/);
+  assert.match(js, /dom\.bannerTitle\.textContent = "Provider status unconfirmed"/);
+  assert.match(js, /dom\.chatState\.textContent = "Status unconfirmed"/);
   assert.match(js, /chatState: byId\("ra-chat-state"\)/);
+  // Provider status never disables the account-free composer; the textarea
+  // stays usable and send-gating happens elsewhere (recomputeSendModel).
+  const render = js.slice(
+    js.indexOf("function renderProviderStatus"),
+    js.indexOf("async function loadProviderStatus")
+  );
+  assert.doesNotMatch(render, /dom\.modelInput\.disabled\s*=\s*true/);
 });
