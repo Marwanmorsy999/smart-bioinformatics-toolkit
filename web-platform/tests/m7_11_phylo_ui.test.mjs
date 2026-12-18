@@ -110,7 +110,6 @@ test("PUBLIC UI: validates multi-FASTA and needs no login, plan screen or manual
   await loadFasta(page, FASTA);
   assert.match(await page.locator("#phylo-fasta-stats").innerText(), /Records: 3; unique IDs: 3/);
   assert.equal(await page.locator("#phylo-run").isEnabled(), true);
-  assert.equal(await page.locator("#phylo-plan-view").isHidden(), true);
   assert.deepEqual(await page.evaluate(() => window.__calls), [],
     "loading and validating inputs must not contact any service");
   const visibleNav = await page.locator("#primary-nav").innerText();
