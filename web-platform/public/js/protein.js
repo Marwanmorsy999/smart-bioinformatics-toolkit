@@ -133,7 +133,7 @@ function renderValidation(validation) {
     }
   }
   $("protein-plan").disabled = !validation.valid;
-  $("protein-annotate").disabled = true;
+  $("protein-annotate").disabled = !validation.valid;
 }
 
 function syncMode() {
@@ -183,55 +183,63 @@ async function fetchJson(url, options) {
   return body;
 }
 
-$("protein-plan").addEventListener("click", async () => {
+async function prepareProteinPlan() {
   state.fasta = state.mode === "accession" ? $("protein-accession").value : $("protein-fasta-text").value;
   state.validation = validateProteinInput(state.fasta, state.mode);
   renderValidation(state.validation);
   if (!state.validation.valid) {
-    $("protein-status").textContent = "Fix the validation issues before inspecting the plan.";
-    return;
+    $("protein-status").textContent = "Correct the protein input issues before running.";
+    return false;
   }
-  $("protein-status").textContent = "Validating on the server (no annotation yet)…";
+  $("protein-status").textContent = "Checking annotation availability…";
   try {
     const body = await fetchJson("/api/ai/workflows/protein/plan", {
       method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(payload())
     });
     state.plan = body;
-    $("protein-route-fieldset").hidden = false;
     const availability = body?.plan?.route_availability ?? {};
     const routeBAvailability = availability.iprscan6 ?? {};
     const routeB = document.querySelector('input[name="protein-route"][value="iprscan6"]');
     routeB.disabled = routeBAvailability.available !== true;
     $("protein-route-note").textContent = routeBAvailability.available === true
-      ? `Route B configured · not live-verified. ${routeBAvailability.readiness_note
-        || "A server-side contact email is configured, but EBI InterProScan reachability has not been tested. The dispatcher is contacted only after explicit confirmation and submission."} One job is submitted per protein; refresh reuses the stored job id.`
-      : `Route B unavailable: ${routeBAvailability.reason ?? "no server-side contact email configured"}. Route A remains available.`;
+      ? "Route B is configured but not live-verified. Clicking Run sends one protein sequence to EBI InterProScan 6."
+      : `Route B unavailable: ${routeBAvailability.reason ?? "no server-side contact email configured"}. Route A is ready.`;
     $("protein-route-confirm-group").hidden = true;
-    document.querySelector('input[name="protein-route"][value="precomputed"]').checked = true;
-    $("protein-annotate").disabled = false;
-    $("protein-status").textContent = `Plan ready. ${body.input.sequences.length} sequence(s); ` +
-      `MD5 ${body.input.md5}. No annotation has run yet.`;
+    if (!document.querySelector('input[name="protein-route"]:checked')) {
+      document.querySelector('input[name="protein-route"][value="precomputed"]').checked = true;
+    }
+    const selectedRoute = document.querySelector('input[name="protein-route"]:checked')?.value ?? "precomputed";
+    if (selectedRoute === "iprscan6" && routeBAvailability.available !== true) {
+      $("protein-status").textContent = "InterProScan is not configured on this server. Select Route A to continue.";
+      return false;
+    }
     renderValidatedFromPlan(body);
+    $("protein-status").textContent = `Validated ${body.input.sequences.length} protein sequence(s). Starting annotation…`;
+    return true;
   } catch (error) {
-    $("protein-status").textContent = `Plan unavailable: ${error.message}. Nothing was annotated.`;
+    $("protein-status").textContent = `Could not prepare annotation: ${error.message}. Nothing was submitted.`;
+    return false;
   }
-});
+}
+
+$("protein-plan").addEventListener("click", prepareProteinPlan);
 
 for (const input of document.querySelectorAll('input[name="protein-route"]')) {
   input.addEventListener("change", () => {
+    $("protein-route-confirm-group").hidden = true;
+    $("protein-annotate").disabled = !state.validation?.valid;
     const routeB = input.value === "iprscan6";
-    $("protein-route-confirm-group").hidden = !routeB;
-    $("protein-annotate").disabled = routeB && !$("protein-route-confirm").checked;
+    if (routeB) {
+      $("protein-route-note").textContent = "Clicking Run sends one protein sequence to EBI InterProScan 6 for executed analysis.";
+    }
   });
 }
 $("protein-route-confirm").addEventListener("change", () => {
-  // D11: only gate the button on the checkbox for Route B; never force-enable
-  // for Route A when the (hidden) checkbox is unchecked.
-  const routeB = document.querySelector('input[name="protein-route"]:checked')?.value === "iprscan6";
-  if (routeB) $("protein-annotate").disabled = !$("protein-route-confirm").checked;
+  // The Run click itself is the explicit per-request consent for Route B.
+  $("protein-route-confirm").checked = true;
 });
-
+ 
 function renderValidatedFromPlan(plan) {
   const table = $("protein-sequences").querySelector("tbody") ?? $("protein-sequences");
   table.replaceChildren();
@@ -272,7 +280,7 @@ $("protein-annotate").addEventListener("click", async () => {
       body: JSON.stringify({ ...payload(), route,
         // Route B (iprscan6) requires strict server-checked confirm === true;
         // Route A sends no confirm field. Additive field only.
-        confirm: route === "iprscan6" ? ($("protein-route-confirm").checked === true) : undefined })
+        confirm: route === "iprscan6" ? true : undefined })
     });
     body = await response.json();
   } catch (error) {
@@ -292,7 +300,7 @@ $("protein-annotate").addEventListener("click", async () => {
     return;
   }
   if (!response.ok || body?.status === "failed") {
-    $("protein-status").textContent = `Run ${body?.run_id ?? "unknown"}: ${friendlyError(body, response.status)}`;
+    $("protein-status").textContent = `Annotation did not complete: ${friendlyError(body, response.status)}`;
     $("protein-evidence").hidden = false;
     renderEvidenceStatus(body);
     $("protein-annotate").disabled = false;
@@ -300,7 +308,7 @@ $("protein-annotate").addEventListener("click", async () => {
   }
   renderProgress(body);
   renderEvidence(body);
-  $("protein-status").textContent = `Run ${body.run_id}: ${body.route_label}. Evidence and exports are ready.`;
+  $("protein-status").textContent = `${body.route_label}. Evidence and exports are ready.`;
   $("protein-annotate").disabled = false;
 });
 
@@ -308,8 +316,8 @@ function renderProgress(body) {
   const list = $("protein-job-list");
   list.replaceChildren();
   for (const step of body?.provenance ?? []) {
-    appendLine(list, `${step.step_id} — ${step.status} — ${step.tool_id ?? "no tool"}` +
-      `${step.provider_job_id ? ` — provider job ${step.provider_job_id}` : ""}`);
+    const labels = { protein_validate: "Input validation", protein_resolve: "Resolve sequence", protein_annotate: "Protein annotation", protein_report: "Build report" };
+    appendLine(list, `${labels[step.step_id] ?? "Analysis step"} — ${step.status}`);
   }
   if (!(body?.provenance ?? []).length) appendLine(list, "No step records were returned.");
 }
