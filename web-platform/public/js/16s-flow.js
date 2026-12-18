@@ -91,7 +91,7 @@ const state = {
   lastSubmitAt: 0, lastStatusAt: 0, submittedAt: null, fetchedAt: null,
   tsv: null, parsed: null, analysis: null, taxonomy: null, mockResult: false,
   result: null, resultFormat: null, cached: false, interpretation: [],
-  pollTimer: null, countdownTimer: null, submitAmbiguous: false
+  pollTimer: null, countdownTimer: null, submitAmbiguous: false, ambiguousInputHash: null
 };
 
 function element(tag, className, text) {
@@ -159,11 +159,18 @@ async function sha256(text) {
 
 async function refreshInput() {
   state.fasta = ui.fasta.value;
-  state.submitAmbiguous = false;
   state.byteSize = new TextEncoder().encode(state.fasta).length;
   state.inputCheck = validateFasta(state.fasta, "dna");
   if (state.inputCheck.file_valid) fillDefaultObjective(ui.objective, "16s");
+  const previousInputHash = state.inputHash;
   state.inputHash = state.fasta.trim() ? await sha256(state.fasta) : null;
+  if (state.submitAmbiguous && state.ambiguousInputHash
+      && state.inputHash !== state.ambiguousInputHash
+      && state.inputHash !== previousInputHash) {
+    state.submitAmbiguous = false;
+    state.ambiguousInputHash = null;
+    if (ui.run) ui.run.textContent = "Run 16S identification";
+  }
   ui.inputInfo.replaceChildren();
   ui.inputInfo.hidden = false;
   ui.inputInfo.append(element("h3", "", "Detected input"));
@@ -398,7 +405,8 @@ async function createRequestStep() {
   }
 }
 
-ui.create.addEventListener("click", createRequestStep); () => {
+ui.create.addEventListener("click", createRequestStep);
+ui.approveCheck.addEventListener("change", () => {
   ui.approve.disabled = !(ui.approveCheck.checked && state.plan);
 });
 
@@ -619,9 +627,15 @@ async function submitRequestStep() {
         setError(copy);
         ui.submitNote.textContent = note;
         state.submitAmbiguous = true;
+        state.ambiguousInputHash = state.inputHash;
         return false;
       }
       const retry = submitResponse.status === 429 ? submitResponse.headers.get("Retry-After") : null;
+      if (submitResponse.status >= 500 && submitResponse.status !== 503) {
+        state.submitAmbiguous = true;
+        state.ambiguousInputHash = state.inputHash;
+        ui.submitNote.textContent = "Submission could not be confirmed. This FASTA will not be sent again automatically; change the input before starting another request.";
+      }
       throw new Error(`${data.error || `Request failed (HTTP ${submitResponse.status}).`}${retry ? ` Retry in ${retry} s.` : ""}`);
     }
     state.rid = data.rid;
@@ -1269,7 +1283,7 @@ ui.downloadCsv.disabled = true;
 ui.downloadReport.disabled = true;
 ui.downloadAlignment.disabled = true;
 refreshInput();
-void loadBlastHistory();
+// Public sessions do not load account history; the current browser tab resumes its own RID.
 try {
   const savedRid = String(sessionStorage.getItem(RID_STORAGE_KEY) ?? "").trim();
   if (savedRid && /^[A-Za-z0-9_-]{8,64}$/.test(savedRid)) {
