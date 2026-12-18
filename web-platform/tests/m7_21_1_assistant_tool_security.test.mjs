@@ -14,7 +14,7 @@ import { createFakeD1AI } from "./helpers/fake-d1.mjs";
 import {
   SQL, getDb, getRow
 } from "../functions/api/ai/_lib.js";
-import { onChat, onStatus } from "../functions/api/assistant/index.js";
+import { onChat, onStatus, UNAVAILABLE_NOTICE } from "../functions/api/assistant/index.js";
 import { executeTool } from "../functions/api/assistant/tools.js";
 import { executeProteinTool } from "../functions/api/assistant/protein-tools.js";
 import {

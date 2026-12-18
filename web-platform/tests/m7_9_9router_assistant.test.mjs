@@ -591,7 +591,7 @@ test("ncbi.blastn is never executable from chat and needs the approval path", as
   const body = await response.json();
   assert.equal(body.tool_activity[0].status, "error");
   assert.equal(body.tool_activity[0].error.code, "tool_not_executable_from_chat");
-  assert.match(body.tool_activity[0].error.message, /approval|consent/i);
+  assert.match(body.tool_activity[0].error.message, /approval|consent|public analysis page|not available in this chat/i);
   assert.equal(calls.length, 2); // only the two 9Router chat calls
   assert.equal(calls.some((call) => /ncbi|blast/i.test(call.url)), false);
   const direct = await executeTool("ncbi.blastn", { database: "16S", program: "BLASTN" });

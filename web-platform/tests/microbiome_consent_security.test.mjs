@@ -40,8 +40,8 @@ test("PREFLIGHT issues public single-use consent without requiring an account", 
   assert.equal(res.status, 201);
   const body = await res.json();
   assert.ok(body.consent?.id?.startsWith("pcon_"));
-  assert.equal(body.owner_bound, false);
-  assert.equal(body.public_use, true);
+  assert.equal(body.consent.owner_bound, false);
+  assert.equal(body.consent.public_use, true);
   const row = (state.tables.provider_consents ?? []).find((item) => item.public_id === body.consent.id);
   assert.equal(row?.owner, "public");
   assert.equal(Number(row?.granted), 1);

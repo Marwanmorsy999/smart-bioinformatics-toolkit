@@ -106,17 +106,19 @@ test("D4: Route A (precomputed) does NOT require confirm", async () => {
   assert.equal(submissions(ctx.calls).length, 0, "Route A never submits");
 });
 
-test("D4: proteinAnnotate chat/route wrapper still requires a verified human", async () => {
+test("D4: anonymous public protein Run can explicitly start a confirmed InterProScan job", async () => {
   const ctx = setup();
-  // No verified principal -> 401 before any provider call.
   const handlers = proteinHandlers();
   const original = globalThis.fetch;
   globalThis.fetch = ctx.fetchImpl;
   try {
-    // simulate no session cookie + no token
+    // No session cookie and no operator token: the run receives the separate public scope.
     const req = post({ mode: "fasta", fasta_text: FASTA, route: "iprscan6", confirm: true });
     const res = await handlers.proteinAnnotate({ request: req, env: ctx.env });
-    assert.equal(res.status, 401);
-    assert.equal(submissions(ctx.calls).length, 0);
+    assert.equal(res.status, 202);
+    const body = await res.json();
+    assert.equal(body.status, "running");
+    assert.equal(body.provider_job_id, JOB_ID);
+    assert.equal(submissions(ctx.calls).length, 1, "one Run click submits one provider job");
   } finally { globalThis.fetch = original; }
 });

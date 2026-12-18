@@ -40,7 +40,9 @@ test("server-error run re-enables submission; approval still required", async ()
   await page.fill("#phylo-fasta-text", FASTA);
   assert.equal(await page.locator("#phylo-run").isDisabled(), false, "valid public FASTA enables the one-click run");
   await page.click("#phylo-run");
-  await page.waitForSelector("#phylo-results:not([hidden])");
+  await page.waitForFunction(() => /Analysis did not complete:/i.test(
+    document.getElementById("phylo-status")?.textContent ?? ""
+  ), null, { timeout: 20000 });
   // Honest failure surfaced, no fabricated tree...
   assert.equal(await page.locator("#phylo-tree svg").count(), 0);
   assert.match(await page.locator("#phylo-status").innerText(), /No outputs are claimed|could not produce verified results/i);

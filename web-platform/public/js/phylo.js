@@ -455,20 +455,33 @@ $("phylo-run").addEventListener("click", async () => {
   const filenameSnapshot = state.filename || "phylo.fasta";
   const objectiveSnapshot = $("phylo-objective").value.trim()
     || "Align homologous sequences and infer a phylogenetic tree";
+  // Reveal the status surface before asynchronous fingerprinting. A browser
+  // crypto failure or input-change race must still produce visible feedback,
+  // not a silent click with a hidden results panel.
+  const button = $("phylo-run");
+  button.disabled = true;
+  button.textContent = "Preparing…";
+  $("phylo-results").hidden = false;
+  $("phylo-progress").hidden = true;
+  $("phylo-status").textContent = "Verifying the exact FASTA that will be submitted. No data has been sent yet.";
+  $("phylo-job-list").replaceChildren();
+  appendLine($("phylo-job-list"), "Checking the sequence fingerprint. No external request has been made.");
+
   const currentHash = await sha256(fastaSnapshot);
   if (!currentHash || revision !== fastaRevision
       || $("phylo-fasta-text").value !== fastaSnapshot
       || $("phylo-objective").value.trim() !== objectiveSnapshot) {
-    $("phylo-status").textContent = "The input changed while preparing the run. Review the current sequences and click Run again.";
+    $("phylo-status").textContent = !currentHash
+      ? "Could not verify the FASTA fingerprint in this browser. No data was sent; reload the page or try another browser."
+      : "The input changed while preparing the run. Review the current sequences and click Run again.";
+    button.disabled = !state.validation?.valid;
+    button.textContent = "Run phylogenetics";
     return;
   }
 
-  const button = $("phylo-run");
-  button.disabled = true;
   button.textContent = "Running…";
   $("phylo-status").textContent = "Sending the approved sequences to Galaxy for MAFFT alignment and IQ-TREE inference…";
   $("phylo-progress").hidden = false;
-  $("phylo-results").hidden = false;
   $("phylo-job-list").replaceChildren();
   appendLine($("phylo-job-list"), "Submitting sequence data. Waiting for provider status…");
 

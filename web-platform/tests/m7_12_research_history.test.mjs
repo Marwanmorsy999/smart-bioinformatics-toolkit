@@ -587,7 +587,10 @@ test("BROWSER: mobile layout stays usable and accessible", async () => {
   assert.equal(await page.locator(".nav-toggle").isVisible(), true);
   await page.click(".nav-toggle");
   assert.equal(await page.getAttribute(".nav-toggle", "aria-expanded"), "true");
-  assert.equal(await page.locator("#primary-nav a[href='history.html']").isVisible(), true);
+  assert.equal(await page.locator("#primary-nav a[href='history.html']").count(), 0,
+    "browser-local history remains a page, not a primary navigation destination");
+  assert.equal(await page.locator("#primary-nav a[href='index.html']").isVisible(), true,
+    "the assistant remains one tap away from history");
   const layout = await page.evaluate(() => {
     const shell = document.querySelector(".history-shell");
     return {
@@ -626,7 +629,9 @@ test("BROWSER: phylo results never auto-request chat; opt-in uses the assistant 
   await page.goto(PHYLO_PAGE);
   await page.fill("#phylo-fasta-text", ">a\nACGT\n>b\nACGTA\n>c\nACGT\n");
   await page.click("#phylo-run");
-  await page.waitForSelector("#phylo-results:not([hidden])");
+  await page.waitForFunction(() => /Analysis did not complete:|Tree generated and validated/i.test(
+      document.getElementById("phylo-status")?.textContent ?? ""
+    ), null, { timeout: 20000 });
   assert.equal(await page.evaluate(() => window.__calls.some((call) => call.url.includes("/api/providers/chat"))), false);
   assert.equal(await page.evaluate(() => window.__calls.some((call) => call.url.includes("/api/assistant/chat"))), false);
   assert.match(await page.locator("#phylo-interpretation").innerText(), /retrieved alignment|descriptive checks/i);

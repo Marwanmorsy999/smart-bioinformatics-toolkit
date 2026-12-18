@@ -361,9 +361,13 @@ test("UI wording: no false 'no sequence is transmitted'; D1 + NCBI timing; statu
   assert.match(html, /datasets\.fasta_text/i);
   assert.match(html, /no retention period/i);
   assert.match(html, /no.*R2|durable object storage/i);
-  // 'short-lived' applies to the single-use token, never to stored FASTA/data
-  assert.doesNotMatch(html, /short-lived[^.]*(FASTA|sequence|dataset|storage|data stored)/i, "not 'short-lived' for data");
-  assert.doesNotMatch(html, /(FASTA|sequence|dataset)[^.]*short-lived/i, "data not described as short-lived");
+  // Stored FASTA bytes are not described as short-lived. The single-use
+  // external submission/consent token is intentionally short-lived.
+  assert.match(html, /FASTA bytes are stored inline in D1/i);
+  assert.match(html, /no retention period/i);
+  assert.match(html, /short-lived, single-use BLASTN submission/i);
+  assert.doesNotMatch(html, /FASTA bytes[^.]*short-lived/i);
+  assert.doesNotMatch(html, /sequence data[^.]*short-lived/i);
 
   // NCBI: only approved FASTA + params; no secrets; token not exposed; nothing else external
   assert.match(html, /rRNA_typestrains\/16S_ribosomal_RNA/);

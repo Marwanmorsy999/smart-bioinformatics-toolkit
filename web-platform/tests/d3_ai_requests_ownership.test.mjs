@@ -1,4 +1,4 @@
-// D3: POST /api/ai/requests requires a verified human, project ownership,
+// D3: public first-run request creation is account-free; saved project ownership
 // rate limiting, owner assignment; raw FASTA kept owner-scoped for 16S.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -24,15 +24,21 @@ function env(db) {
 
 // ----------------------------------------------------------- anonymous / auth
 
-test("D3: anonymous POST /api/ai/requests is rejected 401", async () => {
-  const { db } = createFakeD1AI();
+test("D3: anonymous POST creates a public first-run request without account setup", async () => {
+  const fake = createFakeD1AI();
   const res = await onRequest({
     request: req({ text: "profile my FASTA", fasta: FASTA, filename: "s.fasta" }),
-    env: env(db)
+    env: env(fake.db)
   });
-  assert.equal(res.status, 401);
-  assert.equal(db.prepare ? true : true, true);
-  assert.equal((await res.json()).error.length > 0, true);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  const dataset = fake.state.tables.datasets.find((row) => row.public_id === body.dataset_id);
+  const requestRow = fake.state.tables.ai_requests.find((row) => row.public_id === body.request_id);
+  const planRow = fake.state.tables.plans.find((row) => row.public_id === body.plan_id);
+  assert.equal(dataset?.owner ?? null, null, "anonymous dataset stays outside private owner scopes");
+  assert.equal(dataset?.fasta_text, FASTA);
+  assert.equal(requestRow?.owner ?? null, null);
+  assert.equal(planRow?.owner ?? null, null);
 });
 
 test("D3: auth_unconfigured -> 503", async () => {

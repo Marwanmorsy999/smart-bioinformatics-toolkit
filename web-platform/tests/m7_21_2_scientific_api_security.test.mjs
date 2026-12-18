@@ -576,15 +576,19 @@ test("6 job_id resolves the public id by metadata-only SQL before the result rea
   assert.equal((await bodyText(response)).includes(SENTINEL.protein), true);
 });
 
-test("7 annotate: anonymous and operator-only denied before any provider fetch", async () => {
+test("7 anonymous and operator-only callers can use public protein annotation without replaying private results", async () => {
   for (const headers of [{}, operatorHeaders()]) {
-    const f = await setup();
+    const f = await setup(proteinResponder);
     const response = await workerFetch(request("/api/ai/workflows/protein/annotate", {
       method: "POST", headers, body: { mode: "fasta", fasta_text: PROTEIN_FASTA }
     }), f.env, {});
-    assert.equal(response.status, 401);
-    assert.equal(f.records.length, 0, "no provider egress before identity");
-    assert.equal(callsFor(f.state, SQL.getProteinRunsByMd5AndRoute).length, 0);
+    assert.equal(response.status, 200, await bodyText(response));
+    const text = await bodyText(response);
+    const body = JSON.parse(text);
+    assert.ok(/^job_[0-9a-f]{16}$/.test(body.run_id));
+    assertNoSentinel(text, "public protein annotation");
+    const publicDataset = f.state.tables.datasets.find((row) => row.public_id === `ds_${body.run_id.slice(4)}`);
+    assert.equal(publicDataset?.owner, "public", "anonymous output is isolated in the public scope");
   }
 });
 
@@ -645,21 +649,23 @@ test("10 protein /plan stays unchanged: input validation only, no stored read or
 const PHYLO_BODY = { fasta_text: PHYLO_INPUT, filename: "phylo.fasta", objective: "m7212 offline",
   sequence_type: "dna", reviewed_input_sha256: PHYLO_INPUT_SHA256, approved: true, consent_granted: true };
 
-test("11 phylo run anonymous: 401 with zero adapter discovery, fetch and private D1 reads", async () => {
+test("11 public phylo run without explicit approval is rejected before adapter discovery or private reads", async () => {
   const f = await setup();
   const sentinelsBefore = f.state.calls.length;
   const response = await onPhyloRun(phyloContext(f, { headers: { "CF-Connecting-IP": "m7212-anon" } }));
-  assert.equal(response.status, 401);
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).code, "approval_required");
   assert.equal(f.records.length, 0);
   assert.equal(f.state.calls.slice(sentinelsBefore)
     .filter((call) => call.sql === SQL.getDataset || call.sql === SQL.getDatasetOwnership || call.sql === SQL.insertDataset).length, 0);
   assertNoSentinel(await bodyText(response), "anonymous phylo");
 });
 
-test("12 phylo run operator token only: 401 with zero adapter discovery, fetch and private D1 reads", async () => {
+test("12 operator-only caller cannot bypass public phylo approval and consent", async () => {
   const f = await setup();
   const response = await onPhyloRun(phyloContext(f, { headers: { ...operatorHeaders(), "CF-Connecting-IP": "m7212-op" } }));
-  assert.equal(response.status, 401);
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).code, "approval_required");
   assert.equal(f.records.length, 0);
   assert.equal(callsFor(f.state, SQL.insertDataset).length, 0);
   assertNoSentinel(await bodyText(response), "operator phylo");
@@ -1163,14 +1169,14 @@ test("38 public demo read-only boundary is unchanged", async () => {
   assert.equal(demoReadOnly(request("/x"), DEMO_RUN).status, 403);
 });
 
-test("39 M7.21 assistant orchestration gate still works (no regression)", async () => {
+test("39 public assistant reports unavailable inference without exposing private results", async () => {
   const f = await setup();
   const response = await onChat({
     request: request("/api/assistant/chat", { method: "POST",
       body: { message: "summarise my private result" } }),
     env: f.env, params: {}, deps: {}
   });
-  assert.equal(response.status, 401);
-  assert.equal(JSON.parse(await bodyText(response)).code, "sign_in_required");
+  assert.equal(response.status, 503);
+  assertNoSentinel(await bodyText(response), "unavailable public assistant");
   assert.equal(f.records.length, 0);
 });

@@ -379,7 +379,7 @@ async function consentFor(db, env, payload, owner) {
 
 // ---------------------------------------------------------------- dedupe /run
 
-test("dedupe POST cannot disclose a private result anonymously or cross-user", async () => {
+test("public microbiome Run cannot disclose a private dedupe result anonymously or cross-user", async () => {
   const db = makeDb();
   const providerCalls = [];
   const env = makeEnv(db, randomBytes(32).toString("hex"), providerCalls);
@@ -387,7 +387,7 @@ test("dedupe POST cannot disclose a private result anonymously or cross-user", a
   const other = await signUp(env, "other");
   seedRun(db, { runId: RUN, owner: owner.owner, state: "succeeded", ...DEDUPE_HASHES });
   const path = "/api/ai/workflows/microbiome/run";
-  await readDenied(await call(env, "POST", path, DEDUPE_PAYLOAD), 401, "sign_in_required");
+  await readDenied(await call(env, "POST", path, DEDUPE_PAYLOAD), 403, "consent_required");
   await readDenied(await call(env, "POST", path, await consentFor(db, env, DEDUPE_PAYLOAD, other.owner),
     { cookie: other.cookie }), 403, "no_access");
   assert.deepEqual(providerCalls, [], "a dedupe hit must never submit to the provider");
@@ -410,13 +410,13 @@ test("dedupe POST returns the stored result only to its verified owner", async (
   assert.deepEqual(providerCalls, []);
 });
 
-test("public demo read-side remains anonymous and labelled public_demo; /run still requires a verified human", async () => {
+test("public demo read-side remains anonymous; public /run still requires exact single-use consent", async () => {
   const db = makeDb();
   const env = makeEnv(db, randomBytes(32).toString("hex"));
   seedRun(db, { runId: PUBLIC_DEMO_RUN_ID, isDemo: 1, state: "succeeded", ...DEDUPE_HASHES });
-  // /run POST requires a verified human (D1); anonymous is rejected with 401.
+  // Anonymous execution is supported, but approval alone is not consent.
   const anon = await call(env, "POST", "/api/ai/workflows/microbiome/run", DEDUPE_PAYLOAD);
-  assert.equal(anon.status, 401);
+  await readDenied(anon, 403, "consent_required");
   // The public demo is preserved on the READ side (no verified human required).
   const read = await call(env, "GET",
     `/api/ai/workflows/microbiome/result?run_id=${encodeURIComponent(PUBLIC_DEMO_RUN_ID)}`);
@@ -432,7 +432,7 @@ test("running dedupe hit is guarded before any run id or urls are returned", asy
   const other = await signUp(env, "other");
   seedRun(db, { runId: RUN, owner: owner.owner, state: "running", result: null, ...DEDUPE_HASHES });
   const path = "/api/ai/workflows/microbiome/run";
-  await readDenied(await call(env, "POST", path, DEDUPE_PAYLOAD), 401, "sign_in_required");
+  await readDenied(await call(env, "POST", path, DEDUPE_PAYLOAD), 403, "consent_required");
   const crossUser = await call(env, "POST", path, await consentFor(db, env, DEDUPE_PAYLOAD, other.owner), { cookie: other.cookie });
   assert.equal(crossUser.status, 403);
   assertNoResultData(await crossUser.text());

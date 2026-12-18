@@ -29,7 +29,7 @@ test("the ambiguous message is honest, has no raw provider error and offers no b
   // The base copy never claims diagnostics unconditionally.
   assert.doesNotMatch(js, /SUBMISSION_UNKNOWN_COPY = "[^"]*Diagnostic details/);
   assert.doesNotMatch(js, /SUBMISSION_UNKNOWN_NOTE = "[^"]*diagnostics were recorded/i);
-  assert.match(branch, /return;/);
+  assert.match(branch, /return false;/);
   assert.doesNotMatch(branch, /data\.error/);
   assert.doesNotMatch(branch, /error\.message/);
   assert.doesNotMatch(branch, /provider_error/);

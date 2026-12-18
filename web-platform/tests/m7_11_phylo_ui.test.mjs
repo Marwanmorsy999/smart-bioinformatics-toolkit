@@ -123,7 +123,9 @@ test("PUBLIC UI: one Run click starts the workflow and renders retrieved outputs
   await loadFasta(page, FASTA);
   await page.fill("#phylo-objective", "Infer relationships among these taxa");
   await page.click("#phylo-run");
-  await page.waitForSelector("#phylo-results:not([hidden])");
+  await page.waitForFunction(() => /Analysis did not complete:|Tree generated and validated/i.test(
+    document.getElementById("phylo-status")?.textContent ?? ""
+  ), null, { timeout: 20000 });
 
   const calls = await page.evaluate(() => window.__calls);
   const runCalls = calls.filter((item) => item.url.includes("/api/ai/workflows/phylo/run"));
@@ -168,7 +170,9 @@ test("FIXTURE UI: incomplete workflow never draws or exports a missing tree", as
   const { page, errors } = await openPage(noTree);
   await loadFasta(page, FASTA);
   await page.click("#phylo-run");
-  await page.waitForSelector("#phylo-results:not([hidden])");
+  await page.waitForFunction(() => /Analysis did not complete:|Tree generated and validated/i.test(
+    document.getElementById("phylo-status")?.textContent ?? ""
+  ), null, { timeout: 20000 });
   assert.equal(await page.locator("#phylo-tree svg").count(), 0);
   assert.match(await page.locator("#phylo-tree").innerText(), /No tree is available/);
   assert.equal(await page.locator("#phylo-downloads button").nth(0).isDisabled(), true);
@@ -210,7 +214,9 @@ test("FIXTURE UI: negative ML branch length is retained and clearly warned", asy
   const { page, errors } = await openPage(withWarning);
   await loadFasta(page, FASTA);
   await page.click("#phylo-run");
-  await page.waitForSelector("#phylo-results:not([hidden])");
+  await page.waitForFunction(() => /Analysis did not complete:|Tree generated and validated/i.test(
+    document.getElementById("phylo-status")?.textContent ?? ""
+  ), null, { timeout: 20000 });
   assert.match(await page.locator("#phylo-status").innerText(), /warnings/i);
   assert.match(await page.locator(".phylo-layout-mode").innerText(), /cladogram/i);
   assert.match(await page.locator("#phylo-metrics").innerText(), /Negative branch lengths[\s\S]*1/);

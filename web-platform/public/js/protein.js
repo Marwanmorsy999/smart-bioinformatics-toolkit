@@ -204,7 +204,7 @@ async function prepareProteinPlan() {
     const routeB = document.querySelector('input[name="protein-route"][value="iprscan6"]');
     routeB.disabled = routeBAvailability.available !== true;
     $("protein-route-note").textContent = routeBAvailability.available === true
-      ? "Route B is configured but not live-verified. Clicking Run sends one protein sequence to EBI InterProScan 6."
+      ? "Route B is configured but not live-verified; provider reachability has not been tested. Clicking Run sends one protein sequence to EBI InterProScan 6."
       : `Route B unavailable: ${routeBAvailability.reason ?? "no server-side contact email configured"}. Route A is ready.`;
     $("protein-route-confirm-group").hidden = true;
     if (!document.querySelector('input[name="protein-route"]:checked')) {

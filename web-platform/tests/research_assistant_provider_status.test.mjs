@@ -280,11 +280,13 @@ test("public assistant history has a separate browser-only bucket without accoun
 test("Assistant page offers FASTA upload and no workspace or manual run-id setup", () => {
   assert.match(html, /id="ra-sequence-file"/);
   assert.match(html, /Attach FASTA/);
-  assert.match(html, /No account or workspace (?:is )?required/);
+  assert.match(html, /No account or workspace (?:is )?required/i);
   assert.doesNotMatch(html, /href="workspace\.html"/);
   assert.doesNotMatch(html, /href="workbench\.html"/);
   assert.doesNotMatch(html, /href="history\.html"/);
   assert.match(html, /id="ra-model-input"[^>]*maxlength="71680"/);
+  assert.equal((html.match(/id="ra-referenced-id"/g) ?? []).length, 1,
+    "the referenced run ID has exactly one DOM target");
 });
 test("no secrets printed; no provider added; no model routing changed", () => {
   assert.doesNotMatch(js, /NINEROUTER_API_KEY/);
