@@ -115,6 +115,47 @@ test("reason: paid-authorized server mode permits orchestration without zero-cos
   assert.equal(json.app_state.execution.requires_approval, true);
 });
 
+test("reason: stale PLAN reservations are reconciled before the new planning reservation", async () => {
+  const fixture = await setup();
+  const double = createModelDouble();
+  const deps = testDeps(double);
+  const originalFactory = deps.governorFactory;
+  let reconciliationArgs = null;
+  deps.governorFactory = async () => {
+    const governor = await originalFactory();
+    const originalReleaseStale = governor.releaseStaleReservations.bind(governor);
+    governor.releaseStaleReservations = async (options) => {
+      reconciliationArgs = options;
+      return [{
+        reservation_id: "rsv_stale_test",
+        amount: 1,
+        at: "2026-12-12T23:31:25.322Z",
+        age_ms: 518400000
+      }];
+    };
+    return governor;
+  };
+
+  const { response, json } = await reasonWith(fixture, { deps });
+  assert.equal(response.status, 200);
+  assert.equal(json.generated.by, "model");
+  assert.deepEqual(reconciliationArgs, {
+    provider: "ninerouter",
+    unit: "requests",
+    category: "workflow_planning",
+    operation: "plan",
+    maxAgeMs: 10 * 60 * 1000
+  });
+  const reconciliationAudit = deps.auditRecords.find((entry) =>
+    entry.action === "orchestration_stale_reservations_released");
+  assert.ok(reconciliationAudit);
+  assert.equal(reconciliationAudit.target, "assistant_orchestration");
+  assert.equal(reconciliationAudit.detail.released_count, 1);
+  assert.equal(reconciliationAudit.detail.age_threshold_ms, 10 * 60 * 1000);
+  assert.equal(json.app_state.execution.submitted, false);
+  assert.equal(json.app_state.execution.requires_approval, true);
+});
+
 test("reason: structured PLAN uses its own bounded timeout without extending ordinary provider calls", async () => {
   const fixture = await setup();
 

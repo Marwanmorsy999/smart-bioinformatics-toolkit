@@ -218,6 +218,57 @@ export class UsageGovernor {
     return { ok: true, provider, unit, released: Number(amount) };
   }
 
+  // Reconcile only explicitly scoped, aged reservations. Callers must supply
+  // provider/unit/category/operation and an age threshold; this deliberately
+  // does not expire ordinary long-running provider jobs or unknown operations.
+  async releaseStaleReservations({ provider, unit, category, operation, maxAgeMs } = {}) {
+    if (!this.state) await this.initialize();
+    const ageLimit = Number(maxAgeMs);
+    if (!PROVIDER_IDS.includes(provider)
+      || typeof unit !== "string" || !unit
+      || typeof category !== "string" || !category
+      || typeof operation !== "string" || !operation
+      || !Number.isFinite(ageLimit) || ageLimit <= 0) {
+      return [];
+    }
+
+    const now = this.now();
+    const nowMs = Date.parse(now);
+    if (!Number.isFinite(nowMs)) return [];
+    const staleBefore = nowMs - ageLimit;
+    ensureProviderContainers(this.state, provider);
+
+    const released = [];
+    for (const [reservationId, reservation] of Object.entries(this.state.reservations ?? {})) {
+      if (reservation?.provider !== provider
+        || reservation?.unit !== unit
+        || reservation?.category !== category
+        || reservation?.operation !== operation) {
+        continue;
+      }
+      const reservedAt = Date.parse(reservation.at);
+      const amount = Number(reservation.amount);
+      if (!Number.isFinite(reservedAt) || reservedAt > staleBefore || !Number.isFinite(amount) || amount <= 0) {
+        continue;
+      }
+
+      this.state.reserved[provider][unit] = Math.max(
+        0,
+        Number(this.state.reserved[provider][unit] ?? 0) - amount
+      );
+      delete this.state.reservations[reservationId];
+      released.push({
+        reservation_id: reservationId,
+        amount,
+        at: reservation.at,
+        age_ms: Math.max(0, nowMs - reservedAt)
+      });
+    }
+
+    if (released.length) await this.storage.save(this.state);
+    return released;
+  }
+
   async setEmergencyStop(provider, stopped, reason = "") {
     if (!this.state) await this.initialize();
     if (!PROVIDER_IDS.includes(provider)) return { ok: false, reason: "unknown_provider" };

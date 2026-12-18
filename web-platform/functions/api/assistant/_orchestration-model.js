@@ -32,6 +32,9 @@ export { PROVIDER_ID, UNAVAILABLE_REASON, UNAVAILABLE_TYPE, UNAVAILABLE_NOTICE, 
 
 export const ORCHESTRATION_RATE_LIMIT = 30;
 export const ORCHESTRATION_RATE_WINDOW_MS = 60 * 1000;
+// PLAN requests are bounded to at most five minutes. A ten-minute grace period
+// safely identifies abandoned planning reservations without expiring active calls.
+export const ORCHESTRATION_PLAN_RESERVATION_MAX_AGE_MS = 10 * 60 * 1000;
 
 // A short orchestration-specific addition to the existing system instruction.
 // The long epistemic/consent policy stays in ASSISTANT_SYSTEM_INSTRUCTION and
@@ -373,6 +376,31 @@ export function createOrchestrationModelClient(env = {}, deps = {}) {
     try {
       governor = await governorFactory();
       await governor.initialize();
+      const releasedStaleReservations = typeof governor.releaseStaleReservations === "function"
+        ? await governor.releaseStaleReservations({
+          provider: providerId,
+          unit: "requests",
+          category: "workflow_planning",
+          operation: OPERATIONS.PLAN,
+          maxAgeMs: ORCHESTRATION_PLAN_RESERVATION_MAX_AGE_MS
+        })
+        : [];
+      if (releasedStaleReservations.length) {
+        try {
+          const db = getDb(env);
+          if (db) {
+            await auditWriter(db, "orchestration_stale_reservations_released", "assistant_orchestration", {
+              provider: providerId,
+              unit: "requests",
+              category: "workflow_planning",
+              operation: OPERATIONS.PLAN,
+              released_count: releasedStaleReservations.length,
+              age_threshold_ms: ORCHESTRATION_PLAN_RESERVATION_MAX_AGE_MS,
+              oldest_age_ms: Math.max(...releasedStaleReservations.map((item) => Number(item.age_ms) || 0))
+            }, undefined, now());
+          }
+        } catch { /* stale-hold cleanup is durable; advisory audit must not block planning */ }
+      }
       reservation = await governor.reserve({
         provider: providerId,
         unit: "requests",

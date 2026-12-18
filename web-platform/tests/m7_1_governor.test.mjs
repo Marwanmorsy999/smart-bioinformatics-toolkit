@@ -207,6 +207,70 @@ test("concurrent reservations cannot overspend a single category share", async (
   assert.ok(6 <= 10, "category share must never be exceeded");
 });
 
+test("stale reservation reconciliation releases only an expired, scoped PLAN hold", async () => {
+  const now = "2026-12-18T12:00:00.000Z";
+  const storage = createMemoryStorage({
+    version: 1,
+    totals: { ninerouter: { requests: 100 } },
+    used: { ninerouter: { requests: 49 } },
+    usedByCategory: { ninerouter: { requests: {
+      workflow_planning: 34, integration: 10, reserve: 1, explanation_evaluation: 4
+    } } },
+    reserved: { ninerouter: { requests: 3 } },
+    reservations: {
+      stale_plan: {
+        provider: "ninerouter", unit: "requests", amount: 1,
+        category: "workflow_planning", operation: "plan",
+        at: "2026-12-12T23:31:25.322Z"
+      },
+      fresh_plan: {
+        provider: "ninerouter", unit: "requests", amount: 1,
+        category: "workflow_planning", operation: "plan",
+        at: "2026-12-18T11:55:00.000Z"
+      },
+      stale_chat: {
+        provider: "ninerouter", unit: "requests", amount: 1,
+        category: "integration", operation: "chat",
+        at: "2026-12-12T23:31:25.322Z"
+      }
+    },
+    emergency: {},
+    usage: {},
+    alerts: []
+  });
+  const governor = createGovernor({ storage, now: () => now });
+  await governor.initialize();
+
+  const released = await governor.releaseStaleReservations({
+    provider: "ninerouter",
+    unit: "requests",
+    category: "workflow_planning",
+    operation: "plan",
+    maxAgeMs: 10 * 60 * 1000
+  });
+  assert.deepEqual(released.map((item) => item.reservation_id), ["stale_plan"]);
+  assert.equal(released[0].age_ms, Date.parse(now) - Date.parse("2026-12-12T23:31:25.322Z"));
+
+  const after = await governor.getStatus("ninerouter");
+  assert.equal(after.ninerouter.units.requests.total, 100);
+  assert.equal(after.ninerouter.units.requests.used, 49, "reconciliation must not reduce or increase recorded consumption");
+  assert.equal(after.ninerouter.units.requests.used_by_category.workflow_planning, 34);
+  assert.equal(after.ninerouter.units.requests.reserved, 2);
+  const snapshot = await storage.load();
+  assert.equal(Object.hasOwn(snapshot.reservations, "stale_plan"), false);
+  assert.equal(Object.hasOwn(snapshot.reservations, "fresh_plan"), true, "fresh PLAN work must remain reserved");
+  assert.equal(Object.hasOwn(snapshot.reservations, "stale_chat"), true, "non-PLAN reservations must remain untouched");
+
+  // The freed single planning slot is usable once, and the unchanged category
+  // allocation still rejects a second request at the exact 35-request ceiling.
+  const finalSlot = await governor.reserve({
+    provider: "ninerouter", unit: "requests", amount: 1,
+    category: "workflow_planning", operation: "plan"
+  });
+  assert.equal(finalSlot.ok, false, "the fresh PLAN reservation already occupies the category's final slot");
+  assert.equal(finalSlot.reason, "budget_exhausted");
+});
+
 test("a failed provider reservation is released and leaves no budget charge", async () => {
   const { db, state } = createProviderDb({
     governor: JSON.stringify(governorState()), consents: [consent()]
