@@ -689,6 +689,8 @@ test("25 anonymous visitors can inspect public model availability without privat
   assert.equal(body.configured, true);
   assert.equal(body.notice, UNAVAILABLE_NOTICE);
   assert.equal(double.calls.filter((call) => call.kind === "models").length, 0,
-    "public status is static metadata and never probes a live model provider");
-  assert.deepEqual(f.records, []);
+    "the unused adapter double is not invoked");
+  assert.ok(f.records.length > 0, "public status may check 9Router model availability");
+  assert.ok(f.records.every(([url]) => new URL(String(url)).pathname === "/v1/models"),
+    "anonymous status can only request public model metadata, never chat or private tool data");
 });
