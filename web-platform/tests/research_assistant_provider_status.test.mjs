@@ -242,29 +242,28 @@ test("loadProviderStatus does not leave dom.sendModel.disabled=true", () => {
 
 // ------------------------------------------------- backend NOT weakened
 
-test("backend auth/authorization checks are NOT removed", () => {
-  // status: human-only live status + shared inference authorization + auth-unconfigured fail closed
+test("public chat availability and private result tools keep separate authorization boundaries", () => {
+  // Model availability is public service status, but still subject to server-only authorization.
   assert.match(assistantBackend, /import \{ inferenceAllowed, ZERO_COST_REASON, ZERO_COST_MESSAGE \}/);
-  assert.match(assistantBackend, /requireHumanPrincipal\(context\.request, env\)/);
+  assert.match(assistantBackend, /export async function onStatus/);
   assert.match(assistantBackend, /inferenceAllowed\(env\)\.satisfied/);
-  assert.match(assistantBackend, /human_session_required/);
-  assert.match(assistantBackend, /isAuthUnconfigured\(principal\)/);
+  assert.doesNotMatch(assistantBackend, /human_session_required_for_live_status/);
   assert.match(assistantBackend, /UNAVAILABLE_REASON = "no_enabled_llm_provider"/);
-  // chat: human-only, method check, shared inference authorization, no client provider/model
+  // Anonymous chat can ask ordinary questions, but cannot gain project/result tools.
   assert.match(assistantBackend, /export async function onChat/);
   assert.match(assistantBackend, /requireMethod\(context\.request, "POST", "POST"\)/);
   assert.match(assistantBackend, /createVerifiedToolContext\(request, env\)/);
+  assert.match(assistantBackend, /allowTools: !anonymous/);
+  assert.match(assistantBackend, /Project context is not available in public chat/);
   assert.match(assistantBackend, /!config\.enabled \|\| !config\.configured/);
   assert.match(assistantBackend, /inferenceAllowed\(env \?\? \{\}\)\.satisfied/);
   assert.match(assistantBackend, /Unsupported field: \$\{field\}\./);
   assert.doesNotMatch(assistantBackend, /NINEROUTER_API_KEY\s*=\s*payload/);
-  // identity: human-only + unconfigured fail closed + opaque scope
+  // Private identity/context endpoints retain human-session and ownership checks.
   assert.match(researchBackend, /requireHumanPrincipal\(request, env\)/);
   assert.match(researchBackend, /isAuthUnconfigured\(principal\)/);
   assert.match(researchBackend, /principal\.kind !== "human"/);
   assert.match(researchBackend, /opaqueAccountScope/);
-  // research context: ownership + verified owner
-  assert.match(researchBackend, /requireHumanPrincipal\(request, env\)/);
 });
 
 test("no secrets printed; no provider added; no model routing changed", () => {
