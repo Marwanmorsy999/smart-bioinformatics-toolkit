@@ -1678,17 +1678,6 @@ async function init() {
   // Project orchestration remains an optional advanced capability and is not
   // initialized as part of the public chat path.
   // Project/workspace selection is optional and not part of the public chat path.
-  const projectParam = params.get("project");
-  if (projectParam && state.projects.some((project) => project.id === projectParam)) {
-    await selectProject(projectParam);
-  }
-  // A referenced result is displayed and prepared, but never interpreted
-  // automatically. Only an explicit click may POST to /api/assistant/interpret.
-  const runParam = params.get("run_id");
-  if (runParam) {
-    if (RUN_ID.test(runParam)) prepareReferencedRun(runParam);
-    else showInvalidReference(runParam);
-  }
   if (window.location.hash === "#ask" || params.has("ask")) focusAsk();
 }
 
