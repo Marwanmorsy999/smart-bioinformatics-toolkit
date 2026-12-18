@@ -724,6 +724,10 @@ export async function handlePhyloRun(request, env, { now = Date.now(), idFactory
   try {
     await insertRow(db, SQL.insertDataset, [datasetId, null, filename, inputHash,
       new TextEncoder().encode(fasta).length, "text/plain", `phylo:${datasetId}`, fasta, createdAt]);
+    // Link the public plan to an unowned request row so the existing owner gate
+    // can safely serve read-only progress to the same browser without a login.
+    await insertRow(db, SQL.insertRequest, [runId, null, datasetId,
+      objective || "Public phylogenetic analysis", "msa-phylogenetics", 1, createdAt]);
     await insertRow(db, SQL.insertPlan, [planId, runId, 1, JSON.stringify({
       goal: objective || "Multiple sequence alignment and phylogenetic tree",
       steps: STEP_IDS.map((id, index) => ({ id, tool_id: toolMap[id], order: index + 1 }))
