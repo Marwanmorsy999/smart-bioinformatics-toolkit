@@ -13,7 +13,7 @@ const html = read("public/microbiome.html");
 const css = read("public/css/microbiome.css");
 const js = read("public/js/microbiome.js");
 
-test("PAGE: reviewed plan, approval gate and genuine progress are present", () => {
+test("PAGE: public one-click Run, included dataset and genuine progress are present", () => {
   assert.match(html, /<title>Microbiome 16S workflow — Smart Bioinformatics AI<\/title>/);
   assert.equal((html.match(/id="primary-nav"/g) ?? []).length, 1);
   assert.match(html, /<a href="microbiome.html" aria-current="location">Microbiome<\/a>/);
@@ -22,8 +22,11 @@ test("PAGE: reviewed plan, approval gate and genuine progress are present", () =
     "mb-composition-chart", "mb-pcoa", "mb-downloads", "mb-assistant-button"]) {
     assert.ok(html.includes(`id="${id}"`), `${id} is missing`);
   }
-  assert.match(html, /Reviewing a plan is read-only and submits no job/);
-  assert.match(html, /Approval submits exactly one dependent workflow/);
+  assert.match(html, /Run microbiome analysis/);
+  assert.match(html, /No sign-in, project or workspace is required/);
+  assert.match(html, /Moving Pictures \(included example dataset\)/);
+  assert.match(html, /id="mb-upload-fields" hidden/);
+  assert.match(html, /id="mb-approve-button"[^>]*hidden/);
   assert.match(html, /Each refresh performs one bounded provider poll/);
   assert.match(html, /class="footer-disclaimer">Research and educational use only\./);
 });
