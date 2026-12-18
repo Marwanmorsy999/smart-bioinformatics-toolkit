@@ -251,12 +251,12 @@ test("(offline fixture) capability browser lists real tools and drafts a determi
   await page.close();
 });
 
-test("(offline fixture) full 16S chain ends in a clearly labelled synthetic result", async () => {
+test("(offline fixture) one-click 16S run ends in a clearly labelled synthetic result", async () => {
   const page = await context.newPage();
   watch(page, "sixteen");
   await page.clock.install();
   await page.goto(`${baseUrl}/16s.html`);
-  assert.equal(await page.locator("#create-request").isDisabled(), true);
+  assert.equal(await page.locator("#run-identification").isDisabled(), true);
 
   await page.click("#load-example");
   // FASTA validation is automatic on input; the legacy manual control is hidden.
@@ -271,32 +271,20 @@ test("(offline fixture) full 16S chain ends in a clearly labelled synthetic resu
   assert.match(input, /Sequence lengths/);
   assert.match(input, /SHA-256/);
   assert.match(input, /bytes/);
-  assert.equal(await page.locator("#create-request").isEnabled(), true);
+  assert.equal(await page.locator("#run-identification").isEnabled(), true);
   await page.screenshot({ path: resolve(SHOTS, "sixteen-input-1440x900.png"), animations: "disabled" });
 
-  await page.click("#create-request");
-  await page.waitForSelector("#plan-view:not([hidden])");
-  const plan = await page.locator("#plan-view").innerText();
-  assert.match(plan, /ncbi\.blastn/);
-  assert.match(plan, /16S_ribosomal_RNA|blastn/);
-  assert.match(plan, /External egress\s*yes/);
-  assert.match(plan, /not an approval/);
-  assert.equal(await page.locator("#approve-plan").isDisabled(), true);
-  await page.check("#approve-check");
-  assert.equal(await page.locator("#approve-plan").isEnabled(), true);
-
-  await page.click("#approve-plan");
-  await page.waitForSelector("#consent-view:not([hidden])");
-  const consent = await page.locator("#consent-view").innerText();
-  assert.match(consent, /token value intentionally not displayed/i);
-  assert.match(consent, /16S_ribosomal_RNA/);
-  assert.equal(consent.includes("OFFLINE_FIXTURE_TOKEN"), false, "consent token must not be shown");
-
-  await page.click("#submit-blast");
+  // A single researcher click is the explicit per-input approval and consent.
+  // The Worker still creates the deterministic request, verifies consent and
+  // submits exactly once; no intermediate plan/account/workspace screens.
+  await page.click("#run-identification");
   await page.waitForSelector("#rid-view:not([hidden])");
-  const ridView = await page.locator("#rid-view").innerText();
-  assert.match(ridView, /MOCKOFFLINEFIXTURE/);
-  assert.match(ridView, /mock prefix/);
+  const consent = await page.locator("#consent-view").innerText();
+  assert.match(consent, /Consent was created for this single NCBI search/i);
+  assert.equal(consent.includes("OFFLINE_FIXTURE_TOKEN"), false, "consent token must not be shown");
+  assert.match(await page.locator("#rid-view").innerText(), /MOCKOFFLINEFIXTURE/);
+  assert.match(await page.locator("#rid-view").innerText(), /mock prefix/);
+  assert.equal(await page.locator("#run-identification").isDisabled(), true, "one Run click submits only once");
   assert.equal(await page.locator("#check-status").isDisabled(), true, "RID poll is gated for 60s");
   assert.match(await page.locator("#status-countdown").innerText(), /Next status check allowed in \d+ s/);
 
