@@ -254,9 +254,12 @@ test("stale reservation reconciliation releases only an expired, scoped PLAN hol
   const after = await governor.getStatus("ninerouter");
   assert.equal(after.ninerouter.units.requests.total, 100);
   assert.equal(after.ninerouter.units.requests.used, 49, "reconciliation must not reduce or increase recorded consumption");
-  assert.equal(after.ninerouter.units.requests.used_by_category.workflow_planning, 34);
+  assert.equal(after.ninerouter.units.requests.used_by_category.workflow_planning, 35,
+    "status combines 34 consumed requests with the one fresh outstanding reservation");
   assert.equal(after.ninerouter.units.requests.reserved, 2);
   const snapshot = await storage.load();
+  assert.equal(snapshot.usedByCategory.ninerouter.requests.workflow_planning, 34,
+    "reconciliation must not alter the persisted consumed-usage counter");
   assert.equal(Object.hasOwn(snapshot.reservations, "stale_plan"), false);
   assert.equal(Object.hasOwn(snapshot.reservations, "fresh_plan"), true, "fresh PLAN work must remain reserved");
   assert.equal(Object.hasOwn(snapshot.reservations, "stale_chat"), true, "non-PLAN reservations must remain untouched");
