@@ -25,7 +25,7 @@ const ENV = {
   FETCH_IMPL: () => { throw new Error("provider fetch must never be called"); }
 };
 
-// M7.21.1: chat and live status require a verified human session.
+// Signed-in sessions unlock owner-bound tools; anonymous users may use text-only chat.
 const SESSION = await humanSession(ENV, { origin: ORIGIN, label: "assistant-gateway" });
 
 function context(path, init = {}) {
@@ -43,6 +43,72 @@ function post(body, init = {}) {
     body
   });
 }
+
+function anonymousContext(path, init = {}) {
+  return {
+    request: new Request(ORIGIN + path, init),
+    env: ENV, params: {}, next: () => Promise.resolve()
+  };
+}
+
+function anonymousPost(body, init = {}) {
+  return anonymousContext("/api/assistant/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(init.headers ?? {}) },
+    body
+  });
+}
+
+test("public model status is available to visitors without a signed-in account", async () => {
+  const response = await onStatus(anonymousContext("/api/assistant/status"));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.available, false);
+  assert.equal(body.reason, "connection_failed");
+  assert.equal(body.generated, undefined);
+});
+
+test("anonymous visitors can use ordinary text chat without a sign-in", async () => {
+  let providerRequest = null;
+  const ctx = anonymousPost(JSON.stringify({ message: "Explain the difference between FASTA and FASTQ." }));
+  ctx.deps = {
+    adapterFactory: () => ({
+      config: () => ({ enabled: true, configured: true, selected_model: "test-model" }),
+      chat: async (request) => {
+        providerRequest = request;
+        return { text: "FASTA stores sequence records; FASTQ also stores per-base quality scores.", model: "test-model", finish_reason: "stop" };
+      }
+    })
+  };
+  const response = await onChat(ctx);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.match(body.reply, /quality scores/);
+  assert.equal(body.generated, true);
+  assert.deepEqual(providerRequest?.tools, [],
+    "anonymous chat must never receive private result-reading or project tools");
+});
+
+test("anonymous sequence analysis is directed to a public one-click tool page, not a private tool call", async () => {
+  const response = await onChat(anonymousPost(JSON.stringify({
+    message: "Please validate this FASTA sequence:\n>sample_1\nACGTACGTACGTACGTACGT"
+  })));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.generated, false);
+  assert.match(body.reply, /public tools/i);
+  assert.equal(body.tool_activity.length, 0);
+  assert.doesNotMatch(JSON.stringify(body), /ACGTACGTACGTACGTACGT/);
+});
+
+test("anonymous chat cannot select a private project or dataset reference", async () => {
+  const response = await onChat(anonymousPost(JSON.stringify({
+    message: "What is in this project?",
+    project_context: "proj_0123456789abcdef"
+  })));
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).code, "assistant_project_context_unavailable");
+});
 
 test("status reports unavailable with the honest typed reason when the provider cannot be reached", async () => {
   const response = await onStatus(context("/api/assistant/status"));
