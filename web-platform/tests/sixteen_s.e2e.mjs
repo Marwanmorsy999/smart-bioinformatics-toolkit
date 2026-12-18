@@ -107,6 +107,7 @@ const CATALOG_FIXTURE = {
 const fetchAttempts = [];
 const browserErrors = [];
 let throttleNextResultRead = false;
+let throttledResultResponses = 0;
 let server;
 let browser;
 let context;
@@ -160,6 +161,7 @@ before(async () => {
       || /application\/json/i.test(route.request().headers()["accept"] ?? "");
     if (wantsJson && throttleNextResultRead) {
       throttleNextResultRead = false;
+      throttledResultResponses += 1;
       await route.fulfill({
         status: 429,
         headers: { "Retry-After": "1" },
@@ -282,8 +284,12 @@ test("(offline fixture) one-click 16S run ends in a clearly labelled synthetic r
   const consent = await page.locator("#consent-view").innerText();
   assert.match(consent, /Consent was created for this single NCBI search/i);
   assert.equal(consent.includes("OFFLINE_FIXTURE_TOKEN"), false, "consent token must not be shown");
-  assert.match(await page.locator("#rid-view").innerText(), /MOCKOFFLINEFIXTURE/);
-  assert.match(await page.locator("#rid-view").innerText(), /mock prefix/);
+  const ridView = await page.locator("#rid-view").innerText();
+  assert.match(ridView, /Status\s*queued/);
+  assert.match(ridView, /mock prefix/);
+  assert.match(ridView, /request reference is managed automatically in this browser/i);
+  assert.doesNotMatch(ridView, /MOCKOFFLINEFIXTURE/,
+    "the raw request identifier is intentionally not exposed in the public UI");
   assert.equal(await page.locator("#run-identification").isDisabled(), true, "one Run click submits only once");
   assert.equal(await page.locator("#check-status").isDisabled(), true, "RID poll is gated for 60s");
   assert.match(await page.locator("#status-countdown").innerText(), /Next status check allowed in \d+ s/);
@@ -336,12 +342,8 @@ test("(offline fixture) one-click 16S run ends in a clearly labelled synthetic r
 test("(offline fixture) no live NCBI endpoint was contacted and no unexpected browser error occurred", () => {
   const live = fetchAttempts.filter((url) => !/\/api\//.test(url));
   assert.deepEqual(live, [], `unexpected non-API fetch: ${JSON.stringify(live)}`);
-  const expectedThrottleErrors = browserErrors.filter((message) =>
-    /^sixteen: Failed to load resource: the server responded with a status of 429 \(Too Many Requests\)$/.test(message)
-  );
-  const unexpectedErrors = browserErrors.filter((message) => !expectedThrottleErrors.includes(message));
-  assert.equal(expectedThrottleErrors.length, 1, "the fixture emits exactly one expected HTTP 429");
-  assert.deepEqual(unexpectedErrors, [], `unexpected browser errors: ${JSON.stringify(unexpectedErrors)}`);
+  assert.equal(throttledResultResponses, 1, "the fixture returns exactly one expected HTTP 429");
+  assert.deepEqual(browserErrors, [], `unexpected browser errors: ${JSON.stringify(browserErrors)}`);
 });
 
 test("(live path) real NCBI submission is opt-in and was not exercised here", (t) => {
