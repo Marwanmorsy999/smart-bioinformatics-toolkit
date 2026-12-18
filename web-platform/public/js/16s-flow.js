@@ -91,7 +91,7 @@ const state = {
   lastSubmitAt: 0, lastStatusAt: 0, submittedAt: null, fetchedAt: null,
   tsv: null, parsed: null, analysis: null, taxonomy: null, mockResult: false,
   result: null, resultFormat: null, cached: false, interpretation: [],
-  pollTimer: null, countdownTimer: null, submitAmbiguous: false, ambiguousInputHash: null
+  pollTimer: null, countdownTimer: null, submitAmbiguous: false, ambiguousInputHash: null, ambiguousInputHash: null
 };
 
 function element(tag, className, text) {
@@ -163,7 +163,14 @@ async function refreshInput() {
   state.inputCheck = validateFasta(state.fasta, "dna");
   if (state.inputCheck.file_valid) fillDefaultObjective(ui.objective, "16s");
   const previousInputHash = state.inputHash;
+  const previousInputHash = state.inputHash;
   state.inputHash = state.fasta.trim() ? await sha256(state.fasta) : null;
+  if (state.submitAmbiguous && state.ambiguousInputHash
+      && state.inputHash !== state.ambiguousInputHash) {
+    state.submitAmbiguous = false;
+    state.ambiguousInputHash = null;
+    if (ui.run) ui.run.textContent = "Run 16S identification";
+  }
   if (state.submitAmbiguous && state.ambiguousInputHash
       && state.inputHash !== state.ambiguousInputHash
       && state.inputHash !== previousInputHash) {
@@ -388,7 +395,6 @@ async function createRequestStep() {
       throw new Error("The generated plan is not the NCBI BLAST identification plan. Nothing was approved or submitted.");
     }
     renderPlan(data.plan);
-    explainPlan(data.plan); // best-effort; never blocks approval
     ui.approveCheck.checked = false;
     ui.approve.disabled = true;
     ui.approvalBox.hidden = false;
