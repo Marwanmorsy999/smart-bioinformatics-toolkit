@@ -7,9 +7,11 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dirname } from "node:path";
 import { chromium } from "playwright";
+import { startStaticServer } from "./helpers/static-server.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const PAGE = "file://" + resolve(HERE, "../public/phylo.html").replace(/\\/g, "/");
+let PAGE;
+let staticServer;
 const FASTA = ">taxon_a\nACGTACGTACG\n>taxon_b\nACGTACGTTCG\n>taxon_c\nACGTTCGTACG\n";
 const ALIGNMENT = ">taxon_a\nACGT-ACGTACG\n>taxon_b\nACGTACGTTCGT\n>taxon_c\nACGTTCGTACGT\n";
 const NEWICK = "(taxon_a:0.1,(taxon_b:0.2,taxon_c:0.3)95/87:0.4);";
@@ -43,22 +45,20 @@ const RUN_RESPONSE = Object.freeze({
 let browser;
 
 before(async () => {
-  browser = await chromium.launch({ headless: true, args: ["--allow-file-access-from-files"] });
+  staticServer = await startStaticServer(resolve(HERE, "../public"));
+  PAGE = `${staticServer.baseUrl}/phylo.html`;
+  browser = await chromium.launch({ headless: true });
 });
-
-after(async () => { await browser?.close(); });
+after(async () => {
+  await browser?.close();
+  await staticServer?.close();
+});
 
 async function openPage(runResponse = RUN_RESPONSE, query = "") {
   const page = await browser.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript((fixtureRun) => {
-    // file:// is not a secure context in all Chromium builds. Replace the
-    // readonly window.crypto object for this offline fixture only.
-    Object.defineProperty(window, "crypto", {
-      configurable: true,
-      value: { subtle: { digest: async () => new Uint8Array(32).buffer } }
-    });
     window.__calls = [];
     window.__downloads = [];
     window.__fixtureRun = fixtureRun;

@@ -8,26 +8,29 @@ import assert from "node:assert/strict";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { startStaticServer } from "./helpers/static-server.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const PAGE = "file://" + resolve(HERE, "../public/phylo.html").replace(/\\/g, "/");
+let PAGE;
+let staticServer;
 const FASTA = ">taxon_a\nACGTACGTACG\n>taxon_b\nACGTACGTTCG\n>taxon_c\nACGTTCGTACG\n";
 
 let browser;
-before(async () => { browser = await chromium.launch({ headless: true, args: ["--allow-file-access-from-files"] }); });
-after(async () => { await browser?.close(); });
+before(async () => {
+  staticServer = await startStaticServer(resolve(HERE, "../public"));
+  PAGE = `${staticServer.baseUrl}/phylo.html`;
+  browser = await chromium.launch({ headless: true });
+});
+after(async () => {
+  await browser?.close();
+  await staticServer?.close();
+});
 
 test("server-error run re-enables submission; approval still required", async () => {
   const page = await browser.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(() => {
-    // file:// is not a secure context in all Chromium builds. Replace the
-    // readonly window.crypto object for this offline fixture only.
-    Object.defineProperty(window, "crypto", {
-      configurable: true,
-      value: { subtle: { digest: async () => new Uint8Array(32).buffer } }
-    });
     window.fetch = async (input, init = {}) => {
       const url = String(input);
       const json = (value, status = 200) => new Response(JSON.stringify(value), {

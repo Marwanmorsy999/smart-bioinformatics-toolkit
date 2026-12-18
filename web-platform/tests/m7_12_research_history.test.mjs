@@ -8,15 +8,17 @@ import { createHash } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { startStaticServer } from "./helpers/static-server.mjs";
 
 import { handleGetRecovery } from "../functions/api/ai/runs/[id]/recovery.js";
 import { createFakeD1AI, mockAIEnv } from "./helpers/fake-d1.mjs";
 import { createFetch, handlers } from "../worker.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const HISTORY_PAGE = "file://" + resolve(HERE, "../public/history.html").replace(/\\/g, "/");
-const PHYLO_PAGE = "file://" + resolve(HERE, "../public/phylo.html").replace(/\\/g, "/");
-const SIXTEEN_PAGE = "file://" + resolve(HERE, "../public/16s.html").replace(/\\/g, "/");
+let HISTORY_PAGE;
+let PHYLO_PAGE;
+let SIXTEEN_PAGE;
+let staticServer;
 const STORAGE_KEY = "sbio.research-history.v1";
 
 const RUN_ID = "job_492333f6d7ef364e";
@@ -383,9 +385,16 @@ test("SERVER: worker routes /recovery before the generic run route", async () =>
 
 let browser;
 before(async () => {
-  browser = await chromium.launch({ headless: true, args: ["--allow-file-access-from-files"] });
+  staticServer = await startStaticServer(resolve(HERE, "../public"));
+  HISTORY_PAGE = `${staticServer.baseUrl}/history.html`;
+  PHYLO_PAGE = `${staticServer.baseUrl}/phylo.html`;
+  SIXTEEN_PAGE = `${staticServer.baseUrl}/16s.html`;
+  browser = await chromium.launch({ headless: true });
 });
-after(async () => { await browser?.close(); });
+after(async () => {
+  await browser?.close();
+  await staticServer?.close();
+});
 
 async function openHistory({ seed = [], rawIndex = null, fixtures = {}, viewport = { width: 1280, height: 900 } } = {}) {
   const page = await browser.newPage({ viewport });
