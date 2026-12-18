@@ -49,27 +49,23 @@
       <p class="ws-status-line" id="microbiome-status" role="status" aria-live="polite"></p>
     </header>
 
-    <ol class="stage-rail" aria-label="Workflow sequence (not status)">
+    <ol class="stage-rail" aria-label="Simple microbiome analysis flow">
       <li><span class="rail-index">01</span> Input</li>
-      <li><span class="rail-index">02</span> Reviewed plan</li>
-      <li><span class="rail-index">03</span> Approval</li>
-      <li><span class="rail-index">04</span> Progress</li>
-      <li><span class="rail-index">05</span> Results</li>
+      <li><span class="rail-index">02</span> Run</li>
+      <li><span class="rail-index">03</span> Results</li>
     </ol>
-    <p class="stage-note">This rail is a sequence guide, not a status display. A stage is never shown complete until the server reports a stored provider job result.</p>
 
     <section class="tool-guide" aria-labelledby="microbiome-guide-title">
       <div class="tool-guide-intro">
         <p class="tool-guide-eyebrow">Before you start · multi-sample 16S</p>
-        <h2 id="microbiome-guide-title">Prepare reads, barcodes and sample metadata</h2>
-        <p>This workflow processes a cohort, not one isolate. You can use the Moving Pictures tutorial dataset to learn the flow.</p>
+        <h2 id="microbiome-guide-title">Choose a dataset and run one analysis</h2>
+        <p>This workflow processes a cohort, not a single isolate. The included Moving Pictures dataset is selected by default, so you can run an example immediately.</p>
         <p class="tool-guide-requirements"><strong>Prepare:</strong> multiplexed sequences FASTQ, matching barcode FASTQ, and a QIIME 2 sample metadata TSV. FASTQ files may be gzipped; metadata sample IDs must match the reads.</p>
       </div>
       <ol class="tool-guide-steps">
-        <li><span>01</span><div><strong>Choose the data source</strong><p>Select Moving Pictures, or upload all three files using their matching input fields.</p></div></li>
-        <li><span>02</span><div><strong>Describe the objective</strong><p>Optionally state the comparison, then select Review workflow plan. This checks inputs and tools; it submits no job.</p></div></li>
-        <li><span>03</span><div><strong>Review and approve</strong><p>Check sample validation, parameters, tool versions and classifier provenance. Approve only when you accept the Galaxy upload.</p></div></li>
-        <li><span>04</span><div><strong>Follow the run and results</strong><p>Refresh stored progress, load retrieved artifacts, then inspect QC, ASVs, taxonomy, diversity, ordination and exports.</p></div></li>
+        <li><span>01</span><div><strong>Choose data</strong><p>Moving Pictures is ready by default, or choose your own FASTQ, barcode and metadata files.</p></div></li>
+        <li><span>02</span><div><strong>Run the analysis</strong><p>Click Run once. The page validates the inputs, creates the one-use Galaxy consent and submits the workflow.</p></div></li>
+        <li><span>03</span><div><strong>Review results</strong><p>Progress and retrieved QC, ASVs, taxonomy, diversity, ordination and downloads appear here automatically.</p></div></li>
       </ol>
     </section>
 
@@ -77,7 +73,7 @@
       <aside class="app-rail" aria-label="Input and plan">
         <section id="mb-input" class="panel" aria-labelledby="mb-input-title">
           <div class="panel-head"><h2 id="mb-input-title">Choose data and run</h2></div>
-          <p class="panel-note">Upload the multiplexed sequences FASTQ, its barcode FASTQ, and the QIIME 2 sample metadata TSV. Gzipped files are decompressed in this browser; the documented public dataset can be fetched by the Worker instead.</p>
+          <p class="panel-note">Use the included Moving Pictures dataset or upload all three required files. Clicking Run validates them and starts one Galaxy workflow; no account or workspace is required.</p>
           <p id="mb-local-bundle-status" class="panel-note" role="status" aria-live="polite" hidden></p>
           <div class="field-group">
             <label for="mb-public">Dataset</label>
@@ -85,7 +81,7 @@
               <option value="moving-pictures-2026.10" selected>Moving Pictures (included example dataset)</option>
               <option value="">Upload my own files</option>
             </select>
-            <p class="field-hint" id="mb-public-note">The Worker verifies the recorded SHA-256 checksums before using the public files. No job is submitted by selecting this option.</p>
+            <p class="field-hint" id="mb-public-note">The Worker verifies the recorded SHA-256 checksums. Click Run to start the analysis.</p>
           </div>
           <div id="mb-upload-fields" hidden>
             <div class="field-group">
