@@ -30,7 +30,7 @@ const STATUS_CONFLICT_COPY = "NCBI may occasionally return inconsistent status i
 // no raw provider error, no job id, no retry button and no invented result.
 const SUBMISSION_UNKNOWN_COPY = "NCBI did not return a request ID. The platform cannot confirm whether a job was created, so there is no request to monitor and no result was invented. The one-time consent was consumed and no automatic retry was made.";
 const SUBMISSION_UNKNOWN_DIAGNOSTICS_COPY = " Diagnostic details were recorded for support; contact support with your submission time if follow-up is needed.";
-const SUBMISSION_UNKNOWN_NOTE = "Status unknown — no request ID is available, nothing is being monitored. Review the input and obtain a fresh approval before trying again; no blind retry was performed.";
+const SUBMISSION_UNKNOWN_NOTE = "Status unknown — NCBI did not confirm this submission. This FASTA will not be sent again; change the input before starting another request.";
 const SUBMISSION_UNKNOWN_DIAGNOSTICS_NOTE = " Diagnostics were recorded for support.";
 const RESULT_ENDPOINT = "/api/blast/results/";
 const RID_STORAGE_KEY = "m7_6_blast_rid";
@@ -91,7 +91,7 @@ const state = {
   lastSubmitAt: 0, lastStatusAt: 0, submittedAt: null, fetchedAt: null,
   tsv: null, parsed: null, analysis: null, taxonomy: null, mockResult: false,
   result: null, resultFormat: null, cached: false, interpretation: [],
-  pollTimer: null, countdownTimer: null, submitAmbiguous: false, ambiguousInputHash: null, ambiguousInputHash: null
+  pollTimer: null, countdownTimer: null, submitAmbiguous: false, ambiguousInputHash: null
 };
 
 function element(tag, className, text) {
@@ -162,7 +162,6 @@ async function refreshInput() {
   state.byteSize = new TextEncoder().encode(state.fasta).length;
   state.inputCheck = validateFasta(state.fasta, "dna");
   if (state.inputCheck.file_valid) fillDefaultObjective(ui.objective, "16s");
-  const previousInputHash = state.inputHash;
   const previousInputHash = state.inputHash;
   state.inputHash = state.fasta.trim() ? await sha256(state.fasta) : null;
   if (state.submitAmbiguous && state.ambiguousInputHash
@@ -450,12 +449,7 @@ async function approveRequestStep() {
     }
     ui.consent.replaceChildren();
     ui.consent.hidden = false;
-    ui.consent.append(element("h3", "", "Consent issued (token value intentionally not displayed)"));
-    field(ui.consent, "Jobs created", (data.job_ids ?? []).join(", "));
-    field(ui.consent, "Database", state.consent.database);
-    field(ui.consent, "Program", state.consent.program);
-    field(ui.consent, "Input hash", state.consent.input_hash);
-    field(ui.consent, "Expires", state.consent.expires_at);
+    ui.consent.append(element("p", "small", "Consent was created for this single NCBI search."));
     ui.submit.disabled = false;
     return true;
   } catch (error) {
