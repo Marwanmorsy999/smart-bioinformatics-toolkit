@@ -98,36 +98,39 @@ const galaxyCalls = (calls) => calls.filter((c) => c.url.includes("galaxy") || /
 
 // ------------------------------------------------------------- (1) verified human
 
-test("D1.1 anonymous -> 401 and zero Galaxy calls", async () => {
+test("D1.1 anonymous public request without one-use consent -> 403 and zero Galaxy calls", async () => {
   const calls = [];
   const { db } = createFakeD1AI();
   const fetchImpl = makeFetch(calls);
   const res = await handleRun(post(PAYLOAD), env(db, fetchImpl), {
     fetchImpl, principalResolver: async () => null, governorFactory: governor()
   });
-  assert.equal(res.status, 401);
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).code, "consent_required");
   assert.equal(galaxyCalls(calls).length, 0);
 });
 
-test("D1.1 operator-only -> 401 and zero Galaxy calls", async () => {
+test("D1.1 operator token does not replace public single-use consent -> 403 and zero Galaxy calls", async () => {
   const calls = [];
   const { db } = createFakeD1AI();
   const fetchImpl = makeFetch(calls);
   const res = await handleRun(post(PAYLOAD), env(db, fetchImpl), {
     fetchImpl, principalResolver: async () => ({ kind: "operator", owner: "owner_x" }), governorFactory: governor()
   });
-  assert.equal(res.status, 401);
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).code, "consent_required");
   assert.equal(galaxyCalls(calls).length, 0);
 });
 
-test("D1.1 auth_unconfigured -> 503", async () => {
+test("D1.1 auth configuration is not required for the public path; no consent -> 403", async () => {
   const calls = [];
   const { db } = createFakeD1AI();
   const fetchImpl = makeFetch(calls);
   const res = await handleRun(post(PAYLOAD), env(db, fetchImpl), {
     fetchImpl, principalResolver: async () => ({ error: "auth_unconfigured" }), governorFactory: governor()
   });
-  assert.equal(res.status, 503);
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).code, "consent_required");
   assert.equal(galaxyCalls(calls).length, 0);
 });
 
