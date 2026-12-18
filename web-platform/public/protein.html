@@ -26,13 +26,11 @@
     </button>
     <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
       <a href="index.html#tools">Tools</a>
-      <a href="workspace.html">Research workspace</a>
       <a href="phylo.html">Phylogenetics</a>
       <a href="protein.html" aria-current="location">Protein annotation</a>
       <a href="16s.html">16S</a>
       <a href="microbiome.html">Microbiome</a>
       <a href="research-assistant.html">Assistant</a>
-      <a href="history.html">Research history</a>
       <a href="index.html#about">About</a>
     </nav>
     <a class="nav-start-action" href="index.html#analyze">Choose a workflow</a>
@@ -43,35 +41,32 @@
     <header class="view-head">
       <div>
         <h1>Protein functional annotation</h1>
-        <p class="section-kicker">Enter a UniProt accession, one protein FASTA or a small multi-FASTA. Evidence comes from genuine UniProt and InterPro responses; every route, release and missing field is labelled honestly.</p>
+        <p class="section-kicker">Enter a UniProt accession or protein FASTA and click Run. The site validates the input, retrieves genuine UniProt/InterPro evidence and prepares a downloadable report. No sign-in or workspace is required.</p>
       </div>
       <div class="research-strip" role="note">
         <span class="privacy-icon" aria-hidden="true">i</span>
-        <p><strong>Research use only.</strong> Signature matches are database evidence, not proof of biochemical function. Executed jobs require a configured server-side contact email; no address is invented.</p>
+        <p><strong>Research use only.</strong> Clicking Run sends the accession or protein sequence to UniProt/InterPro for matching evidence. Route B, when available, sends one protein sequence to EBI InterProScan 6. Sign-in is not required.</p>
       </div>
       <p id="protein-status" class="ws-status-line" role="status" aria-live="polite"></p>
     </header>
 
     <ol class="stage-rail" aria-label="Workflow sequence (not status)">
       <li><span class="rail-index">01</span> Input</li>
-      <li><span class="rail-index">02</span> Validate &amp; plan</li>
-      <li><span class="rail-index">03</span> Annotate</li>
-      <li><span class="rail-index">04</span> Explore evidence</li>
-      <li><span class="rail-index">05</span> Report &amp; exports</li>
+      <li><span class="rail-index">02</span> Run</li>
+      <li><span class="rail-index">03</span> Results</li>
     </ol>
 
     <section class="tool-guide" aria-labelledby="protein-guide-title">
       <div class="tool-guide-intro">
         <p class="tool-guide-eyebrow">Before you start · UniProt + InterPro</p>
         <h2 id="protein-guide-title">How to annotate a protein</h2>
-        <p>Start with a protein accession or amino-acid sequence. Validation comes before route selection.</p>
+        <p>Start with a UniProt accession or amino-acid sequence. Validation and route checks run automatically when you click Run.</p>
         <p class="tool-guide-requirements"><strong>Prepare:</strong> a UniProt accession such as <code>P04637</code>, or protein FASTA / raw amino-acid sequence. Nucleotide sequences are rejected; no translation is performed.</p>
       </div>
       <ol class="tool-guide-steps">
         <li><span>01</span><div><strong>Choose your input</strong><p>Select accession, single protein or small multi-FASTA (up to 20), then enter or upload it.</p></div></li>
-        <li><span>02</span><div><strong>Validate and inspect</strong><p>Select Validate &amp; inspect plan. Review parsed sequences and available annotation routes.</p></div></li>
-        <li><span>03</span><div><strong>Choose a route</strong><p>Route A reads precomputed reference evidence. Route B submits a live InterProScan 6 job and requires explicit confirmation.</p></div></li>
-        <li><span>04</span><div><strong>Explore evidence</strong><p>Inspect domain coordinates, select a feature for details, review the table and interpretation, then export the report.</p></div></li>
+        <li><span>02</span><div><strong>Run annotation</strong><p>One click validates the input and retrieves precomputed reference evidence. Optional Route B runs InterProScan when configured.</p></div></li>
+        <li><span>03</span><div><strong>Review results</strong><p>Explore domain architecture, coordinates, evidence, interpretation and downloads.</p></div></li>
       </ol>
     </section>
 
@@ -105,16 +100,17 @@
             <label for="protein-objective">Research objective (optional)</label>
             <textarea id="protein-objective" rows="2" maxlength="1000" placeholder="e.g. Identify conserved domains and GO evidence"></textarea>
           </div>
-          <button id="protein-plan" type="button" class="primary-link" disabled>Validate &amp; inspect plan</button>
+          <button id="protein-plan" type="button" class="primary-link" disabled hidden>Validate &amp; inspect plan</button>
 
-          <fieldset id="protein-route-fieldset" hidden>
+          <fieldset id="protein-route-fieldset">
             <legend>Annotation route</legend>
             <label><input type="radio" name="protein-route" value="precomputed" checked> Route A — precomputed InterPro reference annotation</label>
             <label><input type="radio" name="protein-route" value="iprscan6"> Route B — executed InterProScan 6 analysis</label>
             <p id="protein-route-note" class="panel-note"></p>
-            <label id="protein-route-confirm-group" hidden><input id="protein-route-confirm" type="checkbox"> I understand that Route B submits my sequence to EBI InterProScan 6 and will not be resubmitted on refresh.</label>
+            <label id="protein-route-confirm-group" hidden><input id="protein-route-confirm" type="checkbox"> This control is managed by the one-click Run action.</label>
           </fieldset>
-          <button id="protein-annotate" type="button" class="primary-link" disabled>Run annotation</button>
+          <p class="panel-note">Clicking Run sends the selected accession/sequence to the relevant external annotation provider. Route B submits one sequence to EBI InterProScan 6.</p>
+          <button id="protein-annotate" type="button" class="primary-link" disabled>Run protein annotation</button>
         </section>
 
         <section id="protein-progress" class="panel" aria-live="polite" hidden>
@@ -163,8 +159,8 @@
           <ul id="protein-downloads" class="protein-downloads"></ul>
           <ul id="protein-checksums" class="data-list" aria-live="polite"></ul>
 
-          <h3>Reopen this analysis</h3>
-          <p id="protein-reopen-detail">Run records are available after a genuine annotation.</p>
+          <h3>Saved analysis</h3>
+          <p id="protein-reopen-detail">The latest result is saved and can be reloaded without copying an identifier.</p>
           <details>
             <summary>Full provenance from the stored run</summary>
             <pre id="protein-provenance"></pre>
@@ -190,7 +186,7 @@
         <div class="footer-brand">
           <img class="footer-logo" src="brand/sbio-logo-dark.svg" alt="Smart Bioinformatics AI" width="245" height="28">
         </div>
-        <p>A precise, research-grade workspace for scientific analysis. Inspect the inputs, keep the outputs, and read the caveats.</p>
+        <p>Free public protein annotation tools. No account or workspace setup required.</p>
       </div>
       <div>
         <h2 class="footer-heading">Analyze</h2>
@@ -206,9 +202,6 @@
         <h2 class="footer-heading">Research</h2>
         <ul class="footer-links">
           <li><a href="research-assistant.html">AI assistant</a></li>
-          <li><a href="workspace.html">Research workspace</a></li>
-          <li><a href="history.html">Research history</a></li>
-          <li><a href="ai.html">AI research workspace</a></li>
         </ul>
       </div>
       <div>
