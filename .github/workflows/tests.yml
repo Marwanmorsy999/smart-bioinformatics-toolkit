@@ -450,6 +450,7 @@ jobs:
         env:
           STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
         run: |
+          set -o pipefail
           mkdir -p test-results/live-staging-assistant-tool-loop
           node tests/live-staging-assistant-tool-loop.e2e.mjs | tee test-results/live-staging-assistant-tool-loop/result.log
       - name: Upload live assistant tool-loop evidence
