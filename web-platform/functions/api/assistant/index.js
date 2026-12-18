@@ -1324,7 +1324,8 @@ export async function onChat(context) {
 
   if (useStream) {
     return streamResponse(request, async (sink) => {
-      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, allowTools: !anonymous, requiredToolName, requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
+      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, allowTools: !anonymous, requiredToolName: anonymous ? null : requiredToolName,
+        requiredToolArgs: anonymous ? {} : requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
       if (!out.meta_sent) sink.meta({ model: out.model });
       // Exactly one terminator for the whole loop. If upstream sent [DONE]
       // this relays it; otherwise it is a protocol terminator only — no text
