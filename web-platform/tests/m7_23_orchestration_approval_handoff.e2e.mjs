@@ -133,10 +133,27 @@ try {
   });
 
   await page.goto(base + "/index.html");
-  await page.waitForFunction(() =>
-    document.getElementById("ra-identity-note")?.textContent?.toLowerCase().includes("no account or workspace required")
-    && document.getElementById("ra-model-input")?.disabled === false
-  );
+  try {
+    await page.waitForFunction(() =>
+      document.getElementById("ra-identity-note")?.textContent?.toLowerCase().includes("no account or workspace required")
+      && document.getElementById("ra-model-input")?.disabled === false,
+      null, { timeout: 8000 }
+    );
+  } catch (cause) {
+    const browserState = await page.evaluate(() => ({
+      url: location.href,
+      title: document.title,
+      identityNote: document.getElementById("ra-identity-note")?.textContent ?? null,
+      modelInput: {
+        present: Boolean(document.getElementById("ra-model-input")),
+        disabled: document.getElementById("ra-model-input")?.disabled ?? null
+      },
+      sendButtonDisabled: document.getElementById("ra-send-model")?.disabled ?? null,
+      projectBarHidden: document.querySelector(".ra-project-bar")?.hidden ?? null,
+      advancedPlannerHidden: document.querySelector("details.ra-advanced-planner")?.hidden ?? null
+    }));
+    throw new Error(`Public assistant did not initialize: ${JSON.stringify({ browserState, apiCalls: calls, pageErrors: errors, cause: String(cause) })}`);
+  }
 
   assert.match(await page.locator("#ra-identity-note").innerText(), /public chat[\s\S]*no account or workspace required/i);
   assert.equal(await page.locator("#ra-model-input").isDisabled(), false);
