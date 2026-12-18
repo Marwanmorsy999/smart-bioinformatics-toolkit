@@ -676,7 +676,7 @@ test("24 anonymous DISABLED-provider endpoints: neutral static payload, no enabl
   assert.deepEqual(f.records, [], "anonymous disabled-provider probes triggered outbound fetch");
 });
 
-test("25 anonymous status notice does not falsely claim the provider is unconfigured", async () => {
+test("25 anonymous visitors can inspect public model availability without private tools", async () => {
   const f = await setup();
   const double = chatDouble({ envFlag: f.envA });
   const response = await onStatus(context(f.envA, {
