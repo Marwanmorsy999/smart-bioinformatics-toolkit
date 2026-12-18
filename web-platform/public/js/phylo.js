@@ -468,6 +468,7 @@ $("phylo-run").addEventListener("click", async () => {
   button.textContent = "Running…";
   $("phylo-status").textContent = "Sending the approved sequences to Galaxy for MAFFT alignment and IQ-TREE inference…";
   $("phylo-progress").hidden = false;
+  $("phylo-results").hidden = false;
   $("phylo-job-list").replaceChildren();
   appendLine($("phylo-job-list"), "Submitting sequence data. Waiting for provider status…");
 
@@ -534,19 +535,26 @@ $("phylo-run").addEventListener("click", async () => {
 
   const queryTaxon = $("phylo-query-taxon").value.trim();
   const referenceTaxa = [...$("phylo-reference-select").querySelectorAll("input:checked")].map((input) => input.value);
-  state.treeView = renderTree(body.tree_newick, $("phylo-tree"), {
-    metrics: body.metrics, queryTaxon, referenceTaxa,
-    inspector: document.createElement("div"),
-    onSelect: ({ kind, name, branch_length, node_id }) => {
-      if (kind !== "tip") return;
-      const inspector = $("phylo-tree")?.querySelector(".phylo-inspector");
-      if (!inspector) return;
-      const token = String(name ?? "").trim().split(/\\s+/)[0] || "";
-      const detail = body.validation?.label_normalization === "first_token_accession"
-        ? ` Accession token: ${token}.` : "";
-      inspector.textContent = `Taxon ${name ?? "unnamed"}.${detail} Branch length: ${branch_length ?? "not available"}.`;
-    }
-  });
+  const treeMount = $("phylo-tree");
+  if (typeof body.tree_newick === "string" && body.tree_newick.trim()) {
+    state.treeView = renderTree(body.tree_newick, treeMount, {
+      metrics: body.metrics, queryTaxon, referenceTaxa,
+      inspector: document.createElement("div"),
+      onSelect: ({ kind, name, branch_length }) => {
+        if (kind !== "tip") return;
+        const inspector = treeMount?.querySelector(".phylo-inspector");
+        if (!inspector) return;
+        const token = String(name ?? "").trim().split(/\\s+/)[0] || "";
+        const detail = body.validation?.label_normalization === "first_token_accession"
+          ? ` Accession token: ${token}.` : "";
+        inspector.textContent = `Taxon ${name ?? "unnamed"}.${detail} Branch length: ${branch_length ?? "not available"}.`;
+      }
+    });
+  } else {
+    state.treeView = null;
+    treeMount.replaceChildren();
+    treeMount.textContent = "No tree is available because no verified Newick output was retrieved.";
+  }
 
   const alignmentBox = $("phylo-alignment");
   if (body.alignment_text) {
