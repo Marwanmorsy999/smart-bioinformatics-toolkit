@@ -36,6 +36,26 @@ async function main(){
   const home=await page.goto(BASE_URL+"/",{waitUntil:"networkidle"});assert.ok(home);
   const hh=getHeaders("html",home);check("homepage HTTP 200",home.status()===200,String(home.status()));checkStatic("HTML",hh);
   const html=await home.text();
+  const startAction=page.locator(".nav-start-action");
+  check("homepage start action opens workflow chooser",
+    await startAction.count()===1 && (await startAction.getAttribute("href"))==="#analyze");
+  check("homepage start action is keyboard reachable",
+    await startAction.count()===1 && (await startAction.getAttribute("tabindex"))===null && await startAction.isVisible());
+  const assistantShortcut=page.locator(".floating-assistant");
+  check("floating Research Assistant shortcut is present",
+    await assistantShortcut.count()===1 && (await assistantShortcut.getAttribute("href"))==="research-assistant.html");
+  const capabilityCopy=await page.locator("#analyze").innerText();
+  check("phylogenetics card distinguishes staging proof from new-run approval",
+    capabilityCopy.includes("Staging-verified · new runs approval-gated"));
+  check("protein card distinguishes precomputed evidence from live InterProScan",
+    capabilityCopy.includes("Precomputed route available · live scan gated"));
+  const phyloResponse=await page.request.get(BASE_URL+"/phylo");
+  const phyloHtml=await phyloResponse.text();
+  check("live phylogenetics page reflects verified staging execution",
+    phyloResponse.status()===200 && phyloHtml.includes("Verified staging workflow: MAFFT 7.526") &&
+    phyloHtml.includes("independent alignment and tree validation passed"));
+  check("live phylogenetics page no longer says the full workflow is unverified",
+    !phyloHtml.includes("Full multi-step execution remains unverified"));
   const css=[...html.matchAll(/<link\b[^>]*href=["']([^"']+\.css(?:\?[^"']*)?)["']/gi)].map(m=>m[1]);
   const js=[...html.matchAll(/<script\b[^>]*src=["']([^"']+\.js(?:\?[^"']*)?)["']/gi)].map(m=>m[1]);
   check("homepage has CSS asset",css.length>0);check("homepage has JavaScript asset",js.length>0);
