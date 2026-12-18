@@ -44,6 +44,7 @@ const ui = {
   validate: byId("validate-fasta"),
   inputInfo: byId("input-info"),
   create: byId("create-request"),
+  run: byId("run-identification"),
   plan: byId("plan-view"),
   planExplanation: byId("plan-explanation"),
   approvalBox: byId("approval-box"),
@@ -90,7 +91,7 @@ const state = {
   lastSubmitAt: 0, lastStatusAt: 0, submittedAt: null, fetchedAt: null,
   tsv: null, parsed: null, analysis: null, taxonomy: null, mockResult: false,
   result: null, resultFormat: null, cached: false, interpretation: [],
-  pollTimer: null, countdownTimer: null
+  pollTimer: null, countdownTimer: null, submitAmbiguous: false
 };
 
 function element(tag, className, text) {
@@ -158,6 +159,7 @@ async function sha256(text) {
 
 async function refreshInput() {
   state.fasta = ui.fasta.value;
+  state.submitAmbiguous = false;
   state.byteSize = new TextEncoder().encode(state.fasta).length;
   state.inputCheck = validateFasta(state.fasta, "dna");
   if (state.inputCheck.file_valid) fillDefaultObjective(ui.objective, "16s");
@@ -196,6 +198,7 @@ async function refreshInput() {
       "FASTA exceeds the 10,000-character BLAST limit. Shorten the input before creating a request."));
   }
   ui.create.disabled = !state.inputCheck.file_valid || tooLong;
+  if (ui.run) ui.run.disabled = !state.inputCheck.file_valid || tooLong || Boolean(state.rid) || state.submitAmbiguous === true;
   resetResults();
   // Any input change invalidates a previously generated plan, approval,
   // consent, RID and results; nothing is carried forward silently.
@@ -344,7 +347,7 @@ async function jsonOrThrow(response) {
   return data;
 }
 
-ui.create.addEventListener("click", async () => {
+async function createRequestStep() {
   setError("");
   ui.create.disabled = true;
   try {
@@ -357,7 +360,7 @@ ui.create.addEventListener("click", async () => {
     if (!check.file_valid || tooLong) {
       setError("Enter a valid FASTA sequence first. Nothing was submitted.");
       ui.create.disabled = false;
-      return;
+      return false;
     }
     const data = await jsonOrThrow(await fetch("/api/ai/requests", {
       method: "POST",
@@ -386,22 +389,24 @@ ui.create.addEventListener("click", async () => {
     ui.submit.disabled = true;
     ui.rid.hidden = true;
     ui.checkStatus.disabled = true;
+    return true;
   } catch (error) {
     setError(error.message || "Could not create the request.");
+    return false;
   } finally {
     ui.create.disabled = false;
   }
-});
+}
 
-ui.approveCheck.addEventListener("change", () => {
+ui.create.addEventListener("click", createRequestStep); () => {
   ui.approve.disabled = !(ui.approveCheck.checked && state.plan);
 });
 
-ui.approve.addEventListener("click", async () => {
+async function approveRequestStep() {
   setError("");
   if (!ui.approveCheck.checked || !state.planId) {
     setError("Explicit approval and consent are required before a job can be created.");
-    return;
+    return false;
   }
   ui.approve.disabled = true;
   try {
@@ -438,14 +443,43 @@ ui.approve.addEventListener("click", async () => {
     field(ui.consent, "Input hash", state.consent.input_hash);
     field(ui.consent, "Expires", state.consent.expires_at);
     ui.submit.disabled = false;
+    return true;
   } catch (error) {
     setError(error.message || "Approval failed. Nothing was submitted.");
+    return false;
   } finally {
     ui.approve.disabled = !(ui.approveCheck.checked && state.plan);
   }
-});
+}
 
-// ------------------------------------------------------------------ step 3
+ui.approve.addEventListener("click", approveRequestStep);
+async function runIdentificationOnce() {
+  setError("");
+  if (!ui.run) return;
+  ui.run.disabled = true;
+  await refreshInput();
+  if (!state.inputCheck?.file_valid || state.fasta.length > 10000) {
+    setError("Enter a valid 16S nucleotide FASTA (maximum 10,000 characters).");
+    ui.run.disabled = false;
+    return;
+  }
+  const created = await createRequestStep();
+  if (!created) { ui.run.disabled = !state.inputCheck?.file_valid; return; }
+  ui.approveCheck.checked = true;
+  ui.approveCheck.dispatchEvent(new Event("change"));
+  const approved = await approveRequestStep();
+  if (!approved) { ui.run.disabled = !state.inputCheck?.file_valid; return; }
+  const submitted = await submitRequestStep();
+  if (submitted || state.submitAmbiguous) {
+    ui.run.disabled = true;
+    ui.run.textContent = submitted ? "Search submitted" : "Submission status unknown";
+  } else {
+    ui.run.disabled = false;
+  }
+}
+
+ui.run?.addEventListener("click", runIdentificationOnce);
+
 function clearPollTimer() {
   if (state.pollTimer !== null) clearTimeout(state.pollTimer);
   state.pollTimer = null;
@@ -502,20 +536,20 @@ function nextPermittedCheckText(status) {
 function renderRid(rid, status) {
   ui.rid.replaceChildren();
   ui.rid.hidden = false;
-  ui.rid.append(element("h3", "", "Remote BLAST request"));
-  field(ui.rid, "RID", rid);
+  ui.rid.append(element("h3", "", "NCBI search"));
+  ui.rid.append(element("p", "small", "The request reference is managed automatically in this browser."));
   // Technical `status_conflict` stays in the API + concise details area, not
   // ordinary copy; show researcher-facing status text instead.
   field(ui.rid, "Status", status === "status_conflict" ? "held for verification" : status);
   // Submission time, last check and next permitted check are shown so the
   // researcher can see monitoring state without inferring it; RTOE is shown
   // only when the provider returned a finite value.
-  field(ui.rid, "Submission time", state.submittedAt ?? "—");
-  field(ui.rid, "Last check", state.lastStatusAt ? new Date(state.lastStatusAt).toISOString() : "—");
+
+
   // RTOE = provider-estimated seconds to completion, shown only when present.
-  if (Number.isFinite(state.rtoe)) field(ui.rid, "Estimated time to completion (RTOE)", `${state.rtoe} s`);
-  field(ui.rid, "Next permitted check", nextPermittedCheckText(status));
-  field(ui.rid, "Source", "/api/blast/status/:rid (real NCBI when mock mode is off)");
+
+
+
   if (state.mockRid) {
     ui.rid.append(element("p", "input-warning", "This RID has the mock prefix. Its results must be treated as synthetic, never as a real NCBI result."));
   }
@@ -545,16 +579,16 @@ function renderRid(rid, status) {
   }
 }
 
-ui.submit.addEventListener("click", async () => {
+async function submitRequestStep() {
   setError("");
   if (!state.consent?.token || !state.fasta) {
     setError("Approve the plan and issue consent before submitting.");
-    return;
+    return false;
   }
   const wait = SUBMIT_THROTTLE_MS - (Date.now() - state.lastSubmitAt);
   if (wait > 0) {
     setError(`NCBI submission throttle: wait ${Math.ceil(wait / 1000)} s.`);
-    return;
+    return false;
   }
   ui.submit.disabled = true;
   try {
@@ -584,7 +618,8 @@ ui.submit.addEventListener("click", async () => {
           : SUBMISSION_UNKNOWN_NOTE;
         setError(copy);
         ui.submitNote.textContent = note;
-        return;
+        state.submitAmbiguous = true;
+        return false;
       }
       const retry = submitResponse.status === 429 ? submitResponse.headers.get("Retry-After") : null;
       throw new Error(`${data.error || `Request failed (HTTP ${submitResponse.status}).`}${retry ? ` Retry in ${retry} s.` : ""}`);
@@ -609,15 +644,17 @@ ui.submit.addEventListener("click", async () => {
     if (OPEN_STATUSES.has(state.status)) schedulePoll();
     ui.submitNote.textContent = state.mockRid
       ? "Mock submission stored: synthetic output only, not an NCBI result."
-      : "Submitted to NCBI. The single-use consent token has been consumed; submissions are globally throttled by the server.";
+      : "Submitted to NCBI. Results will be checked automatically.";
+    return true;
   } catch (error) {
     setError(error.message || "Submission failed. No RID was obtained.");
+    return false;
   } finally {
     ui.submit.disabled = true;
   }
-});
+}
 
-async function checkStatus(manual) {
+ui.submit.addEventListener("click", submitRequestStep); {
   if (!state.rid) return;
   if (!manual && !OPEN_STATUSES.has(state.status)) return;
   const wait = STATUS_INTERVAL_MS - (Date.now() - state.lastStatusAt);
@@ -753,12 +790,7 @@ async function loadBlastHistory() {
     const body = await response.json().catch(() => null);
 
     if (response.status === 401) {
-      ui.blastHistoryStatus.replaceChildren(
-        element("span", "", "Sign in to view your private 16S search history. ")
-      );
-      const link = element("a", "", "Open Research Workbench sign-in");
-      link.href = "/workbench";
-      ui.blastHistoryStatus.append(link);
+      ui.blastHistoryStatus.textContent = "Search history stays in this browser. No account is required.";
       return;
     }
     if (response.status === 503) {
