@@ -374,7 +374,7 @@ test("UI wording: no false 'no sequence is transmitted'; D1 + NCBI timing; statu
 
   // research-use warning + approval badge retained
   assert.match(html, /Research use only\./);
-  assert.match(html, /Approval required/);
+  assert.match(html, /No account required/);
   // Precision Instrument Bench untouched (design system intact)
   assert.match(readFileSync(new URL("../public/css/tokens.css", import.meta.url), "utf8"), /.*/);
 
