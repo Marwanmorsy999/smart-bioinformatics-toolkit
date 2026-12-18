@@ -22,7 +22,7 @@ test("server-error run re-enables submission; approval still required", async ()
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(() => {
-    window.fetch = async (input) => {
+    window.fetch = async (input, init = {}) => {
       const url = String(input);
       const json = (value, status = 200) => new Response(JSON.stringify(value), {
         status, headers: { "Content-Type": "application/json" }
