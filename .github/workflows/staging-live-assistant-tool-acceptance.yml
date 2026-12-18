@@ -1,9 +1,14 @@
 name: staging-live-assistant-tool-acceptance
 
 on:
-  push:
+  workflow_run:
+    workflows:
+      - tests
+    types:
+      - completed
     branches:
-      - work/live-assistant-tool-orchestration
+      - phase-1-robustness-safety
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,10 +20,13 @@ concurrency:
 jobs:
   authenticated-tool-acceptance:
     name: Live Research Assistant Worker tool + chart acceptance
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'phase-1-robustness-safety') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -32,4 +40,14 @@ jobs:
         working-directory: web-platform
         env:
           STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
-        run: node tests/live-staging-assistant-tool.e2e.mjs
+        run: |
+          set -o pipefail
+          node tests/live-staging-assistant-tool.e2e.mjs 2>&1 | tee "$RUNNER_TEMP/live-assistant-tool-acceptance.log"
+      - name: Upload live Assistant acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-assistant-tool-acceptance
+          path: ${{ runner.temp }}/live-assistant-tool-acceptance.log
+          if-no-files-found: warn
+          retention-days: 14
