@@ -73,8 +73,8 @@ and limitations. The proposal is never executable on its own.`;
 
 export const UNAVAILABLE_REASON = "no_enabled_llm_provider";
 export const UNAVAILABLE_TYPE = "assistant_provider_unavailable";
-export const MAX_MESSAGE_CHARS = 4000;
-export const MAX_CHAT_BODY_CHARS = 16 * 1024;
+export const MAX_MESSAGE_CHARS = 70 * 1024;
+export const MAX_CHAT_BODY_CHARS = 96 * 1024;
 
 export const UNAVAILABLE_NOTICE =
   "AI chat is unavailable: no authorized model provider is configured for this deployment.";
