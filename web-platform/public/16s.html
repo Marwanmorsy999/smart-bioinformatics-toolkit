@@ -35,7 +35,7 @@
       <a href="index.html#about">About</a>
     </nav>
     <a class="nav-start-action" href="index.html#analyze">Choose a workflow</a>
-    <span class="local-badge caution">Approval required</span>
+    <span class="local-badge">No account required</span>
   </header>
 
   <main id="sixteen-main" class="app-main sixteen-main" tabindex="-1">
@@ -44,7 +44,7 @@
       <div>
         <p class="section-kicker">Real NCBI BLASTN · browser-only control flow</p>
         <h1>16S rRNA identification</h1>
-        <p class="section-lede">Validate your FASTA, approve an exact plan, then submit to NCBI through the existing single-use consent gate. Every scientific value below comes from a result actually retrieved by the platform. Nothing on this page is simulated unless the operator has explicitly enabled mock mode — and then it is labelled as synthetic.</p>
+        <p class="section-lede">Paste or upload a 16S FASTA and click Run. The site validates it, sends one BLASTN search to NCBI, checks the result automatically and shows the retrieved taxonomy evidence. No sign-in or manual request ID is needed.</p>
       </div>
       <aside class="info-card research-strip" aria-label="Research use notice">
         <strong>Research use only.</strong> Similarity is evidence, not proof of species identity or a clinical diagnosis. Results require independent interpretation. <a href="research-use.html">Research-use terms</a>.
@@ -76,21 +76,20 @@
         <p class="tool-guide-requirements"><strong>Prepare:</strong> nucleotide FASTA for the 16S rRNA gene. Each header starts with <code>&gt;</code>; sequence lines contain nucleotide symbols.</p>
       </div>
       <ol class="tool-guide-steps">
-        <li><span>01</span><div><strong>Load and validate</strong><p>Upload a FASTA file or paste one or more 16S records, then select Validate FASTA.</p></div></li>
-        <li><span>02</span><div><strong>Review the request</strong><p>Create the request and inspect its plan before the sequence is sent outside the browser.</p></div></li>
-        <li><span>03</span><div><strong>Approve and submit</strong><p>Read the consent text, approve the NCBI submission, submit once and keep the returned RID.</p></div></li>
-        <li><span>04</span><div><strong>Retrieve and interpret</strong><p>Check the RID status, retrieve the report, then inspect identity, coverage, taxonomy, warnings and provenance.</p></div></li>
+        <li><span>01</span><div><strong>Provide sequences</strong><p>Paste a 16S FASTA or choose a file. Validation runs automatically.</p></div></li>
+        <li><span>02</span><div><strong>Run identification</strong><p>One click sends the validated FASTA to NCBI BLASTN. No account or project is required.</p></div></li>
+        <li><span>03</span><div><strong>Review results</strong><p>The page checks NCBI automatically and displays retrieved matches, taxonomy evidence and downloads.</p></div></li>
       </ol>
     </section>
 
     <ol class="flow-steps" aria-label="Workflow steps">
       <li>
         <section id="step-input" class="flow-panel" aria-labelledby="step-input-title">
-          <div class="step-head"><span class="step-number">1</span><h2 id="step-input-title">Provide and validate FASTA</h2></div>
+          <div class="step-head"><span class="step-number">1</span><h2 id="step-input-title">Provide your 16S sequence</h2></div>
           <div class="field-group">
             <label for="fasta-file">FASTA file (optional)</label>
             <input id="fasta-file" type="file" accept=".fasta,.fa,.fna,.txt,text/plain">
-            <small>Reading a file fills the text box below; reading is local. Creating a request sends your FASTA to this platform (see data handling above); nothing is sent to NCBI until you approve and submit.</small>
+            <small>Reading is local. The Run button sends this FASTA to NCBI BLASTN for identification; no sign-in is required.</small>
           </div>
           <div class="field-group">
             <label for="fasta-text">FASTA text</label>
@@ -100,13 +99,15 @@
           </div>
           <div class="button-row">
             <button id="load-example" type="button" class="secondary-button small-button">Load example input (not a result)</button>
-            <button id="validate-fasta" type="button" class="primary-button small-button">Validate FASTA</button>
+            <button id="validate-fasta" type="button" class="primary-button small-button" hidden>Validate FASTA</button>
           </div>
           <div id="input-info" class="input-info" role="status" aria-live="polite" hidden></div>
+          <p class="small" role="note">Clicking Run authorizes this exact FASTA to be sent to NCBI BLASTN using the 16S ribosomal RNA database. The search is submitted once and results are retrieved automatically.</p>
+          <button id="run-identification" type="button" class="primary-button" disabled>Run 16S identification</button>
         </section>
       </li>
 
-      <li>
+      <li hidden>
         <section id="step-plan" class="flow-panel" aria-labelledby="step-plan-title">
           <div class="step-head"><span class="step-number">2</span><h2 id="step-plan-title">Create the request and review the generated plan</h2></div>
           <div class="field-group">
@@ -135,9 +136,9 @@
 
       <li>
         <section id="step-submit" class="flow-panel" aria-labelledby="step-submit-title">
-          <div class="step-head"><span class="step-number">3</span><h2 id="step-submit-title">Submit and follow the real RID</h2></div>
+          <div class="step-head"><span class="step-number">3</span><h2 id="step-submit-title">Search progress</h2></div>
           <div class="button-row">
-            <button id="submit-blast" type="button" class="primary-button small-button" disabled>Submit to NCBI</button>
+            <button id="submit-blast" type="button" class="primary-button small-button" disabled hidden>Submit to NCBI</button>
             <span id="submit-note" class="small" role="status" aria-live="polite">One submission per 10 seconds is permitted by NCBI usage rules.</span>
           </div>
           <div id="rid-view" class="rid-view" role="status" aria-live="polite" hidden></div>
@@ -146,19 +147,19 @@
             <button id="check-status" type="button" class="secondary-button small-button" disabled>Check status</button>
             <span id="status-countdown" class="small" aria-live="off"></span>
           </div>
-          <div class="resume-row">
+          <div class="resume-row" hidden>
             <label for="resume-rid">Already submitted? Resume monitoring by RID (no new submission)</label>
             <input id="resume-rid" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="NCBI RID">
             <button id="resume-rid-button" type="button" class="secondary-button small-button">Resume by RID</button>
           </div>
-          <section class="blast-history" aria-labelledby="blast-history-title">
+          <section class="blast-history" aria-labelledby="blast-history-title" hidden>
             <div class="blast-history-head">
               <h3 id="blast-history-title">Your previous 16S searches</h3>
               <button id="blast-history-refresh" type="button" class="secondary-button small-button">Refresh list</button>
             </div>
-            <p id="blast-history-status" class="blast-history-status" role="status" aria-live="polite">Loading saved searches for this account…</p>
+            <p id="blast-history-status" class="blast-history-status" role="status" aria-live="polite">Search history stays in this browser; no account is required.</p>
             <ul id="blast-history-list" class="blast-history-list" aria-live="polite"></ul>
-            <p class="small">Only searches belonging to your signed-in account are listed. Resuming reads the saved result or checks its RID; it never submits another job.</p>
+            <p class="small">The current tab resumes its request automatically. You do not need to copy or enter a request ID.</p>
           </section>
           <div class="small">
             <p>Status is checked at most once per minute (the server enforces this too). Checking does not fetch results until the job is complete. No result is shown unless a real tabular report is retrieved and validated.</p>
@@ -170,7 +171,7 @@
 
       <li>
         <section id="step-results" class="flow-panel" aria-labelledby="step-results-title">
-          <div class="step-head"><span class="step-number">4</span><h2 id="step-results-title">Real retrieved results</h2></div>
+          <div class="step-head"><span class="step-number">4</span><h2 id="step-results-title">Identification results</h2></div>
           <div id="results-banner" class="results-banner" role="status" aria-live="polite" hidden></div>
           <div id="results" hidden>
             <div id="summary" class="summary-grid" aria-label="Result summary"></div>
