@@ -82,7 +82,8 @@ const dom = {
   orchOutput: byId("ra-orch-output"),
   orchGenerated: byId("ra-orch-generated"),
   orchApp: byId("ra-orch-app"),
-  toolLibrary: byId("ra-tool-library")
+  toolLibrary: byId("ra-tool-library"),
+  sequenceFile: byId("ra-sequence-file")
 };
 
 const state = {
@@ -110,6 +111,7 @@ const state = {
   // null means no verified human account scope (signed out / operator-only /
   // auth unconfigured). No previous researcher's conversations may be shown.
   accountScope: null,
+  storageScope: null,
   identityMode: "unknown",
   // Bumped whenever the account scope changes; in-flight results from the
   // previous scope are discarded instead of being rendered.
@@ -208,11 +210,11 @@ function normalizeConversation(value) {
 }
 
 function storageKeyFor(scope) {
-  return typeof scope === "string" && ACCOUNT_SCOPE.test(scope) ? `${STORAGE_PREFIX}${scope}` : null;
+  return typeof scope === "string" && (scope === "public" || ACCOUNT_SCOPE.test(scope)) ? `${STORAGE_PREFIX}${scope}` : null;
 }
 
 function storageKey() {
-  return storageKeyFor(state.accountScope);
+  return storageKeyFor(state.storageScope);
 }
 
 function preferredProjectStorageKey() {
@@ -261,7 +263,7 @@ function loadConversations() {
 
 function persistConversations() {
   const key = storageKey();
-  if (!key) return; // signed out: nothing is written under a shared key
+  if (!key) return; // no public or verified account scope: nothing is written
   try {
     localStorage.setItem(key, JSON.stringify(state.conversations));
   } catch {
@@ -760,9 +762,9 @@ function renderTimeline() {
 
 function renderIdentityNote() {
   if (!dom.identityNote) return;
-  dom.identityNote.textContent = state.identityMode === "anonymous"
-    ? "Public chat · history stays in this browser · no account required"
-    : "Conversation history stays in this browser · not synced";
+  dom.identityNote.textContent = state.accountScope
+    ? "Your conversation history stays in this browser · no workspace required"
+    : "Public chat · history stays in this browser · no account or workspace required";
 }
 
 function clearStateForScopeChange() {
@@ -789,28 +791,27 @@ function clearStateForScopeChange() {
 }
 
 function applyScope(scope, mode = "unknown") {
-  const next = typeof scope === "string" && ACCOUNT_SCOPE.test(scope) ? scope : null;
-  // User authorization is server-derived (a verified human session scope) and
-  // is NEVER inferred from provider availability/status.
-  state.userAuthorized = next !== null && mode === "human_session";
-  if (next === state.accountScope && mode === state.identityMode) {
+  const nextAccount = typeof scope === "string" && ACCOUNT_SCOPE.test(scope) ? scope : null;
+  const nextStorage = nextAccount ?? ((mode === "anonymous" || mode === "unconfigured") ? "public" : null);
+  // Private tool authorization is server-derived and is never inferred from
+  // the public browser-history bucket or provider availability.
+  state.userAuthorized = nextAccount !== null && mode === "human_session";
+  if (nextAccount === state.accountScope && nextStorage === state.storageScope && mode === state.identityMode) {
     renderIdentityNote();
-    // Auth/scope inputs changed; re-check provider status server-side.
     void loadProviderStatus();
     return;
   }
-  state.accountScope = next;
+  state.accountScope = nextAccount;
+  state.storageScope = nextStorage;
   state.identityMode = mode;
   clearStateForScopeChange();
-  if (next) {
+  if (nextStorage) {
     state.conversations = loadConversations();
     if (state.conversations.length) state.activeId = state.conversations[0].id;
   }
   renderConversations();
   renderTimeline();
   renderIdentityNote();
-  // Provider status is re-evaluated against the server after any scope change;
-  // prior authorization/availability is not retained.
   void loadProviderStatus();
 }
 
@@ -1651,6 +1652,35 @@ function wireControls() {
     sendToModel(message);
   });
   dom.modelInput.addEventListener("input", () => { recomputeSendModel(); });
+  dom.sequenceFile?.addEventListener("change", async () => {
+    const file = dom.sequenceFile.files?.[0];
+    if (!file) return;
+    if (file.size > 65536) {
+      showError("This in-chat FASTA check is limited to 64 KB. Use the dedicated public analysis page for larger files.");
+      dom.sequenceFile.value = "";
+      return;
+    }
+    if (!state.providerAvailable || state.providerLoading || state.busy) {
+      showError("The AI model is not available right now. Your file has not been submitted.");
+      dom.sequenceFile.value = "";
+      return;
+    }
+    try {
+      const fasta = await file.text();
+      if (!/^\\s*>/m.test(fasta)) throw new Error("Choose a FASTA file beginning with a > record header.");
+      const sequence = fasta.split(/\\r?\\n/).filter((line) => line && !line.startsWith(">")).join("").replace(/\\s/g, "");
+      const isDna = /^[ACGTUNRYKMSWBDHV]+$/i.test(sequence);
+      const operation = isDna
+        ? "Validate this DNA FASTA and calculate its sequence statistics."
+        : "Validate this protein FASTA and summarize the parsed records.";
+      clearError();
+      dom.sequenceFile.value = "";
+      await sendToModel(operation + " File: " + file.name + ".\\n\\n" + fasta);
+    } catch (error) {
+      showError(error?.message || "The FASTA file could not be read.");
+      dom.sequenceFile.value = "";
+    }
+  });
   dom.orchForm.addEventListener("submit", (event) => {
     event.preventDefault();
     runOrchestration();
