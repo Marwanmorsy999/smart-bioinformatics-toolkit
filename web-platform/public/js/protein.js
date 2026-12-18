@@ -114,7 +114,7 @@ function renderValidation(validation) {
     return;
   }
   const summary = document.createElement("p");
-  summary.textContent = `${validation.records.length} record(s). Server validation and MD5 are shown after the plan is inspected.`;
+  summary.textContent = `${validation.records.length} protein record(s). The server checks the sequence before retrieving annotation evidence.`;
   box.append(summary);
   if (validation.errors.length) {
     const list = document.createElement("ul");
@@ -147,6 +147,7 @@ function syncMode() {
 function syncInput() {
   state.fasta = state.mode === "accession" ? $("protein-accession").value : $("protein-fasta-text").value;
   state.validation = validateProteinInput(state.fasta, state.mode);
+  state.plan = null;
   if (state.validation.valid) fillDefaultObjective($("protein-objective"), "protein");
   state.objective = $("protein-objective").value.trim();
   renderValidation(state.validation);
@@ -266,6 +267,10 @@ function friendlyError(body, status) {
 }
 
 $("protein-annotate").addEventListener("click", async () => {
+  if (!state.plan) {
+    const prepared = await prepareProteinPlan();
+    if (!prepared) return;
+  }
   const route = document.querySelector('input[name="protein-route"]:checked')?.value ?? "precomputed";
   $("protein-annotate").disabled = true;
   $("protein-progress").hidden = false;
