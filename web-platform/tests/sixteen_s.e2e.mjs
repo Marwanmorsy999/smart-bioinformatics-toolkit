@@ -341,15 +341,15 @@ test("(offline fixture) one-click 16S run ends in a clearly labelled synthetic r
 
 test("(offline fixture) no live NCBI endpoint was contacted and no unexpected browser error occurred", () => {
   const live = fetchAttempts.filter((url) => !/\/api\//.test(url));
-  assert.deepEqual(live, [], \`unexpected non-API fetch: \${JSON.stringify(live)}\`);
+  assert.deepEqual(live, [], `unexpected non-API fetch: ${JSON.stringify(live)}`);
   assert.equal(throttledResultResponses, 1, "the fixture returns exactly one expected HTTP 429");
   const expectedThrottleErrors = browserErrors.filter((message) =>
     /^sixteen: Failed to load resource: the server responded with a status of 429 \(Too Many Requests\)$/.test(message)
   );
   const unexpectedErrors = browserErrors.filter((message) => !expectedThrottleErrors.includes(message));
   assert.equal(expectedThrottleErrors.length, 1, "the sole expected 429 is visible to the browser console");
-  assert.deepEqual(unexpectedErrors, [], \`unexpected browser errors: \${JSON.stringify(unexpectedErrors)}\`);
-});;
+  assert.deepEqual(unexpectedErrors, [], `unexpected browser errors: ${JSON.stringify(unexpectedErrors)}`);
+});
 
 test("(live path) real NCBI submission is opt-in and was not exercised here", (t) => {
   if (process.env.LIVE_NCBI !== "1" || !process.env.STAGING_URL) {
