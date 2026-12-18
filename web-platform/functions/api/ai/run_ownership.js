@@ -246,6 +246,28 @@ export async function authorizeRunAccess(request, env, runId, options = {}) {
       return dbUnavailable(request);
     }
   }
+  // Public phylogenetics jobs are created from raw FASTA without a workspace.
+  // They are readable only when their linked dataset + request are both
+  // unowned and have no project relation; this never opens private project runs.
+  if (job && ["galaxy_mafft", "galaxy_iqtree", "upload_input", "retrieve_outputs"].includes(job.step_id)) {
+    try {
+      const linkedPlan = job.plan_id ? await getRow(db, SQL.getPlan, [job.plan_id]) : null;
+      const linkedRequest = linkedPlan?.request_id ? await getRow(db, SQL.getAiRequest, [linkedPlan.request_id]) : null;
+      const inputRefs = JSON.parse(job.inputs_json ?? "null");
+      const linkedDatasetId = inputRefs?.dataset_id;
+      const linkedDataset = linkedDatasetId ? await getRow(db, SQL.getDatasetOwnership, [linkedDatasetId]) : null;
+      if (linkedPlan && linkedRequest && linkedDataset
+          && (linkedPlan.owner === null || linkedPlan.owner === undefined)
+          && (linkedRequest.owner === null || linkedRequest.owner === undefined)
+          && !linkedRequest.project_id
+          && (linkedDataset.owner === null || linkedDataset.owner === undefined)
+          && !linkedDataset.project_id) {
+        return { allowed: true, owner: null, public: true, demo: false, operator: false };
+      }
+    } catch {
+      return dbUnavailable(request);
+    }
+  }
   const owners = await collectOwners(db, { job, runId, kind: options.kind });
   const owner = await singleOwner(owners);
   if (!owner) {
