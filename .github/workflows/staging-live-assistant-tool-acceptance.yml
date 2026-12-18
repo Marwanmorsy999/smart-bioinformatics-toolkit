@@ -20,7 +20,9 @@ concurrency:
 jobs:
   authenticated-tool-acceptance:
     name: Live Research Assistant Worker tool + chart acceptance
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'phase-1-robustness-safety') }}
+    # This test spends live 9Router usage. Run only when explicitly requested;
+    # the standard staging release must not repeat paid provider calls.
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'phase-1-robustness-safety' && contains(github.event.workflow_run.head_commit.message, '[run-live-assistant-acceptance]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
