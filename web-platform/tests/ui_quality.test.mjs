@@ -19,7 +19,8 @@ test("index has a restrained hero with a value proposition and multiple actions"
   assert.match(indexHtml, /class="hero-actions"/);
   const hero = indexHtml.slice(indexHtml.indexOf('id="hero"'), indexHtml.indexOf("</section>", indexHtml.indexOf('id="hero"')));
   assert.ok(count(hero, /<a\s/g) >= 2, "hero must offer at least two primary actions");
-  assert.match(hero, /href="#analyze"/);
+  assert.match(hero, /href="research-assistant\.html"/);
+  assert.match(hero, /Start chatting/);
 });
 
 test("index exposes capability cards with inline SVG icons", () => {
