@@ -1,7 +1,8 @@
 // POST /api/ai/workflows/microbiome/consent
 //
-// Server-verifiable data-transfer consent preflight. Requires an authenticated
-// human. The exact inputs are supplied ONCE; the server resolves and validates
+// Server-verifiable data-transfer consent preflight. Account-free public use is
+// supported through a reserved "public" owner scope; signed-in users retain
+// their private owner scope. The exact inputs are supplied ONCE; the server resolves and validates
 // them WITHOUT sending anything to Galaxy, computes SHA-256 fingerprints of the
 // precise bytes that would later be transferred, and issues a short-lived,
 // owner-bound, single-use consent token bound to provider=galaxy + actual
@@ -16,7 +17,7 @@
 import {
   errorResponse, jsonResponse, readJsonBody, requireMethod, safeString, getDb
 } from "../../_lib.js";
-import { requireHumanPrincipal, isAuthUnconfigured, authErrorResponse } from "../../../auth/_lib.js";
+import { requireHumanPrincipal } from "../../../auth/_lib.js";
 import { isEnabled, rateLimit } from "../../../providers/_lib.js";
 import { auditDecision } from "../../run_ownership.js";
 import { issueMicrobiomeConsent } from "./microbiome-consent.js";
@@ -33,12 +34,14 @@ export async function onRequest(context) {
   const rejected = requireMethod(request, "POST", "POST, OPTIONS");
   if (rejected) return rejected;
 
-  const principal = await requireHumanPrincipal(request, env);
-  if (isAuthUnconfigured(principal)) return authErrorResponse(request, principal);
-  if (!principal || principal.kind !== "human" || !principal.owner) {
-    return errorResponse("A verified human session is required to grant microbiome consent.", 401, request);
+  let principal = null;
+  try {
+    const candidate = await requireHumanPrincipal(request, env);
+    if (candidate?.kind === "human" && candidate.owner) principal = candidate;
+  } catch {
+    // Public first-run use is anonymous; no account is required.
   }
-  const owner = principal.owner;
+  const owner = principal?.owner ?? null;
 
   const limited = rateLimit(request, "microbiome-consent", 20, 5 * 60 * 1000);
   if (limited) return limited;
@@ -79,7 +82,7 @@ export async function onRequest(context) {
     return errorResponse(`Could not record consent: ${caught?.message ?? caught}`, 500, request);
   }
 
-  await auditDecision(env, { actor: owner, action: "microbiome_consent_granted",
+  await auditDecision(env, { actor: owner ?? "anonymous", action: "microbiome_consent_granted",
     target: consent.fingerprint, decision: "allow", reason: "microbiome_consent_preflight" });
 
   return jsonResponse({
@@ -93,7 +96,8 @@ export async function onRequest(context) {
       created_at: consent.created_at,
       single_use: true,
       short_lived: true,
-      owner_bound: true,
+      owner_bound: Boolean(owner),
+      public_use: !owner,
       fingerprint: consent.fingerprint,
       reads_sha256: consent.reads_sha256,
       barcodes_sha256: consent.barcodes_sha256,
@@ -101,6 +105,6 @@ export async function onRequest(context) {
       raw_inputs_stored: false
     },
     validation,
-    notice: "Consent is owner-bound, single-use, short-lived, and bound to provider=galaxy + actual destination + operation + exact reads/barcodes/metadata fingerprints. The run endpoint re-verifies the exact bytes. No raw biological inputs are stored."
+    notice: "Consent is single-use, short-lived, and bound to the actual Galaxy destination, operation and exact reads/barcodes/metadata fingerprints. Private runs are owner-bound; public runs use a separate public scope. No raw biological inputs are stored."
   }, 201, request);
 }
