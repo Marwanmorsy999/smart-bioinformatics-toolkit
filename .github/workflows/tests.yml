@@ -430,11 +430,26 @@ jobs:
       - name: Verify Chromium before browser tests
         working-directory: web-platform
         run: node scripts/test-preflight.mjs --browser
-      - name: Read-only poll existing MAFFT job, then resume without re-upload
+      - name: Read existing MAFFT job and resume only the missing IQ-TREE step
         working-directory: web-platform
         env:
           STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
-        run: node tests/live-staging-phylo-resume-iqtree.e2e.mjs
+          PHYLO_ORIGINAL_RUN_ID: run_6d1f023ff0c79946
+          PHYLO_ORIGINAL_HISTORY_ID: 11ac94870d0bb33a3ba34b64adc1aa2d
+          PHYLO_MAFFT_PROVIDER_JOB_ID: 4838ba20a6d86765dc57e75e64355746
+          PHYLO_IQTREE_PROVIDER_JOB_ID: ""
+        run: |
+          set -o pipefail
+          mkdir -p test-results/live-staging-phylo-resume
+          node tests/live-staging-phylo-resume-iqtree.e2e.mjs 2>&1 | tee test-results/live-staging-phylo-resume/result.log
+      - name: Upload MAFFT resume and IQ-TREE acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-staging-phylo-resume
+          path: web-platform/test-results/live-staging-phylo-resume/
+          if-no-files-found: warn
+          retention-days: 14
 
   staging-assistant-tool-loop:
     name: Live Research Assistant protein tool-loop acceptance

@@ -6,9 +6,14 @@ import { parseNewick, analyzeTree } from "../public/js/phylo-tree-view.js";
 
 const BASE = String(process.env.STAGING_BASE_URL || "").replace(/\/+$/, "");
 assert.equal(BASE, "https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev");
-const MAFFT_JOB = "4838ba20a6d867657c073755a8207b98";
-const IQTREE_JOB = "4838ba20a6d86765b8ece7c3e1f2ee69";
-const HISTORY_ID = "11ac94870d0bb33a3ba34b64adc1aa2d";
+// IDs identify the already-submitted MAFFT job from the timed-out original
+// run. IQ-TREE is absent in that run, so recovery will reuse MAFFT read-only and
+// submit only the missing IQ-TREE step after the MAFFT output is verified.
+const MAFFT_JOB = String(process.env.PHYLO_MAFFT_PROVIDER_JOB_ID || "").trim();
+const IQTREE_JOB = String(process.env.PHYLO_IQTREE_PROVIDER_JOB_ID || "").trim();
+const HISTORY_ID = String(process.env.PHYLO_ORIGINAL_HISTORY_ID || "").trim();
+const ORIGINAL_RUN_ID = String(process.env.PHYLO_ORIGINAL_RUN_ID || "").trim();
+assert.ok(MAFFT_JOB && HISTORY_ID && ORIGINAL_RUN_ID, "The original MAFFT job, run, and Galaxy history IDs are required.");
 const fasta = await readFile(new URL("./fixtures/live-phylo-reference-panel.fasta", import.meta.url), "utf8");
 const metadata = await readFile(new URL("./fixtures/live-phylo-reference-panel.metadata.csv", import.meta.url), "utf8");
 const email = "sba-phylo-iq-resume-" + randomBytes(10).toString("hex") + "@example.com";
@@ -46,53 +51,52 @@ try {
 
   let mafft = null;
   let iqtree = null;
-  const terminalFailure = new Set(["error", "failed", "deleted"]);
+  const terminalFailure = new Set(["error", "failed", "deleted", "timeout"]);
+  const succeeded = (state) => ["ok", "success", "succeeded"].includes(String(state ?? "").toLowerCase());
   for (let attempt = 0; attempt < 24; attempt += 1) {
-    [mafft, iqtree] = await Promise.all([
-      readProviderState(MAFFT_JOB),
-      readProviderState(IQTREE_JOB)
-    ]);
+    mafft = await readProviderState(MAFFT_JOB);
+    if (IQTREE_JOB) iqtree = await readProviderState(IQTREE_JOB);
     assert.equal(mafft.http, 200);
     assert.equal(mafft.provider_http, 200);
-    assert.equal(iqtree.http, 200);
-    assert.equal(iqtree.provider_http, 200);
-    if (terminalFailure.has(mafft.state) || terminalFailure.has(iqtree.state)) break;
-    if (["ok", "success", "succeeded"].includes(mafft.state)
-      && ["ok", "success", "succeeded"].includes(iqtree.state)) break;
+    if (IQTREE_JOB) {
+      assert.equal(iqtree.http, 200);
+      assert.equal(iqtree.provider_http, 200);
+    }
+    if (terminalFailure.has(mafft.state) || (IQTREE_JOB && terminalFailure.has(iqtree.state))) break;
+    if (succeeded(mafft.state) && (!IQTREE_JOB || succeeded(iqtree.state))) break;
     await new Promise((resolve) => setTimeout(resolve, 15000));
   }
 
   const evidence = {
-    original_run_id: "run_ad1bcd58a4df8ad7",
-    recovery_run_id: "run_7ac862dd8e2749d7",
+    original_run_id: ORIGINAL_RUN_ID,
     history_id: HISTORY_ID,
     mafft_provider_job_id: MAFFT_JOB,
-    iqtree_provider_job_id: IQTREE_JOB,
+    iqtree_provider_job_id: IQTREE_JOB || null,
     mafft_state: mafft,
     iqtree_state: iqtree,
     source_fasta_sha256: createHash("sha256").update(fasta).digest("hex"),
     metadata_bytes: metadata.length,
     additional_uploads: 0,
     additional_mafft_submissions: 0,
-    additional_iqtree_submissions: 0
+    additional_iqtree_submissions: IQTREE_JOB ? 0 : 1
   };
 
-  if (terminalFailure.has(mafft.state) || terminalFailure.has(iqtree.state)) {
+  if (terminalFailure.has(mafft.state) || (IQTREE_JOB && terminalFailure.has(iqtree.state))) {
     console.log("LIVE_STAGING_PHYLO_PROVIDER_TERMINAL_FAILURE " + JSON.stringify(evidence));
     throw new Error("An existing Galaxy tool job reached terminal failure; recovery will not submit a replacement.");
   }
-  if (!["ok", "success", "succeeded"].includes(mafft.state)
-    || !["ok", "success", "succeeded"].includes(iqtree.state)) {
+  if (!succeeded(mafft.state) || (IQTREE_JOB && !succeeded(iqtree.state))) {
     console.log("LIVE_STAGING_PHYLO_PROVIDER_JOBS_STILL_RUNNING " + JSON.stringify(evidence));
     process.exitCode = 2;
   } else {
-    // Recover both completed provider jobs read-only. This does not upload data
-    // or submit MAFFT/IQ-TREE again; it only resolves and downloads their outputs.
+    // Reuse the existing MAFFT job read-only. This run had no IQ-TREE job yet,
+    // so the server will submit only that missing step after verifying MAFFT's
+    // existing output; it must not upload the FASTA or submit MAFFT again.
     const query = new URLSearchParams({
       resume_provider_job_id: MAFFT_JOB,
-      resume_iqtree_provider_job_id: IQTREE_JOB,
       history_id: HISTORY_ID
     });
+    if (IQTREE_JOB) query.set("resume_iqtree_provider_job_id", IQTREE_JOB);
     await page.goto(BASE + "/phylo.html?" + query.toString(), { waitUntil: "domcontentloaded" });
     await page.fill("#phylo-fasta-text", fasta);
     await page.fill("#phylo-objective", "Recover real MAFFT and IQ-TREE outputs from the already completed staging Galaxy jobs.");
@@ -177,12 +181,26 @@ try {
     assert.equal(result.validation?.alignment?.records, 6);
     assert.equal(result.validation?.tree?.valid, true);
     assert.equal(result.resume?.provider_job_id, MAFFT_JOB);
-    assert.equal(result.resume_iqtree?.provider_job_id, IQTREE_JOB);
     assert.equal(result.resume?.resumed_from_provider_job, true);
-    assert.equal(result.resume_iqtree?.resumed_from_provider_job, true);
-    assert.equal(result.resume_iqtree?.final_tree_present, true);
-    assert.equal(result.resume_iqtree?.tree_source, "iqtree_report_final_tree");
     assert.ok(alignmentFile, "Retrieved alignment does not match its independent SHA-256.");
+
+    const uploadStep = (result.provenance ?? []).find((step) => step.step_id === "upload_input");
+    const mafftStep = (result.provenance ?? []).find((step) => step.step_id === "galaxy_mafft");
+    const iqtreeStep = (result.provenance ?? []).find((step) => step.step_id === "galaxy_iqtree");
+    assert.equal(uploadStep?.resumed, true, "The original input upload must be reused.");
+    assert.equal(uploadStep?.provider_job_id ?? null, null, "Recovery must not upload the input again.");
+    assert.equal(mafftStep?.resumed, true, "The original MAFFT job must be reused.");
+    assert.equal(mafftStep?.provider_job_id, MAFFT_JOB);
+    assert.ok(iqtreeStep?.provider_job_id, "IQ-TREE must complete with a real Galaxy provider job ID.");
+    assert.notEqual(iqtreeStep.provider_job_id, MAFFT_JOB);
+    if (IQTREE_JOB) {
+      assert.equal(result.resume_iqtree?.provider_job_id, IQTREE_JOB);
+      assert.equal(result.resume_iqtree?.resumed_from_provider_job, true);
+      assert.equal(result.resume_iqtree?.final_tree_present, true);
+      assert.equal(result.resume_iqtree?.tree_source, "iqtree_report_final_tree");
+    } else {
+      assert.notEqual(iqtreeStep.resumed, true, "This run submits only the missing IQ-TREE step.");
+    }
     assert.ok(result.tree_newick?.trim(), "The IQ-TREE report did not yield its final Newick tree.");
     assert.equal(treeStats.tipCount, 6, "The independently parsed final tree must contain all six taxa.");
     assert.equal(treeTipNames.length, 6);
