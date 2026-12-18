@@ -10,7 +10,7 @@ import {
 import { createAdapter } from "../../../providers/ninerouter/index.js";
 // Server-authorized inference gate: verified zero-cost OR explicit paid authorization.
 import { inferenceAllowed, ZERO_COST_REASON, ZERO_COST_MESSAGE } from "../../../providers/ninerouter/zero-cost.js";
-import { getAssistantToolDefinitions, executeTool } from "./tools.js";
+import { ASSISTANT_TOOL_IDS, getAssistantToolDefinitions, getPublicAssistantToolDefinitions, executeTool } from "./tools.js";
 import { summarizeAnnotation } from "../protein/parser.js";
 import { preparePrivateToolInput, summarizePrivateToolResult, redactBiologicalPayloads } from "./_private-input.js";
 import { createVerifiedToolContext } from "./_tool-security.js";
@@ -736,7 +736,7 @@ function requiredProteinToolEvidence(toolName, result) {
 // A clearly typed pasted FASTA plus an explicit analysis request is not
 // allowed to degrade into prose-only chat: at least one declared tool must
 // be selected. Ambiguous or non-computational questions remain tool_choice=auto.
-async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink, allowTools = true, requiredToolName = null, requiredToolArgs = {}, privateInput = null, privateToolResult = null, preExecutedTool = null }) {
+async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink, toolMode = "full", requiredToolName = null, requiredToolArgs = {}, privateInput = null, privateToolResult = null, preExecutedTool = null }) {
   // Protein annotations/results are already executed by this Worker. The
   // follow-up model round explains that result; it does not need the provider
   // to replay an OpenAI assistant.tool_calls + tool-role transcript.
@@ -744,7 +744,9 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
   // Inline biological input and deterministic protein operations are executed
   // by the Worker first. The model receives bounded evidence, never a second
   // opportunity to choose or replay a scientific tool call.
-  const definitions = (!allowTools || privateInput?.hasPayload || preExecutedTool) ? [] : getAssistantToolDefinitions();
+  const definitions = (toolMode === "none" || privateInput?.hasPayload || preExecutedTool) ? []
+    : toolMode === "public" ? getPublicAssistantToolDefinitions() : getAssistantToolDefinitions();
+  const allowedToolNames = new Set(definitions.map((item) => item?.function?.name).filter(Boolean));
   if (privateInput?.hasPayload) requiredToolName = null;
   const toolActivity = [];
   const states = [];
@@ -983,7 +985,17 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
       }
       // `context` is the immutable, server-created principal. Model-generated
       // arguments supply only tool inputs; identity can never come from here.
-      const result = await executeTool(call.function?.name, args, { env, context });
+      const requestedToolName = call.function?.name;
+      const result = allowedToolNames.has(requestedToolName)
+        ? await executeTool(requestedToolName, args, { env, context })
+        : {
+            ok: false,
+            tool_id: safeString(requestedToolName, 200),
+            error: {
+              code: "tool_not_executable_from_chat",
+              message: "This operation is not available in this chat. Use the relevant public analysis page; no external job was submitted."
+            }
+          };
       const event = {
         tool_id: result.tool_id,
         tool_name: safeString(call.function?.name, 200),
@@ -1199,14 +1211,27 @@ export async function onChat(context) {
   if (!message) {
     return typedError("message must be non-empty text.", 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
   }
-  if (anonymous && (privateInput.hasPayload || privateInput.toolRequest)) {
+  const publicInlineTool = Boolean(privateInput.toolRequest)
+    && ASSISTANT_TOOL_IDS.includes(privateInput.toolRequest.name);
+  if (anonymous && privateInput.hasPayload && !publicInlineTool) {
     return jsonResponse({
-      reply: "For sequence analysis, use the public tools on this site: 16S identification, phylogenetics, protein annotation or microbiome analysis. Each page validates your input and runs with one clear action; no account or project is needed.",
+      reply: "I can answer questions here and run local DNA FASTA validation/statistics. For a full 16S NCBI search, protein annotation, phylogenetic tree or microbiome pipeline, open the corresponding public tool and press its Run button. No account, project or workspace is needed.",
       model: null,
       tool_activity: [],
       generated: false,
       execution_mode: "real",
-      notice: "No sequence was sent by this chat request."
+      notice: "This chat did not send the supplied biological input to an external provider."
+    }, 200, request);
+  }
+  if (anonymous && requiredToolName && !ASSISTANT_TOOL_IDS.includes(requiredToolName)
+      && !privateInput.hasPayload) {
+    return jsonResponse({
+      reply: "That operation is not executable directly from public chat. I can help prepare and explain it, but an actual result must be run through the dedicated public tool page. Open 16S identification, protein annotation, phylogenetics or microbiome analysis and press Run. No account or workspace is needed.",
+      model: null,
+      tool_activity: [],
+      generated: false,
+      execution_mode: "real",
+      notice: "No external workflow or provider job was started by this chat request."
     }, 200, request);
   }
   if (payload.conversation_id !== undefined &&
@@ -1248,7 +1273,7 @@ export async function onChat(context) {
   }
 
   let privateToolResult = null;
-  if (privateInput.toolRequest && !anonymous) {
+  if (privateInput.toolRequest && (!anonymous || ASSISTANT_TOOL_IDS.includes(privateInput.toolRequest.name))) {
     try {
       privateToolResult = await executeTool(privateInput.toolRequest.name, privateInput.toolRequest.args, {
         env: env ?? {}, context: toolContext
@@ -1326,8 +1351,8 @@ export async function onChat(context) {
 
   if (useStream) {
     return streamResponse(request, async (sink) => {
-      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, allowTools: !anonymous, requiredToolName: anonymous ? null : requiredToolName,
-        requiredToolArgs: anonymous ? {} : requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
+      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, toolMode: anonymous ? "public" : "full", requiredToolName: anonymous && !ASSISTANT_TOOL_IDS.includes(requiredToolName) ? null : requiredToolName,
+        requiredToolArgs: anonymous && !ASSISTANT_TOOL_IDS.includes(requiredToolName) ? {} : requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
       if (!out.meta_sent) sink.meta({ model: out.model });
       // Exactly one terminator for the whole loop. If upstream sent [DONE]
       // this relays it; otherwise it is a protocol terminator only — no text
@@ -1337,7 +1362,8 @@ export async function onChat(context) {
   }
 
   try {
-    const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: false, sink: null, allowTools: !anonymous, requiredToolName, requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
+    const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: false, sink: null, toolMode: anonymous ? "public" : "full", requiredToolName: anonymous && !ASSISTANT_TOOL_IDS.includes(requiredToolName) ? null : requiredToolName,
+      requiredToolArgs: anonymous && !ASSISTANT_TOOL_IDS.includes(requiredToolName) ? {} : requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
     return jsonResponse(chatPayload(out, conversationId), 200, request);
   } catch (caught) {
     const classified = classifyError(caught);
