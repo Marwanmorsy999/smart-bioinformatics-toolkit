@@ -10,7 +10,7 @@ import {
 import { createAdapter } from "../../../providers/ninerouter/index.js";
 // Server-authorized inference gate: verified zero-cost OR explicit paid authorization.
 import { inferenceAllowed, ZERO_COST_REASON, ZERO_COST_MESSAGE } from "../../../providers/ninerouter/zero-cost.js";
-import { ASSISTANT_TOOL_IDS, getAssistantToolDefinitions, getPublicAssistantToolDefinitions, executeTool } from "./tools.js";
+import { PUBLIC_ASSISTANT_TOOL_IDS, getAssistantToolDefinitions, getPublicAssistantToolDefinitions, executeTool } from "./tools.js";
 import { summarizeAnnotation } from "../protein/parser.js";
 import { preparePrivateToolInput, summarizePrivateToolResult, redactBiologicalPayloads } from "./_private-input.js";
 import { createVerifiedToolContext } from "./_tool-security.js";
@@ -1212,7 +1212,7 @@ export async function onChat(context) {
     return typedError("message must be non-empty text.", 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
   }
   const publicInlineTool = Boolean(privateInput.toolRequest)
-    && ASSISTANT_TOOL_IDS.includes(privateInput.toolRequest.name);
+    && PUBLIC_ASSISTANT_TOOL_IDS.includes(privateInput.toolRequest.name);
   if (anonymous && privateInput.hasPayload && !publicInlineTool) {
     return jsonResponse({
       reply: "I can answer questions here and run local DNA FASTA validation/statistics. For a full 16S NCBI search, protein annotation, phylogenetic tree or microbiome pipeline, open the corresponding public tool and press its Run button. No account, project or workspace is needed.",
@@ -1223,7 +1223,7 @@ export async function onChat(context) {
       notice: "This chat did not send the supplied biological input to an external provider."
     }, 200, request);
   }
-  if (anonymous && requiredToolName && !ASSISTANT_TOOL_IDS.includes(requiredToolName)
+  if (anonymous && requiredToolName && !PUBLIC_ASSISTANT_TOOL_IDS.includes(requiredToolName)
       && !privateInput.hasPayload) {
     return jsonResponse({
       reply: "That operation is not executable directly from public chat. I can help prepare and explain it, but an actual result must be run through the dedicated public tool page. Open 16S identification, protein annotation, phylogenetics or microbiome analysis and press Run. No account or workspace is needed.",
@@ -1273,7 +1273,7 @@ export async function onChat(context) {
   }
 
   let privateToolResult = null;
-  if (privateInput.toolRequest && (!anonymous || ASSISTANT_TOOL_IDS.includes(privateInput.toolRequest.name))) {
+  if (privateInput.toolRequest && (!anonymous || PUBLIC_ASSISTANT_TOOL_IDS.includes(privateInput.toolRequest.name))) {
     try {
       privateToolResult = await executeTool(privateInput.toolRequest.name, privateInput.toolRequest.args, {
         env: env ?? {}, context: toolContext
@@ -1351,8 +1351,8 @@ export async function onChat(context) {
 
   if (useStream) {
     return streamResponse(request, async (sink) => {
-      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, toolMode: anonymous ? "public" : "full", requiredToolName: anonymous && !ASSISTANT_TOOL_IDS.includes(requiredToolName) ? null : requiredToolName,
-        requiredToolArgs: anonymous && !ASSISTANT_TOOL_IDS.includes(requiredToolName) ? {} : requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
+      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, toolMode: anonymous ? "public" : "full", requiredToolName: anonymous && !PUBLIC_ASSISTANT_TOOL_IDS.includes(requiredToolName) ? null : requiredToolName,
+        requiredToolArgs: anonymous && !PUBLIC_ASSISTANT_TOOL_IDS.includes(requiredToolName) ? {} : requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
       if (!out.meta_sent) sink.meta({ model: out.model });
       // Exactly one terminator for the whole loop. If upstream sent [DONE]
       // this relays it; otherwise it is a protocol terminator only — no text
@@ -1362,8 +1362,8 @@ export async function onChat(context) {
   }
 
   try {
-    const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: false, sink: null, toolMode: anonymous ? "public" : "full", requiredToolName: anonymous && !ASSISTANT_TOOL_IDS.includes(requiredToolName) ? null : requiredToolName,
-      requiredToolArgs: anonymous && !ASSISTANT_TOOL_IDS.includes(requiredToolName) ? {} : requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
+    const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: false, sink: null, toolMode: anonymous ? "public" : "full", requiredToolName: anonymous && !PUBLIC_ASSISTANT_TOOL_IDS.includes(requiredToolName) ? null : requiredToolName,
+      requiredToolArgs: anonymous && !PUBLIC_ASSISTANT_TOOL_IDS.includes(requiredToolName) ? {} : requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
     return jsonResponse(chatPayload(out, conversationId), 200, request);
   } catch (caught) {
     const classified = classifyError(caught);
