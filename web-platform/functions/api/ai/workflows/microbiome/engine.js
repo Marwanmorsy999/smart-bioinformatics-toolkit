@@ -1026,11 +1026,12 @@ export async function handleRun(request, env, options = {}) {
   const reservationId = reserve.reservation_id ?? null;
 
   // (7) Only now may the engine insert ownership (verified owner, never null)
-  // BEFORE any upload/submit and create an adapter. The exact `resolved` bytes
+  // BEFORE any upload/submit and create an adapter. Anonymous runs use the reserved
+  // "public" owner sentinel; signed-in runs use their verified user owner. The exact `resolved` bytes
   // whose fingerprints were just verified are passed through unchanged.
   let response;
   try {
-    response = await runReservedMicrobiome(request, env, options, { payload, principal, db, ctx, resolved, inspection, validation });
+    response = await runReservedMicrobiome(request, env, options, { payload, principal, owner, db, ctx, resolved, inspection, validation });
   } catch (caught) {
     if (reservationId) { try { await governor.release(reservationId); } catch { /* advisory */ } }
     return policyError(request, "execution_failed",
@@ -1043,7 +1044,7 @@ export async function handleRun(request, env, options = {}) {
   return response;
 }
 
-async function runReservedMicrobiome(request, env, options = {}, { payload, principal, db, ctx, resolved, inspection, validation }) {
+async function runReservedMicrobiome(request, env, options = {}, { payload, principal, owner, db, ctx, resolved, inspection, validation }) {
   // `resolved`, `inspection` and `validation` are computed once in handleRun
   // BEFORE consent verification; the exact verified bytes are passed through
   // unchanged so nothing different can reach Galaxy.
