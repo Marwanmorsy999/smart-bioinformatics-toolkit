@@ -324,20 +324,8 @@ export async function onStatus(context) {
       notice: UNAVAILABLE_NOTICE + " " + INFERENCE_NOT_AUTHORIZED_MESSAGE
     }, 200, context.request);
   }
-  // Live model discovery is a provider request. Anonymous callers get a
-  // deterministic neutral payload with a DISTINCT reason; no outbound request
-  // is made and no model/health detail is disclosed.
-  const principal = await requireHumanPrincipal(context.request, env);
-  if (isAuthUnconfigured(principal) || !principal || principal.kind !== "human" || !principal.owner) {
-    return jsonResponse({
-      ...unavailablePayload("human_session_required", "human_session_required_for_live_status"),
-      // Do not reuse the "no authorized model provider is configured" notice:
-      // this branch can run while the flag and configuration are both true.
-      notice: "AI chat requires a verified human session; no provider was contacted.",
-      enabled: config.enabled,
-      configured: config.configured
-    }, 200, context.request);
-  }
+  // Live model discovery is a public service-status check. No private
+  // project or result data is accessed by this endpoint.
   try {
     const ctx = providerContext(env, context.request);
     // One live discovery call is authoritative; healthCheck() would repeat it.
@@ -748,7 +736,7 @@ function requiredProteinToolEvidence(toolName, result) {
 // A clearly typed pasted FASTA plus an explicit analysis request is not
 // allowed to degrade into prose-only chat: at least one declared tool must
 // be selected. Ambiguous or non-computational questions remain tool_choice=auto.
-async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink, requiredToolName = null, requiredToolArgs = {}, privateInput = null, privateToolResult = null, preExecutedTool = null }) {
+async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink, allowTools = true, requiredToolName = null, requiredToolArgs = {}, privateInput = null, privateToolResult = null, preExecutedTool = null }) {
   // Protein annotations/results are already executed by this Worker. The
   // follow-up model round explains that result; it does not need the provider
   // to replay an OpenAI assistant.tool_calls + tool-role transcript.
@@ -756,7 +744,7 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
   // Inline biological input and deterministic protein operations are executed
   // by the Worker first. The model receives bounded evidence, never a second
   // opportunity to choose or replay a scientific tool call.
-  const definitions = (privateInput?.hasPayload || preExecutedTool) ? [] : getAssistantToolDefinitions();
+  const definitions = (!allowTools || privateInput?.hasPayload || preExecutedTool) ? [] : getAssistantToolDefinitions();
   if (privateInput?.hasPayload) requiredToolName = null;
   const toolActivity = [];
   const states = [];
@@ -1168,13 +1156,11 @@ export async function onChat(context) {
   if (denied) return denied;
   const { request, env } = context;
 
-  // Private-data-capable chat is HUMAN ONLY. The operator token is not a human
-  // session, expired/forged sessions fail closed, and an auth store/config
-  // failure is a truthful 503. This runs before any body parsing or provider
-  // call, so no anonymous request can reach the tool loop or the model.
+  // Public visitors can use ordinary model chat. A verified human gets
+  // the additional server-created context needed for private result tools.
   const verified = await createVerifiedToolContext(request, env);
-  if (verified.error) return verified.error;
-  const toolContext = verified.context;
+  const anonymous = !verified.context;
+  const toolContext = verified.context ?? null;
 
   const { payload, error } = await readJsonBody(request, MAX_CHAT_BODY_CHARS);
   if (error) {
@@ -1204,6 +1190,16 @@ export async function onChat(context) {
   if (!message) {
     return typedError("message must be non-empty text.", 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
   }
+  if (anonymous && (privateInput.hasPayload || privateInput.toolRequest)) {
+    return jsonResponse({
+      reply: "For sequence analysis, use the public tools on this site: 16S identification, phylogenetics, protein annotation or microbiome analysis. Each page validates your input and runs with one clear action; no account or project is needed.",
+      model: null,
+      tool_activity: [],
+      generated: false,
+      execution_mode: "real",
+      notice: "No sequence was sent by this chat request."
+    }, 200, request);
+  }
   if (payload.conversation_id !== undefined &&
       (typeof payload.conversation_id !== "string" || payload.conversation_id.length > 100)) {
     return typedError("conversation_id is invalid.", 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
@@ -1211,6 +1207,10 @@ export async function onChat(context) {
   if (payload.project_context !== undefined &&
       (typeof payload.project_context !== "string" || !/^(proj|ds)_[0-9a-f]{16}$/.test(payload.project_context))) {
     return typedError("project_context must be a public project or dataset id.", 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
+  }
+  if (anonymous && payload.project_context !== undefined) {
+    return typedError("Project context is not available in public chat. Use the dedicated public tools for analysis.", 403, request,
+      { "X-Assistant-Error": "assistant_project_context_unavailable" });
   }
   // History is always redacted by validateHistory(), but private data in an
   // earlier turn must not disable safe tools for this new user request.
@@ -1246,7 +1246,7 @@ export async function onChat(context) {
   }
 
   let privateToolResult = null;
-  if (privateInput.toolRequest) {
+  if (privateInput.toolRequest && !anonymous) {
     try {
       privateToolResult = await executeTool(privateInput.toolRequest.name, privateInput.toolRequest.args, {
         env: env ?? {}, context: toolContext
@@ -1266,7 +1266,8 @@ export async function onChat(context) {
   // changing the allowlist, owner gate, or the precomputed-only annotation route.
   let preExecutedTool = null;
   if (
-    !privateInput?.hasPayload
+    !anonymous
+    && !privateInput?.hasPayload
     && !privateInput?.toolRequest
     && ["protein.annotate", "protein.get_result", "protein.get_domain_details"].includes(requiredToolName)
     && Object.keys(requiredToolArgs).length > 0
@@ -1323,7 +1324,7 @@ export async function onChat(context) {
 
   if (useStream) {
     return streamResponse(request, async (sink) => {
-      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, requiredToolName, requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
+      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, allowTools: !anonymous, requiredToolName, requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
       if (!out.meta_sent) sink.meta({ model: out.model });
       // Exactly one terminator for the whole loop. If upstream sent [DONE]
       // this relays it; otherwise it is a protocol terminator only — no text
@@ -1333,7 +1334,7 @@ export async function onChat(context) {
   }
 
   try {
-    const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: false, sink: null, requiredToolName, requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
+    const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: false, sink: null, allowTools: !anonymous, requiredToolName, requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
     return jsonResponse(chatPayload(out, conversationId), 200, request);
   } catch (caught) {
     const classified = classifyError(caught);
