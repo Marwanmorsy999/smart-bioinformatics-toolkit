@@ -10,35 +10,43 @@ const read = (relative) => readFileSync(resolve(PUBLIC, relative), "utf8");
 const count = (text, pattern) => (text.match(pattern) || []).length;
 
 const indexHtml = read("index.html");
+const toolsHtml = read("tools.html");
 const aiHtml = read("ai.html");
+const navJs = read("js/nav.js");
 const css = read("css/main.css") + read("css/components.css");
 
-test("index has a restrained hero with a value proposition and multiple actions", () => {
-  assert.match(indexHtml, /id="hero"/);
-  assert.match(indexHtml, /class="hero-description"/);
-  assert.match(indexHtml, /class="hero-actions"/);
-  const hero = indexHtml.slice(indexHtml.indexOf('id="hero"'), indexHtml.indexOf("</section>", indexHtml.indexOf('id="hero"')));
-  assert.ok(count(hero, /<a\s/g) >= 2, "hero must offer at least two primary actions");
-  assert.match(hero, /href="research-assistant\.html"/);
-  assert.match(hero, /Start chatting/);
-});
-
-test("index exposes capability cards with inline SVG icons", () => {
-  assert.ok(count(indexHtml, /class="capability-card"/g) >= 3);
-  assert.match(indexHtml, /class="capability-icon"[^>]*><svg\b/);
-  // Local brand SVGs are allowed; remote/data-URI images are not.
-  assert.doesNotMatch(indexHtml, /<img\b[^>]*\bsrc\s*=\s*["'](?:(?:https?:)?\/\/|data:)/i, "no external image resources");
-});
-
-test("public homepage shows Input → Run → Results instead of a setup workflow", () => {
-  assert.match(indexHtml, /class="workflow-strip"/);
-  assert.equal(count(indexHtml, /class="workflow-stage"/g), 3);
-  for (const stage of ["Input", "Run", "Results"]) {
-    assert.match(indexHtml, new RegExp(`<h3>${stage}</h3>`));
+test("public homepage opens directly into the AI assistant", () => {
+  for (const id of ["main-content", "ra-message-list", "ra-model-input", "ra-sequence-file", "ra-composer", "ra-send-model"]) {
+    assert.match(indexHtml, new RegExp(`id="${id}"`), `homepage is missing #${id}`);
   }
-  assert.match(css, /\.workflow-stage\[data-state="current"\]/);
-  assert.match(css, /\.workflow-stage\[data-state="verified"\]/);
-  assert.doesNotMatch(indexHtml, /Plan.{0,40}Approve|Approve.{0,40}Execute/i);
+  assert.match(indexHtml, /Public chat/);
+  assert.match(indexHtml, /no account required/i);
+  assert.match(indexHtml, /Connected bioinformatics toolkit/);
+  assert.ok(indexHtml.includes("js/research-assistant.js"));
+  assert.match(indexHtml, /class="ra-project-bar"[^>]*hidden/);
+  const navMarkup = indexHtml.slice(indexHtml.indexOf('<nav id="primary-nav"'), indexHtml.indexOf("</nav>", indexHtml.indexOf('<nav id="primary-nav"')));
+  assert.ok(navMarkup.includes("tools.html#tools"));
+  assert.doesNotMatch(navMarkup, /workspace|workbench|projects/i);
+});
+
+test("global navigation offers Analyze tools without workspace destinations", () => {
+  assert.ok(navJs.includes('makeGroup("Analyze", analysisItems)'));
+  assert.ok(navJs.includes('["index.html", "Assistant", "index.html"]'));
+  assert.ok(navJs.includes('["tools.html#tools", "Sequence tools", "tools.html"]'));
+  assert.doesNotMatch(navJs, /workspace\.html|workbench\.html|Research workbench|Projects/);
+});
+
+test("tools page preserves the public catalogue and browser-local sequence tools", () => {
+  assert.match(toolsHtml, /id="hero"/);
+  assert.match(toolsHtml, /id="analyze"/);
+  assert.ok(count(toolsHtml, /class="capability-card"/g) >= 3);
+  assert.match(toolsHtml, /id="sequence-guide-title"/);
+  assert.match(toolsHtml, /data-tool="validator"/);
+  assert.match(toolsHtml, /data-tool="statistics"/);
+  assert.match(toolsHtml, /class="workflow-strip"/);
+  assert.ok(toolsHtml.includes('href="index.html"'));
+  assert.doesNotMatch(toolsHtml, /href="workspace\.html"|href="workbench\.html"/);
+  // External resource origins are also checked across every static page above.
 });
 
 test("AI page keeps every id consumed by ai-workspace.js", () => {
@@ -66,15 +74,15 @@ test("CSS provides reduced-motion support and styled card/timeline blocks", () =
 });
 
 test("HTML keeps all element ids referenced by the page scripts", () => {
-  for (const [script, page] of [["js/app.js", "index.html"], ["js/ai-workspace.js", "ai.html"]]) {
+  for (const [script, page] of [["js/app.js", "tools.html"], ["js/ai-workspace.js", "ai.html"]]) {
     const js = read(script);
     const html = read(page);
     const ids = new Set([...js.matchAll(/querySelector\(\s*["']#([\w-]+)["']\s*\)/g)].map((match) => match[1]));
     assert.ok(ids.size > 0, `${script} should query ids`);
     for (const id of ids) assert.match(html, new RegExp(`id="${id}"`), `${page} missing #${id}`);
   }
-  assert.match(indexHtml, /data-tool="validator"/);
-  assert.match(indexHtml, /data-tool="statistics"/);
+  assert.match(toolsHtml, /data-tool="validator"/);
+  assert.match(toolsHtml, /data-tool="statistics"/);
 });
 
 test("keyboard focus stays contrast-safe on light surfaces", () => {
@@ -148,11 +156,11 @@ test("mock Worker mode is labelled in the badge and chip and styled as a warning
 });
 
 
-test("homepage has a floating assistant entry and sequence tool instructions", () => {
-  assert.ok(indexHtml.includes('class="floating-assistant" href="research-assistant.html"'));
-  assert.match(indexHtml, /id="sequence-guide-title"/);
-  assert.match(indexHtml, /Choose the alphabet/);
-  assert.match(indexHtml, /Review and export/);
+test("tools page links directly back to the assistant and explains local sequence use", () => {
+  assert.ok(toolsHtml.includes('class="floating-assistant" href="index.html"'));
+  assert.match(toolsHtml, /id="sequence-guide-title"/);
+  assert.match(toolsHtml, /Choose the alphabet/);
+  assert.match(toolsHtml, /Review and export/);
 });
 
 test("scientific tools explain their inputs and exact workflow before the forms", () => {

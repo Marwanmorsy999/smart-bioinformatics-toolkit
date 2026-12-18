@@ -36,20 +36,35 @@ async function main(){
   const home=await page.goto(BASE_URL+"/",{waitUntil:"networkidle"});assert.ok(home);
   const hh=getHeaders("html",home);check("homepage HTTP 200",home.status()===200,String(home.status()));checkStatic("HTML",hh);
   const html=await home.text();
-  const startAction=page.locator(".nav-start-action");
-  check("homepage start action opens workflow chooser",
-    await startAction.count()===1 && (await startAction.getAttribute("href"))==="#analyze");
-  check("homepage start action is keyboard reachable",
-    await startAction.count()===1 && (await startAction.getAttribute("tabindex"))===null && await startAction.isVisible());
+    check("homepage opens directly into the public AI assistant",
+    await page.locator("#ra-model-input").count()===1 &&
+    await page.locator("#ra-message-list").count()===1 &&
+    await page.locator("#ra-sequence-file").count()===1);
+  check("public chat requires no account",
+    (await page.locator("#ra-identity-note").innerText()).toLowerCase().includes("no account required"));
+  check("project context is hidden from public chat",await page.locator(".ra-project-bar").isHidden());
+  check("primary navigation has no workspace or workbench destinations",
+    await page.locator('#primary-nav a[href="workspace.html"], #primary-nav a[href="workbench.html"]').count()===0);
+  const analyzeGroup=page.locator('details.nav-group[data-nav-group="analyze"]');
+  check("Analyze navigation group exists",await analyzeGroup.count()===1);
+  await analyzeGroup.locator("summary").click();
+  const toolsLink=analyzeGroup.locator('a[href="tools.html#tools"]').first();
+  check("sequence and analysis catalogue is available from Analyze",await toolsLink.isVisible());
+  const toolsTarget=new URL(await toolsLink.getAttribute("href"),BASE_URL+"/");
+  const expectedToolsPath=toolsTarget.pathname.replace(/\.html$/,"");
+  await toolsLink.click();
+  await page.waitForURL(url=>url.pathname===expectedToolsPath,{timeout:15000});
+  check("Analyze link opens the separate public tools page",
+    new URL(page.url()).pathname===expectedToolsPath && (await page.title()).includes("Bioinformatics tools"),page.url());
   const assistantShortcut=page.locator(".floating-assistant");
-  check("floating Research Assistant shortcut is present",
-    await assistantShortcut.count()===1 && (await assistantShortcut.getAttribute("href"))==="research-assistant.html");
+  check("tools page links back to the AI assistant",
+    await assistantShortcut.count()===1 && (await assistantShortcut.getAttribute("href"))==="index.html");
   const capabilityCopy=await page.locator("#analyze").innerText();
   check("phylogenetics card distinguishes staging proof from new-run approval",
     capabilityCopy.includes("Staging-verified · new runs approval-gated"));
   check("protein card distinguishes precomputed evidence from live InterProScan",
     capabilityCopy.includes("Precomputed route available · live scan gated"));
-  const phyloResponse=await page.request.get(BASE_URL+"/phylo");
+const phyloResponse=await page.request.get(BASE_URL+"/phylo");
   const phyloHtml=await phyloResponse.text();
   check("live phylogenetics page reflects verified staging execution",
     phyloResponse.status()===200 && phyloHtml.includes("Verified staging workflow: MAFFT 7.526") &&
@@ -59,8 +74,8 @@ async function main(){
   const css=[...html.matchAll(/<link\b[^>]*href=["']([^"']+\.css(?:\?[^"']*)?)["']/gi)].map(m=>m[1]);
   const js=[...html.matchAll(/<script\b[^>]*src=["']([^"']+\.js(?:\?[^"']*)?)["']/gi)].map(m=>m[1]);
   check("homepage has CSS asset",css.length>0);check("homepage has JavaScript asset",js.length>0);
-  for(const [kind,refs] of [["css",css],["js",js]])if(refs[0]){
-   const url=new URL(refs[0],BASE_URL+"/");const response=await page.request.get(url.toString());const h=getHeaders(kind,response);
+  for(const [kind,refs] of [["css",css],["js",js]])for(const ref of refs){
+   const url=new URL(ref,BASE_URL+"/");const response=await page.request.get(url.toString());const h=getHeaders(kind,response);
    check(kind.toUpperCase()+" asset HTTP 200",response.status()===200,url.pathname);checkStatic(kind.toUpperCase(),h);
   }
   const api=await page.request.get(BASE_URL+"/api/tools/catalog");const ah=getHeaders("api",api);
@@ -70,24 +85,7 @@ async function main(){
   check("API host-only HSTS",ah["strict-transport-security"]==="max-age=31536000",ah["strict-transport-security"]||"missing");
   let valid=false;try{const body=await api.json();valid=typeof body.catalog_version==="string"&&Array.isArray(body.tools)&&body.tools.length>0;}catch{}
   check("tool catalog JSON shape",valid);
-  const workspaceGroup=page.locator('details.nav-group[data-nav-group="workspace"]');
-  check("Workspace navigation group exists",await workspaceGroup.count()===1);
-  await workspaceGroup.locator("summary").click();
-  const workbench=workspaceGroup.locator('a[href="workbench.html"]').first();
-  check("Workbench link becomes visible after opening Workspace menu",await workbench.isVisible());
-  const targetUrl=new URL(await workbench.getAttribute("href"),BASE_URL+"/");
-  // Workers static assets use clean URLs: /workbench.html canonically resolves to /workbench.
-  const expectedPath=targetUrl.pathname.replace(/\.html$/,"");
-  await workbench.click();
-  try {
-   await page.waitForURL(url=>url.pathname===expectedPath,{timeout:15000});
-  } catch (error) {
-   const diagnostic={current_url:page.url(),expected_clean_path:expectedPath,href:await workbench.getAttribute("href"),title:await page.title()};
-   throw new Error("Workbench link did not reach its clean URL: "+JSON.stringify(diagnostic)+"; "+String(error.message||error));
-  }
-  check("Workbench navigation follows its canonical clean URL",
-   new URL(page.url()).pathname===expectedPath && (await page.title()).includes("Research workbench"),page.url());
-  await page.goto(BASE_URL+"/",{waitUntil:"networkidle"});
+    await page.goto(BASE_URL+"/tools.html",{waitUntil:"networkidle"});
   // The FASTA test is browser-local: no uploaded file, provider call or scientific job.
   await page.locator("#load-example").click();await page.locator("#run-primary").click();await page.locator("#result-status").waitFor({state:"visible"});
   check("local FASTA validation passes",(await page.locator("#result-status").innerText()).trim()==="All records valid");

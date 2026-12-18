@@ -149,12 +149,15 @@ jobs:
           BASE_URL="https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev"
 
           curl --fail --silent --show-error --retry 5 --retry-delay 3 "$BASE_URL/" -o "$RUNNER_TEMP/staging-index.html"
-          if grep -q 'Smart Bioinformatics AI' "$RUNNER_TEMP/staging-index.html"; then
-            echo "PASS: staging homepage"
+          if grep -q 'Smart Bioinformatics AI' "$RUNNER_TEMP/staging-index.html" &&
+             grep -q 'id="ra-message-list"' "$RUNNER_TEMP/staging-index.html" &&
+             grep -q 'id="ra-model-input"' "$RUNNER_TEMP/staging-index.html" &&
+             grep -q 'id="ra-sequence-file"' "$RUNNER_TEMP/staging-index.html"; then
+            echo "PASS: staging homepage serves the public AI assistant"
           else
-            echo "::error::Staging homepage marker missing"
+            echo "::error::Staging AI assistant homepage marker missing"
             wc -c "$RUNNER_TEMP/staging-index.html"
-            head -c 800 "$RUNNER_TEMP/staging-index.html"
+            head -c 1200 "$RUNNER_TEMP/staging-index.html"
             exit 1
           fi
 

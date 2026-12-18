@@ -18,7 +18,8 @@ const SHOTS = resolve(HERE, "../test-results/uiux/after");
 mkdirSync(SHOTS, { recursive: true });
 
 const PAGES = [
-  { key: "landing", file: "index.html", title: /Smart Bioinformatics AI/ },
+  { key: "assistant", file: "index.html", title: /AI assistant/i },
+  { key: "landing", file: "tools.html", title: /Bioinformatics tools/ },
   { key: "ai", file: "ai.html", title: /AI Research Workspace/ },
   { key: "benchmark", file: "benchmark.html", title: /Risk-coverage analysis/ },
   { key: "blast", file: "blast.html", title: /BLAST Results Analyzer/ },
@@ -81,7 +82,7 @@ async function open(key, viewport = DESKTOP) {
 }
 
 // --------------------------------------------------------------- (a) + (b)
-test("(a,b) all eight pages load from file:// and the skip link targets main", async () => {
+test("(a,b) public entry pages and tools load from file:// with valid skip links", async () => {
   const problems = [];
   for (const def of PAGES) {
     const page = await open(def.key);
@@ -116,6 +117,7 @@ test("(c) global nav links are identical and the 390px toggle opens/closes", asy
     const navLinks = await page.$$eval("#primary-nav a", (items) =>
       items.map((a) => ({ text: a.textContent.trim(), href: a.getAttribute("href") })));
     navSets.push({ key: def.key, links: navLinks });
+    if (navLinks.some((item) => /workspace|workbench|projects|history|results/i.test(item.text))) problems.push(`${def.key}: public navigation exposes a workspace/history destination`);
 
     const toggle = page.locator(".nav-toggle");
     const nav = page.locator("#primary-nav");
@@ -141,6 +143,16 @@ test("(c) global nav links are identical and the 390px toggle opens/closes", asy
     }
   }
   assert.deepEqual(problems, [], `navigation failures:\n- ${problems.join("\n- ")}`);
+});
+
+test("(c1) home is a public AI assistant with direct FASTA attachment", async () => {
+  const page = await open("assistant");
+  await page.waitForSelector("#ra-message-list");
+  assert.equal(await page.locator("#ra-model-input").count(), 1);
+  assert.equal(await page.locator("#ra-sequence-file").count(), 1);
+  assert.equal(await page.locator(".ra-project-bar").isVisible(), false);
+  assert.match((await page.locator("#ra-identity-note").innerText()).toLowerCase(), /no account required/);
+  await page.close();
 });
 
 // ------------------------------------------------------------------- (d)

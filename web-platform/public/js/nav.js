@@ -18,8 +18,15 @@
     const parts = (window.location && window.location.pathname ? window.location.pathname : "").split("/");
     let name = parts[parts.length - 1] || "index.html";
     if (name === "") name = "index.html";
+    if (name === "research-assistant.html") name = "index.html";
     return name;
   })();
+
+  // Preserve bookmarks to the former tools landing page.
+  if (currentFile === "index.html" && ["#tools", "#about"].includes(window.location.hash)) {
+    window.location.replace("tools.html" + window.location.hash);
+    return;
+  }
 
   function focusableIn(container) {
     return Array.prototype.slice.call(
@@ -32,22 +39,20 @@
   }
 
 
-  // Four primary destinations. Related tools are grouped by researcher task.
+  // Assistant-first navigation. Public analysis tools stay one click away.
   function renderPrimaryNavigation(nav) {
-    const workspaceItems = [
-      ["workspace.html", "Projects", "workspace.html"],
-      ["workbench.html", "Research workbench", "workbench.html"]
-    ];
     const analysisItems = [
+      ["tools.html#tools", "Sequence tools", "tools.html"],
       ["16s.html", "16S identification", "16s.html"],
-      ["protein.html", "Protein annotation", "protein.html"],
       ["phylo.html", "Phylogenetics", "phylo.html"],
-      ["microbiome.html", "Microbiome analysis", "microbiome.html"]
+      ["protein.html", "Protein annotation", "protein.html"],
+      ["microbiome.html", "Microbiome analysis", "microbiome.html"],
+      ["blast.html", "BLAST results", "blast.html"],
+      ["taxonomy.html", "Taxonomy", "taxonomy.html"]
     ];
     const primaryItems = [
-      ["history.html", "History", "history.html"],
-      ["microbiome-studio.html", "Results", "microbiome-studio.html"],
-      ["research-assistant.html", "Assistant", "research-assistant.html"]
+      ["index.html", "Assistant", "index.html"],
+      ["research-use.html", "Research use", "research-use.html"]
     ];
 
     nav.replaceChildren();
@@ -92,9 +97,9 @@
       return group;
     }
 
-    nav.appendChild(makeGroup("Workspace", workspaceItems));
+    nav.appendChild(makeLink(primaryItems[0]));
     nav.appendChild(makeGroup("Analyze", analysisItems));
-    primaryItems.forEach(function (item) { nav.appendChild(makeLink(item)); });
+    nav.appendChild(makeLink(primaryItems[1]));
   }
 
   for (const header of document.querySelectorAll(".topbar")) {
