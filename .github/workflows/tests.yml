@@ -537,3 +537,95 @@ jobs:
           path: web-platform/test-results/live-staging-results-studio/
           if-no-files-found: warn
           retention-days: 14
+
+  # Live provider-backed checks are explicit opt-ins. They use synthetic or public
+  # data and must not submit NCBI, EBI InterProScan, or Galaxy scientific jobs.
+  # All depend on successful staging deployment and the standard deployed-browser
+  # acceptance jobs, and run inside this workflow against this exact GITHUB_SHA.
+  staging-live-scientific-tool-acceptance:
+    name: Live protein result, microbiome validation, and Workbench autopilot
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [deploy-staging, staging-browser-smoke, staging-phylo-approval, staging-results-studio]
+    if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[run-live-provider-acceptance]') && needs.deploy-staging.result == 'success' && needs.staging-browser-smoke.result == 'success' && needs.staging-phylo-approval.result == 'success' && needs.staging-results-studio.result == 'success' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install locked dependencies
+        working-directory: web-platform
+        run: npm ci
+      - name: Install Chromium and required system dependencies
+        working-directory: web-platform
+        run: npx playwright install --with-deps chromium
+      - name: Verify Chromium before live scientific acceptance
+        working-directory: web-platform
+        run: node scripts/test-preflight.mjs --browser
+      - name: Prepare bounded acceptance logs
+        run: mkdir -p "$RUNNER_TEMP/live-scientific-tool-acceptance"
+      - name: Exercise live protein annotation, owner-scoped result retrieval, domain details and exports
+        working-directory: web-platform
+        env:
+          STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
+        run: |
+          set -o pipefail
+          node tests/live-staging-assistant-tool-loop.e2e.mjs 2>&1 | tee "$RUNNER_TEMP/live-scientific-tool-acceptance/protein-tool-loop.log"
+      - name: Exercise synthetic FASTQ, barcode and metadata validation without external job submission
+        working-directory: web-platform
+        env:
+          STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
+        run: |
+          set -o pipefail
+          node tests/live-staging-microbiome-validation.e2e.mjs 2>&1 | tee "$RUNNER_TEMP/live-scientific-tool-acceptance/microbiome-validation.log"
+      - name: Exercise Workbench project auto-selection, local metadata, one-click model plan and AI Workspace handoff
+        working-directory: web-platform
+        env:
+          STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
+        run: |
+          set -o pipefail
+          node tests/live-staging-workbench-autopilot.e2e.mjs 2>&1 | tee "$RUNNER_TEMP/live-scientific-tool-acceptance/workbench-autopilot.log"
+      - name: Upload scientific workflow acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-scientific-tool-acceptance
+          path: ${{ runner.temp }}/live-scientific-tool-acceptance/
+          if-no-files-found: warn
+          retention-days: 14
+
+  staging-live-assistant-tool-acceptance:
+    name: Live Research Assistant Worker tool + chart acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [deploy-staging, staging-browser-smoke, staging-phylo-approval, staging-results-studio]
+    if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[run-live-assistant-acceptance]') && needs.deploy-staging.result == 'success' && needs.staging-browser-smoke.result == 'success' && needs.staging-phylo-approval.result == 'success' && needs.staging-results-studio.result == 'success' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install locked dependencies
+        working-directory: web-platform
+        run: npm ci
+      - name: Install Chromium and required system dependencies
+        working-directory: web-platform
+        run: npx playwright install --with-deps chromium
+      - name: Verify Chromium before live Assistant acceptance
+        working-directory: web-platform
+        run: node scripts/test-preflight.mjs --browser
+      - name: Run authenticated staging-only tool and chart acceptance
+        working-directory: web-platform
+        env:
+          STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
+        run: |
+          set -o pipefail
+          node tests/live-staging-assistant-tool.e2e.mjs 2>&1 | tee "$RUNNER_TEMP/live-assistant-tool-acceptance.log"
+      - name: Upload live Assistant acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-assistant-tool-acceptance
+          path: ${{ runner.temp }}/live-assistant-tool-acceptance.log
+          if-no-files-found: warn
+          retention-days: 14
