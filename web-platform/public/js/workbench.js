@@ -1034,6 +1034,7 @@ async function registerMicrobiomeBundle(event) {
   const note = $("wb-mb-bundle-status");
   button.disabled = true;
   let registeredCount = 0;
+  let localCopySaved = false;
   try {
     for (const item of roles) {
       const file = $(item.id).files?.[0];
@@ -1044,26 +1045,40 @@ async function registerMicrobiomeBundle(event) {
       }
       selected[item.role] = { file, description };
     }
-    if (note) note.textContent = "Registering three checksum/filename/size records. No file bytes are sent to the project registry.";
+    if (note) note.textContent = "Registering all three metadata records in one atomic request. No file bytes are sent to the project registry.";
+    const result = await api(`/api/workspace/projects/${encodeURIComponent(state.currentProjectId)}/datasets`, {
+      method: "POST",
+      body: {
+        datasets: roles.map((item) => {
+          const { file, description } = selected[item.role];
+          return {
+            role: item.role,
+            filename: description.filename,
+            size_bytes: description.size_bytes,
+            sha256: description.sha256,
+            mime: file.type || "application/octet-stream",
+            file_format: description.file_format,
+            source: "workbench-microbiome-bundle",
+            validation_state: "unvalidated"
+          };
+        })
+      }
+    });
+    const returned = Array.isArray(result?.datasets) ? result.datasets : [];
     const registered = {};
     for (const item of roles) {
-      const { file, description } = selected[item.role];
-      const payload = {
-        filename: description.filename, size_bytes: description.size_bytes,
-        sha256: description.sha256, mime: file.type || "application/octet-stream",
-        file_format: description.file_format, source: "workbench-microbiome-bundle",
-        validation_state: "unvalidated"
-      };
-      const result = await api(`/api/workspace/projects/${encodeURIComponent(state.currentProjectId)}/datasets`, {
-        method: "POST", body: payload
-      });
-      if (!result?.dataset?.id) throw new Error(`The ${item.role} metadata record was not returned by the server.`);
-      registered[item.role] = { dataset: result.dataset, file };
-      registeredCount += 1;
+      const entry = returned.find((candidate) => candidate?.role === item.role);
+      if (!entry?.dataset?.id) throw new Error("The atomic bundle response did not include the " + item.role + " dataset record.");
+      registered[item.role] = { dataset: entry.dataset, file: selected[item.role].file };
+    }
+    registeredCount = Object.keys(registered).length;
+    if (registeredCount !== 3 || result?.count !== 3) {
+      throw new Error("The server did not confirm all three microbiome bundle metadata records.");
     }
     let localMessage = "Metadata registered only; no browser-local file copy was kept.";
     if ($("wb-mb-keep-local")?.checked === true) {
       await saveLocalDatasetBundle({ projectId: state.currentProjectId, files: registered });
+      localCopySaved = true;
       localMessage = "The three original files are now stored only in this browser. The dataset panel includes a one-click Microbiome link; opening it rechecks ownership and all three SHA-256 values.";
     }
     $("wb-microbiome-bundle-form").reset();
@@ -1073,9 +1088,15 @@ async function registerMicrobiomeBundle(event) {
     setStatus(`Microbiome bundle registered (3/3 metadata records). ${localMessage} Review and approval are still required before execution.`);
   } catch (error) {
     if (note) note.textContent = error.message;
-    setStatus(registeredCount
-      ? `Microbiome bundle registration stopped after ${registeredCount}/3 metadata records. No workflow was submitted. ${error.message}`
-      : `Microbiome bundle was not registered. ${error.message}`);
+    if (registeredCount === 3) {
+      const localRequested = $("wb-mb-keep-local")?.checked === true;
+      const localMessage = localCopySaved
+        ? "The browser-local files were saved."
+        : (localRequested ? "The browser-local files were not saved." : "No browser-local copy was requested.");
+      setStatus(`All three metadata records were registered atomically. ${localMessage} No workflow was submitted. ${error.message}`);
+    } else {
+      setStatus(`Bundle registration was not confirmed. The server commits all three metadata records together and reuses matching role/checksum records on retry. Retry with the same files after checking the project. No workflow was submitted. ${error.message}`);
+    }
   } finally {
     button.disabled = state.isDemoProject || state.accessMode !== "session";
   }

@@ -883,6 +883,68 @@ try {
     ]);
   });
 
+  await scenario("S13", "microbiome bundle registers atomically from local file metadata", async () => {
+    await pageA.goto(projectUrl("datasets"), { waitUntil: "networkidle", timeout: 60000 });
+    await pageA.waitForFunction((id) => document.getElementById("wb-view-meta").textContent.includes(id),
+      projectId, { timeout: 30000 });
+    await pageA.locator("#wb-microbiome-bundle-details").evaluate((element) => { element.open = true; });
+    await pageA.waitForFunction(() => !document.getElementById("wb-mb-register-bundle").disabled, null, { timeout: 30000 });
+
+    const bundlePosts = [];
+    const captureBundlePost = (request) => {
+      const url = new URL(request.url());
+      if (request.method() === "POST" && url.pathname === "/api/workspace/projects/" + projectId + "/datasets") {
+        bundlePosts.push(request);
+      }
+    };
+    pageA.on("request", captureBundlePost);
+    const fixtureFiles = [
+      { selector: "#wb-mb-reads", name: "journey-reads.fastq", body: "@read1\nACGTACGT\n+\n!!!!!!!!\n" },
+      { selector: "#wb-mb-barcodes", name: "journey-barcodes.fastq", body: "@barcode1\nACGT\n+\n!!!!\n" },
+      { selector: "#wb-mb-metadata", name: "journey-samples.tsv", body: "sample_id\tgroup\nS1\tcontrol\n" }
+    ];
+    for (const file of fixtureFiles) {
+      await pageA.locator(file.selector).setInputFiles({
+        name: file.name, mimeType: "text/plain", buffer: Buffer.from(file.body, "utf8")
+      });
+    }
+    await pageA.click("#wb-mb-register-bundle");
+    await pageA.waitForFunction(() => /Microbiome bundle registered \(3\/3 metadata records\)/.test(
+      document.getElementById("wb-status").textContent), null, { timeout: 30000 });
+    pageA.off("request", captureBundlePost);
+
+    eq("S13.one_post_request", bundlePosts.length, 1);
+    const postedText = bundlePosts[0]?.postData() ?? "";
+    const posted = postedText ? JSON.parse(postedText) : {};
+    eq("S13.payload_roles", (posted.datasets ?? []).map((item) => item.role), ["reads", "barcodes", "metadata"]);
+    ok("S13.metadata_only_payload", !fixtureFiles.some((file) => postedText.includes(file.body)),
+      "file contents never leave the browser; only filename, size, checksum and format are posted");
+    ok("S13.no_upload_fields", !(posted.datasets ?? []).some((item) =>
+      ["fasta", "sequence", "content", "file", "url", "download_url"].some((key) => Object.hasOwn(item, key))),
+    JSON.stringify(posted.datasets ?? []).slice(0, 240));
+
+    const listed = await api(pageA, "GET", "/api/workspace/projects/" + projectId + "/datasets");
+    eq("S13.list_status", listed.status, 200);
+    const registered = (listed.body?.datasets ?? []).filter((item) =>
+      String(item.source ?? "").startsWith("workbench-microbiome-bundle:"));
+    eq("S13.registered_role_count", registered.length, 3);
+    ok("S13.roles_are_unvalidated", registered.every((item) => item.validation_state === "unvalidated"),
+      JSON.stringify(registered.map((item) => ({ name: item.filename, state: item.validation_state }))));
+    ok("S13.storage_metadata_only", registered.every((item) =>
+      item.storage_ref === "metadata-only://none" && item.fasta_text_present === false),
+    JSON.stringify(registered.map((item) => ({ name: item.filename, storage: item.storage_ref }))));
+    ok("S13.no_workbench_job_submission", obsA.jobSubmissions.length === 0, JSON.stringify(obsA.jobSubmissions));
+    await reportPage(contextA, "16-bundle-registration", "M7.22C atomic microbiome metadata bundle registration",
+      { request_count: bundlePosts.length, roles: (posted.datasets ?? []).map((item) => item.role),
+        registered: registered.map((item) => ({ filename: item.filename, source: item.source, state: item.validation_state })),
+        raw_bytes_sent: false, workbench_workflow_job_submissions: obsA.jobSubmissions.length }, [
+      { name: "one_atomic_post", expected: 1, actual: bundlePosts.length, pass: bundlePosts.length === 1 },
+      { name: "three_role_records", expected: 3, actual: registered.length, pass: registered.length === 3 },
+      { name: "no_file_bytes_sent", expected: false, actual: fixtureFiles.some((file) => postedText.includes(file.body)),
+        pass: !fixtureFiles.some((file) => postedText.includes(file.body)) }
+    ]);
+  });
+
   await scenario("E05", "cross-user project access (second researcher) => cannot see A's project", async () => {
     const contextB = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const pageB = await contextB.newPage();
@@ -974,7 +1036,8 @@ const summary = {
     "The QA evidence shim serves the genuine read-only Moving Pictures snapshot for the demo run id; no new scientific job was submitted.",
     "The private-run owner/foreign-owner 403 is verified with the real recovery handler over a fake D1 fixture (same technique as M7.22B); the live HTTP check uses an unowned run id and expects 404.",
     "Report access for the freshly created draft run is honestly absent (no report exists); no report was fabricated.",
-    "Screenshots were captured in the same authenticated browser context after the continuous journey assertions, re-navigating to the same deep links for each viewport."
+    "Screenshots were captured in the same authenticated browser context after the continuous journey assertions, re-navigating to the same deep links for each viewport.",
+    "The Workbench microbiome bundle check uses synthetic local files, posts metadata only in one atomic D1 batch, and submits no scientific job."
   ],
   failed_findings: failed
 };

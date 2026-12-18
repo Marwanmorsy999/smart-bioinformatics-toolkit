@@ -234,7 +234,7 @@ export const PROVIDER_CONSENT_SQL = Object.freeze({
   getConsentRecord: "SELECT * FROM provider_consents WHERE public_id = ?"
 });
 export function createFakeD1AI(initialRows = {}) {
-  const state = { tables: {}, calls: [] };
+  const state = { tables: {}, calls: [], batchCalls: 0 };
   let nextId = 1;
   for (const [table, rows] of Object.entries(initialRows)) {
     state.tables[table] = rows.map((row) => ({ ...row, id: row.id ?? nextId++ }));
@@ -385,6 +385,26 @@ export function createFakeD1AI(initialRows = {}) {
         }
       };
       return statement;
+    },
+    async batch(statements) {
+      state.batchCalls += 1;
+      const tablesBefore = JSON.parse(JSON.stringify(state.tables));
+      const callsBefore = state.calls.length;
+      try {
+        const results = [];
+        for (let index = 0; index < statements.length; index += 1) {
+          if (db.failBatchAtIndex === index) {
+            db.failBatchAtIndex = null;
+            throw new Error("Injected D1 batch failure for rollback coverage.");
+          }
+          results.push(await statements[index].run());
+        }
+        return results;
+      } catch (error) {
+        state.tables = tablesBefore;
+        state.calls.length = callsBefore;
+        throw error;
+      }
     }
   };
   return { db, state };
