@@ -222,7 +222,7 @@ export async function persistProteinRun(db, {
   const publicHex = /^job_([0-9a-f]{16})$/.exec(runId)?.[1] ?? null;
   const datasetId = publicHex ? `ds_${publicHex}` : null;
   const verifiedOwner = principalKind === "human" && typeof owner === "string" && /^usr_/.test(owner)
-    ? owner : null;
+    ? owner : principalKind === "public" && owner === "public" ? "public" : null;
   if (verifiedOwner && datasetId) {
     await insertRow(db, SQL.insertWorkspaceDataset, [datasetId, null, "protein-run-input.fasta",
       md5Key ?? "0".repeat(64), 0, "text/plain", null, null, createdAt, "fasta", "protein-run",
