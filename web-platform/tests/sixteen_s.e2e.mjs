@@ -262,7 +262,7 @@ test("(offline fixture) full 16S chain ends in a clearly labelled synthetic resu
   // FASTA validation is automatic on input; the legacy manual control is hidden.
   assert.equal(await page.locator("#validate-fasta").isHidden(), true);
   await page.waitForFunction(() =>
-    /Records\\s*2/.test(document.getElementById("input-info")?.textContent ?? "")
+    /Records\s*2/.test(document.getElementById("input-info")?.textContent ?? "")
     && /SHA-256/.test(document.getElementById("input-info")?.textContent ?? "")
   );
   const input = await page.locator("#input-info").innerText();
