@@ -37,7 +37,6 @@
   </header>
 
   <main id="phylo-main" class="app-main phylo-view" tabindex="-1">
-    <p id="project-context" class="info-card" hidden></p>
     <header class="view-head">
       <div>
         <h1>Build a phylogenetic tree</h1>
@@ -99,22 +98,11 @@
           </div>
           <p class="panel-note">Clicking Run sends this FASTA to Galaxy Europe for MAFFT alignment and IQ-TREE inference.</p>
           <button id="phylo-run" type="button" class="primary-link" disabled>Run phylogenetics</button>
-          <button id="phylo-plan" type="button" class="primary-link" disabled hidden>Inspect proposed plan</button>
         </section>
 
       </aside>
 
       <div class="app-detail phylo-detail-host">
-        <section id="phylo-plan-view" class="panel" aria-live="polite" hidden>
-          <div class="panel-head"><h2>2. Proposed execution plan</h2></div>
-          <p class="panel-note">Seven steps, prepared locally. Exact Galaxy tool ids/versions are verified by the server only after approval. Inspecting this plan makes no provider request and uploads no bytes.</p>
-          <ol id="phylo-plan-steps"></ol>
-          <div class="consent-box">
-            <p class="panel-note">Galaxy consent: checking this box and running authorizes this dataset to be sent to Galaxy Europe for this workflow. Nothing is sent during plan inspection.</p>
-            <label><input id="phylo-approve-check" type="checkbox"> I approve uploading this dataset to Galaxy Europe for this workflow.</label>
-          </div>
-        </section>
-
         <section id="phylo-progress" class="panel" aria-live="polite" hidden>
           <div class="panel-head"><h2>3. Galaxy job progress</h2></div>
           <ul id="phylo-job-list" class="data-list"></ul>
