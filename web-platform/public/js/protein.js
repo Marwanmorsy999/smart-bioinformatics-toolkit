@@ -605,7 +605,7 @@ function renderReopen(body) {
     "The browser-local index stores only this reference; evidence is re-read from the server record on reopen.";
   const button = document.createElement("button");
   button.type = "button";
-  button.textContent = "Re-read this analysis from the server recovery record";
+  button.textContent = "Reload saved analysis";
   button.addEventListener("click", async () => {
     try {
       const recovery = await fetchJson(`/api/ai/runs/${encodeURIComponent(body.run_id)}/recovery`);
@@ -616,17 +616,13 @@ function renderReopen(body) {
           provider_job_id: protein.original_execution_state?.provider_job_id, releases: protein.releases });
         renderProteinViewerFromFeatures(protein.proteins[0]);
       }
-      detail.textContent = `Server recovery read for ${recovery.run_id}: workflow ${recovery.workflow_type}, ` +
-        `${protein?.proteins?.length ?? 0} protein(s). Evidence above was re-read from stored artifacts.`;
+      detail.textContent = "Saved analysis reloaded. Verified evidence is shown above.";
     } catch (error) {
       detail.textContent = `Server recovery failed: ${error.message}. No values were reconstructed.`;
     }
   });
   detail.append(document.createElement("br"), button);
-  const historyLink = document.createElement("a");
-  historyLink.href = "history.html";
-  historyLink.textContent = "Open research history (protein filter)";
-  detail.append(document.createElement("br"), historyLink);
+
 }
 
 function renderProteinViewerFromFeatures(protein) {
