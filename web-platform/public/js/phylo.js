@@ -7,31 +7,10 @@ import { fillDefaultObjective } from "./workflow-defaults.js?v=workflow-defaults
 
 const $ = (id) => document.getElementById(id);
 if (typeof window !== "undefined") window.__phylo = { renderTree, parseNewick, analyzeTree };
-const STEP_TEMPLATE = Object.freeze([
-  { id: "upload_input", tool: () => "upload1 (platform upload primitive)", inputs: () => "validated multi-FASTA",
-    outputs: () => "one Galaxy history dataset", backend: "Galaxy (remote, after approval)" },
-  { id: "galaxy_mafft", tool: () => "MAFFT — exact tool id and version checked by the server after approval",
-    inputs: () => "uploaded FASTA dataset (HDA)", outputs: () => "aligned FASTA dataset", backend: "Galaxy (remote, live-discovered)" },
-  { id: "galaxy_iqtree", tool: () => "IQ-TREE — exact tool id and version checked by the server after approval",
-    inputs: () => "retrieved MAFFT alignment (HDA)", outputs: () => "Newick tree, IQ-TREE report, log", backend: "Galaxy (remote, live-discovered)" },
-  { id: "retrieve_outputs", tool: () => "Galaxy dataset content API", inputs: () => "history dataset ids from the two jobs",
-    outputs: () => "alignment FASTA, Newick, report and log content", backend: "Galaxy (remote, read-only)" },
-  { id: "validate_alignment", tool: () => "phylogenetics.validate", inputs: () => "retrieved alignment text",
-    outputs: () => "record/length/alphabet checks + column metrics", backend: "Worker (local, deterministic)" },
-  { id: "validate_tree", tool: () => "phylogenetics.tree", inputs: () => "retrieved Newick + alignment taxon names",
-    outputs: () => "parse/support/branch-length/taxa checks", backend: "Worker (local, deterministic)" },
-  { id: "generate_report", tool: () => "phylogenetics.report", inputs: () => "persisted job and artifact records",
-    outputs: () => "job-derived reproducible report", backend: "Worker (local, deterministic)" }
-]);
-
-let state = { fasta: "", filename: "", objective: "", validation: null, plan: null, body: null, treeView: null, pollTimer: null };
+let state = { fasta: "", filename: "", objective: "", validation: null, body: null, treeView: null, pollTimer: null };
 let fastaRevision = 0;
 
-function invalidateReviewedPlan() {
-  state.plan = null;
-  const planView = $("phylo-plan-view");
-  if (planView) planView.hidden = true;
-}
+
 
 async function sha256(text) {
   try {
@@ -164,12 +143,7 @@ function renderFastaStats(validation) {
 function syncFasta({ forceInvalidate = false } = {}) {
   const nextFasta = $("phylo-fasta-text").value;
   const changed = forceInvalidate || nextFasta !== state.fasta;
-  if (changed) {
-    // The old plan and checked consent refer to the previous exact sequence.
-    // Clear both before any later submit can run.
-    fastaRevision += 1;
-    invalidateReviewedPlan();
-  }
+  if (changed) fastaRevision += 1;
   state.fasta = nextFasta;
   state.validation = validateMultiFasta(state.fasta);
   renderFastaStats(state.validation);
@@ -202,58 +176,6 @@ $("phylo-objective").addEventListener("input", () => {
   state.objective = $("phylo-objective").value.trim();
 });
 
-function renderPlan() {
-  $("phylo-plan-steps").replaceChildren();
-  for (const template of STEP_TEMPLATE) {
-    const item = document.createElement("li");
-    const title = document.createElement("strong");
-    title.textContent = template.id;
-    item.append(title, document.createTextNode(
-      ` — inputs: ${template.inputs()}; outputs: ${template.outputs()}; backend: ${template.backend}; tool: ${template.tool()}`
-    ));
-    $("phylo-plan-steps").append(item);
-  }
-}
-
-async function inspectPlan() {
-  // Snapshot the exact textarea value and revision. If the researcher edits the
-  // FASTA while asynchronous hashing is in flight, discard this stale plan.
-  syncFasta();
-  const fastaSnapshot = state.fasta;
-  const revision = fastaRevision;
-  if (!state.validation.valid) {
-    invalidateReviewedPlan();
-    $("phylo-status").textContent = "Fix the validation issues before inspecting the plan.";
-    return;
-  }
-  fillDefaultObjective($("phylo-objective"), "phylogenetics");
-  $("phylo-status").textContent = "Validating input and preparing a local plan (no provider connection or upload)…";
-  const objectiveSnapshot = $("phylo-objective").value.trim();
-  const filenameSnapshot = state.filename;
-  state.objective = objectiveSnapshot;
-  const hash = await sha256(fastaSnapshot);
-  if (revision !== fastaRevision
-      || $("phylo-fasta-text").value !== fastaSnapshot
-      || $("phylo-objective").value.trim() !== objectiveSnapshot
-      || state.filename !== filenameSnapshot) {
-    invalidateReviewedPlan();
-    $("phylo-status").textContent = "Inputs changed while preparing the plan. Inspect the current inputs again; no approval or upload is active.";
-    return;
-  }
-  if (typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash)) {
-    invalidateReviewedPlan();
-    $("phylo-status").textContent = "Could not fingerprint this FASTA in the browser. No approval-ready plan was created.";
-    return;
-  }
-  state.plan = { input_sha256: hash, filename: filenameSnapshot, objective: objectiveSnapshot };
-  $("phylo-approve-check").checked = false;
-  $("phylo-run").disabled = true;
-  renderPlan();
-  $("phylo-plan-view").hidden = false;
-  $("phylo-status").textContent = "Plan ready for this exact FASTA. No provider request has been made — review it and explicitly approve to execute.";
-}
-// The separate plan and approval controls are retained only as legacy markup
-// compatibility. Public execution is initiated by the single Run button below.
 
 function friendlyError(body, status) {
   const message = String(body?.error ?? "");
