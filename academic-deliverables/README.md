@@ -1,12 +1,14 @@
 # Academic discussion deliverables
 
+This directory keeps reproducibility sources associated with the project discussion.
+
 ## Contents
-- `Smart_Bioinformatics_AI_Reproducible_Notebook.ipynb`: runnable FASTA analysis using this repository's Python engine and inspection of a genuine microbiome result summary.
-- `research_paper.md`: manuscript source with Abstract, Introduction, Methods, Results, Discussion, and References.
-- `data/microbiome_result_summary.json`: extracted summary of run `job_a8817e35d7534d98`.
+- `Smart_Bioinformatics_AI_Reproducible_Notebook.ipynb`: runnable FASTA analysis using this repository's Python engine, plus inspection and plotting of a genuine microbiome result summary.
+- `data/microbiome_result_summary.json`: extracted values and checksums from stored result run `job_a8817e35d7534d98`.
+- `research_paper.md`: concise manuscript summary. The complete six-section editable paper with references is distributed as `Smart_Bioinformatics_AI_Research_Paper.docx` in the project discussion package.
 
 ## Run the notebook
-From the repository root, install the Python dependencies and Jupyter, then launch Jupyter:
+From the repository root:
 
 ```bash
 python -m pip install -r python-engine/requirements.txt
@@ -14,7 +16,9 @@ python -m pip install jupyter matplotlib
 jupyter lab
 ```
 
-Open this folder's notebook and run all cells. FASTA outputs are computed from `shared/test-cases/dna_valid.fasta` using the project source. The microbiome summary is read from the committed run snapshot; no remote workflow is rerun in the notebook.
+Open this folder's notebook and run all cells. The notebook imports `smartbio.fasta` and `smartbio.statistics` from `python-engine/src`; it reads the FASTA fixture from `shared/test-cases/dna_valid.fasta`.
 
-## Scientific limitations
-The microbiome values are descriptive, not inferential. The notebook does not claim statistical significance or 16S identification accuracy. Per-sample QC and Faith's PD were unavailable in the stored run. Synthetic BLAST fixtures are software tests only. Research and education use only; not a clinical diagnostic tool.
+## Evidence boundary
+The FASTA calculations are recomputed from project code. The microbiome values are read from the extracted summary of `web-platform/public/preview/m715-result-snapshot.json`; the notebook does not redownload raw reads or rerun the remote Galaxy/QIIME 2 pipeline. PCoA values are descriptive only. Faith's PD and per-sample QC were unavailable in that stored run. Synthetic BLAST fixtures are software tests, not biological observations.
+
+Research and education use only; not a clinical diagnostic tool.
