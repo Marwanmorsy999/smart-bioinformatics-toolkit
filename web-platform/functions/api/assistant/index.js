@@ -1,5 +1,5 @@
-// S Bio Assistant gateway — real 9Router-backed chat with a bounded,
-// allowlisted local tool loop. No key, URL or other provider configuration is
+// S Bio Assistant gateway — public 9Router-backed guidance chat. Anonymous
+// chat is text-only; private result tools retain a separately verified human context. No key, URL or other provider configuration is
 // ever read into a response. Nothing is generated when the provider is absent,
 // unreachable or in error, and no scientific value is invented by this module.
 
@@ -16,7 +16,7 @@ import { preparePrivateToolInput, summarizePrivateToolResult, redactBiologicalPa
 import { createVerifiedToolContext } from "./_tool-security.js";
 import { loadChatProjectContextText } from "./_chat-context.js";
 import { buildAssistantCapabilityContext } from "./_capabilities.js";
-import { isAuthUnconfigured, requireHumanPrincipal } from "../auth/_lib.js";
+
 
 export const ASSISTANT_SYSTEM_INSTRUCTION = `You are S Bio Assistant, a guidance assistant for Smart Bioinformatics AI.
 You help users understand sequence formats, FASTA, 16S rRNA analysis,
@@ -1260,8 +1260,8 @@ export async function onChat(context) {
     }
   }
 
-  // These two protein requests already have exact, server-derived arguments.
-  // Execute them in the authenticated Worker before asking 9Router to explain
+  // These protein requests already have exact, server-derived arguments.
+  // Execute them in the authenticated Worker only; anonymous chat is text-only. Then ask 9Router to explain
   // the result. This removes a fragile provider function-call round trip without
   // changing the allowlist, owner gate, or the precomputed-only annotation route.
   let preExecutedTool = null;
@@ -1305,8 +1305,8 @@ export async function onChat(context) {
     ...history,
     { role: "user", content: message }
   ];
-  // Project context (owner-scoped, best-effort, metadata only). Applied only
-  // after auth + zero-cost; a failure injects nothing and nothing is invented.
+  // Project context (owner-scoped, best-effort, metadata only) is available
+  // only to a verified human session. Anonymous requests cannot send a project reference.
   if (payload.project_context !== undefined) {
     const contextText = await loadChatProjectContextText(
       request, env ?? {}, toolContext.owner, payload.project_context
