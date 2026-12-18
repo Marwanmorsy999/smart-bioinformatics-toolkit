@@ -33,7 +33,22 @@ async function main(){
   page.on("requestfailed",r=>{const u=new URL(r.url());if(u.hostname===EXPECTED_HOST&&["document","script","stylesheet","image","font"].includes(r.resourceType()))failedRequests.push({path:u.pathname,type:r.resourceType(),error:r.failure()?.errorText||"unknown"});});
   page.on("request",r=>{const u=new URL(r.url());if(u.hostname===EXPECTED_HOST&&!["GET","HEAD"].includes(r.method()))nonReadRequests.push({method:r.method(),path:u.pathname});});
   page.on("response",r=>{const u=new URL(r.url());if(u.hostname===EXPECTED_HOST&&r.status()>=400&&["document","script","stylesheet","image","font"].includes(r.request().resourceType()))failedResponses.push({status:r.status(),path:u.pathname,type:r.request().resourceType()});});
-  const home=await page.goto(BASE_URL+"/",{waitUntil:"networkidle"});assert.ok(home);
+  // The staging Worker may still be propagating a version deployed seconds
+  // ago by the deploy job. Retry the first navigation so a propagation window
+  // is not reported as a product failure; persistent breakage still fails
+  // after all attempts and every later assertion stays strict.
+  let home=null;
+  for(let attempt=1;attempt<=3;attempt++){
+   try{
+    const response=await page.goto(BASE_URL+"/",{waitUntil:"networkidle",timeout:20000});
+    if(response&&response.status()===200){home=response;break;}
+    check("staging first-load attempt "+attempt,false,"HTTP "+(response?response.status():"no response"));
+   }catch(error){
+    check("staging first-load attempt "+attempt,false,String(error?.message||error).slice(0,200));
+   }
+   if(attempt<3)await page.waitForTimeout(5000);
+  }
+  assert.ok(home,"staging homepage did not return HTTP 200 within 3 attempts");
   const hh=getHeaders("html",home);check("homepage HTTP 200",home.status()===200,String(home.status()));checkStatic("HTML",hh);
   const html=await home.text();
     check("homepage opens directly into the public AI assistant",
