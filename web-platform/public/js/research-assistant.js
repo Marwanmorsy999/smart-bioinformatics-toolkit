@@ -1667,15 +1667,15 @@ function wireControls() {
     }
     try {
       const fasta = await file.text();
-      if (!/^\\s*>/m.test(fasta)) throw new Error("Choose a FASTA file beginning with a > record header.");
-      const sequence = fasta.split(/\\r?\\n/).filter((line) => line && !line.startsWith(">")).join("").replace(/\\s/g, "");
+      if (!/^\s*>/m.test(fasta)) throw new Error("Choose a FASTA file beginning with a > record header.");
+      const sequence = fasta.split(/\r?\n/).filter((line) => line && !line.startsWith(">")).join("").replace(/\s/g, "");
       const isDna = /^[ACGTUNRYKMSWBDHV]+$/i.test(sequence);
       const operation = isDna
         ? "Validate this DNA FASTA and calculate its sequence statistics."
         : "Validate this protein FASTA and summarize the parsed records.";
       clearError();
       dom.sequenceFile.value = "";
-      await sendToModel(operation + " File: " + file.name + ".\\n\\n" + fasta);
+      await sendToModel(operation + " File: " + file.name + ".\n\n" + fasta);
     } catch (error) {
       showError(error?.message || "The FASTA file could not be read.");
       dom.sequenceFile.value = "";
