@@ -369,13 +369,13 @@ async function m7213AssertDenied(response, {
 // 1-4: every BLAST route requires identity BEFORE any private read or egress
 // ===========================================================================
 
-test("M7213 1 anonymous status/results/history/submit: 401, zero result reads, zero fetch", async () => {
+test("M7213 1 anonymous callers cannot read private BLAST rows; public consent is required for submit", async () => {
   for (const path of [`status/${M7213_RID_A}`, `results/${M7213_RID_A}`, "history"]) {
     await withFetchGuard(async (outbound) => {
       const f = await m7213Setup();
       const response = await m7213WorkerFetch(
         m7213Request(`/api/blast/${path}`), f.env, {});
-      await m7213AssertDenied(response, { status: 401, code: "sign_in_required",
+      await m7213AssertDenied(response, { status: 404, code: "not_found",
         state: f.state, label: `anonymous ${path}`, outbound });
       assert.equal(f.records.length, 0);
     });
@@ -386,7 +386,7 @@ test("M7213 1 anonymous status/results/history/submit: 401, zero result reads, z
       method: "POST", body: { fasta: M7213_FASTA_C, database: ALLOWED_DATABASE,
         program: ALLOWED_PROGRAM, consent_token: f.consentA }
     }), f.env, {});
-    await m7213AssertDenied(response, { status: 401, code: "sign_in_required", label: "anonymous submit", outbound });
+    await m7213AssertDenied(response, { status: 403, code: "consent_owner_mismatch", label: "anonymous reuse of private consent", outbound });
     assert.equal(m7213CallsFor(f.state, BLAST_SQL.claimConsent).length, 0);
   });
 });
@@ -461,7 +461,7 @@ test("M7213 5 cross-owner submit with another principal's consent: 403, token un
   });
 });
 
-test("M7213 6 guessed/unknown RID: neutral 404 only for an authenticated caller", async () => {
+test("M7213 6 guessed/unknown RID: neutral 404 for anonymous and authenticated callers", async () => {
   await withFetchGuard(async (outbound) => {
     const f = await m7213Setup();
     const response = await m7213WorkerFetch(m7213Request(
