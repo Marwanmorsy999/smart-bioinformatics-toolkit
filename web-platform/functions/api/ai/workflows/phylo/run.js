@@ -759,7 +759,7 @@ export async function handlePhyloRun(request, env, { now = Date.now(), idFactory
     jobIds[stepId] = jobId;
     // D1 jobs.tool_id is NOT NULL; never let a null internal id reach it.
     const safeToolId = String(toolId ?? "galaxy:internal");
-    await insertRow(db, SQL.insertJob, [jobId, planId, stepId, status, safeToolId, JSON.stringify(extra.params ?? {}),
+    await insertRow(db, SQL.insertJob, [jobId, planId, stepId, status, safeToolId, JSON.stringify({ ...(extra.params ?? {}), provider_job_id: providerJobId ?? null }),
       JSON.stringify({ dataset_id: datasetId }), JSON.stringify({}), "galaxy", "phylo-worker", 1, 120,
       envExecutionMode(env), createdAt, startedAt ?? createdAt, finishedAt ?? null]);
     const record = { step_id: stepId, job_id: jobId, tool_id: safeToolId, provider_job_id: providerJobId,
