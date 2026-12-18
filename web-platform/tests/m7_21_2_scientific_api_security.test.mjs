@@ -494,6 +494,53 @@ test("3 cross-researcher protein reads are denied without the sentinel", async (
   }
 });
 
+test("3b ownerless legacy protein result is denied even to a verified human", async () => {
+  const f = await setup();
+  const legacyRunId = `job_${hex16("e")}`;
+  const legacyPlanId = `plan_${hex16("e")}`;
+  const missingDatasetId = `ds_${hex16("e")}`;
+  const missingRequestId = `req_${hex16("e")}`;
+
+  // Model the historical rows found in staging: a completed private result and
+  // its AI job/plan exist, but neither the direct dataset nor the plan request
+  // chain supplies an authoritative owner. A valid session must not claim it.
+  f.state.tables.plans.push({
+    public_id: legacyPlanId, request_id: missingRequestId, version: 1,
+    plan_json: JSON.stringify({ workflow_type: "protein", steps: [] }), created_at: iso()
+  });
+  f.state.tables.jobs.push({
+    public_id: legacyRunId, plan_id: legacyPlanId, step_id: "protein_run",
+    status: "succeeded", tool_id: "protein.run", params_json: "{}",
+    inputs_json: JSON.stringify({ dataset_id: missingDatasetId }), consent_json: "{}",
+    backend: "worker", agent_id: "worker", attempts: 1, timeout_s: 120,
+    execution_mode: "real", created_at: iso(), started_at: iso(), finished_at: iso()
+  });
+  f.state.tables.protein_runs.push({
+    public_id: legacyRunId, md5: "E".repeat(32), route: "iprscan6",
+    provider_job_id: "iprscan6-legacy-ownerless", state: "succeeded",
+    result_json: JSON.stringify({
+      run_id: legacyRunId, status: "succeeded", synthetic_marker: SENTINEL.protein
+    }),
+    created_at: iso(), completed_at: iso()
+  });
+
+  const response = await workerFetch(request(
+    `/api/ai/workflows/protein/result?run_id=${legacyRunId}`,
+    { headers: human(f.sessionA) }
+  ), f.env, {});
+
+  assert.equal(response.status, 403, await bodyText(response));
+  assertNoSentinel(await bodyText(response), "ownerless legacy protein result");
+  assert.equal(callsFor(f.state, SQL.getJob).length, 1, "the gate resolves the existing AI job");
+  assert.equal(callsFor(f.state, SQL.getDatasetOwnership).some((call) =>
+    call.values[0] === missingDatasetId), true, "the missing direct owner relation is checked");
+  assert.equal(callsFor(f.state, SQL.getAiRequest).some((call) =>
+    call.values[0] === missingRequestId), true, "the missing request owner relation is checked");
+  assert.equal(callsFor(f.state, SQL.getProteinRunByPublicId).length, 0,
+    "the private result row is never read when owner resolution fails");
+  assert.equal(f.records.length, 0, "denial performs no provider egress");
+});
+
 test("4 operator-token-only protein reads are denied on every route", async () => {
   for (const route of ["result", "status", "domains"]) {
     const f = await setup();
