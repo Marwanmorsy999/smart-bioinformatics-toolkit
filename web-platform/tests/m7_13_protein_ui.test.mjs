@@ -172,7 +172,7 @@ test("PAGE: genuine evidence renders viewer, table, report, exports and detail o
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(PROTEIN_PAGE);
   await page.fill("#protein-fasta-text", fasta);
-  assert.equal(await page.locator("#protein-annotate").isEnabled(), true, "valid protein input enables the single Run action");
+  assert.equal(await page.locator("#protein-annotate").isEnabled(), true, `valid protein input enables the single Run action: ${await page.locator("#protein-validation").innerText()}`);
   assert.equal(await page.locator('input[name="protein-route"][value="iprscan6"]').isDisabled(), true);
   await page.click("#protein-annotate");
   await page.waitForSelector("#protein-evidence:not([hidden])");
@@ -221,7 +221,7 @@ test("PAGE: InterProScan contact configuration is not presented as live provider
   await page.waitForFunction(() => !document.querySelector('input[name="protein-route"][value="iprscan6"]').disabled);
   const routeB = page.locator('input[name="protein-route"][value="iprscan6"]');
   assert.equal(await routeB.isDisabled(), false, "configured Route B remains selectable");
-  assert.match(await page.locator("#protein-route-note").innerText(), /configured · not live-verified/i);
+  assert.match(await page.locator("#protein-route-note").innerText(), /configured but not live-verified/i);
   assert.match(await page.locator("#protein-route-note").innerText(), /reachability has not been tested/i);
   await routeB.check();
   assert.equal(await page.locator("#protein-route-confirm-group").isHidden(), true,
