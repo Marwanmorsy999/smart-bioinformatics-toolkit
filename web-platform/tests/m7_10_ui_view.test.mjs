@@ -145,9 +145,10 @@ test("OFFLINE HARNESS: e2e stubs assistant chat with an honestly labelled fixtur
   assert.match(e2e, /generated: false/);
   assert.match(e2e, /available: false/);
   assert.match(e2e, /offline_fixture/);
-  // The single injected HTTP 429 is expected; every unrelated browser
-  // error must still fail the offline journey.
-  assert.match(e2e, /expectedThrottleErrors\.length, 1/);
-  assert.match(e2e, /assert\.deepEqual\(unexpectedErrors, \[\]/);
-  assert.match(e2e, /browserErrors\.filter/);
+  // The single injected HTTP 429 is counted at the mocked response seam.
+  // Fetch handles that response explicitly, so it must not create console errors.
+  assert.match(e2e, /let throttledResultResponses = 0/);
+  assert.match(e2e, /throttledResultResponses \+= 1/);
+  assert.match(e2e, /assert\.equal\(throttledResultResponses, 1/);
+  assert.match(e2e, /assert\.deepEqual\(browserErrors, \[\]/);
 });
