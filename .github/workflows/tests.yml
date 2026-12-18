@@ -43,7 +43,7 @@ jobs:
       - name: Run JavaScript tests
         working-directory: web-platform
         run: npm test
-      - name: Run Research Assistant to AI Workspace approval handoff browser journey (TEST DOUBLES only)
+      - name: Verify account-free public Research Assistant browser journey (TEST DOUBLES only)
         working-directory: web-platform
         run: node tests/m7_23_orchestration_approval_handoff.e2e.mjs
       - name: Run offline 16S researcher browser journey (explicit mock fixtures only)
