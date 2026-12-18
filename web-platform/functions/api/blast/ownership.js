@@ -7,7 +7,6 @@
 // only reaches them through these gates.
 
 import {
-  authErrorResponse,
   operatorOwner,
   requireHumanPrincipal,
   requirePrincipal
@@ -17,32 +16,11 @@ import {
 import { getDb, getRow } from "../ai/_lib.js";
 import { errorResponse, isValidRid, jsonResponse, SQL as BLAST_SQL } from "./_lib.js";
 
-const SIGN_IN_REQUIRED = Object.freeze({
-  error: "Authentication required.",
-  code: "sign_in_required"
-});
 const NOT_FOUND = Object.freeze({ error: "Not found.", code: "not_found" });
-const NO_ACCESS = Object.freeze({
-  error: "You do not have access to this BLAST request.",
-  code: "no_access"
-});
-
-function signInRequired(request) {
-  return jsonResponse({ ...SIGN_IN_REQUIRED }, 401, request);
-}
+const NO_ACCESS = Object.freeze({ error: "You do not have access to this BLAST request.", code: "no_access" });
 
 function unavailable(request, message = "Authentication is unavailable.", code = "auth_unconfigured") {
   return jsonResponse({ error: message, code }, 503, request);
-}
-
-/** Map a requirePrincipal/requireHumanPrincipal result to a response or a principal. */
-function mapIdentity(request, result) {
-  if (!result) return { response: signInRequired(request) };
-  if (result.error) {
-    const response = authErrorResponse(request, result);
-    return { response: response ?? unavailable(request) };
-  }
-  return { principal: result };
 }
 
 /** Any verified principal: human session or operator token. */
