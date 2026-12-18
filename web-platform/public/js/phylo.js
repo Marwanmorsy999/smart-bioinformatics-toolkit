@@ -349,6 +349,98 @@ function renderDownloads(body, view) {
 }
 
 
+async function waitForPhyloProviderJob(providerJobId, planId, label) {
+  const maxAttempts = 120;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const response = await fetch(
+      `/api/ai/workflows/phylo/tool?job_id=${encodeURIComponent(providerJobId)}&plan_id=${encodeURIComponent(planId)}`,
+      { headers: { Accept: "application/json" } }
+    );
+    if (!response.ok) throw new Error(`${label} status could not be checked (HTTP ${response.status}).`);
+    const result = await response.json();
+    let provider = {};
+    try { provider = JSON.parse(result.body ?? "{}"); } catch {}
+    const status = String(provider.state ?? provider.status ?? "").toLowerCase();
+    if (["ok", "success", "succeeded"].includes(status)) return { status: "succeeded" };
+    if (["failed", "error", "deleted", "cancelled", "canceled", "discarded"].includes(status)) {
+      return { status: "failed", detail: `${label} reported ${status}.` };
+    }
+    $("phylo-status").textContent = `${label} is still processing on Galaxy. Results will appear here automatically.`;
+    await new Promise((resolve) => setTimeout(resolve, 7000));
+  }
+  return { status: "running", detail: `${label} is still running on Galaxy. This input remains locked to prevent a duplicate submission.` };
+}
+
+async function resumePhyloFromExistingJobs(context, mafftJobId, iqtreeJobId = null) {
+  const payload = {
+    fasta_text: context.fasta,
+    filename: context.filename,
+    objective: context.objective,
+    sequence_type: "dna",
+    reviewed_input_sha256: context.hash,
+    approved: true,
+    consent_granted: true,
+    resume_provider_job_id: mafftJobId,
+    history_id: context.historyId,
+    ...(iqtreeJobId ? { resume_iqtree_provider_job_id: iqtreeJobId } : {})
+  };
+  const response = await fetch("/api/ai/workflows/phylo/run", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  let body = {};
+  try { body = await response.json(); } catch {}
+  return { response, body };
+}
+
+async function completePendingPhyloWorkflow(initialResponse, initialBody, context) {
+  let current = { response: initialResponse, body: initialBody };
+  for (let phase = 0; phase < 3; phase += 1) {
+    const provenance = current.body?.provenance ?? [];
+    const mafft = provenance.find((step) => step.step_id === "galaxy_mafft");
+    const iqtree = provenance.find((step) => step.step_id === "galaxy_iqtree");
+    const mafftJobId = mafft?.provider_job_id;
+    const iqtreeJobId = iqtree?.provider_job_id;
+    const planId = current.body?.plan_id;
+    const historyId = current.body?.history_id;
+
+    if (current.body?.workflow_completed === true) return current;
+    if (!mafftJobId || !historyId || !planId) return current;
+    const resumeContext = { ...context, historyId };
+
+    if (mafft.status === "running") {
+      const status = await waitForPhyloProviderJob(mafftJobId, planId, "MAFFT alignment");
+      if (status.status !== "succeeded") {
+        current.body.error = status.detail ?? "MAFFT did not complete.";
+        if (status.status === "failed" && mafft) mafft.status = "failed";
+        return current;
+      }
+    }
+
+    if (iqtreeJobId && iqtree.status === "running") {
+      const status = await waitForPhyloProviderJob(iqtreeJobId, planId, "IQ-TREE inference");
+      if (status.status !== "succeeded") {
+        current.body.error = status.detail ?? "IQ-TREE did not complete.";
+        if (status.status === "failed" && iqtree) iqtree.status = "failed";
+        return current;
+      }
+    }
+
+    if (!iqtreeJobId) {
+      current = await resumePhyloFromExistingJobs(resumeContext, mafftJobId);
+      continue;
+    }
+
+    // Both jobs are already complete. Reopen their real outputs read-only;
+    // this request must not submit MAFFT or IQ-TREE a second time.
+    current = await resumePhyloFromExistingJobs(resumeContext, mafftJobId, iqtreeJobId);
+    if (current.body?.workflow_completed === true) return current;
+    return current;
+  }
+  return current;
+}
+
 $("phylo-run").addEventListener("click", async () => {
   // One click is the user's explicit consent to send this exact FASTA to
   // Galaxy Europe for MAFFT and IQ-TREE. The Worker revalidates the sequence
@@ -401,6 +493,22 @@ $("phylo-run").addEventListener("click", async () => {
     button.disabled = !state.validation?.valid;
     button.textContent = "Run phylogenetics";
     return;
+  }
+
+  if (response.status === 202) {
+    try {
+      const completed = await completePendingPhyloWorkflow(response, body, {
+        fasta: fastaSnapshot, filename: filenameSnapshot, objective: objectiveSnapshot, hash: currentHash
+      });
+      response = completed.response;
+      body = completed.body;
+    } catch (error) {
+      $("phylo-status").textContent = `Galaxy accepted this analysis, but progress could not be retrieved: ${error?.message ?? error}. No duplicate job was submitted.`;
+      button.textContent = "Job still running";
+      button.disabled = true;
+      state.body = body;
+      return;
+    }
   }
 
   state.body = body;
