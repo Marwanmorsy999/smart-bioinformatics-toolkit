@@ -17,7 +17,7 @@ const browser = await chromium.launch({ headless: true, args: ["--allow-file-acc
 try {
   const page = await browser.newPage();
   await page.goto(PAGE);
-  assert.match(await page.locator("h1").innerText(), /Multi-step phylogenetics/);
+  assert.match(await page.locator("h1").innerText(), /Build a phylogenetic tree/);
 
   await page.setInputFiles("#phylo-file", { name: "phylo.fasta", mimeType: "text/plain", buffer: Buffer.from(FASTA) });
   await page.fill("#phylo-objective", "Infer relationships among these sequences");

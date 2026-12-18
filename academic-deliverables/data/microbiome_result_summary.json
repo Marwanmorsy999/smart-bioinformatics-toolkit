@@ -1,0 +1,47 @@
+{
+  "project": "Smart Bioinformatics AI",
+  "source_run": {
+    "run_id": "job_a8817e35d7534d98",
+    "snapshot": "web-platform/public/preview/m715-result-snapshot.json",
+    "status": "succeeded",
+    "execution_mode": "real"
+  },
+  "dataset": {
+    "name": "Moving Pictures tutorial subset",
+    "original_study": "Caporaso et al. (2011)",
+    "metadata_sha256": "245f8e389ddf3dd05a95d870d214de918a06d03c5ce17750860446e09f9a7cc6",
+    "reads_sha256": "7d9b2cea2aebfb46015796c073be6ba514018028cc1452d063aa0d716c059768"
+  },
+  "results": {
+    "samples": 34,
+    "features_asvs": 702,
+    "assignable_reads": 134820,
+    "alpha": {
+      "sample": "L1S105",
+      "observed_features": 60,
+      "shannon": 2.630248
+    },
+    "beta": {
+      "metric": "Bray-Curtis",
+      "sample_a": "L1S105",
+      "sample_b": "L1S140",
+      "distance": 0.684022
+    },
+    "pcoa_variance_percent": {
+      "PC1": 50.6088,
+      "PC2": 34.4931,
+      "PC3": 14.8981
+    },
+    "pcoa_L1S105_coordinates": {
+      "PC1": -0.507929,
+      "PC2": -0.136663
+    }
+  },
+  "limits": [
+    "Notebook does not rerun remote Galaxy/QIIME 2 workflow.",
+    "PCoA is descriptive; no significance test or group-separation claim.",
+    "Faith's PD unavailable without a valid rooted tree.",
+    "Per-sample QC artifact unavailable.",
+    "One demonstration run is not a general biological benchmark."
+  ]
+}

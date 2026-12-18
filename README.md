@@ -370,3 +370,10 @@ smart-bioinformatics-toolkit/
 - Add Python and JavaScript tests whenever validation or metric behavior changes; preserve
   compatibility between the two output schemas.
 - Record third-party dependencies and licences before copying or adapting source code.
+
+
+## Academic discussion deliverables
+
+The project discussion materials and reproducibility sources are organised in [`academic-deliverables/`](academic-deliverables/README.md). The folder contains a runnable Jupyter notebook, manuscript source, and a provenance-labelled microbiome result summary.
+
+Evidence-specific results: the FASTA fixture `shared/test-cases/dna_valid.fasta` produces 3 valid records, 59 nt total, and 50.0% mean per-record GC. The genuine stored microbiome run `job_a8817e35d7534d98` contains 34 samples, 702 ASVs/features, and 134,820 assignable reads; stored PCoA variance is PC1 50.6088%, PC2 34.4931%, and PC3 14.8981%. The notebook reruns FASTA analysis from project source and reads microbiome values from the stored snapshot summary; it does not rerun the remote Galaxy/QIIME 2 workflow. These are demonstration results, not multi-cohort validation. Research and education only; not a clinical diagnostic tool.
