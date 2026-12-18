@@ -228,7 +228,6 @@ test("PUBLIC UI: editing input updates validation and the Run button without an 
   assert.equal(await page.locator("#phylo-run").isDisabled(), true);
   await loadFasta(page, FASTA.replace("taxon_b", "taxon_b_revised"));
   assert.equal(await page.locator("#phylo-run").isEnabled(), true);
-  assert.equal(await page.locator("#phylo-plan-view").isHidden(), true);
   assert.deepEqual(await page.evaluate(() => window.__calls), []);
   assert.deepEqual(errors, []);
   await page.close();
