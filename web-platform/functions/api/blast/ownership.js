@@ -47,13 +47,9 @@ function mapIdentity(request, result) {
 
 /** Any verified principal: human session or operator token. */
 export async function authenticateBlast(request, env) {
-  let result;
-  try {
-    result = await requirePrincipal(request, env);
-  } catch {
-    return { response: unavailable(request) };
-  }
-  return mapIdentity(request, result);
+  let result = null;
+  try { result = await requirePrincipal(request, env); } catch { /* anonymous public use */ }
+  return result && !result.error ? { principal: result } : { principal: null };
 }
 
 /**
@@ -61,13 +57,10 @@ export async function authenticateBlast(request, env) {
  * never grant consent or transmit a human's sequence to NCBI.
  */
 export async function requireBlastHuman(request, env) {
-  let result;
-  try {
-    result = await requireHumanPrincipal(request, env);
-  } catch {
-    return { response: unavailable(request) };
-  }
-  return mapIdentity(request, result);
+  let result = null;
+  try { result = await requireHumanPrincipal(request, env); } catch { /* anonymous public use */ }
+  return result && !result.error && result.kind === "human" && result.owner
+    ? { principal: result } : { principal: null };
 }
 
 /**
@@ -76,32 +69,27 @@ export async function requireBlastHuman(request, env) {
  */
 export async function authorizeBlastRequest(request, env, rid) {
   const identity = await authenticateBlast(request, env);
-  if (identity.response) return { response: identity.response };
-  const principal = identity.principal;
-
+  const principal = identity.principal ?? null;
   if (!isValidRid(rid)) return { response: errorResponse("Invalid request ID.", 400, request) };
 
   const db = getDb(env);
-  if (!db) {
-    return { response: unavailable(request, "BLAST database binding is unavailable.", "db_unavailable") };
-  }
+  if (!db) return { response: unavailable(request, "BLAST database binding is unavailable.", "db_unavailable") };
 
   let owner;
   try {
-    // Deliberately metadata-only: never select result_tsv or input_hash here.
     const row = await getRow(db, BLAST_SQL.selectOwnershipByRid, [rid]);
-    owner = row?.owner ?? null;
+    if (!row) return { response: jsonResponse({ ...NOT_FOUND }, 404, request) };
+    owner = row.owner ?? null;
   } catch {
     return { response: unavailable(request, "BLAST database is unavailable.", "db_unavailable") };
   }
-  if (typeof owner !== "string" || !owner) {
-    return { response: jsonResponse({ ...NOT_FOUND }, 404, request) };
-  }
+
+  // NULL-owner jobs are public runs created without a login. Their returned
+  // NCBI RID is an unguessable result reference; no account is needed to poll.
+  if (owner === null) return { allowed: true, owner: null, public: true };
+  if (!principal) return { response: jsonResponse({ ...NOT_FOUND }, 404, request) };
 
   const deny = () => ({ response: jsonResponse({ ...NO_ACCESS }, 403, request) });
-
-  // Strict principal/owner kind separation: a human session never satisfies an
-  // operator-owned row and the shared operator token never satisfies a human one.
   if (owner.startsWith("usr_")) {
     if (principal.kind !== "human" || principal.owner !== owner) return deny();
     return { allowed: true, owner };
@@ -109,11 +97,7 @@ export async function authorizeBlastRequest(request, env, rid) {
   if (owner.startsWith("owner_")) {
     if (principal.kind !== "operator") return deny();
     let actual;
-    try {
-      actual = await operatorOwner(env.AI_AGENT_TOKEN);
-    } catch {
-      return { response: unavailable(request) };
-    }
+    try { actual = await operatorOwner(env.AI_AGENT_TOKEN); } catch { return { response: unavailable(request) }; }
     if (actual !== owner) return deny();
     return { allowed: true, owner };
   }
