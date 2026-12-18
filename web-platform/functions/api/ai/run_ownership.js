@@ -155,6 +155,12 @@ async function singleOwner(owners) {
 
 async function authorizeStoredOwner(request, env, owner, options = {}) {
   if (typeof owner !== "string" || !owner) return noAccess(request);
+  // Protein runs created without an account carry a reserved public owner
+  // through the jobs -> plan -> request -> dataset chain. The marker is never
+  // accepted for workspace projects or any non-protein private workflow.
+  if (owner === "public" && options.kind === "protein") {
+    return { allowed: true, owner: null, public: true, operator: false, demo: false };
+  }
 
   if (owner.startsWith("owner_")) {
     // Independently authenticated operator token. A human session is never
