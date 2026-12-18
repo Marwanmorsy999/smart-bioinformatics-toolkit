@@ -343,7 +343,7 @@ test("UI wording: no false 'no sequence is transmitted'; D1 + NCBI timing; statu
   assert.doesNotMatch(html + js, /no sequence is transmitted until you explicitly approve/i);
 
   // accurate two-axis wording (verbatim)
-  const accurate = "Browser validation is local. When you create a request, your FASTA is sent to Smart Bioinformatics AI and stored in D1 for that request. It is not sent to NCBI until you review and approve the plan and explicitly submit using the single-use consent.";
+  const accurate = "Browser validation is local. Clicking Run sends this exact FASTA to the platform for a one-time NCBI BLASTN search. The platform stores the request metadata and sequence for result retrieval; no account or project is required.";
   assert.ok(html.includes(accurate), "accurate two-axis sentence present verbatim");
 
   // concise main + technical <details>
@@ -370,7 +370,7 @@ test("UI wording: no false 'no sequence is transmitted'; D1 + NCBI timing; statu
   assert.match(html, /PROGRAM=blastn/);
   assert.match(html, /no consent token/i);
   assert.match(html, /no secrets/i);
-  assert.match(html, /nothing is sent to NCBI before approval/i);
+  assert.match(html, /no sequence is sent to NCBI until you click Run/i);
 
   // research-use warning + approval badge retained
   assert.match(html, /Research use only\./);
