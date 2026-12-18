@@ -1180,6 +1180,15 @@ export async function onChat(context) {
   if (payload.message.length > MAX_MESSAGE_CHARS) {
     return typedError(`message is too long (${MAX_MESSAGE_CHARS} character limit).`, 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
   }
+  if (payload.project_context !== undefined &&
+      (typeof payload.project_context !== "string" || !/^(proj|ds)_[0-9a-f]{16}$/.test(payload.project_context))) {
+    return typedError("project_context must be a public project or dataset id.", 400, request,
+      { "X-Assistant-Error": "assistant_invalid_request" });
+  }
+  if (anonymous && payload.project_context !== undefined) {
+    return typedError("Project context is not available in public chat. Use the dedicated public tools for analysis.", 403, request,
+      { "X-Assistant-Error": "assistant_project_context_unavailable" });
+  }
   // Classify while the original payload is still available to the Worker, then
   // redact all biological bytes before any model-bound message is assembled.
   const normalizedMessage = safeChatText(payload.message, MAX_MESSAGE_CHARS);
@@ -1204,14 +1213,7 @@ export async function onChat(context) {
       (typeof payload.conversation_id !== "string" || payload.conversation_id.length > 100)) {
     return typedError("conversation_id is invalid.", 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
   }
-  if (payload.project_context !== undefined &&
-      (typeof payload.project_context !== "string" || !/^(proj|ds)_[0-9a-f]{16}$/.test(payload.project_context))) {
-    return typedError("project_context must be a public project or dataset id.", 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
-  }
-  if (anonymous && payload.project_context !== undefined) {
-    return typedError("Project context is not available in public chat. Use the dedicated public tools for analysis.", 403, request,
-      { "X-Assistant-Error": "assistant_project_context_unavailable" });
-  }
+
   // History is always redacted by validateHistory(), but private data in an
   // earlier turn must not disable safe tools for this new user request.
   const history = validateHistory(payload);
