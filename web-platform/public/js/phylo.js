@@ -167,6 +167,10 @@ $("phylo-file").addEventListener("change", async (event) => {
 
 $("phylo-fasta-text").addEventListener("input", () => {
   const changed = syncFasta();
+  if (changed) {
+    const button = $("phylo-run");
+    if (button) button.textContent = "Run phylogenetics";
+  }
   $("phylo-status").textContent = changed
     ? "FASTA updated. Validation has been refreshed; click Run when ready."
     : "";
@@ -448,6 +452,12 @@ $("phylo-run").addEventListener("click", async () => {
   $("phylo-ai-optin").hidden = !completed;
   $("phylo-ai-status").textContent = "AI-generated phrasing is optional and is not scientific evidence.";
   $("phylo-ai-phrasing").hidden = true;
-  button.textContent = completed ? "Run again" : "Try again";
-  button.disabled = !state.validation?.valid;
+  const providerJobPending = (body.provenance ?? []).some((step) =>
+    ["galaxy_mafft", "galaxy_iqtree"].includes(step.step_id)
+    && step.status === "running" && Boolean(step.provider_job_id));
+  if (providerJobPending) {
+    $("phylo-status").textContent = "Galaxy accepted this analysis and is still processing it. This FASTA is locked to prevent a duplicate submission. Change the input to start a different run.";
+  }
+  button.textContent = completed ? "Run again" : providerJobPending ? "Job still running" : "Try again";
+  button.disabled = providerJobPending || !state.validation?.valid;
 });
