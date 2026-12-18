@@ -59,14 +59,15 @@ test("ra-composer-help updated and stale cleared after success", () => {
   assert.doesNotMatch(render, /Live model chat requires a verified signed-in session/);
 });
 
-test("renders ra-chat-state, banner, message, ra-model-input.disabled, ra-send-model", () => {
+test("provider status never disables the public composer", () => {
   const render = js.slice(js.indexOf("function renderProviderStatus"), js.indexOf("async function loadProviderStatus"));
   assert.match(render, /dom\.chatState\.textContent/);
   assert.match(render, /dom\.banner/);
   assert.match(render, /dom\.bannerTitle\.textContent/);
   assert.match(render, /dom\.bannerDetail\.textContent/);
-  assert.match(render, /dom\.modelInput\.disabled/);
-  assert.match(render, /recomputeSendModel\(\)/); // updates ra-send-model
+  assert.doesNotMatch(render, /dom\.modelInput\.disabled\s*=\s*true/);
+  assert.match(render, /Chat is ready/);
+  assert.match(render, /recomputeSendModel\(\)/);
 });
 
 test("loading vs available vs unauthorized vs unavailable are distinct", () => {
@@ -224,10 +225,9 @@ test("setBusy re-derives sendModel; never forces permanently disabled", () => {
   assert.doesNotMatch(fn, /dom\.sendModel\.disabled = true/);
 });
 
-test("recomputeSendModel: enabled only when server-available, not loading/busy, non-empty input", () => {
+test("recomputeSendModel: public composer depends on message and busy state, not provider status", () => {
   const fn = js.slice(js.indexOf("function recomputeSendModel"), js.indexOf("function renderProjectOptions"));
-  assert.match(fn, /state\.providerAvailable === true/);
-  assert.match(fn, /state\.providerLoading !== true/);
+  assert.doesNotMatch(fn, /providerAvailable|providerLoading/);
   assert.match(fn, /state\.busy !== true/);
   assert.match(fn, /value\.trim\(\)\.length > 0/);
   assert.match(fn, /dom\.sendModel\.disabled = !ready/);
@@ -299,10 +299,20 @@ test("no secrets printed; no provider added; no model routing changed", () => {
 
 // ----------------------------------------------------- pure classify used
 
+test("chat submission is independent of provider discovery and human sign-in", () => {
+  const send = js.slice(js.indexOf("async function sendToModel"), js.indexOf("// ------------------------------------------------- URL-referenced result panel"));
+  const composer = js.slice(js.indexOf('dom.composer.addEventListener("submit"'), js.indexOf('dom.modelInput.addEventListener("input"'));
+  assert.doesNotMatch(send, /!state\.providerAvailable/);
+  assert.doesNotMatch(composer, /!state\.providerAvailable/);
+  assert.match(js, /PROVIDER_STATUS_TTL_MS = 60 \* 1000/);
+  assert.match(js, /if \(providerStatusPromise\) return providerStatusPromise/);
+  assert.match(send, /ra-typing-indicator|typingNode/);
+});
+
 test("applyProviderStatus classifies via pure classifyProviderStatus", () => {
   assert.match(js, /classifyProviderStatus\(data\)/);
   // Sanity on the pure mapping used by the controller.
   assert.equal(classifyProviderStatus({ available: true, auth_ok: true }).status, PROVIDER_STATUS.AVAILABLE);
-  assert.equal(classifyProviderStatus({ available: false, reason: "human_session_required" }).status, PROVIDER_STATUS.UNAUTHORIZED);
+  assert.equal(classifyProviderStatus({ available: false, reason: "human_session_required" }).status, PROVIDER_STATUS.UNAVAILABLE);
   assert.equal(classifyProviderStatus({ available: false, reason: "feature_flag_disabled" }).status, PROVIDER_STATUS.UNAVAILABLE);
 });

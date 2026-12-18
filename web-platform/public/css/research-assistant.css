@@ -2,6 +2,8 @@
    Loaded after tokens.css, main.css and components.css. All colour, spacing,
    radius and type values come from the shared design tokens. */
 
+.ra-page [hidden] { display: none !important; }
+
 .ra-main {
   max-width: 1440px;
   margin: 0 auto;
@@ -295,6 +297,30 @@ a:focus-visible {
   text-transform: uppercase;
 }
 .ra-message-body { color: var(--ink); font-size: var(--fs-300); line-height: var(--lh-body); overflow-wrap: anywhere; }
+
+.ra-typing-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+  color: var(--muted);
+  font-size: var(--fs-300);
+}
+.ra-typing-indicator::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: ra-typing-pulse 1s ease-in-out infinite;
+}
+@keyframes ra-typing-pulse {
+  0%, 100% { opacity: .35; transform: scale(.8); }
+  50% { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ra-typing-indicator::after { animation: none; opacity: .8; }
+}
 .ra-timeline-note { margin: var(--space-4) 0; color: var(--muted); font-size: var(--fs-300); }
 
 .ra-tool-card {

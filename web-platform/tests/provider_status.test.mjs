@@ -1,8 +1,8 @@
 // Provider-status pure-module tests.
 //
 // No DOM, no network, no provider. classifyProviderStatus/providerHelpText are
-// pure; the authenticated GET /api/assistant/status payload is the only source
-// of truth. Availability and authorization are never inferred or hardcoded.
+// pure; the public GET /api/assistant/status payload describes model-provider
+// availability, not whether the visitor has a human account.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -80,47 +80,20 @@ test("available===true is strict; truthy non-true is not available", () => {
 
 // ----------------------------------------------- available but unauthorized
 
-test("available-but-unauthorized human_session_required -> UNAUTHORIZED", () => {
-  const notice = "AI chat requires a verified human session; no provider was contacted.";
-  const view = classifyProviderStatus({
-    available: false,
-    reason: "human_session_required",
-    auth_ok: null,
-    reachable: false,
-    enabled: true,
-    configured: true,
-    type: "assistant_provider_unavailable",
-    notice
-  });
-  assert.equal(view.status, PROVIDER_STATUS.UNAUTHORIZED);
-  assert.equal(view.available, false);
-  assert.equal(view.authorized, false);
-  assert.equal(view.enabled, true);
-  assert.equal(view.configured, true);
-  assert.equal(view.reason, "human_session_required");
-  assert.equal(
-    view.message,
-    `Live model chat requires a verified signed-in session. ${notice}`
-  );
-  assert.equal(
-    providerHelpText(view),
-    `Live model chat requires a verified signed-in session. ${notice}`
-  );
-});
-
-test("auth_unconfigured -> UNAUTHORIZED", () => {
-  const view = classifyProviderStatus({ available: false, reason: "auth_unconfigured", auth_ok: null });
-  assert.equal(view.status, PROVIDER_STATUS.UNAUTHORIZED);
-  assert.equal(view.available, false);
-  assert.equal(view.authorized, false);
-  assert.match(view.message, /Live model chat requires a verified signed-in session\./);
-});
-
-test("auth_ok===false -> UNAUTHORIZED (provider rejected credentials / not authorized)", () => {
-  const view = classifyProviderStatus({ available: false, auth_ok: false, reason: "auth_failed" });
-  assert.equal(view.status, PROVIDER_STATUS.UNAUTHORIZED);
-  assert.equal(view.authorized, false);
-  assert.equal(view.available, false);
+test("provider-side auth failures never masquerade as visitor sign-in requirements", () => {
+  const cases = [
+    { available: false, reason: "human_session_required", auth_ok: null, enabled: true, configured: true },
+    { available: false, reason: "auth_unconfigured", auth_ok: null, enabled: true, configured: true },
+    { available: false, reason: "auth_failed", auth_ok: false, enabled: true, configured: true }
+  ];
+  for (const payload of cases) {
+    const view = classifyProviderStatus(payload);
+    assert.equal(view.status, PROVIDER_STATUS.UNAVAILABLE, payload.reason);
+    assert.equal(view.available, false);
+    assert.equal(view.authorized, false);
+    assert.match(view.message, /Model provider is unavailable/);
+    assert.doesNotMatch(view.message, /sign[ -]?in|signed-in/i);
+  }
 });
 
 test("UNAUTHORIZED without server notice has no appended notice", () => {
@@ -143,8 +116,7 @@ for (const reason of [
   "auth_failed"
 ]) {
   test(`unavailable (${reason}) -> UNAVAILABLE`, () => {
-    // auth_failed has auth_ok===false which maps to UNAUTHORIZED; others here
-    // are pure provider-unavailable with no auth failure signal.
+    // Upstream authentication failure is still provider unavailability.
     const authOk = reason === "auth_failed" ? false : null;
     const view = classifyProviderStatus({
       available: false,
@@ -154,14 +126,10 @@ for (const reason of [
       enabled: reason !== "feature_flag_disabled",
       configured: reason !== "missing_configuration"
     });
-    if (reason === "auth_failed") {
-      assert.equal(view.status, PROVIDER_STATUS.UNAUTHORIZED);
-    } else {
-      assert.equal(view.status, PROVIDER_STATUS.UNAVAILABLE, reason);
-      assert.equal(view.available, false);
-      assert.equal(view.message, `Model provider is unavailable. ${reason}`);
-      assert.equal(providerHelpText(view), `Model provider is unavailable. ${reason}`);
-    }
+    assert.equal(view.status, PROVIDER_STATUS.UNAVAILABLE, reason);
+    assert.equal(view.available, false);
+    assert.equal(view.message, `Model provider is unavailable. ${reason}`);
+    assert.equal(providerHelpText(view), `Model provider is unavailable. ${reason}`);
   });
 }
 

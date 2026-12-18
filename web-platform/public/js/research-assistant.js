@@ -902,13 +902,11 @@ function setBusy(busy) {
   recomputeSendModel();
 }
 
-// Send is enabled only when the server reports an available provider, nothing
-// is loading/busy, and there is non-empty input. No client-side inference.
+// Public chat is account-free. The provider-status probe is informational and
+// must never disable the composer; the chat endpoint reports real failures.
 function recomputeSendModel() {
   if (!dom.sendModel) return;
-  const ready = state.providerAvailable === true
-    && state.providerLoading !== true
-    && state.busy !== true
+  const ready = state.busy !== true
     && Boolean(dom.modelInput)
     && !dom.modelInput.disabled
     && dom.modelInput.value.trim().length > 0;
@@ -1016,20 +1014,18 @@ async function selectProject(projectId) {
   await loadContext(state.projectId);
 }
 
-// Sequence + in-flight tracking so out-of-order responses can't resurrect a
-// stale "available"/authorized view, and `providerLoading` ends only when the
-// latest check has finished.
+// Provider status is a background hint, never an authorization gate for public chat.
 let providerStatusSeq = 0;
 let providerStatusInFlight = 0;
+let providerStatusPromise = null;
+let providerStatusCheckedAt = 0;
+const PROVIDER_STATUS_TTL_MS = 60 * 1000;
 
-// Apply a raw GET /api/assistant/status payload. Classification is pure and
-// server-sourced; nothing is inferred from user authorization or prior state.
-// `null`/malformed data => UNAVAILABLE (never UNAUTHORIZED). Fail closed.
 function applyProviderStatus(data) {
   const view = classifyProviderStatus(data);
   state.providerStatusView = view;
   state.providerStatus = view.status;
-  state.providerAvailable = view.available === true; // keep providerAvailable working
+  state.providerAvailable = view.available === true;
   state.providerNotice = view.notice ?? "";
   state.providerReason = view.reason ?? "";
   state.providerLoading = false;
@@ -1037,8 +1033,6 @@ function applyProviderStatus(data) {
   recomputeSendModel();
 }
 
-// Render the current provider view. Clears stale warnings: text is rebuilt
-// from the latest server-confirmed state every time.
 function renderProviderStatus() {
   const providerLoading = state.providerLoading === true;
   const status = providerLoading
@@ -1052,75 +1046,71 @@ function renderProviderStatus() {
     reason: state.providerReason ?? base.reason ?? "",
     notice: state.providerNotice ?? base.notice ?? ""
   };
-  const help = providerHelpText(view);
   const available = !providerLoading && status === PROVIDER_STATUS.AVAILABLE && state.providerAvailable === true;
+  const help = providerLoading
+    ? "Chat is ready. Provider availability is checked in the background."
+    : providerHelpText(view);
 
-  if (dom.composerHelp) dom.composerHelp.textContent = help; // ra-composer-help
-
+  if (dom.composerHelp) dom.composerHelp.textContent = help;
   if (dom.chatState) {
-    if (providerLoading) {
-      dom.chatState.textContent = "Checking…";
-    } else if (available) {
-      dom.chatState.textContent = "Available";
-    } else if (status === PROVIDER_STATUS.UNAUTHORIZED) {
-      dom.chatState.textContent = "Sign in required";
-    } else {
-      dom.chatState.textContent = "Unavailable";
-    }
+    if (providerLoading) dom.chatState.textContent = "Ready · checking provider";
+    else if (available) dom.chatState.textContent = "Available";
+    else dom.chatState.textContent = "Status unconfirmed";
   }
-
   if (dom.banner) dom.banner.classList.toggle("available", available);
   if (dom.bannerTitle) {
-    if (providerLoading) {
-      dom.bannerTitle.textContent = "Checking provider…";
-    } else if (available) {
-      dom.bannerTitle.textContent = "Model available";
-    } else {
-      dom.bannerTitle.textContent = "Model unavailable";
-    }
+    if (providerLoading) dom.bannerTitle.textContent = "Chat ready · checking provider in background";
+    else if (available) dom.bannerTitle.textContent = "Model available";
+    else dom.bannerTitle.textContent = "Provider status unconfirmed";
   }
-  if (dom.bannerDetail) dom.bannerDetail.textContent = help; // message
-  if (dom.badge) dom.badge.textContent = available ? "Model available" : "Model unavailable";
+  if (dom.bannerDetail) dom.bannerDetail.textContent = help;
+  if (dom.badge) dom.badge.textContent = available ? "Model available" : providerLoading ? "Checking provider" : "Chat available";
 
-  if (dom.modelInput) {
-    if (available) {
-      dom.modelInput.disabled = false;
-      dom.modelInput.placeholder = "Ask a research question…";
-    } else {
-      dom.modelInput.disabled = true;
-      dom.modelInput.placeholder = "Model chat unavailable";
-    }
+  // Provider status never disables the account-free chat textarea.
+  if (dom.modelInput && !dom.modelInput.disabled) {
+    dom.modelInput.placeholder = "Ask a bioinformatics question…";
   }
-
-  // ra-send-model re-derived from current server-confirmed state.
   recomputeSendModel();
 }
 
-async function loadProviderStatus() {
+async function loadProviderStatus({ force = false } = {}) {
+  if (providerStatusPromise) return providerStatusPromise;
+  const fresh = state.providerStatusView !== null
+    && Date.now() - providerStatusCheckedAt < PROVIDER_STATUS_TTL_MS;
+  if (!force && fresh) return state.providerStatusView;
+
   const seq = ++providerStatusSeq;
   providerStatusInFlight += 1;
-  state.providerLoading = true;
-  state.providerStatus = PROVIDER_STATUS.LOADING; // distinct loading state
-  try {
-    renderProviderStatus();
-    recomputeSendModel();
-  } catch { /* rendering never breaks status checks */ }
-  try {
-    const data = await api("/api/assistant/status"); // authenticated provider-status API
-    if (seq === providerStatusSeq) applyProviderStatus(data); // apply
-  } catch {
-    // A check failure is UNAVAILABLE (not an authorization signal); stale warnings clear.
-    if (seq === providerStatusSeq) {
-      try { applyProviderStatus(null); } catch { state.providerAvailable = false; state.providerStatus = PROVIDER_STATUS.UNAVAILABLE; }
+  state.providerLoading = state.providerStatusView === null;
+  if (state.providerLoading) state.providerStatus = PROVIDER_STATUS.LOADING;
+  try { renderProviderStatus(); recomputeSendModel(); } catch { /* render best-effort */ }
+
+  const pending = (async () => {
+    try {
+      const data = await api("/api/assistant/status");
+      if (seq === providerStatusSeq) applyProviderStatus(data);
+      return state.providerStatusView;
+    } catch {
+      if (seq === providerStatusSeq) {
+        try { applyProviderStatus(null); } catch {
+          state.providerAvailable = false;
+          state.providerStatus = PROVIDER_STATUS.UNAVAILABLE;
+          state.providerLoading = false;
+        }
+      }
+      return state.providerStatusView;
+    } finally {
+      providerStatusInFlight = Math.max(0, providerStatusInFlight - 1);
+      providerStatusCheckedAt = Date.now();
+      if (seq === providerStatusSeq) {
+        state.providerLoading = providerStatusInFlight > 0 && state.providerStatusView === null;
+        try { renderProviderStatus(); recomputeSendModel(); } catch { /* ignore render */ }
+      }
     }
-  } finally {
-    providerStatusInFlight -= 1;
-    if (providerStatusInFlight < 0) providerStatusInFlight = 0;
-    if (seq === providerStatusSeq) {
-      state.providerLoading = providerStatusInFlight > 0; // end loading
-      try { renderProviderStatus(); recomputeSendModel(); } catch { /* ignore render */ }
-    }
-  }
+  })();
+  providerStatusPromise = pending;
+  try { return await pending; }
+  finally { if (providerStatusPromise === pending) providerStatusPromise = null; }
 }
 
 // --------------------------------------------------------- M7.21 orchestration
@@ -1443,7 +1433,7 @@ function chatProjectContextForRequest() {
 // The Worker returns explicit tool events; they are displayed and retained
 // with the answer so users can distinguish an actual computation from prose.
 async function sendToModel(message) {
-  if (!state.providerAvailable || !message) return;
+  if (!message || state.busy) return;
   const history = chatHistoryForRequest();
   const projectContext = chatProjectContextForRequest();
   appendEntry("user", { text: message });
@@ -1451,9 +1441,13 @@ async function sendToModel(message) {
 
   const li = el("li", "ra-message chat");
   li.append(el("p", "ra-message-label", "Model response · real provider"));
+  const typingNode = el("p", "ra-typing-indicator", "Thinking");
+  typingNode.setAttribute("role", "status");
+  typingNode.setAttribute("aria-live", "polite");
   const textNode = el("p", "ra-message-body", "");
   const activityRoot = el("div", "ra-tool-activity-live");
-  li.append(textNode, activityRoot);
+  li.setAttribute("aria-busy", "true");
+  li.append(typingNode, textNode, activityRoot);
   dom.messages.append(li);
   dom.timelineNote.hidden = true;
 
@@ -1508,6 +1502,7 @@ async function sendToModel(message) {
         toolActivity.push(parsed.tool);
         renderLiveActivity();
       } else if (parsed.type === "text" && parsed.text) {
+        if (!received) typingNode.remove();
         received = true;
         textNode.textContent += parsed.text;
       }
@@ -1557,6 +1552,8 @@ async function sendToModel(message) {
       tool_activity: toolActivity
     });
   } finally {
+    typingNode.remove();
+    li.setAttribute("aria-busy", "false");
     setBusy(false);
     await loadProviderStatus();
     recomputeSendModel();
@@ -1647,7 +1644,6 @@ function wireControls() {
   }
   dom.composer.addEventListener("submit", (event) => {
     event.preventDefault();
-    if (!state.providerAvailable) return;
     const message = dom.modelInput.value.trim();
     if (!message) return;
     dom.modelInput.value = "";
@@ -1662,8 +1658,8 @@ function wireControls() {
       dom.sequenceFile.value = "";
       return;
     }
-    if (!state.providerAvailable || state.providerLoading || state.busy) {
-      showError("The AI model is not available right now. Your file has not been submitted.");
+    if (state.busy) {
+      showError("Please wait for the current chat request to finish before attaching another file.");
       dom.sequenceFile.value = "";
       return;
     }

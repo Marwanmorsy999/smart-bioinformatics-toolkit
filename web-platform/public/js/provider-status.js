@@ -21,8 +21,8 @@ export const PROVIDER_HELP = Object.freeze({
   UNAVAILABLE: "Model provider is unavailable."
 });
 
-// Server reasons that mean the caller (not the provider) is not authorized.
-const UNAUTHORIZED_REASONS = new Set(["human_session_required", "auth_unconfigured"]);
+// Public chat does not require a researcher session. Provider authentication
+// failures are provider availability failures, never a visitor sign-in prompt.
 
 function text(value) {
   return typeof value === "string" ? value.trim() : "";
@@ -33,6 +33,7 @@ function text(value) {
  *
  * @param {object|null} data Server payload. Fields read:
  *   available, reason, auth_ok, reachable, enabled, configured, type, notice.
+ *   auth_ok describes the upstream model provider, never the visitor session.
  * @returns {{ status: string, available: boolean, authorized: boolean,
  *   enabled: boolean, configured: boolean, reason: string, message: string,
  *   notice: string }}
@@ -54,14 +55,10 @@ export function classifyProviderStatus(data) {
   const configured = obj.configured === true;
   const notice = text(obj.notice);
 
-  let status;
-  if (available) {
-    status = PROVIDER_STATUS.AVAILABLE;
-  } else if (UNAUTHORIZED_REASONS.has(reason) || authOk === false) {
-    status = PROVIDER_STATUS.UNAUTHORIZED;
-  } else {
-    status = PROVIDER_STATUS.UNAVAILABLE;
-  }
+  // This endpoint describes the model provider. Its auth_ok field refers to
+  // provider-side credentials and must never be interpreted as human login.
+  // The current public assistant is usable without an account.
+  const status = available ? PROVIDER_STATUS.AVAILABLE : PROVIDER_STATUS.UNAVAILABLE;
 
   const view = {
     status,
