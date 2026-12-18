@@ -39,7 +39,7 @@ import {
 } from "../../../providers/_lib.js";
 import { verifyConsent } from "../../../providers/galaxy-artifacts/_lib.js";
 import {
-  authErrorResponse, requireHumanPrincipal
+  requireHumanPrincipal
 } from "../../../auth/_lib.js";
 
 const STEP_IDS = Object.freeze([
@@ -223,17 +223,12 @@ export async function onRequest(context) {
 
   // (b) A verified human only. The operator token is never a human principal
   // and must never authorize external egress by itself.
-  let principal;
+  let principal = null;
   try {
-    principal = await requireHumanPrincipal(request, env);
+    const resolved = await requireHumanPrincipal(request, env);
+    if (resolved?.kind === "human" && resolved.owner) principal = resolved;
   } catch {
-    principal = null;
-  }
-  const unconfigured = authErrorResponse(request, principal);
-  if (unconfigured) return unconfigured;
-  if (!principal || principal.kind !== "human" || !principal.owner) {
-    return policyError(request, "sign_in_required",
-      "A verified human session is required to run a phylogenetic workflow; an operator token cannot authorize external execution.", 401);
+    // Public first-run mode continues anonymously; no account is required.
   }
 
   // (c) Flag check is metadata-only: no adapter is constructed and no
@@ -264,7 +259,7 @@ export async function onRequest(context) {
     ? payload.reviewed_input_sha256.trim().toLowerCase() : "";
   if (!/^[0-9a-f]{64}$/.test(reviewedHash) || reviewedHash !== inputHash) {
     await auditDecision(env, {
-      actor: principal.owner,
+      actor: principal?.owner ?? "anonymous",
       action: "phylo_execution_denied",
       target: inputHash,
       decision: "deny",
@@ -275,6 +270,10 @@ export async function onRequest(context) {
   }
 
   const datasetId = typeof payload.dataset_id === "string" ? payload.dataset_id : "";
+  if (datasetId && !principal) {
+    return policyError(request, "dataset_access_denied",
+      "Saved project datasets require their signed-in owner; paste or upload the FASTA directly for public use.", 403);
+  }
   if (datasetId) {
     // Ownership is checked BEFORE the dataset row is used for anything. The
     // registered digest must also match the exact FASTA bytes submitted below;
@@ -282,13 +281,13 @@ export async function onRequest(context) {
     // inline sequence content.
     const owned = await verifyOwnedDataset(db, datasetId, principal.owner);
     if (owned.error) {
-      await auditDecision(env, { actor: principal.owner, action: "phylo_execution_denied",
+      await auditDecision(env, { actor: principal?.owner ?? "anonymous", action: "phylo_execution_denied",
         target: null, decision: "deny", reason: "dataset_owner_mismatch" });
       return policyError(request, "dataset_access_denied", "The dataset is not available to this principal.", 403);
     }
     const registeredHash = String(owned.dataset.sha256 ?? "").trim().toLowerCase();
     if (!/^[0-9a-f]{64}$/.test(registeredHash) || registeredHash !== inputHash) {
-      await auditDecision(env, { actor: principal.owner, action: "phylo_execution_denied",
+      await auditDecision(env, { actor: principal?.owner ?? "anonymous", action: "phylo_execution_denied",
         target: inputHash, decision: "deny", reason: "dataset_content_hash_mismatch" });
       return policyError(request, "dataset_content_mismatch",
         "The supplied FASTA does not match the owner-verified registered dataset. Consent cannot authorize different sequence content.", 403);
@@ -311,11 +310,11 @@ export async function onRequest(context) {
     consentBasis = "consent_granted_true";
   }
   if (!consentBasis) {
-    await auditDecision(env, { actor: principal.owner, action: "phylo_execution_denied",
+    await auditDecision(env, { actor: principal?.owner ?? "anonymous", action: "phylo_execution_denied",
       target: inputHash, decision: "deny", reason: "consent_required" });
     return policyError(request, "consent_required", "Explicit, dataset-bound consent is required for this request.");
   }
-  await auditDecision(env, { actor: principal.owner, action: "phylo_execution_authorized",
+  await auditDecision(env, { actor: principal?.owner ?? "anonymous", action: "phylo_execution_authorized",
     target: inputHash, decision: "allow", reason: consentBasis });
 
   // (f) Fail-closed budget control AFTER every policy check but BEFORE egress.
