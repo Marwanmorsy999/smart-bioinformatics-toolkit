@@ -23,6 +23,13 @@ export const ASSISTANT_TOOL_IDS = Object.freeze([
   "sequence-stats.profile"
 ]);
 
+// Public chat can also parse a protein FASTA locally. Accession lookups and
+// stored-result readers remain outside the anonymous tool set.
+export const PUBLIC_ASSISTANT_TOOL_IDS = Object.freeze([
+  ...ASSISTANT_TOOL_IDS,
+  "protein.validate"
+]);
+
 export const ASSISTANT_TOOL_SOURCE =
   "registry:sequence-stats (implementation: public/js/fasta.js, public/js/statistics.js)";
 
@@ -54,9 +61,15 @@ export function getPublicAssistantToolDefinitions() {
   // The public chat surface is limited to transient, deterministic sequence
   // validation/statistics. It excludes protein stored-result readers,
   // microbiome run/result tools and every external workflow operation.
-  return getAssistantToolDefinitions().filter((definition) =>
-    ASSISTANT_TOOL_IDS.includes(definition?.function?.name)
-  );
+  return getAssistantToolDefinitions()
+    .filter((definition) => PUBLIC_ASSISTANT_TOOL_IDS.includes(definition?.function?.name))
+    .map((definition) => {
+      if (definition?.function?.name === "protein.validate") {
+        const mode = definition.function.parameters?.properties?.mode;
+        if (mode && typeof mode === "object") mode.enum = ["fasta"];
+      }
+      return definition;
+    });
 }
 
 export function getAssistantToolDefinitions() {
@@ -163,6 +176,15 @@ export async function executeTool(name, args, deps = {}) {
   // They share this allowlist and the same function-call protocol; no second
   // chat provider or parallel assistant is introduced.
   if (PROTEIN_ASSISTANT_TOOL_IDS.includes(name)) {
+    // Public chat only accepts local FASTA parsing. An accession lookup would
+    // call UniProt/InterPro and is intentionally left to the Protein page.
+    if (name === "protein.validate" && args?.mode !== "fasta") {
+      return {
+        ok: false,
+        tool_id: name,
+        error: { code: "tool_not_executable_from_chat", message: "Public chat can validate a pasted protein FASTA. Use the Protein page for accession lookups or annotation." }
+      };
+    }
     return executeProteinTool(name, args, deps);
   }
   if (MICROBIOME_ASSISTANT_TOOL_IDS.includes(name)) {
