@@ -227,6 +227,19 @@ export async function authorizeRunAccess(request, env, runId, options = {}) {
   } catch {
     return deny(request, 503, { error: "AI database binding is unavailable.", code: "db_unavailable" });
   }
+  // Microbiome rows tagged with the reserved public owner are readable
+  // without login only when they have no workspace project and are not demos.
+  // Other owner values still pass through the normal human/operator gates.
+  if (runId && options.kind !== "protein") {
+    try {
+      const microbiomeOwner = await getRow(db, SQL.getMicrobiomeOwnership, [runId]);
+      if (microbiomeOwner?.owner === "public" && !microbiomeOwner.project_id && microbiomeOwner.is_demo !== 1) {
+        return { allowed: true, owner: null, public: true, demo: false, operator: false };
+      }
+    } catch {
+      return dbUnavailable(request);
+    }
+  }
   const owners = await collectOwners(db, { job, runId, kind: options.kind });
   const owner = await singleOwner(owners);
   if (!owner) {
