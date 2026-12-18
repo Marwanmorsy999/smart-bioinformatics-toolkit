@@ -829,20 +829,19 @@ export function proteinHandlers() {
     // it reads no stored private result and submits no job, so it stays open.
     proteinPlan: (context) => handlePlan(context.request, context.env, {}),
     proteinAnnotate: async (context) => {
-      // External protein annotation always requires a verified human. The
-      // operator token is never promoted to a human principal.
-      let principal;
+      // Public first-run mode needs no account. A verified human keeps a
+      // private owner scope; everyone else receives the separate public scope.
+      let principal = null;
       try {
-        principal = await requireHumanPrincipal(context.request, context.env);
+        const candidate = await requireHumanPrincipal(context.request, context.env);
+        if (candidate?.kind === "human" && candidate.owner) principal = candidate;
       } catch {
-        principal = null;
+        // Anonymous annotation is supported.
       }
-      const unconfigured = authErrorResponse(context.request, principal);
-      if (unconfigured) return unconfigured;
-      if (!principal || principal.kind !== "human" || !principal.owner) {
-        return errorResponse("A verified human session is required for protein annotation.", 401, context.request);
-      }
-      return handleAnnotate(context.request, context.env, { owner: principal.owner, principalKind: "human" });
+      return handleAnnotate(context.request, context.env, {
+        owner: principal?.owner ?? "public",
+        principalKind: principal ? "human" : "public"
+      });
     },
     proteinStatus: (context) => gateProteinRead(context, (ctx) => handleStatus(ctx.request, ctx.env, {})),
     proteinResult: (context) => gateProteinRead(context, (ctx) => handleResult(ctx.request, ctx.env)),
