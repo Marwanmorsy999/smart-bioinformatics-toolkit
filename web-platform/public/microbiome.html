@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#F5F7F6">
-  <meta name="description" content="First real multi-sample 16S microbiome workflow: live-discovered QIIME 2 / DADA2 tools, plan review and approval, honest per-sample counts, taxonomy, alpha diversity, Bray–Curtis and PCoA from retrieved tool artifacts.">
+  <meta name="description" content="Free public microbiome analysis. Run the included Moving Pictures FASTQ dataset in one click, or upload your own reads, barcodes and metadata.">
   <title>Microbiome 16S workflow — Smart Bioinformatics AI</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="css/tokens.css">
@@ -25,7 +25,6 @@
     </button>
     <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
       <a href="index.html#tools">Tools</a>
-      <a href="workspace.html">Research workspace</a>
       <a href="phylo.html">Phylogenetics</a>
       <a href="protein.html">Protein annotation</a>
       <a href="16s.html">16S</a>
@@ -46,7 +45,7 @@
       </div>
       <div class="research-strip" role="note">
         <span class="privacy-icon" aria-hidden="true">i</span>
-        <p><strong>Research use only.</strong> Reads are uploaded to Galaxy only after you review and approve the plan. No significance claim is made; results need independent interpretation.</p>
+        <p><strong>Research use only.</strong> Clicking Run sends the selected FASTQ, barcode and metadata inputs to Galaxy Europe. Results are retrieved automatically; no sign-in, project or workspace is required.</p>
       </div>
       <p class="ws-status-line" id="microbiome-status" role="status" aria-live="polite"></p>
     </header>
@@ -78,18 +77,18 @@
     <div class="app-shell">
       <aside class="app-rail" aria-label="Input and plan">
         <section id="mb-input" class="panel" aria-labelledby="mb-input-title">
-          <div class="panel-head"><h2 id="mb-input-title">1. Provide reads and metadata</h2></div>
+          <div class="panel-head"><h2 id="mb-input-title">Choose data and run</h2></div>
           <p class="panel-note">Upload the multiplexed sequences FASTQ, its barcode FASTQ, and the QIIME 2 sample metadata TSV. Gzipped files are decompressed in this browser; the documented public dataset can be fetched by the Worker instead.</p>
           <p id="mb-local-bundle-status" class="panel-note" role="status" aria-live="polite" hidden></p>
           <div class="field-group">
-            <label for="mb-public">Public dataset (one click)</label>
+            <label for="mb-public">Dataset</label>
             <select id="mb-public">
+              <option value="moving-pictures-2026.10" selected>Moving Pictures (included example dataset)</option>
               <option value="">Upload my own files</option>
-              <option value="moving-pictures-2026.10">Moving Pictures (official 2026.10 tutorial data)</option>
             </select>
             <p class="field-hint" id="mb-public-note">The Worker verifies the recorded SHA-256 checksums before using the public files. No job is submitted by selecting this option.</p>
           </div>
-          <div id="mb-upload-fields">
+          <div id="mb-upload-fields" hidden>
             <div class="field-group">
               <label for="mb-reads">Sequences FASTQ (.fastq, .fq, .gz)</label>
               <input id="mb-reads" type="file" accept=".fastq,.fq,.gz,.txt">
@@ -107,8 +106,8 @@
             <label for="mb-objective">Objective (optional)</label>
             <input id="mb-objective" type="text" maxlength="1000" placeholder="e.g. Compare body-site communities in the Moving Pictures cohort">
           </div>
-          <button type="button" id="mb-plan-button" class="primary-action">Review workflow plan</button>
-          <p class="panel-note" id="mb-plan-note">Reviewing a plan is read-only and submits no job.</p>
+          <p class="panel-note" id="mb-plan-note">Clicking Run sends the selected data to Galaxy Europe for microbiome analysis.</p>
+          <button type="button" id="mb-plan-button" class="primary-action">Run microbiome analysis</button>
         </section>
 
         <section id="mb-plan" class="panel" aria-labelledby="mb-plan-title" hidden>
@@ -122,7 +121,7 @@
           <div id="mb-plan-params"></div>
           <h3>Classifier provenance</h3>
           <div id="mb-plan-classifier"></div>
-          <button type="button" id="mb-approve-button" class="primary-action" disabled>Approve and submit one workflow</button>
+          <button type="button" id="mb-approve-button" class="primary-action" disabled hidden>Run microbiome analysis</button>
           <p class="panel-note" id="mb-approval-note">Approval submits exactly one dependent workflow. Refreshing or reopening reuses the stored run rather than resubmitting a completed stage.</p>
         </section>
       </aside>
@@ -130,11 +129,11 @@
       <section class="app-content" aria-label="Progress and results">
         <section id="mb-progress" class="panel" aria-labelledby="mb-progress-title" hidden>
           <div class="panel-head"><h2 id="mb-progress-title">3. Genuine run progress</h2></div>
-          <p id="mb-run-id" class="run-id"></p>
+          <p id="mb-run-id" class="run-id" hidden></p>
           <ol id="mb-step-list" class="step-list"></ol>
           <div class="button-row">
-            <button type="button" id="mb-refresh-button">Refresh stored state (read-only)</button>
-            <button type="button" id="mb-result-button" disabled>Load stored result</button>
+            <button type="button" id="mb-refresh-button" hidden>Refresh status</button>
+            <button type="button" id="mb-result-button" disabled hidden>Load results</button>
           </div>
           <p class="panel-note" id="mb-progress-note">Each refresh performs one bounded provider poll. No request holds a long polling loop.</p>
         </section>
@@ -198,7 +197,7 @@
         <div class="footer-brand">
           <img class="footer-logo" src="brand/sbio-logo-dark.svg" alt="Smart Bioinformatics AI" width="245" height="28">
         </div>
-        <p>A precise, research-grade workspace for scientific analysis. Inspect the inputs, keep the outputs, and read the caveats.</p>
+        <p>Free public bioinformatics analysis. No account or workspace setup required.</p>
       </div>
       <div>
         <h2 class="footer-heading">Analyze</h2>
@@ -214,9 +213,7 @@
         <h2 class="footer-heading">Research</h2>
         <ul class="footer-links">
           <li><a href="research-assistant.html">AI assistant</a></li>
-          <li><a href="workspace.html">Research workspace</a></li>
           <li><a href="history.html">Research history</a></li>
-          <li><a href="ai.html">AI research workspace</a></li>
         </ul>
       </div>
       <div>
