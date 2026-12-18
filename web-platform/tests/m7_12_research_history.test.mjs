@@ -396,6 +396,39 @@ after(async () => {
   await staticServer?.close();
 });
 
+async function waitForPhyloOutcome(page, errors) {
+  try {
+    await page.waitForFunction(() => /Analysis did not complete:|Tree generated and validated/i.test(
+      document.getElementById("phylo-status")?.textContent ?? ""
+    ), null, { timeout: 8000 });
+  } catch (cause) {
+    const browserState = await page.evaluate(async () => {
+      let digest = "unavailable";
+      try {
+        await crypto.subtle.digest("SHA-256", new TextEncoder().encode("diagnostic"));
+        digest = "works";
+      } catch (error) {
+        digest = `failed: ${error?.name ?? "Error"}: ${error?.message ?? String(error)}`;
+      }
+      return {
+        url: location.href,
+        secureContext: window.isSecureContext,
+        cryptoSubtle: typeof crypto?.subtle,
+        cryptoDigest: typeof crypto?.subtle?.digest,
+        digestTest: digest,
+        runButton: {
+          text: document.getElementById("phylo-run")?.textContent,
+          disabled: document.getElementById("phylo-run")?.disabled
+        },
+        status: document.getElementById("phylo-status")?.textContent,
+        resultsHidden: document.getElementById("phylo-results")?.hidden,
+        calls: window.__calls ?? []
+      };
+    });
+    throw new Error(`Phylogenetics browser did not complete: ${JSON.stringify({ browserState, pageErrors: errors, cause: String(cause) })}`);
+  }
+}
+
 async function openHistory({ seed = [], rawIndex = null, fixtures = {}, viewport = { width: 1280, height: 900 } } = {}) {
   const page = await browser.newPage({ viewport });
   const errors = [];

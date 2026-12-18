@@ -26,6 +26,39 @@ after(async () => {
   await staticServer?.close();
 });
 
+async function waitForPhyloOutcome(page, errors) {
+  try {
+    await page.waitForFunction(() => /Analysis did not complete:|Tree generated and validated/i.test(
+      document.getElementById("phylo-status")?.textContent ?? ""
+    ), null, { timeout: 8000 });
+  } catch (cause) {
+    const browserState = await page.evaluate(async () => {
+      let digest = "unavailable";
+      try {
+        await crypto.subtle.digest("SHA-256", new TextEncoder().encode("diagnostic"));
+        digest = "works";
+      } catch (error) {
+        digest = `failed: ${error?.name ?? "Error"}: ${error?.message ?? String(error)}`;
+      }
+      return {
+        url: location.href,
+        secureContext: window.isSecureContext,
+        cryptoSubtle: typeof crypto?.subtle,
+        cryptoDigest: typeof crypto?.subtle?.digest,
+        digestTest: digest,
+        runButton: {
+          text: document.getElementById("phylo-run")?.textContent,
+          disabled: document.getElementById("phylo-run")?.disabled
+        },
+        status: document.getElementById("phylo-status")?.textContent,
+        resultsHidden: document.getElementById("phylo-results")?.hidden,
+        calls: window.__calls ?? []
+      };
+    });
+    throw new Error(`Phylogenetics browser did not complete: ${JSON.stringify({ browserState, pageErrors: errors, cause: String(cause) })}`);
+  }
+}
+
 test("server-error run re-enables submission; approval still required", async () => {
   const page = await browser.newPage();
   const errors = [];
@@ -55,9 +88,7 @@ test("server-error run re-enables submission; approval still required", async ()
   await page.fill("#phylo-fasta-text", FASTA);
   assert.equal(await page.locator("#phylo-run").isDisabled(), false, "valid public FASTA enables the one-click run");
   await page.click("#phylo-run");
-  await page.waitForFunction(() => /Analysis did not complete:/i.test(
-    document.getElementById("phylo-status")?.textContent ?? ""
-  ), null, { timeout: 20000 });
+  await waitForPhyloOutcome(page, errors);
   // Honest failure surfaced, no fabricated tree...
   assert.equal(await page.locator("#phylo-tree svg").count(), 0);
   assert.match(await page.locator("#phylo-status").innerText(), /No outputs are claimed|could not produce verified results/i);

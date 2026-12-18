@@ -104,6 +104,40 @@ async function loadFasta(page, text) {
   await page.fill("#phylo-fasta-text", text);
 }
 
+async function waitForPhyloOutcome(page, errors) {
+  try {
+    await page.waitForFunction(() => /Analysis did not complete:|Tree generated and validated/i.test(
+      document.getElementById("phylo-status")?.textContent ?? ""
+    ), null, { timeout: 8000 });
+  } catch (cause) {
+    const browserState = await page.evaluate(async () => {
+      let digest = "unavailable";
+      try {
+        await crypto.subtle.digest("SHA-256", new TextEncoder().encode("diagnostic"));
+        digest = "works";
+      } catch (error) {
+        digest = `failed: ${error?.name ?? "Error"}: ${error?.message ?? String(error)}`;
+      }
+      return {
+        url: location.href,
+        secureContext: window.isSecureContext,
+        cryptoSubtle: typeof crypto?.subtle,
+        cryptoDigest: typeof crypto?.subtle?.digest,
+        digestTest: digest,
+        runButton: {
+          text: document.getElementById("phylo-run")?.textContent,
+          disabled: document.getElementById("phylo-run")?.disabled
+        },
+        status: document.getElementById("phylo-status")?.textContent,
+        resultsHidden: document.getElementById("phylo-results")?.hidden,
+        calls: window.__calls ?? []
+      };
+    });
+    throw new Error(`Phylogenetics browser did not complete: ${JSON.stringify({ browserState, pageErrors: errors, cause: String(cause) })}`);
+  }
+}
+
+
 
 test("PUBLIC UI: validates multi-FASTA and needs no login, plan screen or manual approval", async () => {
   const { page, errors } = await openPage();
@@ -135,9 +169,7 @@ test("PUBLIC UI: one Run click starts the workflow and renders retrieved outputs
   await loadFasta(page, FASTA);
   await page.fill("#phylo-objective", "Infer relationships among these taxa");
   await page.click("#phylo-run");
-  await page.waitForFunction(() => /Analysis did not complete:|Tree generated and validated/i.test(
-    document.getElementById("phylo-status")?.textContent ?? ""
-  ), null, { timeout: 20000 });
+  await waitForPhyloOutcome(page, errors);
 
   const calls = await page.evaluate(() => window.__calls);
   const runCalls = calls.filter((item) => item.url.includes("/api/ai/workflows/phylo/run"));
@@ -182,9 +214,7 @@ test("FIXTURE UI: incomplete workflow never draws or exports a missing tree", as
   const { page, errors } = await openPage(noTree);
   await loadFasta(page, FASTA);
   await page.click("#phylo-run");
-  await page.waitForFunction(() => /Analysis did not complete:|Tree generated and validated/i.test(
-    document.getElementById("phylo-status")?.textContent ?? ""
-  ), null, { timeout: 20000 });
+  await waitForPhyloOutcome(page, errors);
   assert.equal(await page.locator("#phylo-tree svg").count(), 0);
   assert.match(await page.locator("#phylo-tree").innerText(), /No tree is available/);
   assert.equal(await page.locator("#phylo-downloads button").nth(0).isDisabled(), true);
@@ -226,9 +256,7 @@ test("FIXTURE UI: negative ML branch length is retained and clearly warned", asy
   const { page, errors } = await openPage(withWarning);
   await loadFasta(page, FASTA);
   await page.click("#phylo-run");
-  await page.waitForFunction(() => /Analysis did not complete:|Tree generated and validated/i.test(
-    document.getElementById("phylo-status")?.textContent ?? ""
-  ), null, { timeout: 20000 });
+  await waitForPhyloOutcome(page, errors);
   assert.match(await page.locator("#phylo-status").innerText(), /warnings/i);
   assert.match(await page.locator(".phylo-layout-mode").innerText(), /cladogram/i);
   assert.match(await page.locator("#phylo-metrics").innerText(), /Negative branch lengths[\s\S]*1/);
