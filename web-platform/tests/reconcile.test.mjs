@@ -503,7 +503,7 @@ test("public HTTP ownership checks remain the existing independently applied gat
   const { db, env } = await seedChain();
   const request = new Request(`https://example.test/api/blast/results/${RID}?format=json&structured=1`);
   const denied = await authorizeBlastRequest(request, env, RID);
-  assert.equal(denied.response?.status, 401);
+  assert.equal(denied.response?.status, 404);
   assert.equal(denied.allowed, undefined);
   assert.equal(sqlFor(db).prepare("SELECT COUNT(*) AS count FROM blast_requests WHERE rid=?").get(RID).count, 1);
 });
