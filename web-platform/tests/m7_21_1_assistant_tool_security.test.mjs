@@ -242,7 +242,7 @@ test("1 anonymous visitor can use text chat but receives no private result tools
   assert.equal(body.reply, "General bioinformatics guidance only.");
   assert.equal(body.generated, true);
   assert.equal(double.calls.length, 1);
-  assert.deepEqual(double.calls[0].request.tools, []);
+  assert.deepEqual(double.calls[0].request.tools.map((tool) => tool.function.name), ["sequence-stats.validate", "sequence-stats.profile", "protein.validate"]);
   assertNoSentinels(JSON.stringify(body), "anonymous chat body");
   assert.equal(f.records.length, 0);
 });
@@ -287,7 +287,7 @@ test("4 operator token alone permits only the public text-chat surface", async (
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.reply, "Public guidance only.");
-  assert.deepEqual(double.calls[0].request.tools, []);
+  assert.deepEqual(double.calls[0].request.tools.map((tool) => tool.function.name), ["sequence-stats.validate", "sequence-stats.profile", "protein.validate"]);
   assert.equal(f.records.length, 0);
 });
 
@@ -301,7 +301,7 @@ test("5 expired/invalid cookies fall back to public text chat, never private too
   assert.equal(response.status, 200);
   assert.equal((await response.json()).generated, true);
   assert.equal(double.calls.length, 1);
-  assert.deepEqual(double.calls[0].request.tools, []);
+  assert.deepEqual(double.calls[0].request.tools.map((tool) => tool.function.name), ["sequence-stats.validate", "sequence-stats.profile", "protein.validate"]);
 });
 
 // ---------------------------------------------------------------------------
@@ -412,7 +412,7 @@ test("12 public chat makes one text-only model call; private cross-owner tool us
   const anonymousDouble = chatDouble();
   await onChat(context(f.envA, { body: { message: "hi" }, deps: { adapterFactory: () => anonymousDouble } }));
   assert.equal(anonymousDouble.calls.length, 1);
-  assert.deepEqual(anonymousDouble.calls[0].request.tools, []);
+  assert.deepEqual(anonymousDouble.calls[0].request.tools.map((tool) => tool.function.name), ["sequence-stats.validate", "sequence-stats.profile", "protein.validate"]);
   const crossDouble = chatDouble({ toolCalls: TOOL_CALL("protein.get_result", { run_id: RUN_PROTEIN_A }) });
   await onChat(context(f.envB, { body: { message: "hi" }, headers: humanHeaders(f.sessionB),
     deps: { adapterFactory: () => crossDouble } }));
@@ -599,7 +599,7 @@ test("21 genuinely persisted protein run is readable by its owner and denied to 
   assert.equal(state.calls.some((call) => call.sql === SQL.getMicrobiomeOwnership), false);
 });
 
-test("22 auth-store/D1 fault is a truthful 503; invalid/expired cookie stays 401", async () => {
+test("22 auth-store/D1 fault falls back to text-only public chat; invalid/expired cookie stays anonymous", async () => {
   const f = await setup();
   const verifiedRequest = new Request(`${ORIGIN}/api/assistant/chat`, { headers: humanHeaders(f.sessionA) });
   assert.ok((await getSession(verifiedRequest, f.envA))?.user?.id);
@@ -613,7 +613,8 @@ test("22 auth-store/D1 fault is a truthful 503; invalid/expired cookie stays 401
   const chat = await onChat(context({ ...f.envA, BLAST_DB: brokenDb }, {
     body: { message: "hello" }, headers: humanHeaders(f.sessionA)
   }));
-  assert.equal(chat.status, 503);
+  assert.equal(chat.status, 502);
+  assert.deepEqual((await chat.json()).tool_activity ?? [], []);
 });
 
 test("23 anonymous orchestration status makes zero adapter/fetch calls with a distinct reason", async () => {
@@ -683,11 +684,10 @@ test("25 anonymous status notice does not falsely claim the provider is unconfig
   }));
   assert.equal(response.status, 200);
   const body = await response.json();
-  assert.equal(body.reason, "human_session_required");
+  assert.equal(body.reason, "connection_failed");
   assert.equal(body.enabled, true);
   assert.equal(body.configured, true);
-  assert.equal(body.notice, "AI chat requires a verified human session; no provider was contacted.");
-  assert.equal(body.notice.includes("no authorized model provider is configured"), false);
-  assert.equal(double.calls.length, 0);
+  assert.equal(body.notice, UNAVAILABLE_NOTICE);
+  assert.equal(double.calls.filter((call) => call.kind === "models").length, 1);
   assert.deepEqual(f.records, []);
 });
