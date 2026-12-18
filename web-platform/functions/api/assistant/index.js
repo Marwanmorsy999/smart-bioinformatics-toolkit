@@ -1198,8 +1198,11 @@ export async function onChat(context) {
       { "X-Assistant-Error": "assistant_invalid_request" });
   }
   if (anonymous && payload.project_context !== undefined) {
-    return typedError("Project context is not available in public chat. Use the dedicated public tools for analysis.", 403, request,
-      { "X-Assistant-Error": "assistant_project_context_unavailable" });
+    return jsonResponse({
+      error: "Project context is not available in public chat. Use the dedicated public tools for analysis.",
+      code: "assistant_project_context_unavailable",
+      generated: false
+    }, 403, request, { "X-Assistant-Error": "assistant_project_context_unavailable" });
   }
   // Classify while the original payload is still available to the Worker, then
   // redact all biological bytes before any model-bound message is assembled.
@@ -1215,7 +1218,7 @@ export async function onChat(context) {
     && PUBLIC_ASSISTANT_TOOL_IDS.includes(privateInput.toolRequest.name);
   if (anonymous && privateInput.hasPayload && !publicInlineTool) {
     return jsonResponse({
-      reply: "I can answer questions here and run local DNA FASTA validation/statistics. For a full 16S NCBI search, protein annotation, phylogenetic tree or microbiome pipeline, open the corresponding public tool and press its Run button. No account, project or workspace is needed.",
+      reply: "I can answer questions here and run local DNA/protein FASTA validation and statistics. For a full 16S NCBI search, protein annotation, phylogenetic tree or microbiome pipeline, use the public tools pages and press the relevant Run button. No account, project or workspace is needed.",
       model: null,
       tool_activity: [],
       generated: false,
