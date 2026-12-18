@@ -158,11 +158,10 @@ async function plan() {
 async function approve() {
   if (!state.payload) return;
   try {
-    setStatus("Submitting the single approved workflow…");
-    // Server re-computes input fingerprints WITHOUT contacting Galaxy and
-    // issues a short-lived, owner-bound, single-use consent token. No raw
-    // inputs are sent anywhere before verified consent; `consent_granted`
-    // alone is never accepted by the server.
+    setStatus("Sending this dataset to Galaxy Europe for analysis…");
+    // This function runs only after the user clicks the visible Run button.
+    // That click authorizes this exact dataset for one Galaxy execution; the
+    // server issues and consumes a short-lived, single-use consent token.
     const preflight = await json("/api/ai/workflows/microbiome/consent", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(state.payload)
@@ -171,8 +170,8 @@ async function approve() {
     if (!consentId) throw new Error("Consent preflight did not return a token; nothing was submitted.");
     const { body } = await json("/api/ai/workflows/microbiome/run", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      // Server requires strict approval + a verified, single-use consent
-      // token; approve() runs only after validation=pass + explicit click.
+      // Server requires strict approval + one-use consent, both bound to
+      // these exact inputs. The visible Run click is the user's consent.
       body: JSON.stringify({ ...state.payload, approval: true, consent_id: consentId })
     });
     state.run = body;
@@ -453,8 +452,13 @@ function wire() {
       updateInputReadiness();
       return;
     }
-    ui.plan.hidden = true;
-    await approve();
+    if (ui.plan) ui.plan.hidden = true;
+    const submitted = await approve();
+    if (!submitted) {
+      ui.planButton.textContent = "Try again";
+      updateInputReadiness();
+      return;
+    }
     ui.planButton.textContent = "Run again";
     updateInputReadiness();
   });
