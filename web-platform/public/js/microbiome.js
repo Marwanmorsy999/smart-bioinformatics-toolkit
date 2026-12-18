@@ -88,7 +88,7 @@ async function collectPayload() {
 function renderPlan(body) {
   state.plan = body;
   if (!ui.plan) return;
-  ui.plan.hidden = false;
+  ui.plan.hidden = true;
   const input = body.input ?? {};
   const validation = body.validation ?? {};
   const readsLabel = input.reads?.records !== null && input.reads?.records !== undefined
@@ -146,12 +146,13 @@ async function plan() {
     });
     if (body.validation?.status !== "pass") {
       renderPlan(body);
-      setStatus("Validation failed; no plan was proposed and no job was submitted.");
-      return;
+      setStatus("Input validation failed. Check the FASTQ and metadata files; nothing was uploaded.");
+      return false;
     }
     renderPlan(body);
-    setStatus(`Plan reviewed for ${body.input.sample_count} sample(s). Approval is required before any submission.`);
-  } catch (error) { showError(error); }
+    setStatus(`Validated ${body.input.sample_count} sample(s). Starting the Galaxy analysis…`);
+    return true;
+  } catch (error) { showError(error); return false; }
 }
 
 async function approve() {
@@ -176,15 +177,16 @@ async function approve() {
     });
     state.run = body;
     ui.progress.hidden = false;
-    ui.runId.textContent = `Run ${body.run_id} · plan ${body.plan_id} · history ${body.history_id ?? "not reported"}`;
+    ui.runId.textContent = "Run reference saved in this browser. No ID needs to be copied.";
     try { captureMicrobiomeRun(body, { objective: state.payload.objective, sample_ids: state.plan?.input?.samples ?? [] }); } catch { /* storage unavailable */ }
     const url = new URL(window.location.href);
     url.searchParams.set("run_id", body.run_id);
     window.history.replaceState({}, "", url);
-    setStatus(`Run ${body.run_id} stored. ${body.deduped ? "Existing run reused; no duplicate submission." : "One submitted workflow; no stage duplicated."}`);
+    setStatus(body.deduped ? "Your existing analysis was reopened; no duplicate submission was made." : "Analysis started. Results will appear here automatically.");
     await refreshStatus();
     schedulePoll(body);
-  } catch (error) { showError(error); }
+    return true;
+  } catch (error) { showError(error); return false; }
 }
 
 function schedulePoll(run) {
@@ -417,14 +419,15 @@ function updateInputReadiness() {
   const uploadsSelected = Boolean(ui.reads?.files?.length
     && ui.barcodes?.files?.length && ui.metadata?.files?.length);
   const ready = publicSelected || uploadsSelected;
-  if (ui.planButton) ui.planButton.disabled = !ready;
+  if (ui.planButton) ui.planButton.disabled = !ready || Boolean(state.run && ["running", "queued"].includes(state.run.status));
+  if (ui.uploadFields) ui.uploadFields.hidden = publicSelected;
   if (!ui.planNote) return;
   if (!ready) {
     ui.planNote.textContent = "Choose a public dataset or select all three files (reads FASTQ, barcode FASTQ and sample metadata TSV). The review action becomes available when the input set is complete.";
   } else if (publicSelected) {
-    ui.planNote.textContent = `${PUBLIC_DATASETS[ui.public.value]?.rationale ?? ""} The Worker verifies checksums. Review sends no Galaxy job; explicit approval is still required.`;
+    ui.planNote.textContent = `${PUBLIC_DATASETS[ui.public.value]?.rationale ?? ""} Clicking Run sends this dataset to Galaxy Europe for processing. No account is required.`;
   } else {
-    ui.planNote.textContent = "All three files are selected. Click Review workflow plan to transfer them to the platform for validation; no Galaxy job is submitted until separate approval.";
+    ui.planNote.textContent = "Click Run to validate these three files and send them to Galaxy Europe for analysis.";
   }
 }
 
@@ -434,12 +437,27 @@ function wire() {
     input?.addEventListener("change", updateInputReadiness);
   }
   if (ui.public) ui.public.addEventListener("change", () => {
-    const isPublic = Boolean(ui.public.value);
-    if (ui.uploadFields) ui.uploadFields.hidden = isPublic;
     updateInputReadiness();
   });
   updateInputReadiness();
-  ui.planButton?.addEventListener("click", plan);
+  ui.planButton?.addEventListener("click", async () => {
+    if (ui.planButton.disabled) return;
+    ui.planButton.disabled = true;
+    const originalLabel = ui.planButton.textContent;
+    ui.planButton.textContent = "Starting analysis…";
+    setStatus("Validating inputs and preparing the analysis…");
+    state.plan = null;
+    const valid = await plan();
+    if (!valid) {
+      ui.planButton.textContent = originalLabel;
+      updateInputReadiness();
+      return;
+    }
+    ui.plan.hidden = true;
+    await approve();
+    ui.planButton.textContent = "Run again";
+    updateInputReadiness();
+  });
   ui.approve?.addEventListener("click", approve);
   ui.refresh?.addEventListener("click", () => { setStatus("Refreshing the stored run state…"); refreshStatus(); });
   ui.resultButton?.addEventListener("click", loadResult);
