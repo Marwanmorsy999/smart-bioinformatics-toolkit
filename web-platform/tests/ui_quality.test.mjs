@@ -19,7 +19,7 @@ test("index has a restrained hero with a value proposition and multiple actions"
   assert.match(indexHtml, /class="hero-actions"/);
   const hero = indexHtml.slice(indexHtml.indexOf('id="hero"'), indexHtml.indexOf("</section>", indexHtml.indexOf('id="hero"')));
   assert.ok(count(hero, /<a\s/g) >= 2, "hero must offer at least two primary actions");
-  assert.match(hero, /href="ai\.html"/);
+  assert.match(hero, /href="#analyze"/);
 });
 
 test("index exposes capability cards with inline SVG icons", () => {
@@ -29,17 +29,15 @@ test("index exposes capability cards with inline SVG icons", () => {
   assert.doesNotMatch(indexHtml, /<img\b[^>]*\bsrc\s*=\s*["'](?:(?:https?:)?\/\/|data:)/i, "no external image resources");
 });
 
-test("both pages show a four-stage workflow strip with state styling", () => {
-  for (const [name, html] of [["index", indexHtml], ["ai", aiHtml]]) {
-    assert.match(html, /class="workflow-strip"/, `${name} needs the workflow strip`);
-    assert.equal(count(html, /class="workflow-stage"/g), 4, `${name} needs four stages`);
-    for (const stage of ["Plan", "Approve", "Execute", "Validate"]) {
-      assert.match(html, new RegExp(`<h3>${stage}</h3>`), `${name} is missing stage ${stage}`);
-    }
-    assert.ok(count(html, /data-state="(current|gated|queued|verified)"/g) >= 4);
+test("public homepage shows Input → Run → Results instead of a setup workflow", () => {
+  assert.match(indexHtml, /class="workflow-strip"/);
+  assert.equal(count(indexHtml, /class="workflow-stage"/g), 3);
+  for (const stage of ["Input", "Run", "Results"]) {
+    assert.match(indexHtml, new RegExp(`<h3>${stage}</h3>`));
   }
   assert.match(css, /\.workflow-stage\[data-state="current"\]/);
-  assert.match(css, /\.workflow-stage\[data-state="gated"\]/);
+  assert.match(css, /\.workflow-stage\[data-state="verified"\]/);
+  assert.doesNotMatch(indexHtml, /Plan.{0,40}Approve|Approve.{0,40}Execute/i);
 });
 
 test("AI page keeps every id consumed by ai-workspace.js", () => {
