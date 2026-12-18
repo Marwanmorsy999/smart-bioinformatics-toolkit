@@ -181,14 +181,25 @@ try {
     return {
       http_status: response.status,
       available: body?.available === true,
+      reason: body?.reason ?? null,
+      detail: body?.detail ?? null,
+      enabled: body?.enabled ?? null,
+      configured: body?.configured ?? null,
+      reachable: body?.reachable ?? null,
+      auth_ok: body?.auth_ok ?? null,
       selected_model: body?.selected_model ?? null,
-      model_count: body?.model_count ?? null
+      model_count: body?.model_count ?? null,
+      provider: body?.provider ?? body?.candidate_provider ?? null,
+      source: body?.source ?? null
     };
   });
-  assert.equal(provider.http_status, 200);
-  assert.equal(provider.available, true);
-  assert.equal(provider.selected_model, "auto");
-  assert.ok(provider.model_count > 0);
+  // Emit only non-secret readiness metadata so an unavailable staging router
+  // can be diagnosed from CI without exposing endpoint URLs, API keys or tokens.
+  console.log("LIVE_STAGING_ASSISTANT_PROVIDER_STATUS " + JSON.stringify(provider));
+  assert.equal(provider.http_status, 200, JSON.stringify(provider));
+  assert.equal(provider.available, true, JSON.stringify(provider));
+  assert.equal(provider.selected_model, "auto", JSON.stringify(provider));
+  assert.ok(provider.model_count > 0, JSON.stringify(provider));
 
   await page.goto(BASE + "/research-assistant.html", { waitUntil: "domcontentloaded" });
   const annotation = await sendChat(
