@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Browser-only 16S rRNA identification workflow: validate FASTA, approve a real NCBI BLASTN request, retrieve real results, and review taxonomy evidence. Research use only.">
+  <meta name="description" content="Free public 16S rRNA identification: paste or upload FASTA, run NCBI BLASTN and review retrieved taxonomy evidence without an account.">
   <meta name="theme-color" content="#F5F7F6">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <title>16S identification · Smart Bioinformatics AI</title>
@@ -25,16 +25,14 @@
     </button>
     <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
       <a href="index.html#tools">Tools</a>
-      <a href="workspace.html">Research workspace</a>
       <a href="phylo.html">Phylogenetics</a>
       <a href="protein.html">Protein annotation</a>
       <a href="16s.html" aria-current="location">16S</a>
       <a href="microbiome.html">Microbiome</a>
       <a href="research-assistant.html">Assistant</a>
-      <a href="history.html">Research history</a>
       <a href="index.html#about">About</a>
     </nav>
-    <a class="nav-start-action" href="index.html#analyze">Choose a workflow</a>
+    <a class="nav-start-action" href="index.html#analyze">All tools</a>
     <span class="local-badge">No account required</span>
   </header>
 
@@ -53,7 +51,7 @@
 
     <div class="storage-notice" role="note" data-testid="data-handling-disclosure">
       <strong>Data handling.</strong>
-      Browser validation is local. When you create a request, your FASTA is sent to Smart Bioinformatics AI and stored in D1 for that request. It is not sent to NCBI until you review and approve the plan and explicitly submit using the single-use consent.
+      Browser validation is local. Clicking Run sends this exact FASTA to the platform for a one-time NCBI BLASTN search. The platform stores the request metadata and sequence for result retrieval; no account or project is required.
       FASTA bytes are stored inline in D1 for this request, not durably in object storage; no retention period or deletion mechanism is documented.
       Do not submit sequences you are not authorised to transmit.
       <details class="data-flow-details">
@@ -62,7 +60,7 @@
           <li><strong>What is sent to this platform:</strong> your FASTA text plus a short question/objective, sent to <code>POST /api/ai/requests</code>. Validation, statistics and previews before that step run in your browser; nothing else leaves your browser for those local checks.</li>
           <li><strong>What is stored:</strong> FASTA bytes are stored inline in D1 <code>datasets.fasta_text</code>; a SHA-256 hash, size, filename, provenance/status and any retrieved result table; plus request, plan and job rows, a single-use consent record, and append-only audit events. Audit events contain no sequence. Nothing is stored in durable object storage; no durable R2 byte storage. No retention period and no user-facing deletion mechanism is documented.</li>
           <li><strong>What goes to NCBI:</strong> only the approved FASTA plus the approved parameters <code>DATABASE=rRNA_typestrains/16S_ribosomal_RNA</code> and <code>PROGRAM=blastn</code> (<code>CMD=Put</code>); nothing unrelated, no project files, no secrets, and no consent token. Status and results polling (<code>CMD=Get</code>) sends only the RID. The outgoing NCBI URL is never logged, and the consent token is never sent to NCBI. Nothing is sent to any other external service.</li>
-          <li><strong>When external transmission occurs:</strong> nothing is sent to NCBI before approval and submission. External transmission to NCBI occurs only after you review and approve the plan and explicitly submit using the single-use consent. Nothing else is sent to external services.</li>
+          <li><strong>When external transmission occurs:</strong> no sequence is sent to NCBI until you click Run. That one click authorizes exactly one short-lived, single-use BLASTN submission for this FASTA. Nothing else is sent to external services.</li>
           <li><strong>What consent authorizes:</strong> a short-lived, single-use token bound to this exact input hash, database and program authorizes exactly one external submission; it is not reusable.</li>
         </ul>
       </details>
@@ -89,7 +87,7 @@
           <div class="field-group">
             <label for="fasta-file">FASTA file (optional)</label>
             <input id="fasta-file" type="file" accept=".fasta,.fa,.fna,.txt,text/plain">
-            <small>Reading is local. The Run button sends this FASTA to NCBI BLASTN for identification; no sign-in is required.</small>
+            <small>Reading is local. Clicking Run sends this FASTA to NCBI BLASTN for identification; no sign-in or workspace is required.</small>
           </div>
           <div class="field-group">
             <label for="fasta-text">FASTA text</label>
@@ -227,7 +225,7 @@
         <div class="footer-brand">
           <img class="footer-logo" src="brand/sbio-logo-dark.svg" alt="Smart Bioinformatics AI" width="245" height="28">
         </div>
-        <p>A precise, research-grade workspace for scientific analysis. Inspect the inputs, keep the outputs, and read the caveats.</p>
+        <p>Free public bioinformatics tools for sequence identification and analysis.</p>
       </div>
       <div>
         <h2 class="footer-heading">Analyze</h2>
@@ -243,9 +241,6 @@
         <h2 class="footer-heading">Research</h2>
         <ul class="footer-links">
           <li><a href="research-assistant.html">AI assistant</a></li>
-          <li><a href="workspace.html">Research workspace</a></li>
-          <li><a href="history.html">Research history</a></li>
-          <li><a href="ai.html">AI research workspace</a></li>
         </ul>
       </div>
       <div>
