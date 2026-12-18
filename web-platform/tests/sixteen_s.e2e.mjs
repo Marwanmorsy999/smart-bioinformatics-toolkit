@@ -259,7 +259,12 @@ test("(offline fixture) full 16S chain ends in a clearly labelled synthetic resu
   assert.equal(await page.locator("#create-request").isDisabled(), true);
 
   await page.click("#load-example");
-  await page.click("#validate-fasta");
+  // FASTA validation is automatic on input; the legacy manual control is hidden.
+  assert.equal(await page.locator("#validate-fasta").isHidden(), true);
+  await page.waitForFunction(() =>
+    /Records\\s*2/.test(document.getElementById("input-info")?.textContent ?? "")
+    && /SHA-256/.test(document.getElementById("input-info")?.textContent ?? "")
+  );
   const input = await page.locator("#input-info").innerText();
   assert.match(input, /FASTA/);
   assert.match(input, /Records\s*2/);
