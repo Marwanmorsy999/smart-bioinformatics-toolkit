@@ -760,9 +760,9 @@ function renderTimeline() {
 
 function renderIdentityNote() {
   if (!dom.identityNote) return;
-  dom.identityNote.textContent = state.accountScope
-    ? "Browser-local history · not synced"
-    : "Sign in to keep history separate on this browser";
+  dom.identityNote.textContent = state.identityMode === "anonymous"
+    ? "Public chat · history stays in this browser · no account required"
+    : "Conversation history stays in this browser · not synced";
 }
 
 function clearStateForScopeChange() {
@@ -792,7 +792,7 @@ function applyScope(scope, mode = "unknown") {
   const next = typeof scope === "string" && ACCOUNT_SCOPE.test(scope) ? scope : null;
   // User authorization is server-derived (a verified human session scope) and
   // is NEVER inferred from provider availability/status.
-  state.userAuthorized = next !== null;
+  state.userAuthorized = next !== null && mode === "human_session";
   if (next === state.accountScope && mode === state.identityMode) {
     renderIdentityNote();
     // Auth/scope inputs changed; re-check provider status server-side.
@@ -818,19 +818,22 @@ async function refreshIdentity() {
   let identity;
   try {
     const data = await api("/api/assistant/identity");
-    const scope = typeof data?.account_scope === "string" && ACCOUNT_SCOPE.test(data.account_scope)
+    const accountScope = typeof data?.account_scope === "string" && ACCOUNT_SCOPE.test(data.account_scope)
       ? data.account_scope : null;
     const mode = typeof data?.mode === "string" ? data.mode
       : (data?.authenticated === true ? "human_session" : "anonymous");
-    applyScope(scope, mode);
-    // Authorization comes from the server, never from provider status.
-    state.userAuthorized = scope !== null && data?.authenticated === true;
-    identity = { scope, mode, authenticated: data?.authenticated === true, notice: data?.notice ?? "" };
+    // Anonymous conversations use a separate browser-only bucket. This is a
+    // storage namespace, not an authenticated identity or tool permission.
+    const storageScope = accountScope ?? "public";
+    applyScope(storageScope, mode);
+    state.userAuthorized = accountScope !== null && data?.authenticated === true;
+    identity = { scope: accountScope, storageScope, mode,
+      authenticated: data?.authenticated === true, notice: data?.notice ?? "" };
   } catch (error) {
     const mode = error?.status === 503 ? "unconfigured" : "anonymous";
-    applyScope(null, mode);
+    applyScope("public", mode);
     state.userAuthorized = false;
-    identity = { scope: null, mode, authenticated: false, notice: "" };
+    identity = { scope: null, storageScope: "public", mode, authenticated: false, notice: "" };
   }
   // Re-check provider status against the server after identity re-resolution;
   // nothing is inferred from the identity result or any prior provider state.
@@ -865,7 +868,7 @@ window.addEventListener("m718:account-change", (event) => {
     if (oldKey) {
       try { localStorage.removeItem(oldKey); } catch { /* nothing persisted */ }
     }
-    applyScope(null, "anonymous");
+    applyScope("public", "anonymous");
     state.userAuthorized = false;
   } else if (detail.reason === "login") {
     // Never trust a client-supplied identity; ask the server again.
@@ -1626,8 +1629,10 @@ function wireControls() {
   for (const button of dom.suggested.querySelectorAll("button")) {
     button.addEventListener("click", () => {
       const action = button.dataset.action;
-      if (action === "auto-plan") runOrchestration({ automatic: true });
-      else if (action === "understand") understandQuestion(button.dataset.question ?? "");
+      if (action === "chat") {
+        const question = button.dataset.question ?? "";
+        if (question) sendToModel(question);
+      } else if (action === "understand") understandQuestion(button.dataset.question ?? "");
       else if (action === "interpret") {
         // A stored result must be supplied explicitly; the shortcut opens the
         // run-reference field instead of firing an invalid interpretation.
@@ -1670,8 +1675,9 @@ async function init() {
   renderConversations();
   renderTimeline();
   loadProviderStatus();
-  loadOrchestrationStatus();
-  await loadProjects();
+  // Project orchestration remains an optional advanced capability and is not
+  // initialized as part of the public chat path.
+  // Project/workspace selection is optional and not part of the public chat path.
   const projectParam = params.get("project");
   if (projectParam && state.projects.some((project) => project.id === projectParam)) {
     await selectProject(projectParam);
