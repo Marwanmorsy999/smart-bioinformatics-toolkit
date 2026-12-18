@@ -190,9 +190,10 @@ test("HTML exposes the project-centric workbench shell and every integration poi
   assert.match(html, /SAMPLE \/ PRECOMPUTED/);
 });
 
-test("narrow nav links are present exactly where allowed", () => {
+test("workbench links are not exposed by the public assistant navigation", () => {
   assert.equal((workspaceHtml.match(/<a href="workbench\.html">Research workbench<\/a>/g) ?? []).length, 1);
-  assert.equal((assistantHtml.match(/<a href="workbench\.html">Research workbench<\/a>/g) ?? []).length, 1);
+  assert.equal((assistantHtml.match(/<a href="workbench\.html">Research workbench<\/a>/g) ?? []).length, 0);
+  assert.doesNotMatch(assistantHtml, /href="workspace\.html"|href="history\.html"/);
 });
 
 test("narrow no-store cache rules leave the global security policy intact", () => {

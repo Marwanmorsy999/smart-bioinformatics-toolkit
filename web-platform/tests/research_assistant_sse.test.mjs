@@ -140,13 +140,13 @@ test("Research Assistant page and module graph use versioned URLs to reject stal
   assert.match(controller, /from "\.\/assistant-sse\.js\?v=ra-visuals-20261204-1"/);
 });
 
-test("Research Assistant explains executable chat tools and page-only approval gates", () => {
+test("Research Assistant separates local chat tools from public workflow pages", () => {
   assert.match(researchPage, /Connected bioinformatics toolkit/);
-  assert.match(researchPage, /DNA\/protein FASTA validation and profiling/);
-  assert.match(researchPage, /never submits a Galaxy job/);
+  assert.match(researchPage, /DNA FASTA validation and statistics/);
+  assert.match(researchPage, /available as public tools/);
   assert.match(researchPage, /16s\.html/);
   assert.match(researchPage, /microbiome\.html/);
   assert.match(researchPage, /protein\.html/);
   assert.match(researchPage, /phylo\.html/);
-  assert.match(researchPage, /stored file bytes are not silently sent to the model/);
+  assert.match(researchPage, /raw sequence is withheld from the AI model/);
 });

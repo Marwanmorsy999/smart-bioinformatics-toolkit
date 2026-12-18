@@ -39,8 +39,9 @@ test("dom.composerHelp bound to ra-composer-help", () => {
   assert.match(js, /dom\.composerHelp/);
 });
 
-test("ra-composer-help initial text is loading; aria-describedby kept; no security change", () => {
-  assert.match(html, /id="ra-composer-help"[^>]*>Checking provider status…</);
+test("ra-composer-help explains the public FASTA flow; aria-describedby kept", () => {
+  assert.match(html, /id="ra-composer-help"[^>]*>Attach a FASTA up to 64 KB for local validation/);
+  assert.match(html, /raw sequence is not sent to the AI model/);
   assert.match(html, /aria-describedby="ra-composer-help"/);
   // The old stale standalone warning is no longer the initial rendered text.
   assert.doesNotMatch(html, /id="ra-composer-help"[^>]*>Live model chat requires an authorized provider\.</);
@@ -93,7 +94,7 @@ test("provider availability DISTINCT from user authorization; providerLoading ad
 
 test("state.userAuthorized set in applyScope / refreshIdentity, NOT inferred from provider", () => {
   const scope = js.slice(js.indexOf("function applyScope"), js.indexOf("async function refreshIdentity"));
-  assert.match(scope, /state\.userAuthorized\s*=\s*next !== null/);
+  assert.match(scope, /state\.userAuthorized\s*=\s*nextAccount !== null && mode === "human_session"/);
   const identity = js.slice(js.indexOf("async function refreshIdentity"), js.indexOf("// A 401"));
   assert.match(identity, /state\.userAuthorized\s*=\s*scope !== null && data\?\.authenticated === true/);
   assert.doesNotMatch(identity, /userAuthorized\s*=\s*.*providerAvailable/);
@@ -279,7 +280,7 @@ test("public assistant history has a separate browser-only bucket without accoun
 test("Assistant page offers FASTA upload and no workspace or manual run-id setup", () => {
   assert.match(html, /id="ra-sequence-file"/);
   assert.match(html, /Attach FASTA/);
-  assert.match(html, /No account or workspace required/);
+  assert.match(html, /No account or workspace (?:is )?required/);
   assert.doesNotMatch(html, /href="workspace\.html"/);
   assert.doesNotMatch(html, /href="workbench\.html"/);
   assert.doesNotMatch(html, /href="history\.html"/);
