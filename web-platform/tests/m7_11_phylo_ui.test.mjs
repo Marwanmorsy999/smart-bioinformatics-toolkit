@@ -91,6 +91,12 @@ async function openPage(runResponse = RUN_RESPONSE, query = "") {
     URL.revokeObjectURL = () => {};
   }, runResponse);
   await page.goto(PAGE + query);
+  const cryptoReady = await page.evaluate(() => ({
+    secure: window.isSecureContext,
+    digest: typeof window.crypto?.subtle?.digest
+  }));
+  assert.equal(cryptoReady.secure, true, `secure browser origin required: ${JSON.stringify(cryptoReady)}`);
+  assert.equal(cryptoReady.digest, "function", "Web Crypto SHA-256 must be available on the browser test origin");
   return { page, errors };
 }
 

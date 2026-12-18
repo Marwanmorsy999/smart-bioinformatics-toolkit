@@ -619,12 +619,6 @@ test("BROWSER: phylo results never auto-request chat; opt-in uses the assistant 
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(() => {
-    // file:// is not a secure context in all Chromium builds. Replace the
-    // readonly window.crypto object for this offline fixture only.
-    Object.defineProperty(window, "crypto", {
-      configurable: true,
-      value: { subtle: { digest: async () => new Uint8Array(32).buffer } }
-    });
     window.__calls = [];
     window.fetch = async (input, init = {}) => {
       const url = String(input);
@@ -642,6 +636,12 @@ test("BROWSER: phylo results never auto-request chat; opt-in uses the assistant 
     };
   });
   await page.goto(PHYLO_PAGE);
+  const cryptoReady = await page.evaluate(() => ({
+    secure: window.isSecureContext,
+    digest: typeof window.crypto?.subtle?.digest
+  }));
+  assert.equal(cryptoReady.secure, true, `secure browser origin required: ${JSON.stringify(cryptoReady)}`);
+  assert.equal(cryptoReady.digest, "function", "Web Crypto SHA-256 must be available on the browser test origin");
   await page.fill("#phylo-fasta-text", ">a\nACGT\n>b\nACGTA\n>c\nACGT\n");
   await page.click("#phylo-run");
   await page.waitForFunction(() => /Analysis did not complete:|Tree generated and validated/i.test(

@@ -46,6 +46,12 @@ test("server-error run re-enables submission; approval still required", async ()
     };
   });
   await page.goto(PAGE);
+  const cryptoReady = await page.evaluate(() => ({
+    secure: window.isSecureContext,
+    digest: typeof window.crypto?.subtle?.digest
+  }));
+  assert.equal(cryptoReady.secure, true, `secure browser origin required: ${JSON.stringify(cryptoReady)}`);
+  assert.equal(cryptoReady.digest, "function", "Web Crypto SHA-256 must be available on the browser test origin");
   await page.fill("#phylo-fasta-text", FASTA);
   assert.equal(await page.locator("#phylo-run").isDisabled(), false, "valid public FASTA enables the one-click run");
   await page.click("#phylo-run");

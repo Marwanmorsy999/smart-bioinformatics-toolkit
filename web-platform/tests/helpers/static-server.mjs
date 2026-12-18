@@ -58,7 +58,7 @@ export async function startStaticServer(rootDirectory) {
     throw new Error("Could not determine the browser test server address.");
   }
   return {
-    baseUrl: `http://127.0.0.1:${address.port}`,
+    baseUrl: `http://localhost:${address.port}`,
     close: () => new Promise((resolveClose, rejectClose) => {
       server.close((error) => error ? rejectClose(error) : resolveClose());
     })
