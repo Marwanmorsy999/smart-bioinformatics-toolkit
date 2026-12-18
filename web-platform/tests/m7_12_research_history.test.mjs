@@ -687,7 +687,11 @@ test("PUBLIC UI: one Run click validates, consents and submits one 16S search wi
   assert.equal(submission.database, "rRNA_typestrains/16S_ribosomal_RNA");
   assert.equal(submission.program, "blastn");
   assert.equal(submission.consent_token, "fixture-consent-token");
-  assert.doesNotMatch(JSON.stringify(calls), /ACGTACGTAC/);
+  const requestCreation = calls.find((x) => x.url.includes("/api/ai/requests"));
+  assert.ok(requestCreation, "the exact FASTA is sent to the application only after the Run click");
+  assert.match(requestCreation.body, /ACGTACGTAC/);
+  assert.equal(calls.some((x) => /ncbi\.nlm\.nih\.gov|blast\.ncbi\.nlm\.nih\.gov/.test(x.url)), false,
+    "the browser does not call NCBI directly; the Worker handles provider egress");
   assert.deepEqual(errors, []);
   await page.close();
 });
