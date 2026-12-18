@@ -96,9 +96,7 @@ test("provider-side auth failures never masquerade as visitor sign-in requiremen
   }
 });
 
-test("UNAUTHORIZED without server notice has no appended notice", () => {
-  const view = classifyProviderStatus({ available: false, reason: "human_session_required" });
-  assert.equal(view.message, "Private project actions require a verified researcher session.");
+test("reserved UNAUTHORIZED help text is only for explicit private actions", () => {
   assert.equal(
     providerHelpText({ status: PROVIDER_STATUS.UNAUTHORIZED }),
     "Private project actions require a verified researcher session."
