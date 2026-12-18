@@ -112,15 +112,16 @@ export async function handleSubmit(request, env, { now = Date.now(), principal =
   // (which includes result_tsv) is read, and the hash must still match.
   if (payload.rid !== undefined && payload.rid !== null && payload.rid !== "") {
     if (!isValidRid(payload.rid)) return errorResponse("Invalid request ID.", 400, request);
-    if (principal) {
-      let stored;
-      try {
-        stored = await getRow(db, BLAST_SQL.selectOwnershipByRid, [payload.rid]);
-      } catch {
-        return errorResponse("BLAST database is unavailable.", 503, request);
-      }
-      if (!stored || (stored.owner ?? null) !== owner) return notFound(request);
+    // Resolve ownership before reading the full row for EVERY caller,
+    // including anonymous callers. A public RID (NULL owner) may be resumed
+    // without login; a guessed private RID must never reach result_tsv.
+    let stored;
+    try {
+      stored = await getRow(db, BLAST_SQL.selectOwnershipByRid, [payload.rid]);
+    } catch {
+      return errorResponse("BLAST database is unavailable.", 503, request);
     }
+    if (!stored || (stored.owner ?? null) !== owner) return notFound(request);
     let existing;
     try {
       existing = await getRequest(db, payload.rid);
