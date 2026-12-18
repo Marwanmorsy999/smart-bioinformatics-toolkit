@@ -121,7 +121,7 @@
 .status-band #backend-detail { max-width: none; margin: var(--space-2) 0 0; }
 .status-band .panel-note { margin-bottom: var(--space-2); }
 
-.ai-flow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+.ai-flow { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); align-items: start; }
 .ai-output { display: grid; gap: var(--space-5); align-content: start; min-width: 0; }
 .ai-output:has(#plan-panel:not([hidden])) .ai-output-empty,
 .ai-output:has(#results-panel:not([hidden])) .ai-output-empty { display: none; }

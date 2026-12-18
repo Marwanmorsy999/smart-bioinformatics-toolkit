@@ -111,7 +111,7 @@ test("providerAvailable still readable; providerStatus set too", () => {
 
 test("loadProviderStatus: loading; authenticated api; apply; render; recompute; error->UNAVAILABLE; end loading", () => {
   const fn = js.slice(js.indexOf("async function loadProviderStatus"), js.indexOf("// --------------------------------------------------------- M7.21 orchestration"));
-  assert.match(fn, /state\.providerLoading = true/);
+  assert.match(fn, /state\.providerLoading = state\.providerStatusView === null/);
   assert.match(fn, /PROVIDER_STATUS\.LOADING/);
   assert.match(fn, /api\("\/api\/assistant\/status"\)/);
   assert.match(fn, /applyProviderStatus\(data\)/);
@@ -121,7 +121,7 @@ test("loadProviderStatus: loading; authenticated api; apply; render; recompute; 
   assert.match(fn, /applyProviderStatus\(null\)/);
   assert.doesNotMatch(fn, /UNAUTHORIZED/);
   // end loading
-  assert.match(fn, /state\.providerLoading = providerStatusInFlight > 0/);
+  assert.match(fn, /state\.providerLoading = providerStatusInFlight > 0 && state\.providerStatusView === null/);
 });
 
 test("no hardcode: availability not inferred from client state", () => {

@@ -115,7 +115,13 @@ function el(tag, className, text) {
   if (text !== undefined && text !== null) node.textContent = String(text);
   return node;
 }
-function setStatus(message) { $("wb-status").textContent = String(message ?? ""); }
+function setStatus(message) {
+  let value = String(message ?? "");
+  if (state.accessMode === "session" && /No server session|local browser session|Not signed in/i.test(value)) {
+    value = "Server-verified researcher session is active.";
+  }
+  $("wb-status").textContent = value;
+}
 function setText(id, value) { const node = $(id); if (node) node.textContent = String(value ?? ""); }
 function safeGetItem(key) { try { return localStorage.getItem(key); } catch { return null; } }
 function safeSetItem(key, value) { try { localStorage.setItem(key, value); } catch { /* memory only */ } }
@@ -148,6 +154,9 @@ function invalidateWorkflowState({ clearRoster = true } = {}) {
 
 function updateModeUi() {
   const identity = state.session?.email || state.session?.userId || "identity not reported";
+  document.body.dataset.accessMode = state.accessMode;
+  const authForm = $("wb-auth-form");
+  if (authForm) authForm.classList.toggle("is-authenticated", state.accessMode === "session");
   setText("wb-mode-label", state.accessMode === "session"
     ? `Current mode: server-verified researcher session (${identity}; cookie only).`
     : state.accessMode === "operator"

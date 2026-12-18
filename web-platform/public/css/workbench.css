@@ -161,14 +161,20 @@
   font-size: 12px; color: var(--wb-muted);
 }
 .wb-app .wb-access > summary::-webkit-details-marker { display: none; }
-.wb-app .wb-access > summary::before { content: "â–¸"; color: var(--wb-accent); font-size: 12px; }
-.wb-app .wb-access[open] > summary::before { content: "â–¾"; }
+.wb-app .wb-access > summary::before { content: "\\25B8"; color: var(--wb-accent); font-size: 12px; }
+.wb-app .wb-access[open] > summary::before { content: "\\25BE"; }
 .wb-app .wb-access-label { font-weight: 700; color: var(--wb-ink); }
 .wb-app .wb-access-body { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 4px 0 16px; border-top: 1px solid var(--wb-line-soft); }
 .wb-app .wb-access-col { min-width: 0; }
 .wb-app .wb-access-col details { margin-bottom: 10px; }
 .wb-app .wb-access-col details > summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; font-size: 12px; color: var(--wb-accent); }
 .wb-app .wb-access-col input { max-width: 360px; }
+
+/* Keep the access panel useful without showing credentials after sign-in. */
+.wb-app[data-access-mode="session"] #wb-auth-form > label,
+.wb-app[data-access-mode="session"] #wb-auth-form > input,
+.wb-app[data-access-mode="session"] #wb-auth-signup,
+.wb-app[data-access-mode="session"] #wb-auth-signin { display: none !important; }
 
 /* ------------------------------------------------------------------ home */
 .wb-home-layout { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 16px; align-items: start; }
