@@ -55,6 +55,19 @@ function heatmap(doc,chart){
   if(num(v)){cell.style.backgroundColor="rgba(23,107,103,"+Math.max(.05,Math.min(1,v))+")";cell.title=labels[i]+" vs "+labels[j];}r.append(cell);});body.append(r);});
  table.append(head,body);return table;
 }
+function table(doc,chart){
+ const columns=Array.isArray(chart.columns)?chart.columns.filter(c=>c&&typeof c.key==="string").slice(0,8):[];
+ const rows=Array.isArray(chart.rows)?chart.rows.slice(0,12):[];
+ if(!columns.length||!rows.length)return el(doc,"p","ra-viz-empty","No tabular rows were reported.");
+ const t=el(doc,"table","ra-viz-table"),head=el(doc,"thead"),tr=el(doc,"tr");
+ columns.forEach(c=>tr.append(el(doc,"th","",c.label||c.key)));head.append(tr);
+ const body=el(doc,"tbody");
+ rows.forEach(row=>{const r=el(doc,"tr");
+  columns.forEach(c=>{const v=row?.[c.key];const td=el(doc,"td","",v===null||v===undefined?"—":v);
+   if(typeof v==="number")td.classList.add("ra-viz-num");r.append(td);});
+  body.append(r);});
+ t.append(head,body);return t;
+}
 export function renderAssistantVisualization(payload,doc=globalThis.document){
  if(!payload||typeof payload!=="object"||!doc?.createElement)return null;
  const metrics=Array.isArray(payload.metrics)?payload.metrics.filter(x=>x&&typeof x.label==="string"&&num(x.value)).slice(0,4):[];
@@ -66,7 +79,7 @@ export function renderAssistantVisualization(payload,doc=globalThis.document){
   card.append(el(doc,"span","ra-viz-metric-label",m.label),el(doc,"strong","ra-viz-metric-value",fmt(m.value)));
   if(m.unit)card.append(el(doc,"span","ra-viz-metric-unit",m.unit));grid.append(card);});root.append(grid);}
  if(charts.length){const grid=el(doc,"div","ra-viz-charts");charts.forEach(c=>{const card=el(doc,"article","ra-viz-chart");card.append(el(doc,"h5","",c.title||"Chart"));
-  if(c.type==="bar")card.append(bars(doc,c));else if(c.type==="donut")card.append(donut(doc,c));else if(c.type==="scatter")card.append(scatter(doc,c));else if(c.type==="heatmap")card.append(heatmap(doc,c));else return;
+  if(c.type==="bar")card.append(bars(doc,c));else if(c.type==="donut")card.append(donut(doc,c));else if(c.type==="scatter")card.append(scatter(doc,c));else if(c.type==="heatmap")card.append(heatmap(doc,c));else if(c.type==="table")card.append(table(doc,c));else return;
   if(c.note)card.append(el(doc,"p","ra-viz-chart-note",c.note));grid.append(card);});root.append(grid);}
  if(payload.note)root.append(el(doc,"p","ra-viz-note",payload.note));return root;
 }

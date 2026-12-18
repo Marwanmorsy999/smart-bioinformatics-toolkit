@@ -1,6 +1,6 @@
-/* Smart Bioinformatics Toolkit - M7.4.1 design foundation.
-   "Precision instrument bench": cool porcelain surfaces, deep ink/slate text,
-   restrained teal/cyan-grey scientific accent, amber for caution.
+/* Smart Bioinformatics Toolkit - design foundation.
+   M7.25 "Precision instrument bench, II": cool porcelain surfaces, deep ink
+   text, richer scientific teal accent, layered soft elevation.
 
    This file is the single source of truth for design decisions. It is loaded
    as the FIRST stylesheet in every HTML page; main.css and components.css
@@ -12,18 +12,18 @@
   /* -----------------------------------------------------------------------
      COLOR - surfaces (cool porcelain, never warm cream)
      ----------------------------------------------------------------------- */
-  --doc-bg: #f3f5f0;          /* page canvas */
+  --doc-bg: #eef2ed;          /* page canvas */
   --surface: #ffffff;         /* primary work surface */
-  --surface-2: #f8faf6;       /* inset / zebra surface */
+  --surface-2: #f7faf6;       /* inset / zebra surface */
   --surface-3: #edf1eb;       /* recessed surface */
   --surface-inset: #f2f5f0;   /* empty states, help blocks */
 
   /* COLOR - ink and slate text */
-  --ink: #1f3027;             /* primary text and headings */
-  --ink-2: #43564a;           /* secondary text */
-  --muted: #65766a;           /* supporting copy */
-  --faint: #718076;           /* metadata, disabled-ish labels; >=4.5:1 on light surfaces */
-  --ink-inverse: #f5f7f2;     /* text on dark surfaces */
+  --ink: #17251d;             /* primary text and headings */
+  --ink-2: #3a4f43;           /* secondary text */
+  --muted: #5d6f64;           /* supporting copy */
+  --faint: #6a7b70;           /* metadata, disabled-ish labels; >=4.5:1 on light surfaces */
+  --ink-inverse: #f6f8f4;     /* text on dark surfaces */
 
   /* M7.15.1 shared workbench rail width + dark scientific accent. */
   --rail: 392px;
@@ -31,15 +31,15 @@
   --canvas-dark: #1b3c30;
 
   /* COLOR - hairlines */
-  --line: #d9e1d8;
-  --line-soft: #e8ede6;
-  --line-strong: #bdcbbd;
+  --line: #d5ded4;
+  --line-soft: #e4ebe4;
+  --line-strong: #b7c6b7;
 
-  /* COLOR - restrained scientific accent */
-  --accent: #50785d;          /* teal / cyan-grey */
-  --accent-strong: #315d41;
-  --accent-tint: #eaf1e8;
-  --accent-line: #cbdac8;
+  /* COLOR - scientific accent (deep teal-green) */
+  --accent: #2e6e5b;          /* teal / cyan-grey */
+  --accent-strong: #1e5340;
+  --accent-tint: #e7f0ea;
+  --accent-line: #c4d7c9;
 
   /* COLOR - caution (amber) and status */
   --caution: #8a5a12;
@@ -56,7 +56,7 @@
   --info-line: #c2d8e0;
 
   /* COLOR - focus */
-  --focus: #315d41;           /* >= 3:1 on every light surface */
+  --focus: #1e5340;           /* >= 3:1 on every light surface */
   --focus-on-dark: #a9d8d5;   /* dark footer links only */
 
   /* -----------------------------------------------------------------------
@@ -136,16 +136,17 @@
   --space-xl: var(--space-14);
 
   /* -----------------------------------------------------------------------
-     RADII - 2 to 6px only; no pill-everything
+     RADII - crisp instrument radii; nothing pill-shaped
      ----------------------------------------------------------------------- */
   --radius-1: 2px;
-  --radius-2: 3px;
-  --radius-3: 4px;
-  --radius-4: 6px;
+  --radius-2: 4px;
+  --radius-3: 5px;
+  --radius-4: 8px;
+  --radius-5: 12px;
   --radius-sm: var(--radius-2);
   --radius: var(--radius-3);
   --radius-lg: var(--radius-4);
-  --radius-xl: var(--radius-4);
+  --radius-xl: var(--radius-5);
 
   /* -----------------------------------------------------------------------
      BORDERS - hairlines carry the structure, not shadows
@@ -160,8 +161,8 @@
      ELEVATION - minimal; hairlines do the work
      ----------------------------------------------------------------------- */
   --elev-0: none;
-  --elev-1: 0 1px 0 rgba(22, 37, 46, .05);
-  --elev-2: 0 2px 6px rgba(22, 37, 46, .06);
+  --elev-1: 0 1px 2px rgba(15, 28, 23, .05), 0 1px 1px rgba(15, 28, 23, .03);
+  --elev-2: 0 1px 2px rgba(15, 28, 23, .05), 0 6px 18px rgba(15, 28, 23, .07);
   --shadow-sm: var(--elev-1);
   --shadow: var(--elev-2);
   --shadow-md: var(--elev-2);
