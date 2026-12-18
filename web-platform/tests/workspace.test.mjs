@@ -187,19 +187,14 @@ test("M7.4 workspace HTML is local-first, labelled and accessible", () => {
   assert.doesNotMatch(html, /\b(?:src|href)\s*=\s*["']https?:\/\//i);
 });
 
-test("M7.4 every entry page links back to the research workspace", () => {
-  for (const page of ["index.html", "ai.html", "blast.html", "phylo.html"]) {
+test("M7.4 workspace is optional and public analysis pages do not require it", () => {
+  for (const page of ["index.html", "16s.html", "phylo.html", "protein.html", "microbiome.html", "research-assistant.html"]) {
     const html = readFileSync(resolve(HERE, `../public/${page}`), "utf8");
-    assert.ok(html.includes('href="workspace.html"'), `${page} nav is missing Research workspace`);
+    assert.doesNotMatch(html, /href="workspace\.html"/, `${page} must not require a workspace`);
+    assert.doesNotMatch(html, /href="workbench\.html"/, `${page} must not route first-time visitors to sign-in`);
   }
-  // Only the workflow destinations need the small project-context note.
-  for (const page of ["ai.html", "blast.html", "phylo.html"]) {
-    const html = readFileSync(resolve(HERE, `../public/${page}`), "utf8");
-    assert.ok(html.includes('id="project-context"'), `${page} is missing the project context note`);
-  }
-  const context = readFileSync(resolve(HERE, "../public/js/project-context.js"), "utf8");
-  assert.match(context, /URLSearchParams/);
-  assert.match(context, /textContent/);
+  const workspace = readFileSync(resolve(HERE, "../public/workspace.html"), "utf8");
+  assert.match(workspace, /Research Workspace/i, "the optional workspace route remains available");
 });
 
 test("M7.4 public DTOs never expose the derived owner digest", () => {
