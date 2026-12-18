@@ -4,6 +4,14 @@ const finite = (value) => typeof value === "number" && Number.isFinite(value);
 const label = (value) => typeof value === "string"
   ? value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 72) : "";
 const metric = (name, value, unit = "") => finite(value) ? { label: name, value, unit } : null;
+// Bounded table cells for chart payloads. Numbers are passed through; strings
+// are cleaned and capped so a hostile TSV cannot bloat a visualization frame.
+const TABLE_ROW_LIMIT = 10;
+const cellText = (value, cap = 48) => {
+  if (typeof value === "string") return label(value).slice(0, cap) || null;
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  return null;
+};
 
 export function buildSequenceProfileVisualization(stats) {
   const summary = stats?.summary ?? {};
@@ -128,4 +136,116 @@ export function buildMicrobiomeResultVisualization(result) {
     subtitle: "Visual summaries from the owner-authorized stored result", metrics, charts,
     note: "Distances and ordination are shown as stored. They do not establish group separation or statistical significance."
   } : null;
+}
+
+export function buildBlastParseVisualization(analyzed) {
+  if (!analyzed || typeof analyzed !== "object") return null;
+  const rows = Array.isArray(analyzed.rows) ? analyzed.rows : [];
+  const valid = rows.filter((row) => row?.valid === true);
+  const summary = analyzed.summary ?? {};
+  const noHit = finite(summary.queries_with_no_hits)
+    ? summary.queries_with_no_hits
+    : (Array.isArray(analyzed.no_hit_queries) ? analyzed.no_hit_queries.length : 0);
+  const metrics = [
+    metric("Parsed hit rows", valid.length, "rows"),
+    metric("Unique queries", summary.unique_queries, "queries"),
+    metric("Queries without hits", noHit, "queries"),
+    metric("Malformed rows excluded", summary.malformed_rows, "rows")
+  ].filter(Boolean);
+  if (!metrics.length) return null;
+  const charts = [];
+  const bestByQuery = new Map();
+  for (const row of valid) {
+    const qid = cellText(row?.qseqid, 40);
+    if (!qid || !finite(row?.pident)) continue;
+    if (!bestByQuery.has(qid) || row.pident > bestByQuery.get(qid)) bestByQuery.set(qid, row.pident);
+  }
+  const identityData = [...bestByQuery.entries()]
+    .sort((a, b) => b[1] - a[1]).slice(0, 12)
+    .map(([query, pident]) => ({ label: query, value: pident }));
+  if (identityData.length) charts.push({ type: "bar", title: "Best hit identity per query", unit: "%", data: identityData });
+  const tableRows = valid.slice(0, TABLE_ROW_LIMIT).map((row) => ({
+    query: cellText(row?.qseqid, 40),
+    subject: cellText(row?.sseqid, 48),
+    identity: finite(row?.pident) ? row.pident : null,
+    coverage: finite(row?.query_coverage) ? row.query_coverage : null,
+    evalue: cellText(row?.evalue, 12),
+    bitscore: finite(row?.bitscore) ? row.bitscore : null
+  }));
+  if (tableRows.length) charts.push({
+    type: "table", title: "Top parsed hits (first 10 rows)",
+    columns: [
+      { key: "query", label: "Query" }, { key: "subject", label: "Subject" },
+      { key: "identity", label: "Identity %" }, { key: "coverage", label: "Q. cov %" },
+      { key: "evalue", label: "E-value" }, { key: "bitscore", label: "Bitscore" }
+    ],
+    rows: tableRows
+  });
+  return {
+    version: 1, kind: "blast_parse", title: "BLAST TSV parse",
+    subtitle: "Deterministic parse of the supplied BLAST tabular report", metrics, charts,
+    note: "Parsed similarity is not proof of taxonomic identity. The table shows at most 10 rows."
+  };
+}
+
+export function buildTaxonomyVerdictVisualization(taxonomy) {
+  if (!taxonomy || typeof taxonomy !== "object") return null;
+  const summary = taxonomy.summary ?? {};
+  const metrics = [
+    metric("Queries screened", summary.total_queries, "queries"),
+    metric("Queries with hits", summary.queries_with_hits, "queries"),
+    metric("Queries without hits", summary.queries_without_hits, "queries")
+  ].filter(Boolean);
+  if (!metrics.length) return null;
+  const charts = [];
+  const verdictCounts = taxonomy.verdict_counts ?? {};
+  const verdictData = Object.entries(verdictCounts)
+    .filter(([name, count]) => typeof name === "string" && finite(count) && count > 0)
+    .slice(0, 8).map(([name, count]) => ({ label: name, value: count }));
+  if (verdictData.length) charts.push({ type: "donut", title: "Verdict statuses", unit: "queries", data: verdictData });
+  const perQuery = taxonomy.per_query ?? {};
+  const tableRows = Object.entries(perQuery).slice(0, TABLE_ROW_LIMIT).map(([queryId, entry]) => ({
+    query: cellText(queryId, 40),
+    verdict: cellText(entry?.verdict?.status, 24),
+    taxon: cellText(entry?.verdict?.reported_taxon, 48),
+    rank: cellText(entry?.verdict?.reported_rank, 16),
+    candidates: finite(entry?.candidate_count) ? entry.candidate_count : null
+  }));
+  if (tableRows.length) charts.push({
+    type: "table", title: "Per-query verdicts (first 10 queries)",
+    columns: [
+      { key: "query", label: "Query" }, { key: "verdict", label: "Verdict" },
+      { key: "taxon", label: "Reported taxon" }, { key: "rank", label: "Rank" },
+      { key: "candidates", label: "Candidates" }
+    ],
+    rows: tableRows
+  });
+  return {
+    version: 1, kind: "taxonomy_verdict", title: "Taxonomy verdicts",
+    subtitle: "Conservative consensus verdicts from the parsed BLAST evidence", metrics, charts,
+    note: "Identity thresholds are screening references, not universal species boundaries. The table shows at most 10 queries."
+  };
+}
+
+export function buildPhyloValidationVisualization(validation) {
+  const rows = (Array.isArray(validation?.records) ? validation.records : [])
+    .filter((row) => row && finite(row.length) && row.length >= 0).slice(0, 18);
+  if (!rows.length) return null;
+  const validCount = rows.filter((row) => row.valid === true).length;
+  const ambiguous = rows.filter((row) => finite(row.ambiguous) && row.ambiguous > 0);
+  return {
+    version: 1, kind: "phylo_validation", title: "Phylogenetics input profile",
+    subtitle: "DNA record check before alignment readiness",
+    metrics: [
+      metric("DNA records", rows.length, "records"),
+      metric("Valid records", validCount, "records"),
+      metric("Total length", rows.reduce((sum, row) => sum + row.length, 0), "bp"),
+      ambiguous.length ? metric("Records with ambiguity codes", ambiguous.length, "records") : null
+    ].filter(Boolean),
+    charts: [{
+      type: "bar", title: "Record length by record", unit: "bp",
+      data: rows.map((row) => ({ label: label(row.id), value: row.length })).filter((row) => row.label)
+    }],
+    note: "Alignment on the workflow page requires at least three valid homologous DNA records."
+  };
 }
