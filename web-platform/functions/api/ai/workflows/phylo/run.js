@@ -353,8 +353,20 @@ export async function onRequest(context) {
     return policyError(request, "execution_failed", "The workflow could not be executed.", 502);
   }
   try {
-    if (response.status >= 400) await governor.release(reserve.reservation_id);
-    else await governor.consume(reserve.reservation_id, 1);
+    // A submitted provider job consumes the reserved unit even when its job is
+    // still running or ultimately fails. Release only when no Galaxy job was
+    // accepted, so a timeout cannot make the same job appear free to retry.
+    let providerJobSubmitted = false;
+    try {
+      const responseBody = await response.clone().json();
+      providerJobSubmitted = (responseBody.provenance ?? []).some((step) =>
+        ["galaxy_mafft", "galaxy_iqtree"].includes(step.step_id) && Boolean(step.provider_job_id));
+    } catch { /* no structured response means no accepted job is proven */ }
+    if (response.status >= 400 && !providerJobSubmitted) {
+      await governor.release(reserve.reservation_id);
+    } else {
+      await governor.consume(reserve.reservation_id, 1);
+    }
   } catch { /* accounting must not change an already decided response */ }
   return response;
 }
@@ -805,14 +817,38 @@ export async function handlePhyloRun(request, env, { now = Date.now(), idFactory
       if (!mafftPayload.valid) throw new Error(`MAFFT schema failure: ${mafftPayload.errors.join(", ")}`);
       const mafft = await adapter.submitJob({ operation: "submit_job", tool_id: tools.mafft.id, inputs: mafftPayload.inputs }, ctx);
       if (mafft.error) throw new Error(`MAFFT submission failed: ${mafft.error.message ?? mafft.error.code}`);
+
+      // Persist the real provider job id BEFORE polling. If Galaxy is still
+      // running when this HTTP request reaches its poll bound, the browser can
+      // show an honest pending state and must not submit a duplicate job.
+      const mafftStartedAt = nowIso(now);
+      const mafftRecordId = await recordStep("galaxy_mafft", tools.mafft.id, mafft.provider_job_id,
+        "running", mafftStartedAt, null,
+        { tool_version: tools.mafft.version, tool_id: tools.mafft.id,
+          discovery_mode: toolVersions.discovery_mode, input_dataset_id: readyId });
+      const mafftRecord = provenance[provenance.length - 1];
       const mafftState = await poll(adapter, mafft.provider_job_id, ctx);
       if (!["ok", "success", "succeeded"].includes(String(mafftState.status).toLowerCase())) {
-        throw new Error(`MAFFT job ${mafft.provider_job_id} ended in state ${mafftState.status}`);
+        const mafftTerminal = classifyJobState(mafftState.status) === "failed";
+        if (mafftTerminal) {
+          const finishedAt = nowIso(now);
+          await insertRow(db, SQL.finishJob, ["failed", finishedAt, mafftRecordId]);
+          mafftRecord.status = "failed";
+          mafftRecord.finished_at = finishedAt;
+        } else {
+          mafftRecord.provider_job_state = String(mafftState.status ?? "unknown");
+          mafftRecord.status = "running";
+        }
+        throw new Error(mafftTerminal
+          ? "MAFFT reported a failed job. No alignment or tree is available."
+          : "Galaxy accepted the MAFFT job but has not reported completion yet. This input will not be submitted again automatically.");
       }
+      const mafftFinishedAt = nowIso(now);
+      await insertRow(db, SQL.finishJob, ["succeeded", mafftFinishedAt, mafftRecordId]);
+      mafftRecord.status = "succeeded";
+      mafftRecord.finished_at = mafftFinishedAt;
       mafftOutputs = parseOutputDescriptors("galaxy_mafft", mafft.output?.structured?.outputs);
-      await recordStep("galaxy_mafft", tools.mafft.id, mafft.provider_job_id, "succeeded", createdAt, nowIso(now),
-        { tool_version: tools.mafft.version, tool_id: tools.mafft.id, discovery_mode: toolVersions.discovery_mode,
-          output_ids: mafft.output?.structured?.outputs ?? [], input_dataset_id: readyId });
+      mafftRecord.output_ids = mafft.output?.structured?.outputs ?? [];
     }
 
     // Step 3 — IQ-TREE phylogenetic inference from the REAL MAFFT alignment.
@@ -847,14 +883,35 @@ export async function handlePhyloRun(request, env, { now = Date.now(), idFactory
       if (!treePayload.valid) throw new Error(`tree schema failure: ${treePayload.errors.join(", ")}`);
       const iqtree = await adapter.submitJob({ operation: "submit_job", tool_id: tools.iqtree.id, inputs: treePayload.inputs }, ctx);
       if (iqtree.error) throw new Error(`IQ-TREE submission failed: ${iqtree.error.message ?? iqtree.error.code}`);
+
+      const iqtreeStartedAt = nowIso(now);
+      const iqtreeRecordId = await recordStep("galaxy_iqtree", tools.iqtree.id, iqtree.provider_job_id,
+        "running", iqtreeStartedAt, null,
+        { tool_version: tools.iqtree.version, tool_id: tools.iqtree.id,
+          discovery_mode: toolVersions.discovery_mode, input_dataset_id: alignmentDataset.id });
+      const iqtreeRecord = provenance[provenance.length - 1];
       const iqState = await poll(adapter, iqtree.provider_job_id, ctx);
       if (!["ok", "success", "succeeded"].includes(String(iqState.status).toLowerCase())) {
-        throw new Error(`IQ-TREE job ${iqtree.provider_job_id} ended in state ${iqState.status}`);
+        const iqtreeTerminal = classifyJobState(iqState.status) === "failed";
+        if (iqtreeTerminal) {
+          const finishedAt = nowIso(now);
+          await insertRow(db, SQL.finishJob, ["failed", finishedAt, iqtreeRecordId]);
+          iqtreeRecord.status = "failed";
+          iqtreeRecord.finished_at = finishedAt;
+        } else {
+          iqtreeRecord.provider_job_state = String(iqState.status ?? "unknown");
+          iqtreeRecord.status = "running";
+        }
+        throw new Error(iqtreeTerminal
+          ? "IQ-TREE reported a failed job. No verified tree is available."
+          : "Galaxy accepted the IQ-TREE job but has not reported completion yet. This input will not be submitted again automatically.");
       }
+      const iqtreeFinishedAt = nowIso(now);
+      await insertRow(db, SQL.finishJob, ["succeeded", iqtreeFinishedAt, iqtreeRecordId]);
+      iqtreeRecord.status = "succeeded";
+      iqtreeRecord.finished_at = iqtreeFinishedAt;
       iqtreeOutputs = parseOutputDescriptors("galaxy_iqtree", iqtree.output?.structured?.outputs);
-      await recordStep("galaxy_iqtree", tools.iqtree.id, iqtree.provider_job_id, "succeeded", createdAt, nowIso(now),
-        { tool_version: tools.iqtree.version, tool_id: tools.iqtree.id, discovery_mode: toolVersions.discovery_mode,
-          output_ids: iqtree.output?.structured?.outputs ?? [], input_dataset_id: alignmentDataset.id });
+      iqtreeRecord.output_ids = iqtree.output?.structured?.outputs ?? [];
     }
 
     // Step 4 — retrieve intermediate and final datasets. Selection is based on
@@ -1096,6 +1153,10 @@ export async function handlePhyloRun(request, env, { now = Date.now(), idFactory
   }
 
   const aiRunJobId = jobIds.galaxy_iqtree ?? jobIds.galaxy_mafft ?? null;
+  const providerJobStillRunning = provenance.some((step) =>
+    ["galaxy_mafft", "galaxy_iqtree"].includes(step.step_id)
+    && step.status === "running" && Boolean(step.provider_job_id));
+  const responseStatus = providerJobStillRunning ? 202 : ((failed || !passed) ? 502 : 200);
   return jsonResponse({
     plan_id: planId, run_id: runId, dataset_id: datasetId, input_sha256: inputHash,
     job_ids: jobIds, history_id: historyId, tool_versions: toolVersions,
@@ -1149,5 +1210,5 @@ export async function handlePhyloRun(request, env, { now = Date.now(), idFactory
       workspace_persisted: Boolean(workspaceRunUrl),
       plan_id: planId
     }
-  }, (failed || !passed) ? 502 : 200, request);
+  }, responseStatus, request);
 }
