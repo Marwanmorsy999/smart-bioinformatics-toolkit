@@ -4,7 +4,7 @@
 // Their payload bytes must never appear in model-bound message/history strings.
 // The model receives only a bounded summary of a real Worker result.
 
-const SECTION_LABEL = /^\s*(reads(?:_text)?|barcodes(?:_text)?|metadata(?:_text)?)\s*[:=]\s*(.*)$/i;
+const SECTION_LABEL = /^\s*(reads(?:_text)?|barcodes(?:_text)?|metadata(?:_text)?|blast_tsv(?:_text)?|tsv(?:_text)?|hits(?:_text)?)\s*[:=]\s*(.*)$/i;
 const DNA_LINE = /^[ACGTUNRYKMSWBDHV]+$/i;
 const PROTEIN_LINE = /^[ACDEFGHIKLMNPQRSTVWYBXZJUO*.-]+$/i;
 const INLINE_SEQUENCE_LABEL = /^\s*(?:sequence|dna|rna|nucleotide(?: sequence)?|protein sequence|amino[- ]acid sequence)\s*[:=]\s*(.*?)\s*$/i;
@@ -34,8 +34,9 @@ function findInputSections(text) {
       }
       const label = match[1].toLowerCase().replace(/_text$/, "");
       current = {
-        key: label,
-        label: label === "reads" ? "Reads" : label === "barcodes" ? "Barcodes" : "Metadata",
+        key: label === "blast_tsv" || label === "hits" ? "tsv" : label,
+        label: label === "reads" ? "Reads" : label === "barcodes" ? "Barcodes"
+          : label === "metadata" ? "Metadata" : "BLAST TSV",
         start: index,
         end: lines.length,
         values: match[2] ? [match[2]] : []
@@ -156,6 +157,11 @@ export function preparePrivateToolInput(value, toolName) {
         args: { sequence_type: "dna", filename: "inline.fasta", fasta_text: fasta.text }
       };
     }
+  } else if (fasta && (toolName === "phylogenetics.validate" || toolName === "workflow.phylo-handoff" || toolName === "workflow.16s-handoff")) {
+    toolRequest = {
+      name: toolName,
+      args: { filename: "inline.fasta", fasta_text: fasta.text }
+    };
   } else if (fasta && toolName === "protein.validate") {
     toolRequest = {
       name: toolName,
@@ -170,6 +176,15 @@ export function preparePrivateToolInput(value, toolName) {
       toolRequest = {
         name: toolName,
         args: { mode: "upload", reads_text: reads, barcodes_text: barcodes, metadata_text: metadata }
+      };
+    }
+  } else if (sections.length && (toolName === "microbiome-16s.blast-parse" || toolName === "microbiome-16s.taxonomy")) {
+    const byKey = new Map(sections.map((section) => [section.key, section.text]));
+    const tsv = byKey.get("tsv");
+    if (tsv) {
+      toolRequest = {
+        name: toolName,
+        args: { tsv_text: tsv, schema: "auto" }
       };
     }
   }
@@ -239,6 +254,35 @@ export function summarizePrivateToolResult(toolName, result) {
       trunc_len: Number.isFinite(params.trunc_len) ? params.trunc_len : null
     };
     summary.summary = `Worker-side 16S input validation status: ${summary.validation.status ?? "not reported"}; samples: ${summary.validation.sample_count ?? "not reported"}. No Galaxy job was submitted.`;
+  } else if (toolName === "phylogenetics.validate") {
+    const counts = card.counts ?? {};
+    summary.counts = {
+      total_records: Number.isFinite(counts.total_records) ? counts.total_records : null,
+      valid_records: Number.isFinite(counts.valid_records) ? counts.valid_records : null,
+      invalid_records: Number.isFinite(counts.invalid_records) ? counts.invalid_records : null,
+      alignment_ready: counts.alignment_ready === true
+    };
+    summary.summary = `Worker validated ${summary.counts.valid_records ?? "an unknown number of"} of ${summary.counts.total_records ?? "an unknown number of"} DNA records for the phylogenetics workflow; alignment-ready: ${summary.counts.alignment_ready}. No alignment or upload was run.`;
+  } else if (toolName === "microbiome-16s.blast-parse" || toolName === "microbiome-16s.taxonomy") {
+    if (toolName === "microbiome-16s.blast-parse") {
+      const output = result.output ?? {};
+      summary.counts = { ...(output.summary ?? {}) };
+      summary.summary = `Worker parsed ${output.summary?.parsed_rows ?? "an unknown number of"} BLAST TSV rows across ${output.summary?.unique_queries ?? "an unknown number of"} queries; ${output.summary?.rows_passing_thresholds ?? 0} row(s) pass thresholds. No search was performed.`;
+    } else {
+      const output = result.output ?? {};
+      summary.verdict_counts = output.verdict_counts ?? {};
+      summary.counts = { ...(output.summary ?? {}) };
+      summary.summary = `Worker derived conservative verdicts from the parsed BLAST evidence: ${Object.entries(output.verdict_counts ?? {}).map(([name, count]) => `${name}: ${count}`).join(", ") || "no verdicts"}. No network taxonomy lookup was performed.`;
+    }
+  } else if (toolName === "workflow.16s-handoff" || toolName === "workflow.phylo-handoff" || toolName === "workflow.microbiome-handoff") {
+    const output = result.output ?? {};
+    summary.handoff = {
+      page: typeof output.page === "string" ? output.page : null,
+      valid_records: Number.isFinite(output.valid_records) ? output.valid_records : null
+    };
+    summary.summary = typeof card.summary === "string" && card.summary
+      ? card.summary.slice(0, 400)
+      : "A workflow handoff was prepared. No job was submitted and no data left the platform.";
   }
   return summary;
 }
