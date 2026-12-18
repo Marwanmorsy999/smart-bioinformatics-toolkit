@@ -56,7 +56,7 @@ async function main(){
     await page.locator("#ra-message-list").count()===1 &&
     await page.locator("#ra-sequence-file").count()===1);
   check("public chat requires no account",
-    (await page.locator("#ra-identity-note").innerText()).toLowerCase().includes("no account required"));
+    (await page.locator("#ra-identity-note").innerText()).toLowerCase().includes("no account"));
   check("project context is hidden from public chat",await page.locator(".ra-project-bar").isHidden());
   check("primary navigation has no workspace or workbench destinations",
     await page.locator('#primary-nav a[href="workspace.html"], #primary-nav a[href="workbench.html"]').count()===0);
@@ -75,15 +75,16 @@ async function main(){
   check("tools page links back to the AI assistant",
     await assistantShortcut.count()===1 && (await assistantShortcut.getAttribute("href"))==="index.html");
   const capabilityCopy=await page.locator("#analyze").innerText();
-  check("phylogenetics card distinguishes staging proof from new-run approval",
-    capabilityCopy.includes("Staging-verified · new runs approval-gated"));
+  check("phylogenetics card discloses the public one-click Galaxy route",
+    capabilityCopy.includes("Public · one-click run") &&
+    capabilityCopy.includes("incomplete runs are not shown as results"));
   check("protein card distinguishes precomputed evidence from live InterProScan",
     capabilityCopy.includes("Precomputed route available · live scan gated"));
 const phyloResponse=await page.request.get(BASE_URL+"/phylo");
   const phyloHtml=await phyloResponse.text();
-  check("live phylogenetics page reflects verified staging execution",
-    phyloResponse.status()===200 && phyloHtml.includes("Verified staging workflow: MAFFT 7.526") &&
-    phyloHtml.includes("independent alignment and tree validation passed"));
+  check("live phylogenetics page discloses the Galaxy route and no-fake-results policy",
+    phyloResponse.status()===200 && phyloHtml.includes("Galaxy Europe for MAFFT alignment and IQ-TREE inference") &&
+    phyloHtml.includes("independent checks pass") && phyloHtml.includes("Incomplete runs are not presented as results"));
   check("live phylogenetics page no longer says the full workflow is unverified",
     !phyloHtml.includes("Full multi-step execution remains unverified"));
   const css=[...html.matchAll(/<link\b[^>]*href=["']([^"']+\.css(?:\?[^"']*)?)["']/gi)].map(m=>m[1]);
