@@ -44,11 +44,17 @@ export async function authorizeMicrobiomeAccess(request, env, runId, options = {
     return { allowed: true, demo: true, owner: demoRow.owner ?? null };
   }
 
-  // Structural row checks are caller-independent and fail closed before any
-  // identity is considered: an unowned row, or a demo mark on a run that is not
-  // on the allowlist, is never a valid private result.
+  // Public account-free runs use a reserved owner value and never attach to
+  // workspace projects. The random run id is returned only to the creator's
+  // browser; identical inputs are deduped only within this public scope.
   const ownership = await getRow(db, SQL.getMicrobiomeOwnership, [runId]);
-  if (!ownership || !ownership.owner || ownership.is_demo === 1) {
+  if (!ownership || ownership.is_demo === 1) {
+    return deny(request, 403, { error: "You do not have access to this result.", code: "no_access" });
+  }
+  if (ownership.owner === "public" && !ownership.project_id) {
+    return { allowed: true, demo: false, public: true, owner: null };
+  }
+  if (!ownership.owner) {
     return deny(request, 403, { error: "You do not have access to this result.", code: "no_access" });
   }
 
