@@ -660,7 +660,9 @@ async function submitRequestStep() {
   }
 }
 
-ui.submit.addEventListener("click", submitRequestStep); {
+ui.submit.addEventListener("click", submitRequestStep);
+
+async function checkStatus(manual) {
   if (!state.rid) return;
   if (!manual && !OPEN_STATUSES.has(state.status)) return;
   const wait = STATUS_INTERVAL_MS - (Date.now() - state.lastStatusAt);
