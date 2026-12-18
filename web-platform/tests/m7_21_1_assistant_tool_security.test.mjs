@@ -231,19 +231,19 @@ function assertNoSentinels(text, label) {
 // 1-5: chat-level gates
 // ---------------------------------------------------------------------------
 
-test("1 anonymous chat: 401 sign_in_required, zero model calls, zero outbound requests", async () => {
+test("1 anonymous visitor can use text chat but receives no private result tools", async () => {
   const f = await setup();
-  const double = chatDouble();
+  const double = chatDouble({ text: "General bioinformatics guidance only." });
   const response = await onChat(context(f.envA, {
     body: { message: "read my private result" }, deps: { adapterFactory: () => double }
   }));
-  assert.equal(response.status, 401);
+  assert.equal(response.status, 200);
   const body = await response.json();
-  assert.equal(body.code, "sign_in_required");
-  assert.equal(body.generated, false);
-  assert.equal(Object.hasOwn(body, "reply"), false);
+  assert.equal(body.reply, "General bioinformatics guidance only.");
+  assert.equal(body.generated, true);
+  assert.equal(double.calls.length, 1);
+  assert.deepEqual(double.calls[0].request.tools, []);
   assertNoSentinels(JSON.stringify(body), "anonymous chat body");
-  assert.equal(double.calls.length, 0);
   assert.equal(f.records.length, 0);
 });
 
@@ -278,28 +278,30 @@ test("3 cross-owner chat cannot read owner A's private result through a model to
   assert.equal(f.records.length, 0);
 });
 
-test("4 operator-token-only chat is rejected (token never substitutes for a human session)", async () => {
+test("4 operator token alone permits only the public text-chat surface", async () => {
   const f = await setup();
-  const double = chatDouble();
+  const double = chatDouble({ text: "Public guidance only." });
   const response = await onChat(context(f.envA, {
     body: { message: "hello" }, headers: AGENT_HEADER, deps: { adapterFactory: () => double }
   }));
-  assert.equal(response.status, 401);
-  assert.equal((await response.json()).code, "sign_in_required");
-  assert.equal(double.calls.length, 0);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.reply, "Public guidance only.");
+  assert.deepEqual(double.calls[0].request.tools, []);
   assert.equal(f.records.length, 0);
 });
 
-test("5 expired/invalid session chat fails closed with 401 and no model call", async () => {
+test("5 expired/invalid cookies fall back to public text chat, never private tools", async () => {
   const f = await setup();
   const double = chatDouble();
   const response = await onChat(context(f.envA, {
     body: { message: "hello" }, headers: { cookie: "better-auth.session_token=expired-m7211" },
     deps: { adapterFactory: () => double }
   }));
-  assert.equal(response.status, 401);
-  assert.equal((await response.json()).code, "sign_in_required");
-  assert.equal(double.calls.length, 0);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).generated, true);
+  assert.equal(double.calls.length, 1);
+  assert.deepEqual(double.calls[0].request.tools, []);
 });
 
 // ---------------------------------------------------------------------------
@@ -405,11 +407,12 @@ test("11 authorization precedes every result-table read (DB call instrumentation
 // 12-15: provider-disabled behaviour, public demo, existence oracle, discovery
 // ---------------------------------------------------------------------------
 
-test("12 no provider request occurs before auth: anonymous/cross-owner model double has 0 calls", async () => {
+test("12 public chat makes one text-only model call; private cross-owner tool use remains blocked", async () => {
   const f = await setup();
   const anonymousDouble = chatDouble();
   await onChat(context(f.envA, { body: { message: "hi" }, deps: { adapterFactory: () => anonymousDouble } }));
-  assert.equal(anonymousDouble.calls.length, 0);
+  assert.equal(anonymousDouble.calls.length, 1);
+  assert.deepEqual(anonymousDouble.calls[0].request.tools, []);
   const crossDouble = chatDouble({ toolCalls: TOOL_CALL("protein.get_result", { run_id: RUN_PROTEIN_A }) });
   await onChat(context(f.envB, { body: { message: "hi" }, headers: humanHeaders(f.sessionB),
     deps: { adapterFactory: () => crossDouble } }));
