@@ -24,14 +24,11 @@
     </button>
     <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
       <a href="index.html#tools" aria-current="location">Tools</a>
-      <a href="workspace.html">Research workspace</a>
-      <a href="workbench.html">Research workbench</a>
       <a href="phylo.html">Phylogenetics</a>
       <a href="protein.html">Protein annotation</a>
       <a href="16s.html">16S</a>
       <a href="microbiome.html">Microbiome</a>
       <a href="research-assistant.html">Assistant</a>
-      <a href="history.html">Research history</a>
       <a href="index.html#about">About</a>
     </nav>
     <a class="nav-start-action" href="#analyze">Choose a workflow</a>
@@ -46,26 +43,25 @@
         <div class="hero-copy">
           <p class="eyebrow section-kicker">BIOINFORMATICS RESEARCH · SEQUENCE / PROTEIN / MICROBIOME</p>
           <h1 id="hero-title">Biological analysis, with its evidence attached.</h1>
-          <p class="hero-description">Explore sequence, 16S, phylogenetic, protein and microbiome workflows in one research environment. Review inputs, approvals, outputs and provenance without losing sight of what the data can actually support.</p>
+          <p class="hero-description">Free public bioinformatics tools. Paste a sequence or upload a file, choose an analysis and click Run. Get results, graphs and downloadable reports — no account, project or workspace setup.</p>
           <div class="hero-actions">
             <a class="primary-link" href="#analyze">Explore workflows</a>
-            <a class="secondary-link" href="workbench.html">Open research workbench</a>
             <a class="text-link" href="microbiome-studio.html">View example results</a>
           </div>
           <ul class="hero-proof" aria-label="Research workflow principles">
             <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Inspectable inputs and outputs</li>
-            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Explicit approval for external steps</li>
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>No account or project setup</li>
             <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Provenance stays with results</li>
           </ul>
         </div>
         <aside class="hero-context" aria-label="Research workflow">
           <h2>From input to evidence</h2>
           <ul>
-            <li><strong>Prepare</strong><span>Validate inputs and establish project context before analysis.</span></li>
-            <li><strong>Review</strong><span>Inspect external steps and approve each submission explicitly.</span></li>
-            <li><strong>Inspect</strong><span>Review returned artifacts, methods and provenance together.</span></li>
+            <li><strong>Input</strong><span>Paste a sequence or upload a FASTA/FASTQ file.</span></li>
+            <li><strong>Run</strong><span>Choose the analysis and confirm any external data transfer in the Run action.</span></li>
+            <li><strong>Results</strong><span>Review real outputs, graphs, warnings and downloads.</span></li>
           </ul>
-          <p class="hero-context-foot"><a href="research-use.html">Research-use terms</a> · <a href="ai.html">AI research workspace</a></p>
+          <p class="hero-context-foot"><a href="research-use.html">Research-use terms</a></p>
         </aside>
       </div>
     </section>
@@ -80,7 +76,7 @@
         <div>
           <p class="eyebrow section-kicker">Scientific capabilities</p>
           <h2 id="capabilities-title">Choose the right workflow</h2>
-          <p class="section-lede">Each workflow has a defined input, an inspectable result and explicit availability. External scientific steps always require your approval before any data leaves your browser.</p>
+          <p class="section-lede">Open a tool, provide its input and click Run. The site handles validation and retrieval automatically. External services receive data only when you start a run and the destination is clearly disclosed.</p>
         </div>
       </div>
       <div class="capability-grid">
@@ -94,15 +90,15 @@
         <article class="capability-card">
           <span class="capability-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.3-7 10-4-1.7-7-5.4-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></span>
           <h3>16S identification</h3>
-          <p>Submit validated 16S rRNA to NCBI BLASTN through a single-use consent gate and review taxonomy evidence.</p>
-          <span class="status-badge is-info">Available · approval-gated</span>
+          <p>Paste or upload a 16S FASTA and run one NCBI BLASTN search. Results and taxonomy evidence are retrieved automatically — no sign-in required.</p>
+          <span class="status-badge is-success">Public · one-click run</span>
           <a class="card-link" href="16s.html">Open 16S identification</a>
         </article>
         <article class="capability-card">
           <span class="capability-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="7" r="2"/><circle cx="12" cy="19" r="2"/><path d="M7.7 6.4L11 17m5.4-9.1L13 17M8 5h8"/></svg></span>
           <h3>Phylogenetics</h3>
-          <p>MAFFT alignment → IQ-TREE tree, with a verified six-taxon staging run, retrieved outputs and independent alignment/tree validation. New runs require Galaxy approval.</p>
-          <span class="status-badge is-info">Staging-verified · new runs approval-gated</span>
+          <p>Send multi-FASTA to Galaxy for MAFFT alignment and IQ-TREE inference. The site retrieves outputs and validates the tree; incomplete runs are not shown as results.</p>
+          <span class="status-badge is-info">Public · one-click run</span>
           <a class="card-link" href="phylo.html">Open phylogenetics</a>
         </article>
         <article class="capability-card">
@@ -115,7 +111,7 @@
         <article class="capability-card">
           <span class="capability-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M4 20V8m4 12V4m4 16v-9m4 9V10"/></svg></span>
           <h3>Microbiome analysis</h3>
-          <p>Multi-sample 16S microbiome on Galaxy: reviewed plan, single approval, real feature tables, diversity and ordination.</p>
+          <p>Analyze multi-sample FASTQ data with taxonomy, diversity and ordination when the configured pipeline is available. Upload all required files and run once.</p>
           <span class="status-badge is-warning">Approval-gated · completeness not independently verified</span>
           <a class="card-link" href="microbiome.html">Open microbiome</a>
         </article>
@@ -128,9 +124,8 @@
         <div>
           <p class="eyebrow section-kicker">Research activity</p>
           <h2 id="activity-title">Recent runs</h2>
-          <p class="section-lede">Actual recent analyses from your browser-local research history. Nothing is invented; nothing synchronizes across devices.</p>
+          <p class="section-lede">Recent analyses from this browser. No account or sign-in is required.</p>
         </div>
-        <a class="secondary-link" href="history.html">Open research history</a>
       </div>
       <div id="research-activity-list" class="research-activity" aria-live="polite"></div>
       <div id="research-activity-empty" class="empty-state" hidden>
@@ -234,7 +229,7 @@
       <div class="section-heading">
         <div>
           <p class="eyebrow section-kicker">Every workflow</p>
-          <h2 id="workflow-title">One compact, honest path</h2>
+          <h2 id="workflow-title">One simple path</h2>
         </div>
       </div>
       <div class="workflow-strip" aria-label="Four-stage research workflow">
@@ -262,9 +257,9 @@
       <div>
         <p class="eyebrow section-kicker">About</p>
         <h2 id="about-title">Transparent scientific software</h2>
-        <p>Smart Bioinformatics AI is a research-grade workspace. Local checks run in your browser; external steps require your review and approval; every result carries its limitations and provenance. Nothing is invented.</p>
+        <p>Smart Bioinformatics AI provides free public bioinformatics tools. No account, workspace or project is needed. Every result is backed by retrieved data or is clearly labelled when unavailable or synthetic.</p>
       </div>
-      <div class="about-points"><p><span aria-hidden="true">✓</span> Approval-gated external work</p><p><span aria-hidden="true">✓</span> Inspectable provenance</p><p><span aria-hidden="true">✓</span> CSV and JSON exports</p><p><span aria-hidden="true">✓</span> Research-use caveats kept visible</p></div>
+      <div class="about-points"><p><span aria-hidden="true">✓</span> Clear external destination notices</p><p><span aria-hidden="true">✓</span> Inspectable provenance</p><p><span aria-hidden="true">✓</span> CSV and JSON exports</p><p><span aria-hidden="true">✓</span> Research-use caveats kept visible</p></div>
     </section>
 
     <a class="floating-assistant" href="research-assistant.html" aria-label="Open the Research Assistant">
@@ -279,7 +274,7 @@
         <div class="footer-brand">
           <img class="footer-logo" src="brand/sbio-logo-dark.svg" alt="Smart Bioinformatics AI" width="245" height="28">
         </div>
-        <p>A precise, research-grade workspace for scientific analysis. Inspect the inputs, keep the outputs, and read the caveats.</p>
+        <p>Free public bioinformatics tools for sequence, phylogenetic, protein and microbiome analysis.</p>
       </div>
       <div>
         <h2 class="footer-heading">Analyze</h2>
@@ -295,10 +290,6 @@
         <h2 class="footer-heading">Research</h2>
         <ul class="footer-links">
           <li><a href="research-assistant.html">AI assistant</a></li>
-          <li><a href="workspace.html">Research workspace</a></li>
-          <li><a href="workbench.html">Research workbench</a></li>
-          <li><a href="history.html">Research history</a></li>
-          <li><a href="ai.html">AI research workspace</a></li>
         </ul>
       </div>
       <div>
