@@ -30,7 +30,7 @@ import {
   validateRequestPayload
 } from "../_lib.js";
 import { planRequest } from "../planner.js";
-import { authErrorResponse, requireHumanPrincipal } from "../../auth/_lib.js";
+import { requireHumanPrincipal } from "../../auth/_lib.js";
 import { rateLimit } from "../../providers/_lib.js";
 
 export async function onRequest(context) {
@@ -45,12 +45,11 @@ export async function onRequest(context) {
     ? context.principalResolver
     : (typeof context.deps?.principalResolver === "function" ? context.deps.principalResolver : requireHumanPrincipal);
   try { principal = await resolver(request, env); } catch { principal = null; }
-  const unconfigured = authErrorResponse(request, principal);
-  if (unconfigured) return unconfigured;
-  if (!principal || principal.kind !== "human" || !principal.owner) {
-    return errorResponse("A verified human session is required.", 401, request);
-  }
-  return handleCreateRequest(request, env, { ...context, principal, owner: principal.owner });
+  // Public first-run mode: a verified account is optional. Without one, the
+  // request and its single-use consent are stored with a NULL owner and can be
+  // used only through the unguessable IDs returned to this browser.
+  if (!principal || principal.error || principal.kind !== "human" || !principal.owner) principal = null;
+  return handleCreateRequest(request, env, { ...context, principal, owner: principal?.owner ?? null });
 }
 
 export async function handleCreateRequest(request, env, options = {}) {
@@ -135,7 +134,7 @@ export async function handleCreateRequest(request, env, options = {}) {
     ]);
     await insertRow(db, SQL.setPlanOwner, [owner, built.plan.plan_id]);
     await audit(db, {
-      actor: owner,
+      actor: owner ?? "anonymous",
       action: "ai_request_created",
       target: requestId,
       detail: { dataset_id: datasetId, intent: built.plan.intent, confidence: built.plan.confidence },
