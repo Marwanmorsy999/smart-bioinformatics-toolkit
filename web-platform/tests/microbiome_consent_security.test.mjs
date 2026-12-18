@@ -33,12 +33,18 @@ async function issue(db, env, owner = OWNER) { return issueMicrobiomeConsent(db,
 
 // ------------------------------------------------------------- preflight route
 
-test("PREFLIGHT requires authenticated human", async () => {
-  const { db } = createFakeD1AI();
+test("PREFLIGHT issues public single-use consent without requiring an account", async () => {
+  const { db, state } = createFakeD1AI();
   const env = envFor(db, noFetch([]));
   const res = await consentPreflight({ request: makePostRequest(PAYLOAD, "/x"), env, principal: null });
-  // requireHumanPrincipal on a request without credentials -> 401
-  assert.ok(res.status === 401 || res.status === 503, `got ${res.status}`);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.ok(body.consent?.id?.startsWith("pcon_"));
+  assert.equal(body.owner_bound, false);
+  assert.equal(body.public_use, true);
+  const row = (state.tables.provider_consents ?? []).find((item) => item.public_id === body.consent.id);
+  assert.equal(row?.owner, "public");
+  assert.equal(Number(row?.granted), 1);
 });
 
 test("PREFLIGHT issues owner-bound single-use token bound to provider+destination+operation+fingerprints, no raw inputs, no Galaxy call", async () => {
@@ -130,7 +136,7 @@ test("consumeMicrobiomeConsent is atomic single-use", async () => {
 
 // --------------------------------------------------- end-to-end ordering on run
 
-test("ORDERING auth -> validate -> token-owner -> provider+dest+op+expiry+fingerprint -> consume -> reserve -> external", async () => {
+test("ORDERING optional identity -> validate -> scoped token -> provider+dest+op+expiry+fingerprint -> consume -> reserve -> external", async () => {
   const order = [];
   const { db } = createFakeD1AI();
   const calls = [];
