@@ -911,19 +911,20 @@ export async function handleRun(request, env, options = {}) {
   const db = getDb(env);
   if (!db) return errorResponse("AI database binding is unavailable.", 503, request);
 
-  // (1) A verified human only. The operator token is never a human principal
+  // (1) A verified human when available; otherwise the reserved public scope is used. The operator token is never a human principal
   // and cannot authorize external scientific egress.
   const resolver = typeof options.principalResolver === "function"
     ? options.principalResolver : requireHumanPrincipal;
   let principal = null;
-  try { principal = await resolver(request, env); } catch { principal = null; }
-  const unconfigured = authErrorResponse(request, principal);
-  if (unconfigured) return unconfigured;
-  if (!principal || principal.kind !== "human" || !principal.owner) {
-    return policyError(request, "sign_in_required",
-      "A verified human session is required to run a microbiome workflow; an operator token cannot authorize external execution.", 401);
+  try {
+    const candidate = await resolver(request, env);
+    if (candidate?.kind === "human" && candidate.owner) principal = candidate;
+  } catch {
+    // Public first-run workflows remain available without an account.
   }
-  const owner = principal.owner;
+  // "public" is a reserved non-human ownership scope. It is accepted only
+  // for runs with no project relation and is never confused with usr_/owner_.
+  const owner = principal?.owner ?? "public";
 
   // (2) Strict per-request approval: `approval === true` exactly. A truthy
   // string/object, or a chat message, never substitutes; no external call.
@@ -1134,16 +1135,16 @@ async function runReservedMicrobiome(request, env, options = {}, { payload, prin
       JSON.stringify({}), "galaxy", "microbiome-worker", 1, 120, envExecutionMode(env), createdAt, createdAt, null]);
     await insertRow(db, SQL.insertMicrobiomeRun, [runId, inputSha, metadataSha, "running", planId, runId,
       JSON.stringify(state), null, createdAt, null]);
-    // M7.16B + D1: record ownership BEFORE any upload/submit. The owner is the
-    // server-verified human principal and is never null; a caller-supplied
-    // project id is accepted only when it belongs to that same verified owner.
+    // Record ownership BEFORE any upload/submit. Signed-in runs keep their
+    // verified user owner; anonymous runs use the reserved "public" scope. No
+    // public run is attached to or allowed to read a private workspace project.
     let projectId = null;
-    const suppliedProject = safeString(payload?.project_id, 100);
+    const suppliedProject = principal ? safeString(payload?.project_id, 100) : "";
     if (suppliedProject) {
       const project = await getRow(db, SQL.getWorkspaceProject, [suppliedProject, principal.owner]);
       if (project) projectId = suppliedProject;
     }
-    await insertRow(db, SQL.insertMicrobiomeOwnership, [runId, principal.owner, projectId, 0]);
+    await insertRow(db, SQL.insertMicrobiomeOwnership, [runId, owner, projectId, 0]);
   } catch (caught) {
     return errorResponse(`Could not persist the microbiome workflow plan: ${caught?.message ?? caught}`, 500, request);
   }
