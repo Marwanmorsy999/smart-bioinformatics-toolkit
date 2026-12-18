@@ -9,6 +9,8 @@
 import { getTool, validateParams } from "../ai/registry.js";
 import { validateFasta } from "../../../public/js/fasta.js";
 import { calculateStatistics } from "../../../public/js/statistics.js";
+import { parseBlastTsv, analyzeBlast, toBlastCsv } from "../../../public/js/blast.js";
+import { analyzeTaxonomy } from "../../../public/js/taxonomy.js";
 import {
   PROTEIN_ASSISTANT_TOOL_IDS, executeProteinTool, getProteinToolDefinitions
 } from "./protein-tools.js";
@@ -16,22 +18,55 @@ import {
   MICROBIOME_ASSISTANT_TOOL_IDS, executeMicrobiomeTool, getMicrobiomeToolDefinitions
 } from "./microbiome-tools.js";
 import { minimizeSequenceStatsValidation, minimizeStatRecords } from "./_model-minimize.js";
-import { buildSequenceProfileVisualization } from "./_visualizations.js";
+import {
+  buildSequenceProfileVisualization,
+  buildBlastParseVisualization,
+  buildTaxonomyVerdictVisualization,
+  buildPhyloValidationVisualization
+} from "./_visualizations.js";
 
 export const ASSISTANT_TOOL_IDS = Object.freeze([
   "sequence-stats.validate",
   "sequence-stats.profile"
 ]);
 
-// Public chat can also parse a protein FASTA locally. Accession lookups and
-// stored-result readers remain outside the anonymous tool set.
+// M7.25 chat surface extension: the remaining local, deterministic analysis
+// tools. They reuse the exact browser-side pure functions (blast.js /
+// taxonomy.js / fasta.js) in the Worker — the same parity rule as the
+// sequence-stats tools — and perform no external egress. The catalog entries
+// for blast-parse/taxonomy stay "disabled" for the local-python adapter path;
+// executionMode() already reports these callable ids as worker_chat.
+export const EXTENDED_ASSISTANT_TOOL_IDS = Object.freeze([
+  "microbiome-16s.blast-parse",
+  "microbiome-16s.taxonomy",
+  "phylogenetics.validate"
+]);
+
+// Handoff tools prepare a browser-local transfer of the researcher's own input
+// to the workflow page that owns the consent flow. Chat never submits a job,
+// never uploads bytes and never grants consent; the result card states this.
+export const HANDOFF_ASSISTANT_TOOL_IDS = Object.freeze([
+  "workflow.16s-handoff",
+  "workflow.phylo-handoff",
+  "workflow.microbiome-handoff"
+]);
+
+// Public chat also parses a protein FASTA locally, parses BLAST TSV evidence,
+// derives conservative taxonomy verdicts, validates phylogenetics input and
+// prepares workflow handoffs. Accession lookups and stored-result readers
+// remain outside the anonymous tool set.
 export const PUBLIC_ASSISTANT_TOOL_IDS = Object.freeze([
   ...ASSISTANT_TOOL_IDS,
+  ...EXTENDED_ASSISTANT_TOOL_IDS,
+  ...HANDOFF_ASSISTANT_TOOL_IDS,
   "protein.validate"
 ]);
 
 export const ASSISTANT_TOOL_SOURCE =
   "registry:sequence-stats (implementation: public/js/fasta.js, public/js/statistics.js)";
+
+const EXTENDED_TOOL_SOURCE =
+  "registry:WORKER_TOOLS + generated manifests (implementation: public/js/blast.js, public/js/taxonomy.js, public/js/fasta.js)";
 
 // M7.13 extends the same allowlisted loop with read-mostly protein evidence
 // tools; they are registered in the authoritative WORKER_TOOLS manifest.
@@ -39,6 +74,36 @@ export { PROTEIN_ASSISTANT_TOOL_IDS, getProteinToolDefinitions, executeProteinTo
 export { MICROBIOME_ASSISTANT_TOOL_IDS, getMicrobiomeToolDefinitions, executeMicrobiomeTool };
 
 const MAX_FASTA_CHARS = 65536;
+// Client-side artifacts (downloads) are bounded independently of the model
+// evidence path: nothing larger than this may enter a tool event, and each
+// event carries at most three artifacts.
+const MAX_ARTIFACT_CHARS = 48000;
+const MAX_ARTIFACTS_PER_EVENT = 3;
+const ARTIFACT_CSV_ROW_LIMIT = 200;
+
+function safeArtifactName(value, fallback) {
+  const cleaned = typeof value === "string"
+    ? value.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 80)
+    : "";
+  return cleaned || fallback;
+}
+
+function artifact(name, filename, mimeType, content) {
+  const text = typeof content === "string" ? content : "";
+  if (!text || text.length > MAX_ARTIFACT_CHARS) return null;
+  return Object.freeze({
+    name: String(name).slice(0, 120),
+    filename: safeArtifactName(filename, "result.txt"),
+    mime_type: String(mimeType).slice(0, 100),
+    encoding: "utf8",
+    size: text.length,
+    content: text
+  });
+}
+
+function artifactsList(...candidates) {
+  return candidates.filter(Boolean).slice(0, MAX_ARTIFACTS_PER_EVENT);
+}
 
 function safeMessage(value, fallback) {
   return typeof value === "string" && value ? value.slice(0, 500) : fallback;
@@ -57,10 +122,45 @@ function mergedParameters(tool) {
   };
 }
 
+// Handoff tool manifests. These ids are deliberately assistant-local: they
+// describe a prepared browser-local transfer, never an execution. Parameter
+// bounds mirror the registry FASTA transport limit so page behavior is
+// unchanged when the payload arrives.
+const HANDOFF_FASTA_PROPERTIES = {
+  fasta_text: { type: "string", maxLength: MAX_FASTA_CHARS },
+  filename: { type: "string", maxLength: 200 }
+};
+const HANDOFF_DEFINITIONS = Object.freeze([
+  {
+    id: "workflow.16s-handoff",
+    description: "Prepare a browser-local handoff of a single 16S rRNA DNA FASTA to the public 16S identification page. The actual NCBI BLASTN search runs there, behind its explicit single-use consent gate. Chat never contacts NCBI.",
+    parameters: {
+      type: "object", additionalProperties: false, required: ["fasta_text"],
+      properties: { ...HANDOFF_FASTA_PROPERTIES }
+    }
+  },
+  {
+    id: "workflow.phylo-handoff",
+    description: "Prepare a browser-local handoff of a multi-record homologous DNA FASTA (at least three valid records) to the public phylogenetics page, where one click starts the Galaxy Europe MAFFT alignment and IQ-TREE inference after explicit consent. Chat never uploads to Galaxy.",
+    parameters: {
+      type: "object", additionalProperties: false, required: ["fasta_text"],
+      properties: { ...HANDOFF_FASTA_PROPERTIES }
+    }
+  },
+  {
+    id: "workflow.microbiome-handoff",
+    description: "Point the researcher to the public microbiome workflow page: chat cannot accept FASTQ, barcode or metadata uploads. The page runs its included demo dataset or the researcher's own files under its existing approval gate.",
+    parameters: { type: "object", additionalProperties: false, properties: {} }
+  }
+]);
+
 export function getPublicAssistantToolDefinitions() {
-  // The public chat surface is limited to transient, deterministic sequence
-  // validation/statistics. It excludes protein stored-result readers,
-  // microbiome run/result tools and every external workflow operation.
+  // The public chat surface is limited to transient, deterministic, browser-local
+  // equivalent operations: sequence validation/statistics, protein FASTA
+  // validation, BLAST TSV parsing, conservative taxonomy verdicts, phylogenetics
+  // input validation and prepared workflow handoffs. It excludes protein
+  // stored-result readers, microbiome run/result tools and every external
+  // workflow operation.
   return getAssistantToolDefinitions()
     .filter((definition) => PUBLIC_ASSISTANT_TOOL_IDS.includes(definition?.function?.name))
     .map((definition) => {
@@ -74,15 +174,15 @@ export function getPublicAssistantToolDefinitions() {
 
 export function getAssistantToolDefinitions() {
   const definitions = [];
-  for (const id of [...ASSISTANT_TOOL_IDS, ...PROTEIN_ASSISTANT_TOOL_IDS, ...MICROBIOME_ASSISTANT_TOOL_IDS]) {
+  for (const id of [...ASSISTANT_TOOL_IDS, ...EXTENDED_ASSISTANT_TOOL_IDS, ...PROTEIN_ASSISTANT_TOOL_IDS, ...MICROBIOME_ASSISTANT_TOOL_IDS]) {
     const tool = getTool(id);
     if (!tool) continue; // registry drift: never fabricate a definition
     const parameters = mergedParameters(tool);
     // The registry's dataset_id requirement belongs to persisted local-agent
-    // jobs. This assistant tool runs the same pure FASTA functions transiently
-    // in the Worker and stores no dataset, so inline FASTA is valid without a
+    // jobs. Assistant tools run the same pure functions transiently in the
+    // Worker and store no dataset, so inline FASTA/TSV is valid without a
     // fabricated dataset identifier.
-    if (ASSISTANT_TOOL_IDS.includes(id)) {
+    if ([...ASSISTANT_TOOL_IDS, ...EXTENDED_ASSISTANT_TOOL_IDS].includes(id)) {
       parameters.required = parameters.required.filter((field) => field !== "dataset_id");
     }
     definitions.push({
@@ -91,6 +191,16 @@ export function getAssistantToolDefinitions() {
         name: tool.id,
         description: tool.description,
         parameters
+      }
+    });
+  }
+  for (const handoff of HANDOFF_DEFINITIONS) {
+    definitions.push({
+      type: "function",
+      function: {
+        name: handoff.id,
+        description: handoff.description,
+        parameters: handoff.parameters
       }
     });
   }
@@ -107,12 +217,13 @@ function validateToolInput(tool, args) {
     if (!Object.hasOwn(allowed, key)) return { valid: false, error: `Unsupported input: ${key}` };
   }
   for (const key of schema.required ?? []) {
-    // Inline FASTA chat calls are transient computations, not dataset jobs.
-    // "dataset_id" is therefore optional only for this assistant allowlist;
-    // every other manifest requirement remains enforced.
-    const inlineSequenceStats = ASSISTANT_TOOL_IDS.includes(tool.id)
-      && typeof args.fasta_text === "string";
-    if (key === "dataset_id" && inlineSequenceStats) continue;
+    // Inline FASTA/TSV chat calls are transient computations, not dataset jobs.
+    // "dataset_id" and "filename" describe persisted workspace datasets, not
+    // the computation itself, so they are optional only for this assistant
+    // allowlist; every other manifest requirement remains enforced.
+    const inlineTransient = [...ASSISTANT_TOOL_IDS, ...EXTENDED_ASSISTANT_TOOL_IDS].includes(tool.id)
+      && (typeof args.fasta_text === "string" || typeof args.tsv_text === "string");
+    if (inlineTransient && (key === "dataset_id" || key === "filename")) continue;
     if (!Object.hasOwn(args, key)) return { valid: false, error: "Missing required input: " + key };
   }
   for (const [key, value] of Object.entries(args)) {
@@ -166,6 +277,316 @@ function resultCard(tool, validation, statistics) {
   return card;
 }
 
+// ------------------------------------------------------------ extended tools
+
+function csvEscape(value) {
+  const text = value === null || value === undefined ? "" : String(value);
+  return /[,\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function recordsCsv(records, columns) {
+  const rows = (Array.isArray(records) ? records : []).slice(0, ARTIFACT_CSV_ROW_LIMIT)
+    .map((record) => columns.map((column) => csvEscape(
+      typeof record?.[column] === "number" || typeof record?.[column] === "string"
+        ? record[column] : ""
+    )).join(","));
+  return [columns.join(","), ...rows].join("\r\n");
+}
+
+function executeBlastParseTool(args, deps = {}) {
+  const parse = typeof deps.parseBlastTsv === "function" ? deps.parseBlastTsv : parseBlastTsv;
+  const analyze = typeof deps.analyzeBlast === "function" ? deps.analyzeBlast : analyzeBlast;
+  const analyzed = analyze(parse(args.tsv_text, args.schema ?? "auto"), {
+    min_identity: args.min_identity,
+    min_query_coverage: args.min_query_coverage
+  });
+  if (!analyzed || typeof analyzed !== "object") {
+    return { ok: false, tool_id: "microbiome-16s.blast-parse", error: { code: "tool_execution_failed", message: "The parser returned no report." } };
+  }
+  const rows = Array.isArray(analyzed.rows) ? analyzed.rows : [];
+  const validRows = rows.filter((row) => row?.valid === true);
+  const passingRows = rows.filter((row) => row?.pass_all === true);
+  const summary = analyzed.summary ?? {};
+  const tool = getTool("microbiome-16s.blast-parse");
+  return {
+    ok: true,
+    tool_id: "microbiome-16s.blast-parse",
+    execution_location: "worker",
+    evidence: "actual tool output",
+    limitations: [...(tool?.limitations ?? [])],
+    source: EXTENDED_TOOL_SOURCE,
+    output: {
+      schema: analyzed.schema ?? null,
+      summary: {
+        total_rows: rows.length,
+        parsed_rows: validRows.length,
+        malformed_rows: Number.isFinite(summary.malformed_rows) ? summary.malformed_rows : 0,
+        unique_queries: Number.isFinite(summary.unique_queries) ? summary.unique_queries : 0,
+        queries_with_no_hits: Number.isFinite(summary.queries_with_no_hits) ? summary.queries_with_no_hits : (Array.isArray(analyzed.no_hit_queries) ? analyzed.no_hit_queries.length : 0),
+        rows_passing_thresholds: passingRows.length
+      },
+      no_hit_queries: (Array.isArray(analyzed.no_hit_queries) ? analyzed.no_hit_queries : []).slice(0, 20).map((value) => String(value).slice(0, 80)),
+      best_hit_per_query: [...new Map(validRows
+        .filter((row) => Number.isFinite(row?.pident))
+        .map((row) => [String(row.qseqid).slice(0, 80), row])
+        .filter(([query]) => query)
+        )].slice(0, 20)
+        .map(([, row]) => ({
+          query: String(row.qseqid).slice(0, 80),
+          subject: String(row.sseqid ?? "").slice(0, 100),
+          identity: Number.isFinite(row.pident) ? row.pident : null,
+          evalue: Number.isFinite(row.evalue) ? row.evalue : null,
+          bitscore: Number.isFinite(row.bitscore) ? row.bitscore : null
+        }))
+    },
+    result_card: {
+      title: "BLAST TSV parsed",
+      tool_id: "microbiome-16s.blast-parse",
+      status: validRows.length ? "valid" : "invalid",
+      summary: `${validRows.length} of ${rows.length} TSV rows parsed; ${Number.isFinite(summary.unique_queries) ? summary.unique_queries : 0} unique query record(s); ${Number.isFinite(summary.malformed_rows) ? summary.malformed_rows : 0} malformed row(s) excluded; ${passingRows.length} row(s) pass the declared thresholds.`,
+      counts: {
+        total_rows: rows.length,
+        parsed_rows: validRows.length,
+        passing_rows: passingRows.length,
+        unique_queries: Number.isFinite(summary.unique_queries) ? summary.unique_queries : 0
+      },
+      limitations: [...(tool?.limitations ?? [])],
+      evidence: "actual tool output",
+      execution_location: "worker",
+      visualization: buildBlastParseVisualization(analyzed)
+    },
+    artifacts: artifactsList(
+      artifact("Parsed BLAST hits (CSV)", (args.filename ?? "blast") + "-parsed-hits.csv", "text/csv", toBlastCsv(validRows.slice(0, ARTIFACT_CSV_ROW_LIMIT)))
+    ),
+    links: [{ label: "Open the BLAST analyzer", href: "blast.html", kind: "tool_page" }]
+  };
+}
+
+function executeTaxonomyTool(args, deps = {}) {
+  const parse = typeof deps.parseBlastTsv === "function" ? deps.parseBlastTsv : parseBlastTsv;
+  const analyze = typeof deps.analyzeBlast === "function" ? deps.analyzeBlast : analyzeBlast;
+  const verdict = typeof deps.analyzeTaxonomy === "function" ? deps.analyzeTaxonomy : analyzeTaxonomy;
+  const analyzed = analyze(parse(args.tsv_text, args.schema ?? "auto"), {
+    min_identity: args.min_identity,
+    min_query_coverage: args.min_query_coverage
+  });
+  const taxonomy = verdict(analyzed, null, {
+    top_n: args.top_n,
+    min_consensus: args.min_consensus,
+    species_threshold: args.species_threshold
+  });
+  if (!taxonomy || typeof taxonomy !== "object") {
+    return { ok: false, tool_id: "microbiome-16s.taxonomy", error: { code: "tool_execution_failed", message: "The taxonomy analyzer returned no report." } };
+  }
+  const tool = getTool("microbiome-16s.taxonomy");
+  const verdictCounts = taxonomy.verdict_counts ?? {};
+  const verdictText = Object.entries(verdictCounts)
+    .filter(([, count]) => Number.isFinite(count))
+    .map(([name, count]) => `${name}: ${count}`).join(", ") || "no verdicts";
+  const verdictRows = Object.entries(taxonomy.per_query ?? {}).slice(0, ARTIFACT_CSV_ROW_LIMIT)
+    .map(([queryId, entry]) => ({
+      query_id: queryId,
+      verdict: entry?.verdict?.status ?? "",
+      reported_rank: entry?.verdict?.reported_rank ?? "",
+      reported_taxon: entry?.verdict?.reported_taxon ?? "",
+      candidate_count: entry?.candidate_count ?? 0,
+      passing_hit_count: entry?.passing_hit_count ?? 0
+    }));
+  const verdictTsv = [
+    "query_id\tverdict\treported_rank\treported_taxon\tcandidate_count\tpassing_hit_count",
+    ...verdictRows.map((row) => [row.query_id, row.verdict, row.reported_rank, row.reported_taxon, row.candidate_count, row.passing_hit_count].join("\t"))
+  ].join("\n");
+  return {
+    ok: true,
+    tool_id: "microbiome-16s.taxonomy",
+    execution_location: "worker",
+    evidence: "actual tool output",
+    limitations: [...(tool?.limitations ?? [])],
+    source: EXTENDED_TOOL_SOURCE,
+    output: {
+      summary: taxonomy.summary ?? {},
+      verdict_counts: verdictCounts,
+      flags: (Array.isArray(taxonomy.flags) ? taxonomy.flags : []).slice(0, 8),
+      per_query: Object.entries(taxonomy.per_query ?? {}).slice(0, 20).map(([queryId, entry]) => ({
+        query: String(queryId).slice(0, 80),
+        status: entry?.verdict?.status ?? null,
+        reported_rank: entry?.verdict?.reported_rank ?? null,
+        reported_taxon: entry?.verdict?.reported_taxon ? String(entry.verdict.reported_taxon).slice(0, 120) : null,
+        candidate_count: Number.isFinite(entry?.candidate_count) ? entry.candidate_count : null,
+        reasons: (Array.isArray(entry?.verdict?.reasons) ? entry.verdict.reasons : []).slice(0, 3).map((reason) => String(reason).slice(0, 160))
+      }))
+    },
+    result_card: {
+      title: "Taxonomy verdicts derived",
+      tool_id: "microbiome-16s.taxonomy",
+      status: Object.keys(taxonomy.per_query ?? {}).length ? "valid" : "invalid",
+      summary: `${taxonomy.summary?.total_queries ?? 0} query record(s) screened from the parsed BLAST evidence. Verdicts — ${verdictText}.`,
+      counts: {
+        total_queries: Number.isFinite(taxonomy.summary?.total_queries) ? taxonomy.summary.total_queries : null,
+        queries_with_hits: Number.isFinite(taxonomy.summary?.queries_with_hits) ? taxonomy.summary.queries_with_hits : null,
+        queries_without_hits: Number.isFinite(taxonomy.summary?.queries_without_hits) ? taxonomy.summary.queries_without_hits : null
+      },
+      limitations: [...(tool?.limitations ?? [])],
+      evidence: "actual tool output",
+      execution_location: "worker",
+      visualization: buildTaxonomyVerdictVisualization(taxonomy)
+    },
+    artifacts: artifactsList(
+      artifact("Per-query verdicts (TSV)", (args.filename ?? "blast") + "-taxonomy-verdicts.tsv", "text/tab-separated-values", verdictTsv.length > MAX_ARTIFACT_CHARS ? "" : verdictTsv)
+    ),
+    links: [{ label: "Open the taxonomy analyzer", href: "taxonomy.html", kind: "tool_page" }]
+  };
+}
+
+function executePhyloValidateTool(args, deps = {}) {
+  const validate = typeof deps.validateFasta === "function" ? deps.validateFasta : validateFasta;
+  const validation = validate(args.fasta_text, "dna");
+  if (!validation || typeof validation !== "object") {
+    return { ok: false, tool_id: "phylogenetics.validate", error: { code: "tool_execution_failed", message: "The validator returned no report." } };
+  }
+  const tool = getTool("phylogenetics.validate");
+  const validRecords = validation.valid_records ?? 0;
+  const ready = validRecords >= 3;
+  return {
+    ok: true,
+    tool_id: "phylogenetics.validate",
+    execution_location: "worker",
+    evidence: "actual tool output",
+    limitations: [...(tool?.limitations ?? [])],
+    source: EXTENDED_TOOL_SOURCE,
+    output: { validation: minimizeSequenceStatsValidation(validation) },
+    result_card: {
+      title: "Phylogenetics input validated",
+      tool_id: "phylogenetics.validate",
+      status: validation.file_valid ? "valid" : "invalid",
+      summary: `${validRecords} of ${validation.total_records} DNA record(s) valid. ${ready ? "The input is structurally ready for alignment on the phylogenetics workflow page." : "Alignment on the workflow page needs at least three valid homologous records; this input has " + validRecords + "."}`,
+      counts: {
+        total_records: validation.total_records,
+        valid_records: validRecords,
+        invalid_records: validation.invalid_records,
+        alignment_ready: ready
+      },
+      limitations: [...(tool?.limitations ?? [])],
+      evidence: "actual tool output",
+      execution_location: "worker",
+      visualization: buildPhyloValidationVisualization(validation)
+    },
+    artifacts: [],
+    links: [
+      { label: "Open the phylogenetics workflow", href: "phylo.html", kind: "workflow_page" },
+      { label: "Open the FASTA validator", href: "tools.html#tools", kind: "tool_page" }
+    ]
+  };
+}
+
+// ------------------------------------------------------------ handoff tools
+
+function executeHandoffTool(name, args, deps = {}) {
+  const targets = {
+    "workflow.16s-handoff": {
+      page: "16s.html",
+      label: "Open 16S identification with this sequence",
+      storage_key: "sbt-assistant-handoff-16s",
+      destination: "NCBI BLASTN — single-use consent flow on the 16S page",
+      minimum_records: 1
+    },
+    "workflow.phylo-handoff": {
+      page: "phylo.html",
+      label: "Open phylogenetics with this alignment input",
+      storage_key: "sbt-assistant-handoff-phylo",
+      destination: "Galaxy Europe MAFFT alignment and IQ-TREE inference — one-click run with explicit consent",
+      minimum_records: 3
+    },
+    "workflow.microbiome-handoff": {
+      page: "microbiome.html",
+      label: "Open the microbiome workflow page",
+      storage_key: null,
+      destination: "Galaxy 16S workflow — approval gate on the microbiome page",
+      minimum_records: 0
+    }
+  };
+  const target = targets[name];
+  if (!target) return refusal(name);
+  if (name === "workflow.microbiome-handoff") {
+    return {
+      ok: true,
+      tool_id: name,
+      execution_location: "prepared handoff",
+      evidence: "prepared handoff; no job was submitted",
+      limitations: ["Chat cannot accept FASTQ, barcode or metadata uploads."],
+      source: EXTENDED_TOOL_SOURCE,
+      output: { page: target.page },
+      result_card: {
+        title: "Microbiome workflow page",
+        tool_id: name,
+        status: "prepared",
+        summary: "Open the microbiome page to run the included Moving Pictures demo dataset or upload your own FASTQ, barcode and metadata files under its existing approval gate. Chat cannot carry those files for you.",
+        counts: {},
+        limitations: ["Chat cannot accept FASTQ, barcode or metadata uploads."],
+        evidence: "prepared handoff; no job was submitted",
+        execution_location: "prepared handoff"
+      },
+      handoff: { page: target.page, label: target.label, storage_key: null, payload: null, records: 0, destination: target.destination },
+      artifacts: [],
+      links: [{ label: target.label, href: target.page, kind: "workflow_page" }]
+    };
+  }
+  const fasta = typeof args?.fasta_text === "string" ? args.fasta_text : "";
+  if (!fasta.trim()) {
+    return { ok: false, tool_id: name, error: { code: "invalid_arguments", message: "fasta_text is required for this handoff." } };
+  }
+  if (fasta.length > MAX_FASTA_CHARS) {
+    return { ok: false, tool_id: name, error: { code: "invalid_arguments", message: `fasta_text exceeds the declared ${MAX_FASTA_CHARS} character limit.` } };
+  }
+  const validate = typeof deps.validateFasta === "function" ? deps.validateFasta : validateFasta;
+  let validation = null;
+  try {
+    validation = validate(fasta, "dna");
+  } catch (error) {
+    return { ok: false, tool_id: name, error: { code: "tool_execution_failed", message: safeMessage(error?.message, "The input could not be validated for handoff.") } };
+  }
+  const validRecords = validation?.valid_records ?? 0;
+  if (!validRecords) {
+    return { ok: false, tool_id: name, error: { code: "invalid_arguments", message: "The FASTA contains no valid DNA record, so no handoff was prepared." } };
+  }
+  const ready = validRecords >= target.minimum_records;
+  const filename = safeArtifactName(args?.filename, name === "workflow.16s-handoff" ? "handoff-16s.fasta" : "handoff-phylo.fasta");
+  return {
+    ok: true,
+    tool_id: name,
+    execution_location: "prepared handoff",
+    evidence: "prepared handoff; no job was submitted",
+    limitations: [
+      ready ? "Execution, approval and consent happen on the workflow page after you press Run."
+        : `The workflow page needs at least ${target.minimum_records} valid records; this input has ${validRecords}.`,
+      "The payload stays in this browser's local storage until you run or clear it."
+    ],
+    source: EXTENDED_TOOL_SOURCE,
+    output: { page: target.page, valid_records: validRecords },
+    result_card: {
+      title: ready ? "Handoff prepared" : "Handoff prepared with warnings",
+      tool_id: name,
+      status: ready ? "prepared" : "prepared_with_warnings",
+      summary: `${validRecords} valid DNA record(s) validated and staged for ${target.page}. ${ready ? "Press the handoff button to open the page with this input preloaded." : "The page will ask for more records before alignment."} No byte has left the platform; the destination is ${target.destination}.`,
+      counts: { valid_records: validRecords, invalid_records: validation?.invalid_records ?? 0, minimum_records: target.minimum_records },
+      limitations: ["Execution, approval and consent happen on the workflow page after you press Run."],
+      evidence: "prepared handoff; no job was submitted",
+      execution_location: "prepared handoff"
+    },
+    handoff: {
+      page: target.page,
+      label: target.label,
+      storage_key: target.storage_key,
+      destination: target.destination,
+      records: validRecords,
+      filename,
+      payload: { filename, fasta_text: fasta }
+    },
+    artifacts: [],
+    links: [{ label: target.label, href: target.page, kind: "workflow_page" }]
+  };
+}
+
 /**
  * Execute one allowlisted tool with real, already-validated inputs.
  * `deps` is injectable only for offline tests; production uses the shipped
@@ -189,6 +610,32 @@ export async function executeTool(name, args, deps = {}) {
   }
   if (MICROBIOME_ASSISTANT_TOOL_IDS.includes(name)) {
     return executeMicrobiomeTool(name, args, deps);
+  }
+  if (HANDOFF_ASSISTANT_TOOL_IDS.includes(name)) {
+    return executeHandoffTool(name, args, deps);
+  }
+  if (EXTENDED_ASSISTANT_TOOL_IDS.includes(name)) {
+    if (!args || typeof args !== "object" || Array.isArray(args)) {
+      return { ok: false, tool_id: name, error: { code: "invalid_arguments", message: "Tool arguments must be an object." } };
+    }
+    const tool = getTool(name);
+    if (!tool) return refusal(name);
+    const inputCheck = validateToolInput(tool, args);
+    if (!inputCheck.valid) {
+      return { ok: false, tool_id: name, error: { code: "invalid_arguments", message: inputCheck.error } };
+    }
+    if (name === "microbiome-16s.blast-parse") return executeBlastParseTool(args, deps);
+    if (name === "microbiome-16s.taxonomy") return executeTaxonomyTool(args, deps);
+    if (name === "phylogenetics.validate") {
+      if (typeof args.fasta_text !== "string" || !args.fasta_text) {
+        return { ok: false, tool_id: name, error: { code: "invalid_arguments", message: "fasta_text is required." } };
+      }
+      if (args.fasta_text.length > MAX_FASTA_CHARS) {
+        return { ok: false, tool_id: name, error: { code: "invalid_arguments", message: `fasta_text exceeds the declared ${MAX_FASTA_CHARS} character limit.` } };
+      }
+      return executePhyloValidateTool(args, deps);
+    }
+    return refusal(name);
   }
   if (!ASSISTANT_TOOL_IDS.includes(name)) return refusal(name);
   const tool = getTool(name);
@@ -236,7 +683,27 @@ export async function executeTool(name, args, deps = {}) {
   // (validateFasta / calculateStatistics) and human/local API behavior are
   // unchanged; `resultCard` still uses the full validation for counts.
   const output = { validation: minimizeSequenceStatsValidation(validation) };
-  if (name === "sequence-stats.profile") output.statistics = statistics;
+  if (name === "sequence-stats.profile") {
+    output.statistics = statistics;
+    // Client-side artifact: bounded per-record table for download. The model
+    // evidence above is unchanged; the artifact rides the tool event only.
+    return {
+      ok: true,
+      tool_id: name,
+      execution_location: "worker",
+      backend_declared: tool.backend ?? "local-python",
+      evidence: "actual tool output",
+      limitations: [...(tool.limitations ?? [])],
+      source: ASSISTANT_TOOL_SOURCE,
+      output,
+      result_card: resultCard(tool, validation, statistics),
+      artifacts: artifactsList(
+        artifact("Per-record statistics (CSV)", (args.filename ?? "sequences") + "-statistics.csv", "text/csv",
+          recordsCsv(statistics?.records ?? [], ["id", "length", "gc_percent", "ambiguous", "valid"]))
+      ),
+      links: [{ label: "Open sequence statistics", href: "tools.html#tools", kind: "tool_page" }]
+    };
+  }
   return {
     ok: true,
     tool_id: name,
@@ -246,7 +713,9 @@ export async function executeTool(name, args, deps = {}) {
     limitations: [...(tool.limitations ?? [])],
     source: ASSISTANT_TOOL_SOURCE,
     output,
-    result_card: resultCard(tool, validation, statistics)
+    result_card: resultCard(tool, validation, statistics),
+    artifacts: [],
+    links: [{ label: "Open FASTA validation", href: "tools.html#tools", kind: "tool_page" }]
   };
 }
 
