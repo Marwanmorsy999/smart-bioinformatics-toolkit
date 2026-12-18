@@ -330,7 +330,7 @@ function renderDownloads(body, view) {
     list.append(item);
   };
   addButton("Download Newick", () => view.exportNewick(), !body.tree_newick);
-  addButton("Export SVG", () => view.exportSvg(), !view.svg);
+  addButton("Export SVG", () => view?.exportSvg?.(), !view?.svg);
   addButton("Download alignment FASTA", () => view.exportAlignment(body.alignment_text), !body.alignment_text);
   addButton("Download analysis report (JSON)", () => view.exportReport({
     run_id: body.run_id, plan_id: body.plan_id, input_sha256: body.input_sha256,
