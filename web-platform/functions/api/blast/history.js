@@ -21,7 +21,7 @@ export async function onRequest(context) {
     return errorResponse("Method not allowed. Use GET.", 405, request, { Allow: "GET, OPTIONS" });
   }
   const gate = await authenticateBlast(request, env);
-  if (gate.response) return gate.response;
+  if (!gate.principal) return jsonResponse({ submissions: [], count: 0, mock: isMock(env) }, 200, request);
   return handleHistory(request, env, { owner: gate.principal.owner });
 }
 
