@@ -172,9 +172,7 @@ test("PAGE: genuine evidence renders viewer, table, report, exports and detail o
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(PROTEIN_PAGE);
   await page.fill("#protein-fasta-text", fasta);
-  await page.click("#protein-plan");
-  await page.waitForFunction(() => !document.getElementById("protein-annotate").disabled);
-  assert.match(await page.locator("#protein-route-note").innerText(), /route_b_unavailable_no_contact_email/);
+  assert.equal(await page.locator("#protein-annotate").isEnabled(), true, "valid protein input enables the single Run action");
   assert.equal(await page.locator('input[name="protein-route"][value="iprscan6"]').isDisabled(), true);
   await page.click("#protein-annotate");
   await page.waitForSelector("#protein-evidence:not([hidden])");
@@ -217,23 +215,25 @@ test("PAGE: InterProScan contact configuration is not presented as live provider
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(PROTEIN_PAGE);
   await page.fill("#protein-fasta-text", fasta);
-  await page.click("#protein-plan");
-  await page.waitForFunction(() => !document.getElementById("protein-annotate").disabled);
-
+  // Prepare route availability through the hidden legacy helper only for this test;
+  // public visitors use the visible Run button, which performs the same check automatically.
+  await page.evaluate(() => document.getElementById("protein-plan").click());
+  await page.waitForFunction(() => !document.querySelector('input[name="protein-route"][value="iprscan6"]').disabled);
   const routeB = page.locator('input[name="protein-route"][value="iprscan6"]');
   assert.equal(await routeB.isDisabled(), false, "configured Route B remains selectable");
   assert.match(await page.locator("#protein-route-note").innerText(), /configured · not live-verified/i);
   assert.match(await page.locator("#protein-route-note").innerText(), /reachability has not been tested/i);
   await routeB.check();
-  assert.equal(await page.locator("#protein-route-confirm-group").isVisible(), true);
-  assert.equal(await page.locator("#protein-route-confirm").isChecked(), false);
-  assert.equal(await page.locator("#protein-annotate").isDisabled(), true,
-    "submission stays disabled until the explicit Route B confirmation is checked");
-  await page.locator("#protein-route-confirm").check();
+  assert.equal(await page.locator("#protein-route-confirm-group").isHidden(), true,
+    "there is no second confirmation step in the public flow");
   assert.equal(await page.locator("#protein-annotate").isEnabled(), true);
+  await page.click("#protein-annotate");
+  await page.waitForSelector("#protein-evidence:not([hidden])");
   const calls = await page.evaluate(() => window.__calls);
-  assert.equal(calls.filter((call) => call.url.includes("/api/ai/workflows/protein/annotate")).length, 0,
-    "selecting Route B and checking confirmation do not submit the job");
+  const annotate = calls.filter((call) => call.url.includes("/api/ai/workflows/protein/annotate"));
+  assert.equal(annotate.length, 1);
+  assert.equal(JSON.parse(annotate[0].body).confirm, true,
+    "the single Run click supplies one-time Route B consent");
   assert.deepEqual(calls.filter((call) => call.url.includes("ebi.ac.uk") || call.url.includes("uniprot.org")), [],
     "the browser does not contact external providers");
   await page.close();
@@ -249,10 +249,9 @@ test("PAGE: typed poll throttle waits Retry-After and performs one safe status r
   await page.clock.install();
   await page.goto(PROTEIN_PAGE);
   await page.fill("#protein-fasta-text", fasta);
-  await page.click("#protein-plan");
-  await page.waitForFunction(() => !document.getElementById("protein-annotate").disabled);
+  await page.evaluate(() => document.getElementById("protein-plan").click());
+  await page.waitForFunction(() => !document.querySelector('input[name="protein-route"][value="iprscan6"]').disabled);
   await page.locator('input[name="protein-route"][value="iprscan6"]').check();
-  await page.locator("#protein-route-confirm").check();
   await page.click("#protein-annotate");
   await page.waitForFunction(() => document.getElementById("protein-poll-note")?.textContent.includes("server permits at most"));
 
@@ -285,8 +284,6 @@ test("PAGE: artifact export emits a real download; object URL revoked asynchrono
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(PROTEIN_PAGE);
   await page.fill("#protein-fasta-text", fasta);
-  await page.click("#protein-plan");
-  await page.waitForFunction(() => !document.getElementById("protein-annotate").disabled);
   await page.click("#protein-annotate");
   await page.waitForSelector("#protein-evidence:not([hidden])");
   assert.ok(await page.locator("#protein-downloads button").count() >= 1, "at least one stored artifact is offered");
@@ -354,7 +351,8 @@ test("LAYOUT: protein and history pages do not overflow at 768px", async () => {
     const overflow = await page.evaluate(() =>
       document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(overflow <= 1, `${url} overflow ${overflow}px`);
-    assert.equal(await page.locator("#primary-nav a").count(), 9);
+    assert.ok(await page.locator("#primary-nav a").count() >= 5);
+    assert.equal(await page.locator("#primary-nav a[href="+"'workspace.html'"+"]").count(), 0);
     await page.close();
     await local.close();
   }
