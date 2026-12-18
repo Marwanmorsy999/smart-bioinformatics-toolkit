@@ -1,10 +1,8 @@
-/* Pure provider-status classification for the research-assistant composer.
+/* Pure provider-status classification for the public research assistant.
  *
- * No DOM, no network, no storage, no secrets. The authenticated
- * GET /api/assistant/status payload is the ONLY source of truth:
- * availability and authorization are never inferred, hardcoded, or remembered
- * across calls. A previous successful request proves nothing about the next;
- * a previously granted authorization is not authorization now. Fail closed.
+ * No DOM, no network, no storage, no secrets. The public GET
+ * /api/assistant/status payload reports model-provider availability. It is not
+ * a user-session check and never determines whether visitors may open chat.
  */
 
 export const PROVIDER_STATUS = Object.freeze({
@@ -17,7 +15,7 @@ export const PROVIDER_STATUS = Object.freeze({
 export const PROVIDER_HELP = Object.freeze({
   LOADING: "Checking provider status…",
   AVAILABLE: "Live model chat is available. Generated phrasing is unverified.",
-  UNAUTHORIZED: "Live model chat requires a verified signed-in session.",
+  UNAUTHORIZED: "Private project actions require a verified researcher session.",
   UNAVAILABLE: "Model provider is unavailable."
 });
 
@@ -38,10 +36,9 @@ function text(value) {
  *   enabled: boolean, configured: boolean, reason: string, message: string,
  *   notice: string }}
  *
- * `available===true` -> AVAILABLE.
- * `reason==='human_session_required'||reason==='auth_unconfigured'`
- *   (or `auth_ok===false`) -> UNAUTHORIZED.
- * `available!==true` -> UNAVAILABLE.
+ * `available===true` -> AVAILABLE; every other payload -> UNAVAILABLE.
+ * `auth_ok` is provider-side metadata for the `authorized` field only. It
+ * never determines whether the visitor needs to sign in.
  * `available` and `authorized` are true ONLY if the server explicitly says so;
  * nothing is inferred from `reachable`, `enabled`, `configured`, `type`, or a
  * previous response.

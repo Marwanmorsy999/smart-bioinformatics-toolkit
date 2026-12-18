@@ -70,15 +70,14 @@ test("provider status never disables the public composer", () => {
   assert.match(render, /recomputeSendModel\(\)/);
 });
 
-test("loading vs available vs unauthorized vs unavailable are distinct", () => {
+test("public provider status renders only loading, available, or unconfirmed", () => {
   assert.match(js, /PROVIDER_STATUS\.LOADING/);
   assert.match(js, /PROVIDER_STATUS\.AVAILABLE/);
-  assert.match(js, /PROVIDER_STATUS\.UNAUTHORIZED/);
+  assert.match(providerStatusSrc, /UNAUTHORIZED:/); // reserved for private actions only
   assert.match(js, /PROVIDER_STATUS\.UNAVAILABLE/);
-  // Known existing honest labels preserved.
   assert.match(js, /dom\.bannerTitle\.textContent = "Model available"/);
-  assert.match(js, /dom\.bannerTitle\.textContent = "Model unavailable"/);
-  assert.match(js, /dom\.chatState\.textContent = "Unavailable"/);
+  assert.match(js, /dom\.bannerTitle\.textContent = "Provider status unconfirmed"/);
+  assert.match(js, /dom\.chatState\.textContent = "Status unconfirmed"/);
 });
 
 // ------------------------------------------------------------------ state
@@ -109,7 +108,7 @@ test("providerAvailable still readable; providerStatus set too", () => {
 
 // ----------------------------------------------------- loadProviderStatus
 
-test("loadProviderStatus: loading; authenticated api; apply; render; recompute; error->UNAVAILABLE; end loading", () => {
+test("loadProviderStatus: public endpoint; in-flight dedupe; 60-second cache; error->UNAVAILABLE", () => {
   const fn = js.slice(js.indexOf("async function loadProviderStatus"), js.indexOf("// --------------------------------------------------------- M7.21 orchestration"));
   assert.match(fn, /state\.providerLoading = state\.providerStatusView === null/);
   assert.match(fn, /PROVIDER_STATUS\.LOADING/);

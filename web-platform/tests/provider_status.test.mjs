@@ -98,10 +98,10 @@ test("provider-side auth failures never masquerade as visitor sign-in requiremen
 
 test("UNAUTHORIZED without server notice has no appended notice", () => {
   const view = classifyProviderStatus({ available: false, reason: "human_session_required" });
-  assert.equal(view.message, "Live model chat requires a verified signed-in session.");
+  assert.equal(view.message, "Private project actions require a verified researcher session.");
   assert.equal(
     providerHelpText({ status: PROVIDER_STATUS.UNAUTHORIZED }),
-    "Live model chat requires a verified signed-in session."
+    "Private project actions require a verified researcher session."
   );
 });
 
@@ -226,11 +226,11 @@ test("providerHelpText: available", () => {
 test("providerHelpText: unauthorized base + server notice", () => {
   assert.equal(
     providerHelpText({ status: PROVIDER_STATUS.UNAUTHORIZED }),
-    "Live model chat requires a verified signed-in session."
+    "Private project actions require a verified researcher session."
   );
   assert.equal(
-    providerHelpText({ status: PROVIDER_STATUS.UNAUTHORIZED, notice: "Please sign in." }),
-    "Live model chat requires a verified signed-in session. Please sign in."
+    providerHelpText({ status: PROVIDER_STATUS.UNAUTHORIZED, notice: "Sign in to continue." }),
+    "Private project actions require a verified researcher session. Sign in to continue."
   );
 });
 
