@@ -141,3 +141,18 @@ test("redacts independent unlabelled sequences when labelled input sections are 
   assert.doesNotMatch(redacted, /ACGTACGTACGTACGT|sample_read|!!!!|case/);
   assert.match(redacted, /withheld from 9Router/);
 });
+
+
+test("protein FASTA is privately prepared for a page-owned annotation handoff", () => {
+  const fasta = ">p53\nMEEPQSDPSVEPPLSQETFSDLWKLLPEN";
+  const prepared = preparePrivateToolInput(
+    "Annotate this protein FASTA with UniProt and InterPro:\\n" + fasta,
+    "workflow.protein-handoff"
+  );
+  assert.equal(prepared.hasPayload, true);
+  assert.equal(prepared.toolRequest.name, "workflow.protein-handoff");
+  assert.equal(prepared.toolRequest.args.fasta_text, fasta);
+  assert.match(prepared.message, /protein FASTA/i);
+  assert.match(prepared.message, /payload withheld from 9Router/);
+  assert.doesNotMatch(prepared.message, /p53|MEEPQSDPSVEPPLSQETFSDLWKLLPEN/);
+});

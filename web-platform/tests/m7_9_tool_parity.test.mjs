@@ -113,7 +113,7 @@ test("tool definitions come only from the registry and stay within the allowlist
   "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
   "protein.validate", "protein.annotate", "protein.get_result", "protein.get_domain_details",
   "microbiome.validate", "microbiome.annotate", "microbiome.run", "microbiome.get_result",
-  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff",
+  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "workflow.protein-handoff",
   "site.open_tool"
 ]);
   // The strict wire-shape assertions stay on the two long-standing tools; the

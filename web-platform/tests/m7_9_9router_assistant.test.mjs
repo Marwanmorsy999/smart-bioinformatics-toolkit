@@ -269,7 +269,7 @@ test("outgoing request uses the exact /v1 URL, env-only bearer key and server to
   "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
   "protein.validate", "protein.annotate", "protein.get_result", "protein.get_domain_details",
   "microbiome.validate", "microbiome.annotate", "microbiome.run", "microbiome.get_result",
-  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff",
+  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "workflow.protein-handoff",
   "site.open_tool"
 ]);
   assert.equal(outgoing.tool_choice, "auto");
@@ -669,7 +669,7 @@ test("tool definitions expose the allowlist and permit transient inline FASTA", 
   "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
   "protein.validate", "protein.annotate", "protein.get_result", "protein.get_domain_details",
   "microbiome.validate", "microbiome.annotate", "microbiome.run", "microbiome.get_result",
-  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff",
+  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "workflow.protein-handoff",
   "site.open_tool"
 ]);
   for (const id of ["sequence-stats.validate", "sequence-stats.profile"]) {

@@ -128,3 +128,17 @@ test("assistant routes every available catalogue capability without executing re
   assert.equal(phylo.links[0].href, "phylo.html");
   assert.equal((await executeTool("site.open_tool", { tool_id: "not-a-real-tool" })).ok, false);
 });
+
+
+test("protein FASTA handoff validates locally and never starts an annotation provider job", async () => {
+  const fasta = ">p53\\nMEEPQSDPSVEPPLSQETFSDLWKLLPEN";
+  const result = await executeTool("workflow.protein-handoff", { fasta_text: fasta, filename: "protein.fasta" });
+  assert.equal(result.ok, true);
+  assert.equal(result.tool_id, "workflow.protein-handoff");
+  assert.equal(result.execution_location, "prepared handoff");
+  assert.equal(result.handoff.page, "protein.html");
+  assert.equal(result.handoff.storage_key, "sbt-assistant-handoff-protein");
+  assert.equal(result.handoff.records, 1);
+  assert.match(result.result_card.summary, /No byte has left the platform/);
+  assert.deepEqual(result.links.map(item => item.href), ["protein.html"]);
+});

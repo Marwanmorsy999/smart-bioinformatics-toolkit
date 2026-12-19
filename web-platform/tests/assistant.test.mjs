@@ -78,6 +78,9 @@ test("explicit 16S and phylogenetics FASTA requests prepare the correct page han
   assert.equal(requiredAssistantTool(request("Run 16S identification / NCBI BLAST for this DNA FASTA:")), "workflow.16s-handoff");
   assert.equal(requiredAssistantTool(request("Build a phylogenetic tree with MAFFT and IQ-TREE from these DNA sequences:")), "workflow.phylo-handoff");
   assert.equal(requiredAssistantTool(request("Profile this DNA FASTA and calculate GC statistics:")), "sequence-stats.profile");
+  const protein = [">protein_one", "MEEPQSDPSVEPPLSQETFSDLWKLLPEN"].join(String.fromCharCode(10));
+  assert.equal(requiredAssistantTool(["Annotate this protein FASTA with UniProt and InterPro:", protein].join(String.fromCharCode(10))), "workflow.protein-handoff");
+  assert.equal(requiredAssistantTool(["Run InterProScan on this protein FASTA:", protein].join(String.fromCharCode(10))), "workflow.protein-handoff");
 });
 test("anonymous visitors can use ordinary text chat without a sign-in", async () => {
   let providerRequest = null;
@@ -102,7 +105,7 @@ test("anonymous visitors can use ordinary text chat without a sign-in", async ()
   "sequence-stats.validate", "sequence-stats.profile",
   "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
   "protein.validate",
-  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "site.open_tool"
+  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "workflow.protein-handoff", "site.open_tool"
 ],
     "anonymous chat receives deterministic local tools, prepared workflow handoffs and the safe site-page router"
   );
@@ -127,7 +130,7 @@ test("anonymous chat exposes deterministic tools and safe handoffs, never privat
   "sequence-stats.validate", "sequence-stats.profile",
   "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
   "protein.validate",
-  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "site.open_tool"
+  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "workflow.protein-handoff", "site.open_tool"
 ]);
   for (const forbidden of ["protein.annotate", "protein.get_result", "protein.get_domain_details",
     "microbiome.validate", "microbiome.annotate", "microbiome.run", "microbiome.get_result", "ncbi.blastn"]) {
