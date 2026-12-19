@@ -7,6 +7,7 @@
 // never executable here and are never called by this module.
 
 import { getTool, validateParams } from "../ai/registry.js";
+import { getCatalogEntry } from "../../../providers/tools/registry.js";
 import { validateFasta } from "../../../public/js/fasta.js";
 import { calculateStatistics } from "../../../public/js/statistics.js";
 import { parseBlastTsv, analyzeBlast, toBlastCsv } from "../../../public/js/blast.js";
@@ -51,6 +52,10 @@ export const HANDOFF_ASSISTANT_TOOL_IDS = Object.freeze([
   "workflow.microbiome-handoff"
 ]);
 
+// All catalogue entries are routable; this helper opens their existing page
+// without implying that a scientific tool or remote workflow has run.
+export const SITE_ASSISTANT_TOOL_IDS = Object.freeze(["site.open_tool"]);
+
 // Public chat also parses a protein FASTA locally, parses BLAST TSV evidence,
 // derives conservative taxonomy verdicts, validates phylogenetics input and
 // prepares workflow handoffs. Accession lookups and stored-result readers
@@ -59,7 +64,8 @@ export const PUBLIC_ASSISTANT_TOOL_IDS = Object.freeze([
   ...ASSISTANT_TOOL_IDS,
   ...EXTENDED_ASSISTANT_TOOL_IDS,
   ...HANDOFF_ASSISTANT_TOOL_IDS,
-  "protein.validate"
+  "protein.validate",
+  ...SITE_ASSISTANT_TOOL_IDS
 ]);
 
 export const ASSISTANT_TOOL_SOURCE =
@@ -202,6 +208,14 @@ export function getAssistantToolDefinitions() {
         description: handoff.description,
         parameters: handoff.parameters
       }
+    });
+  }
+  for (const id of SITE_ASSISTANT_TOOL_IDS) {
+    const tool = getTool(id);
+    if (!tool) continue;
+    definitions.push({
+      type: "function",
+      function: { name: tool.id, description: tool.description, parameters: mergedParameters(tool) }
     });
   }
   return definitions;
@@ -592,7 +606,42 @@ function executeHandoffTool(name, args, deps = {}) {
  * `deps` is injectable only for offline tests; production uses the shipped
  * pure functions. No arbitrary function name can reach this code path.
  */
+function executeSiteRouteTool(args) {
+  if (!args || typeof args !== "object" || Array.isArray(args)) {
+    return { ok: false, tool_id: "site.open_tool", error: { code: "invalid_arguments", message: "A registered tool_id is required." } };
+  }
+  const params = validateParams("site.open_tool", args);
+  if (!params.valid) return { ok: false, tool_id: "site.open_tool", error: { code: "invalid_arguments", message: params.error } };
+  const id = typeof args.tool_id === "string" ? args.tool_id.trim() : "";
+  if (!id || id === "site.open_tool") {
+    return { ok: false, tool_id: "site.open_tool", error: { code: "invalid_arguments", message: "Choose a registered scientific tool or workflow." } };
+  }
+  const entry = getCatalogEntry(id);
+  if (!entry) return { ok: false, tool_id: "site.open_tool", error: { code: "unknown_tool", message: "That capability is not in the live site catalogue." } };
+  if (entry.available !== true) {
+    return { ok: false, tool_id: "site.open_tool", error: { code: "capability_unavailable", message: "This capability is currently marked unavailable in the site catalogue. No operation was started." } };
+  }
+  const href = typeof entry.entry_point?.href === "string" ? entry.entry_point.href : "";
+  if (!/^[a-z0-9][a-z0-9./#_-]{0,159}$/i.test(href) || href.includes("..") || href.includes(":")) {
+    return { ok: false, tool_id: "site.open_tool", error: { code: "route_unavailable", message: "The catalogue does not provide a safe same-origin page for this capability." } };
+  }
+  const label = typeof entry.entry_point?.label === "string" && entry.entry_point.label ? entry.entry_point.label.slice(0, 100) : "Open " + id;
+  const external = Array.isArray(entry.external_destinations) ? entry.external_destinations.filter(x => typeof x === "string").slice(0, 2).join("; ") : "";
+  return {
+    ok: true, tool_id: "site.open_tool", execution_location: "prepared handoff",
+    evidence: "site capability route; no scientific tool was executed",
+    result_card: {
+      title: entry.scientific_purpose || entry.id, tool_id: "site.open_tool", status: "prepared",
+      summary: label + ". This is a navigation handoff only; the destination page owns input validation, execution, approval and any required consent."
+        + (external ? " External destination declared by the registry: " + external : ""),
+      evidence: "site capability route; no scientific tool was executed", execution_location: "prepared handoff"
+    },
+    links: [{ label, href, kind: entry.kind === "workflow" ? "workflow_page" : "tool_page" }]
+  };
+}
+
 export async function executeTool(name, args, deps = {}) {
+  if (SITE_ASSISTANT_TOOL_IDS.includes(name)) return executeSiteRouteTool(args);
   // Protein capabilities are executed by the dedicated Worker-side executor.
   // They share this allowlist and the same function-call protocol; no second
   // chat provider or parallel assistant is introduced.

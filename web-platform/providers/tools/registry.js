@@ -46,7 +46,8 @@ const TOOL_ENTRY_POINTS = Object.freeze({
   "microbiome.validate": Object.freeze({ label: "Open microbiome workflow", href: "microbiome.html" }),
   "microbiome.annotate": Object.freeze({ label: "Open microbiome workflow", href: "microbiome.html" }),
   "microbiome.run": Object.freeze({ label: "Open microbiome workflow", href: "microbiome.html" }),
-  "microbiome.get_result": Object.freeze({ label: "Open research history", href: "history.html" })
+  "microbiome.get_result": Object.freeze({ label: "Open research history", href: "history.html" }),
+  "site.open_tool": Object.freeze({ label: "Browse registered capabilities", href: "index.html#ra-tool-library" })
 });
 
 // Paraphrases of the generated descriptions only. No scientific claim is added.
@@ -68,7 +69,8 @@ const TOOL_PURPOSES = Object.freeze({
   "microbiome.validate": "Validate multiplexed 16S FASTQ reads, barcodes and sample metadata before any workflow is submitted.",
   "microbiome.annotate": "Review the live-discovered multi-sample 16S workflow plan and classifier provenance without submitting a job from chat.",
   "microbiome.run": "Alias of microbiome.annotate; calls never submit a Galaxy workflow.",
-  "microbiome.get_result": "Read a stored 16S microbiome workflow result without re-submitting to a provider."
+  "microbiome.get_result": "Read a stored 16S microbiome workflow result without re-submitting to a provider.",
+  "site.open_tool": "Route to the registered tool's existing page without claiming that it ran."
 });
 
 const copy = (value) => JSON.parse(JSON.stringify(value ?? null));
@@ -207,11 +209,12 @@ function toolEntries(source = TOOLS) {
       output_schema: outputSchema,
       supported_formats: formatsFromInputSchema(inputSchema),
       validation_requirements: validationRequirements,
-      execution_location: tool.external_egress === true ? ["worker", "external"] : ["python"],
-      // `available` is the declared flag; local-python tools run in the local
-      // agent, never in this browser. The Worker BLAST capability is available
-      // only through approval and consent. Disabled tools stay disabled.
-      availability: available ? (tool.external_egress === true ? "available" : "local-only") : "disabled",
+      execution_location: tool.backend === "worker"
+        ? (tool.external_egress === true ? ["worker", "external"] : ["worker"])
+        : (tool.external_egress === true ? ["worker", "external"] : ["python"]),
+      // Worker handlers execute at the edge; local-python capabilities remain
+      // agent-backed. External destinations still use their dedicated consent UI.
+      availability: available ? (tool.backend === "worker" || tool.external_egress === true ? "available" : "local-only") : "disabled",
       available,
       // The generated registry declares availability, not production readiness.
       production_ready: null,

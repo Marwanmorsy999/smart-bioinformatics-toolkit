@@ -290,6 +290,36 @@ export const WORKER_TOOLS = Object.freeze([
     },
     "references": [],
     "limitations": ["No feature is synthesised when the accession is absent from the stored run."]
+  }),
+  Object.freeze({
+    "id": "site.open_tool",
+    "name": "Open a registered site capability",
+    "description": "Route the researcher to the dedicated Smart Bioinformatics AI page for any registered tool or workflow. This navigation helper does not execute the scientific tool, upload data, submit a job, approve a plan or grant external consent.",
+    "version": "1.0.0",
+    "backend": "worker",
+    "domain": "site-navigation",
+    "available": true,
+    "unavailable_reason": null,
+    "external_egress": false,
+    "requirements": ["registry:providers/tools/registry.js"],
+    "estimated_seconds": 0,
+    "params_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool_id"],
+      "properties": { "tool_id": { "type": "string", "maxLength": 120 } }
+    },
+    "input_schema": { "type": "object", "required": [], "properties": {} },
+    "output_schema": {
+      "type": "object",
+      "required": ["tool_id", "href"],
+      "properties": { "tool_id": { "type": "string" }, "href": { "type": "string" } }
+    },
+    "references": [],
+    "limitations": [
+      "Navigation only: the destination page owns validation, execution, approval and consent.",
+      "A tool can be listed while unavailable, partial or not production-ready; its registry status is preserved."
+    ]
   })
 ]);
 
