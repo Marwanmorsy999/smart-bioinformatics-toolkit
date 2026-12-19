@@ -265,10 +265,13 @@ test("outgoing request uses the exact /v1 URL, env-only bearer key and server to
   assert.equal(outgoing.messages.at(-1).role, "user");
   assert.equal(outgoing.messages.at(-1).content, "Plan a QC step");
   assert.deepEqual(outgoing.tools.map((tool) => tool.function.name), [
-    "sequence-stats.validate", "sequence-stats.profile",
-    "protein.validate", "protein.annotate", "protein.get_result", "protein.get_domain_details",
-    "microbiome.validate", "microbiome.annotate", "microbiome.run", "microbiome.get_result"
-  ]);
+  "sequence-stats.validate", "sequence-stats.profile",
+  "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
+  "protein.validate", "protein.annotate", "protein.get_result", "protein.get_domain_details",
+  "microbiome.validate", "microbiome.annotate", "microbiome.run", "microbiome.get_result",
+  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff",
+  "site.open_tool"
+]);
   assert.equal(outgoing.tool_choice, "auto");
   assert.equal(Object.hasOwn(outgoing, "api_key"), false);
   noLeaks(await response.text(), "chat wire");
@@ -662,10 +665,13 @@ test("reported usage is never invented when the provider omits it", async () => 
 test("tool definitions expose the allowlist and permit transient inline FASTA", async () => {
   const definitions = getAssistantToolDefinitions();
   assert.deepEqual(definitions.map((item) => item.function.name), [
-    "sequence-stats.validate", "sequence-stats.profile",
-    "protein.validate", "protein.annotate", "protein.get_result", "protein.get_domain_details",
-    "microbiome.validate", "microbiome.annotate", "microbiome.run", "microbiome.get_result"
-  ]);
+  "sequence-stats.validate", "sequence-stats.profile",
+  "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
+  "protein.validate", "protein.annotate", "protein.get_result", "protein.get_domain_details",
+  "microbiome.validate", "microbiome.annotate", "microbiome.run", "microbiome.get_result",
+  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff",
+  "site.open_tool"
+]);
   for (const id of ["sequence-stats.validate", "sequence-stats.profile"]) {
     const definition = definitions.find((item) => item.function.name === id);
     assert.equal(definition.function.parameters.required.includes("dataset_id"), false);

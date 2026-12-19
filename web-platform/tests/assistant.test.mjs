@@ -87,12 +87,17 @@ test("anonymous visitors can use ordinary text chat without a sign-in", async ()
   assert.equal(body.generated, true);
   assert.deepEqual(
     providerRequest?.tools?.map((tool) => tool.function.name),
-    ["sequence-stats.validate", "sequence-stats.profile", "protein.validate"],
-    "anonymous chat receives only local FASTA validation/statistics tools"
+[
+  "sequence-stats.validate", "sequence-stats.profile",
+  "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
+  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff",
+  "protein.validate", "site.open_tool"
+],
+    "anonymous chat receives deterministic local tools, prepared workflow handoffs and the safe site-page router"
   );
 });
 
-test("anonymous chat exposes only local sequence tools, never stored-result or external workflow tools", async () => {
+test("anonymous chat exposes deterministic tools and safe handoffs, never private-result or remote-run tools", async () => {
   let providerRequest = null;
   const ctx = anonymousPost(JSON.stringify({ message: "What can you do with FASTA files?" }));
   ctx.deps = {
@@ -107,8 +112,16 @@ test("anonymous chat exposes only local sequence tools, never stored-result or e
   const response = await onChat(ctx);
   assert.equal(response.status, 200);
   const names = providerRequest.tools.map((tool) => tool.function.name);
-  assert.deepEqual(names, ["sequence-stats.validate", "sequence-stats.profile", "protein.validate"]);
-  assert.equal(names.some((name) => /get_result|annotate|microbiome|blast|phylo/i.test(name)), false);
+  assert.deepEqual(names, [
+  "sequence-stats.validate", "sequence-stats.profile",
+  "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
+  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff",
+  "protein.validate", "site.open_tool"
+]);
+  for (const forbidden of ["protein.annotate", "protein.get_result", "protein.get_domain_details",
+    "microbiome.validate", "microbiome.annotate", "microbiome.run", "microbiome.get_result", "ncbi.blastn"]) {
+    assert.equal(names.includes(forbidden), false, forbidden);
+  }
 });
 
 test("anonymous DNA FASTA is processed by the Worker and raw sequence is withheld from the model", async () => {

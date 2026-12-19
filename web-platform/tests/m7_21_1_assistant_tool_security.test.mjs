@@ -242,7 +242,12 @@ test("1 anonymous visitor can use text chat but receives no private result tools
   assert.equal(body.reply, "General bioinformatics guidance only.");
   assert.equal(body.generated, true);
   assert.equal(double.calls.length, 1);
-  assert.deepEqual(double.calls[0].request.tools.map((tool) => tool.function.name), ["sequence-stats.validate", "sequence-stats.profile", "protein.validate"]);
+  assert.deepEqual(double.calls[0].request.tools.map((tool) => tool.function.name), [
+  "sequence-stats.validate", "sequence-stats.profile",
+  "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
+  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff",
+  "protein.validate", "site.open_tool"
+]);
   assertNoSentinels(JSON.stringify(body), "anonymous chat body");
   assert.equal(f.records.length, 0);
 });
@@ -287,7 +292,12 @@ test("4 operator token alone permits only the public text-chat surface", async (
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.reply, "Public guidance only.");
-  assert.deepEqual(double.calls[0].request.tools.map((tool) => tool.function.name), ["sequence-stats.validate", "sequence-stats.profile", "protein.validate"]);
+  assert.deepEqual(double.calls[0].request.tools.map((tool) => tool.function.name), [
+  "sequence-stats.validate", "sequence-stats.profile",
+  "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
+  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff",
+  "protein.validate", "site.open_tool"
+]);
   assert.equal(f.records.length, 0);
 });
 
@@ -301,7 +311,12 @@ test("5 expired/invalid cookies fall back to public text chat, never private too
   assert.equal(response.status, 200);
   assert.equal((await response.json()).generated, true);
   assert.equal(double.calls.length, 1);
-  assert.deepEqual(double.calls[0].request.tools.map((tool) => tool.function.name), ["sequence-stats.validate", "sequence-stats.profile", "protein.validate"]);
+  assert.deepEqual(double.calls[0].request.tools.map((tool) => tool.function.name), [
+  "sequence-stats.validate", "sequence-stats.profile",
+  "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
+  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff",
+  "protein.validate", "site.open_tool"
+]);
 });
 
 // ---------------------------------------------------------------------------
@@ -412,7 +427,12 @@ test("12 public chat makes one text-only model call; private cross-owner tool us
   const anonymousDouble = chatDouble();
   await onChat(context(f.envA, { body: { message: "hi" }, deps: { adapterFactory: () => anonymousDouble } }));
   assert.equal(anonymousDouble.calls.length, 1);
-  assert.deepEqual(anonymousDouble.calls[0].request.tools.map((tool) => tool.function.name), ["sequence-stats.validate", "sequence-stats.profile", "protein.validate"]);
+  assert.deepEqual(anonymousDouble.calls[0].request.tools.map((tool) => tool.function.name), [
+  "sequence-stats.validate", "sequence-stats.profile",
+  "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
+  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff",
+  "protein.validate", "site.open_tool"
+]);
   const crossDouble = chatDouble({ toolCalls: TOOL_CALL("protein.get_result", { run_id: RUN_PROTEIN_A }) });
   await onChat(context(f.envB, { body: { message: "hi" }, headers: humanHeaders(f.sessionB),
     deps: { adapterFactory: () => crossDouble } }));

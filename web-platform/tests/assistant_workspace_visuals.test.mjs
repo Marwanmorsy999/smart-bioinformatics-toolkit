@@ -8,7 +8,7 @@ import {
   buildMicrobiomeResultVisualization
 } from "../functions/api/assistant/_visualizations.js";
 import { buildAssistantCatalogPayload, buildAssistantCapabilityContext } from "../functions/api/assistant/_capabilities.js";
-import { getAssistantToolDefinitions } from "../functions/api/assistant/tools.js";
+import { getAssistantToolDefinitions, executeTool } from "../functions/api/assistant/tools.js";
 import { listCatalog } from "../providers/tools/registry.js";
 import { parseAssistantSsePayload } from "../public/js/assistant-sse.js";
 
@@ -74,10 +74,17 @@ test("SSE parser strictly sanitizes chart payloads and does not expose private f
       metrics:[{label:"Samples",value:2,unit:"samples"}],
       charts:[{type:"scatter",title:"PCoA",data:[{label:"S1",x:-0.2,y:0.3}]}],
       private_ref:"never expose"}},
+    artifacts:[{name:"Hits",filename:"hits.csv",mime_type:"text/csv",content:"q,s\\nq1,s1"}],
+    links:[{label:"Open workflow",href:"microbiome.html",kind:"workflow_page"},
+      {label:"External",href:"javascript:alert(1)"}],
+    handoff:{page:"microbiome.html",label:"Open Microbiome",payload:null,destination:"Galaxy"},
     owner:"never expose"
   }),"tool");
   assert.equal(parsed.tool.visualization.kind,"microbiome_result");
   assert.equal(parsed.tool.visualization.charts[0].data[0].x,-0.2);
+  assert.equal(parsed.tool.artifacts[0].filename,"hits.csv");
+  assert.equal(parsed.tool.links.length,1);
+  assert.equal(parsed.tool.handoff.page,"microbiome.html");
   assert.equal(JSON.stringify(parsed).includes("never expose"),false);
   const rejected=parseAssistantSsePayload(JSON.stringify({
     tool_id:"sequence-stats.profile",status:"ok",
@@ -86,6 +93,13 @@ test("SSE parser strictly sanitizes chart payloads and does not expose private f
     ]}}
   }),"tool");
   assert.equal(rejected.tool.visualization,undefined);
+  const badArtifact=parseAssistantSsePayload(JSON.stringify({
+    tool_id:"sequence-stats.profile",status:"ok",
+    artifacts:[{filename:"x.csv",mime_type:"text/csv",content:"x".repeat(49000)}],
+    links:[{label:"bad",href:"//evil.example"}]
+  }),"tool");
+  assert.equal(badArtifact.tool.artifacts,undefined);
+  assert.equal(badArtifact.tool.links,undefined);
 });
 
 test("Research Assistant loads the live catalogue and renders actual visual contracts",()=>{
@@ -94,7 +108,23 @@ test("Research Assistant loads the live catalogue and renders actual visual cont
   const css=read("../public/css/research-assistant.css");
   assert.match(controller,/assistant-visualizations\.js\?v=ra-visuals-20261204-1/);
   assert.match(controller,/renderAssistantVisualization\(item\.visualization\)/);
+  assert.match(controller,/downloadAssistantArtifact/);
+  assert.match(controller,/renderToolHandoff/);
   assert.match(controller,/\/api\/tools\/catalog/);
   assert.match(html,/ra-tool-library/);
   assert.match(css,/ra-visualization/);
+});
+
+
+test("assistant routes every available catalogue capability without executing remote work", async () => {
+  const route = await executeTool("site.open_tool", { tool_id: "ncbi.blastn" });
+  assert.equal(route.ok, true);
+  assert.equal(route.execution_location, "prepared handoff");
+  assert.equal(route.links[0].href, "16s.html");
+  assert.match(route.result_card.summary, /navigation handoff only/);
+  assert.match(route.result_card.summary, /approval/);
+  const phylo = await executeTool("site.open_tool", { tool_id: "msa-phylogenetics" });
+  assert.equal(phylo.ok, true);
+  assert.equal(phylo.links[0].href, "phylo.html");
+  assert.equal((await executeTool("site.open_tool", { tool_id: "not-a-real-tool" })).ok, false);
 });
