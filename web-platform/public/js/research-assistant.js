@@ -23,7 +23,7 @@ const PROJECT_ID_PATTERN = /^proj_[0-9a-f]{16}$/;
 
 import { PROVIDER_STATUS, classifyProviderStatus, providerHelpText } from "./provider-status.js?v=ra-tools-20261204-1";
 import { buildAutomaticPlanQuestion, chooseDefaultDataset, chooseDefaultProject } from "./autopilot-context.js?v=ra-autopilot-20261210-1";
-import { parseAssistantSsePayload } from "./assistant-sse.js?v=ra-visuals-20261204-1";
+import { parseAssistantSsePayload } from "./assistant-sse.js?v=assistant-actions-20261219-2";
 import { renderAssistantVisualization } from "./assistant-visualizations.js?v=ra-visuals-20261204-1";
 
 const byId = (id) => document.getElementById(id);
