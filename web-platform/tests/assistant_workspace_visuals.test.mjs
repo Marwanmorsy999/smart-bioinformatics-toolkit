@@ -144,7 +144,7 @@ test("assistant routes every available catalogue capability without executing re
 
 
 test("protein FASTA handoff validates locally and never starts an annotation provider job", async () => {
-  const fasta = ">p53\\nMEEPQSDPSVEPPLSQETFSDLWKLLPEN";
+  const fasta = read("./fixtures/m7_13_protein/P04637.fasta");
   const result = await executeTool("workflow.protein-handoff", { fasta_text: fasta, filename: "protein.fasta" });
   assert.equal(result.ok, true);
   assert.equal(result.tool_id, "workflow.protein-handoff");

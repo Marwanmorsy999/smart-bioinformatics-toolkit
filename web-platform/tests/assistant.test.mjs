@@ -87,7 +87,7 @@ test("anonymous protein FASTA annotation requests prepare the Protein page hando
   const proteinFasta = readFileSync(new URL("./fixtures/m7_13_protein/P04637.fasta", import.meta.url), "utf8");
   let providerRequest = null;
   const ctx = anonymousPost(JSON.stringify({
-    message: "Annotate this protein FASTA with UniProt and InterPro:\\n" + proteinFasta
+    message: ["Annotate this protein FASTA with UniProt and InterPro:", proteinFasta].join(String.fromCharCode(10))
   }));
   ctx.deps = {
     adapterFactory: () => ({
