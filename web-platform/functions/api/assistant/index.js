@@ -484,13 +484,13 @@ export function requiredAssistantTool(request) {
   // The Worker executor hard-pins this tool to route="precomputed"; this does
   // not expose or authorize the executed InterProScan Route B.
   const requestsPrecomputedMatches = /\b(?:precomputed|interpro\s+matches|matches\s+api)\b/i.test(text);
-  if (requestsPrecomputedMatches && proteinIntent && (hasFasta || accession) && hasAction) {
-    return "protein.annotate";
+  const requestsProteinExecution = /\b(interproscan|iprscan\s*6|executed scan|submit.*scan)\b/i.test(text);
+  // Protein FASTA remains on the Worker; annotation starts only on the page.
+  if (proteinIntent && hasFasta && hasAction
+      && (requestsPrecomputedMatches || PROTEIN_ANNOTATION_PATTERN.test(text) || requestsProteinExecution)) {
+    return "workflow.protein-handoff";
   }
-
-  // Executed InterProScan is not a chat operation. Keep this conservative
-  // refusal for requests that do not explicitly select the read-only Route A.
-  if (/\b(interproscan|iprscan\s*6|executed scan|submit.*scan)\b/i.test(text)) return null;
+  if (requestsProteinExecution && !hasFasta) return null;
 
   if (runId && proteinIntent && (interproAccession || accession)
       && /\b(domain|family|site|feature|coordinates|location|entry)\b/i.test(text)) {

@@ -738,7 +738,8 @@ function renderToolHandoff(parent, handoff) {
   link.href = href;
   const storageKeys = {
     "sbt-assistant-handoff-16s": "16s.html",
-    "sbt-assistant-handoff-phylo": "phylo.html"
+    "sbt-assistant-handoff-phylo": "phylo.html",
+    "sbt-assistant-handoff-protein": "protein.html"
   };
   const expectedPage = storageKeys[handoff.storage_key];
   if (handoff.storage_key && expectedPage === href && handoff.payload

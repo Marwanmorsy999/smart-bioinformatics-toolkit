@@ -167,6 +167,11 @@ export function preparePrivateToolInput(value, toolName) {
       name: toolName,
       args: { mode: "fasta", filename: "inline.fasta", fasta_text: fasta.text }
     };
+  } else if (fasta && toolName === "workflow.protein-handoff") {
+    toolRequest = {
+      name: toolName,
+      args: { filename: "inline-protein.fasta", fasta_text: fasta.text }
+    };
   } else if (sections.length && toolName === "microbiome.validate") {
     const byKey = new Map(sections.map((section) => [section.key, section.text]));
     const reads = byKey.get("reads");
@@ -274,7 +279,8 @@ export function summarizePrivateToolResult(toolName, result) {
       summary.counts = { ...(output.summary ?? {}) };
       summary.summary = `Worker derived conservative verdicts from the parsed BLAST evidence: ${Object.entries(output.verdict_counts ?? {}).map(([name, count]) => `${name}: ${count}`).join(", ") || "no verdicts"}. No network taxonomy lookup was performed.`;
     }
-  } else if (toolName === "workflow.16s-handoff" || toolName === "workflow.phylo-handoff" || toolName === "workflow.microbiome-handoff") {
+  } else if (toolName === "workflow.16s-handoff" || toolName === "workflow.phylo-handoff"
+      || toolName === "workflow.microbiome-handoff" || toolName === "workflow.protein-handoff") {
     const output = result.output ?? {};
     summary.handoff = {
       page: typeof output.page === "string" ? output.page : null,

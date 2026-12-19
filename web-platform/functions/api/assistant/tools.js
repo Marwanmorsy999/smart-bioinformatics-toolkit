@@ -8,6 +8,7 @@
 
 import { getTool, validateParams } from "../ai/registry.js";
 import { getCatalogEntry } from "../../../providers/tools/registry.js";
+import { parseProteinFasta } from "../protein/provider.js";
 import { validateFasta } from "../../../public/js/fasta.js";
 import { calculateStatistics } from "../../../public/js/statistics.js";
 import { parseBlastTsv, analyzeBlast, toBlastCsv } from "../../../public/js/blast.js";
@@ -49,7 +50,8 @@ export const EXTENDED_ASSISTANT_TOOL_IDS = Object.freeze([
 export const HANDOFF_ASSISTANT_TOOL_IDS = Object.freeze([
   "workflow.16s-handoff",
   "workflow.phylo-handoff",
-  "workflow.microbiome-handoff"
+  "workflow.microbiome-handoff",
+  "workflow.protein-handoff"
 ]);
 
 // All catalogue entries are routable; this helper opens their existing page
@@ -157,6 +159,14 @@ const HANDOFF_DEFINITIONS = Object.freeze([
     id: "workflow.microbiome-handoff",
     description: "Point the researcher to the public microbiome workflow page: chat cannot accept FASTQ, barcode or metadata uploads. The page runs its included demo dataset or the researcher's own files under its existing approval gate.",
     parameters: { type: "object", additionalProperties: false, properties: {} }
+  },
+  {
+    id: "workflow.protein-handoff",
+    description: "Prepare a browser-local handoff of a protein FASTA to the public Protein annotation page. The Worker validates the amino-acid records but does not contact UniProt or InterPro; the researcher starts annotation with the page's Run button.",
+    parameters: {
+      type: "object", additionalProperties: false, required: ["fasta_text"],
+      properties: { ...HANDOFF_FASTA_PROPERTIES }
+    }
   }
 ]);
 
@@ -517,6 +527,13 @@ function executeHandoffTool(name, args, deps = {}) {
       storage_key: null,
       destination: "Galaxy 16S workflow — approval gate on the microbiome page",
       minimum_records: 0
+    },
+    "workflow.protein-handoff": {
+      page: "protein.html",
+      label: "Open protein annotation with this sequence",
+      storage_key: "sbt-assistant-handoff-protein",
+      destination: "UniProt / InterPro reference annotation — use Run on the Protein page; InterProScan execution remains a separate explicit route",
+      minimum_records: 1
     }
   };
   const target = targets[name];
@@ -552,19 +569,36 @@ function executeHandoffTool(name, args, deps = {}) {
   if (fasta.length > MAX_FASTA_CHARS) {
     return { ok: false, tool_id: name, error: { code: "invalid_arguments", message: `fasta_text exceeds the declared ${MAX_FASTA_CHARS} character limit.` } };
   }
-  const validate = typeof deps.validateFasta === "function" ? deps.validateFasta : validateFasta;
   let validation = null;
+  let proteinValidation = null;
   try {
-    validation = validate(fasta, "dna");
+    if (name === "workflow.protein-handoff") {
+      proteinValidation = parseProteinFasta(fasta);
+      if (!proteinValidation?.valid) {
+        return { ok: false, tool_id: name, error: {
+          code: "invalid_arguments",
+          message: "The Worker could not validate this protein FASTA. " + (proteinValidation?.errors ?? []).slice(0, 4).join(" ")
+        } };
+      }
+    } else {
+      const validate = typeof deps.validateFasta === "function" ? deps.validateFasta : validateFasta;
+      validation = validate(fasta, "dna");
+    }
   } catch (error) {
     return { ok: false, tool_id: name, error: { code: "tool_execution_failed", message: safeMessage(error?.message, "The input could not be validated for handoff.") } };
   }
-  const validRecords = validation?.valid_records ?? 0;
+  const validRecords = name === "workflow.protein-handoff"
+    ? (proteinValidation?.records?.length ?? 0) : (validation?.valid_records ?? 0);
+  const invalidRecords = name === "workflow.protein-handoff" ? 0 : (validation?.invalid_records ?? 0);
   if (!validRecords) {
-    return { ok: false, tool_id: name, error: { code: "invalid_arguments", message: "The FASTA contains no valid DNA record, so no handoff was prepared." } };
+    return { ok: false, tool_id: name, error: { code: "invalid_arguments", message: name === "workflow.protein-handoff"
+      ? "The protein FASTA contains no valid records, so no handoff was prepared."
+      : "The FASTA contains no valid DNA record, so no handoff was prepared." } };
   }
   const ready = validRecords >= target.minimum_records;
-  const filename = safeArtifactName(args?.filename, name === "workflow.16s-handoff" ? "handoff-16s.fasta" : "handoff-phylo.fasta");
+  const sequenceLabel = name === "workflow.protein-handoff" ? "protein" : "DNA";
+  const filename = safeArtifactName(args?.filename, name === "workflow.16s-handoff" ? "handoff-16s.fasta"
+    : name === "workflow.protein-handoff" ? "handoff-protein.fasta" : "handoff-phylo.fasta");
   return {
     ok: true,
     tool_id: name,
@@ -581,8 +615,8 @@ function executeHandoffTool(name, args, deps = {}) {
       title: ready ? "Handoff prepared" : "Handoff prepared with warnings",
       tool_id: name,
       status: ready ? "prepared" : "prepared_with_warnings",
-      summary: `${validRecords} valid DNA record(s) validated and staged for ${target.page}. ${ready ? "Press the handoff button to open the page with this input preloaded." : "The page will ask for more records before alignment."} No byte has left the platform; the destination is ${target.destination}.`,
-      counts: { valid_records: validRecords, invalid_records: validation?.invalid_records ?? 0, minimum_records: target.minimum_records },
+      summary: `${validRecords} valid ${sequenceLabel} record(s) validated and staged for ${target.page}. ${ready ? "Press the handoff button to open the page with this input preloaded." : "The workflow page will check whether the input meets its requirements."} No byte has left the platform; the destination is ${target.destination}.`,
+      counts: { valid_records: validRecords, invalid_records: invalidRecords, minimum_records: target.minimum_records },
       limitations: ["Execution, approval and consent happen on the workflow page after you press Run."],
       evidence: "prepared handoff; no job was submitted",
       execution_location: "prepared handoff"

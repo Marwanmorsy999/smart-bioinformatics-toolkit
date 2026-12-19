@@ -51,7 +51,8 @@ function sanitizeHandoff(input, toolId) {
   const expected = {
     "workflow.16s-handoff": { page: "16s.html", key: "sbt-assistant-handoff-16s" },
     "workflow.phylo-handoff": { page: "phylo.html", key: "sbt-assistant-handoff-phylo" },
-    "workflow.microbiome-handoff": { page: "microbiome.html", key: null }
+    "workflow.microbiome-handoff": { page: "microbiome.html", key: null },
+    "workflow.protein-handoff": { page: "protein.html", key: "sbt-assistant-handoff-protein" }
   }[toolId];
   if (!expected || !input || input.page !== expected.page) return null;
   const handoff = { page: expected.page, label: safeText(input.label, 100) || "Continue workflow",

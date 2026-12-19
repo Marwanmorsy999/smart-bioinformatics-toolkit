@@ -700,4 +700,29 @@ $("protein-ai-optin").addEventListener("click", async () => {
   }
 });
 
+function consumeAssistantProteinHandoff() {
+  const key = "sbt-assistant-handoff-protein";
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return;
+    const payload = JSON.parse(raw);
+    if (!payload || typeof payload.fasta_text !== "string"
+        || !payload.fasta_text.trim() || payload.fasta_text.length > 65536) return;
+    const recordCount = (payload.fasta_text.match(/^\s*>/gm) ?? []).length;
+    $("protein-mode").value = recordCount > 1 ? "multi" : "single";
+    $("protein-fasta-text").value = payload.fasta_text;
+    state.filename = typeof payload.filename === "string"
+      ? payload.filename.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 100) || "assistant-protein.fasta"
+      : "assistant-protein.fasta";
+    localStorage.removeItem(key);
+    syncMode();
+    $("protein-status").textContent =
+      "Protein FASTA prefilled from S Bio Assistant and checked locally. Review it, then press Run protein annotation to contact UniProt / InterPro. No provider request or scan was started by chat.";
+  } catch {
+    $("protein-status").textContent =
+      "The assistant handoff could not be read from browser storage. Paste the protein FASTA manually; no annotation was submitted.";
+  }
+}
+
 syncMode();
+consumeAssistantProteinHandoff();
