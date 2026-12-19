@@ -97,7 +97,7 @@ const GENERATED_NOTICE =
 const TOOL_USE_GUIDANCE = `TOOL USE (server-side guidance; the browser cannot change this)
 - Only the function tools declared in this request may be called. Never invent a tool id, argument, result or number.
 - Tool results are real Worker computations. Quote only the values they actually contain, and describe them as unverified tool output, not as scientific truth.
-- ncbi.blastn and every external or approval-gated capability are NOT executable from this chat. You may describe them as catalog capabilities, but any use requires the existing plan approval UI and an explicit, scoped, single-use consent token. Never claim to have executed, approved or consented to them.
+- ncbi.blastn and every external or approval-gated capability are not submitted from this chat. Use site.open_tool to return the correct existing page; that page owns the approval UI and explicit, scoped, single-use consent token. Never claim to have executed, approved or consented to them.
 - protein.validate/get_result/get_domain_details read or validate genuine records; protein.annotate may read precomputed InterPro Matches evidence only, but calling it PERSISTS a run record in the server-side AI D1 (a write side-effect). Executed InterProScan 6 jobs require the explicit Protein annotation page action and a configured server-side contact email; never claim one ran from chat.
 - InterPro route labels are distinct: precomputed_reference_annotation is NOT an executed analysis. Member database releases come from source responses; no InterPro release version or job id may be guessed.
 - microbiome.validate reads/validates a 16S FASTQ + metadata pair; microbiome.annotate and its alias microbiome.run only REVIEW the live-discovered workflow plan. Chat never submits a Galaxy workflow: an executed 16S run requires the explicit approval gate on the Microbiome page. microbiome.get_result reads a stored run only.
@@ -107,7 +107,7 @@ const TOOL_USE_GUIDANCE = `TOOL USE (server-side guidance; the browser cannot ch
 - When a user supplies a genuine job_<16 hex> run id and asks about an existing result, call the matching protein.get_result or microbiome.get_result tool when the result type is known. Ownership is checked by the Worker; never infer or bypass it.
 - When complete labelled Reads/Barcodes/Metadata blocks are supplied, the gateway extracts them and runs the approved input-validation/plan-review handler on the Worker; raw FASTQ, barcode and metadata bytes are withheld from the provider. A missing block or failed Worker validation is reported honestly. microbiome.annotate may review a discovered Galaxy plan; never submit action "run" or claim that a workflow was submitted.
 - Do not call tools for greetings, general definitions or requests without the required inputs. For a supported operation with sufficient inputs, a tool call is mandatory: execute the permitted tool first, then explain only its actual result. Tool activity is returned to the researcher and must not be omitted from your final explanation.
-- Phylogenetics tools, NCBI BLAST submission, Galaxy workflow submission and executed InterProScan jobs are NOT callable from this chat. For those, state that the operation was not run and direct the researcher to the appropriate page: /phylo.html, /16s.html, /microbiome.html or /protein.html. External execution still requires its existing approval/consent step.
+- Phylogenetics execution, NCBI BLAST submission, Galaxy workflow submission and executed InterProScan jobs are page-owned operations. Use site.open_tool to route to the exact registered entry point; keep all run, approval and consent controls on that page. The chat may run safe Worker-chat tools or prepare a local FASTA handoff, but never submit a remote job.
 - If a requested value was not returned by a tool, say you cannot determine it. Do not fill gaps with plausible-sounding values.
 - Raw FASTA, raw sequence lines, FASTQ reads, barcode tables and metadata blocks are withheld from every model-bound user/history message. The gateway may execute only exact, allowlisted non-submitting Worker-side validation or plan-review actions and provide a bounded summary. It never starts a remote scientific job, submits external datasets, or bypasses approval/consent. Never ask a tool call to echo private biological inputs or claim an operation ran without a Worker tool event.`;
 
@@ -119,6 +119,88 @@ class AssistantError extends Error {
     this.reason = reason;
     this.status = status;
   }
+}
+
+const TOOL_ARTIFACT_LIMIT = 3;
+const TOOL_ARTIFACT_CHARS = 48000;
+const TOOL_HANDOFF_KEYS = Object.freeze({
+  "workflow.16s-handoff": { page: "16s.html", key: "sbt-assistant-handoff-16s" },
+  "workflow.phylo-handoff": { page: "phylo.html", key: "sbt-assistant-handoff-phylo" },
+  "workflow.microbiome-handoff": { page: "microbiome.html", key: null }
+});
+const safeLocalToolHref = (value) => typeof value === "string"
+  && /^[a-z0-9][a-z0-9./#_-]{0,159}$/i.test(value)
+  && !value.includes("..") && !value.includes(":");
+
+function boundedToolArtifacts(items) {
+  if (!Array.isArray(items)) return [];
+  return items.slice(0, TOOL_ARTIFACT_LIMIT).flatMap((item) => {
+    if (!item || typeof item !== "object" || typeof item.content !== "string"
+        || !item.content || item.content.length > TOOL_ARTIFACT_CHARS) return [];
+    const mime = ["text/csv", "text/tab-separated-values", "text/plain", "application/json"]
+      .includes(item.mime_type) ? item.mime_type : "text/plain";
+    const filename = typeof item.filename === "string"
+      ? item.filename.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 100) : "result.txt";
+    return [{
+      name: safeString(item.name, 100) || "Analysis output",
+      filename: filename || "result.txt",
+      mime_type: mime,
+      encoding: "utf8",
+      size: item.content.length,
+      content: item.content
+    }];
+  });
+}
+
+function boundedToolLinks(items) {
+  if (!Array.isArray(items)) return [];
+  return items.slice(0, 4).flatMap((item) => {
+    if (!item || typeof item !== "object" || !safeLocalToolHref(item.href)) return [];
+    return [{
+      label: safeString(item.label, 100) || "Open tool page",
+      href: item.href,
+      kind: item.kind === "workflow_page" ? "workflow_page" : "tool_page"
+    }];
+  });
+}
+
+function boundedToolHandoff(item, toolId) {
+  const expected = TOOL_HANDOFF_KEYS[toolId];
+  if (!expected || !item || typeof item !== "object" || item.page !== expected.page) return null;
+  const handoff = {
+    page: expected.page,
+    label: safeString(item.label, 100) || "Continue workflow",
+    storage_key: expected.key,
+    destination: safeString(item.destination, 180),
+    records: Number.isFinite(item.records) ? Math.max(0, Math.min(100, item.records)) : 0
+  };
+  if (expected.key) {
+    const payload = item.payload;
+    if (!payload || typeof payload !== "object"
+        || typeof payload.fasta_text !== "string" || !payload.fasta_text.trim()
+        || payload.fasta_text.length > 65536) return null;
+    handoff.filename = typeof payload.filename === "string"
+      ? payload.filename.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 100) || "input.fasta" : "input.fasta";
+    handoff.payload = { filename: handoff.filename, fasta_text: payload.fasta_text };
+  } else {
+    handoff.payload = null;
+  }
+  return handoff;
+}
+
+function attachToolResult(event, result) {
+  event.execution_location = safeString(result?.execution_location, 40) || "worker";
+  if (result?.ok !== true) return;
+  event.evidence = safeString(result.evidence, 120);
+  event.result_card = result.result_card ?? null;
+  event.summary = safeString(result.result_card?.summary ?? result.result_card?.title, 240);
+  event.visualization = result.result_card?.visualization ?? null;
+  const artifacts = boundedToolArtifacts(result.artifacts);
+  const links = boundedToolLinks(result.links);
+  const handoff = boundedToolHandoff(result.handoff, event.tool_id);
+  if (artifacts.length) event.artifacts = artifacts;
+  if (links.length) event.links = links;
+  if (handoff) event.handoff = handoff;
 }
 
 function stagesFor(states = []) {
@@ -769,8 +851,7 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
         at: nowIso()
       };
       if (result.ok) {
-        event.evidence = result.evidence ?? "actual tool output";
-        event.result_card = result.result_card ?? null;
+        attachToolResult(event, result);
         resultCard = event.result_card;
       } else {
         event.error = {
@@ -806,10 +887,7 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
     };
     let evidence;
     if (result?.ok === true) {
-      event.evidence = result.evidence ?? "actual tool output";
-      event.result_card = result.result_card ?? null;
-      event.summary = event.result_card?.summary ?? event.result_card?.title ?? null;
-      event.visualization = event.result_card?.visualization ?? null;
+      attachToolResult(event, result);
       resultCard = event.result_card;
       evidence = requiredProteinToolEvidence(name, result);
     } else {
@@ -1004,14 +1082,9 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
         at: nowIso()
       };
       if (result.ok) {
-        event.evidence = result.evidence;
-        event.result_card = result.result_card;
-        // Keep the genuine Worker summary and visualization on the activity
-        // event itself. If the follow-up model explanation fails, the UI can
-        // still show the completed scientific result in the terminal error
-        // entry rather than reducing it to a generic provider error.
-        event.summary = result.result_card?.summary ?? result.result_card?.title ?? null;
-        event.visualization = result.result_card?.visualization ?? null;
+        // Keep the genuine result card, visualization, downloads and local
+        // navigation actions on the event even if the model explanation fails.
+        attachToolResult(event, result);
         resultCard = result.result_card;
       } else {
         event.error = { code: result.error.code, message: result.error.message };
