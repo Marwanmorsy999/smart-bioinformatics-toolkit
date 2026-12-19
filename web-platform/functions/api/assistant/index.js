@@ -513,9 +513,9 @@ export function requiredAssistantTool(request) {
   // handoff before the generic sequence profiler. The FASTA is extracted and
   // withheld from 9Router by preparePrivateToolInput; the destination page
   // still owns the Run and consent action.
-  const requestsWorkflowRun = /\\b(run|search|identify|identification|blastn?|align|alignment|infer|tree|build|construct|submit|execute|perform|workflow)\\b/i.test(text);
-  const phylogeneticsIntent = /\\b(phylogen(?:etic|etics|y)?|mafft|iq[- ]?tree|multiple[- ]sequence alignment|msa)\\b/i.test(text);
-  const sixteenIntent = /\\b(16s|16 s|rrna|ribosomal|ncbi blast)\\b/i.test(text);
+  const requestsWorkflowRun = /\b(run|start|search|identify|identification|blastn?|align|alignment|infer|build|construct|make|create|generate|submit|execute|perform)\b/i.test(text);
+  const phylogeneticsIntent = /\b(phylogen(?:etic|etics|y)?|mafft|iq[- ]?tree|multiple[- ]sequence alignment|msa)\b/i.test(text);
+  const sixteenIntent = /\b(16s|16 s|rrna|ribosomal|ncbi blast)\b/i.test(text);
   if (hasFasta && requestsWorkflowRun && phylogeneticsIntent) return "workflow.phylo-handoff";
   if (hasFasta && requestsWorkflowRun && sixteenIntent) return "workflow.16s-handoff";
 

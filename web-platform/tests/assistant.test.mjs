@@ -69,12 +69,16 @@ test("public model status is available to visitors without a signed-in account",
 });
 
 test("explicit 16S and phylogenetics FASTA requests prepare the correct page handoff", () => {
-  const fasta = ">seq_one\\nACGTACGTACGT\\n>seq_two\\nACGTACGTACGT\\n>seq_three\\nACGTACGTACGT";
-  assert.equal(requiredAssistantTool("Run 16S identification / NCBI BLAST for this DNA FASTA:\\n" + fasta), "workflow.16s-handoff");
-  assert.equal(requiredAssistantTool("Build a phylogenetic tree with MAFFT and IQ-TREE from these DNA sequences:\\n" + fasta), "workflow.phylo-handoff");
-  assert.equal(requiredAssistantTool("Profile this DNA FASTA and calculate GC statistics:\\n" + fasta), "sequence-stats.profile");
+  const fasta = [
+    ">seq_one", "ACGTACGTACGT",
+    ">seq_two", "ACGTACGTACGT",
+    ">seq_three", "ACGTACGTACGT"
+  ].join(String.fromCharCode(10));
+  const request = (instruction) => [instruction, fasta].join(String.fromCharCode(10));
+  assert.equal(requiredAssistantTool(request("Run 16S identification / NCBI BLAST for this DNA FASTA:")), "workflow.16s-handoff");
+  assert.equal(requiredAssistantTool(request("Build a phylogenetic tree with MAFFT and IQ-TREE from these DNA sequences:")), "workflow.phylo-handoff");
+  assert.equal(requiredAssistantTool(request("Profile this DNA FASTA and calculate GC statistics:")), "sequence-stats.profile");
 });
-
 test("anonymous visitors can use ordinary text chat without a sign-in", async () => {
   let providerRequest = null;
   const ctx = anonymousPost(JSON.stringify({ message: "Explain the difference between FASTA and FASTQ." }));
