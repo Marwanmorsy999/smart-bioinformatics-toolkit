@@ -116,6 +116,19 @@ test("Research Assistant loads the live catalogue and renders actual visual cont
 });
 
 
+test("protein FASTA handoff validates locally and never starts an annotation provider job", async () => {
+  const fasta = [">p53", "MEEPQSDPSVEPPLSQETFSDLWKLLPEN"].join(String.fromCharCode(10));
+  const result = await executeTool("workflow.protein-handoff", { fasta_text: fasta, filename: "protein.fasta" });
+  assert.equal(result.ok, true);
+  assert.equal(result.tool_id, "workflow.protein-handoff");
+  assert.equal(result.execution_location, "prepared handoff");
+  assert.equal(result.handoff.page, "protein.html");
+  assert.equal(result.handoff.storage_key, "sbt-assistant-handoff-protein");
+  assert.equal(result.handoff.records, 1);
+  assert.match(result.result_card.summary, /No byte has left the platform/);
+  assert.deepEqual(result.links.map(item => item.href), ["protein.html"]);
+});
+
 test("assistant routes every available catalogue capability without executing remote work", async () => {
   const route = await executeTool("site.open_tool", { tool_id: "ncbi.blastn" });
   assert.equal(route.ok, true);

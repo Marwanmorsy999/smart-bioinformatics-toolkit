@@ -126,7 +126,8 @@ const TOOL_ARTIFACT_CHARS = 48000;
 const TOOL_HANDOFF_KEYS = Object.freeze({
   "workflow.16s-handoff": { page: "16s.html", key: "sbt-assistant-handoff-16s" },
   "workflow.phylo-handoff": { page: "phylo.html", key: "sbt-assistant-handoff-phylo" },
-  "workflow.microbiome-handoff": { page: "microbiome.html", key: null }
+  "workflow.microbiome-handoff": { page: "microbiome.html", key: null },
+  "workflow.protein-handoff": { page: "protein.html", key: "sbt-assistant-handoff-protein" }
 });
 const safeLocalToolHref = (value) => typeof value === "string"
   && /^[a-z0-9][a-z0-9./#_-]{0,159}$/i.test(value)

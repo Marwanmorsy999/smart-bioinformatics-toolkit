@@ -146,7 +146,7 @@ test("redacts independent unlabelled sequences when labelled input sections are 
 test("protein FASTA is privately prepared for a page-owned annotation handoff", () => {
   const fasta = ">p53\nMEEPQSDPSVEPPLSQETFSDLWKLLPEN";
   const prepared = preparePrivateToolInput(
-    "Annotate this protein FASTA with UniProt and InterPro:\\n" + fasta,
+    ["Annotate this protein FASTA with UniProt and InterPro:", fasta].join(String.fromCharCode(10)),
     "workflow.protein-handoff"
   );
   assert.equal(prepared.hasPayload, true);
