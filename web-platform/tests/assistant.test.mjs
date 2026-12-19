@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   ASSISTANT_SYSTEM_INSTRUCTION, UNAVAILABLE_NOTICE, UNAVAILABLE_REASON,
-  UNAVAILABLE_TYPE, onStatus, onChat
+  UNAVAILABLE_TYPE, onStatus, onChat, requiredAssistantTool
 } from "../functions/api/assistant/index.js";
 import { createFetch, handlers } from "../worker.js";
 import { humanSession, humanHeaders } from "./helpers/human-session.js";
@@ -68,6 +68,13 @@ test("public model status is available to visitors without a signed-in account",
   assert.equal(body.generated, undefined);
 });
 
+test("explicit 16S and phylogenetics FASTA requests prepare the correct page handoff", () => {
+  const fasta = ">seq_one\\nACGTACGTACGT\\n>seq_two\\nACGTACGTACGT\\n>seq_three\\nACGTACGTACGT";
+  assert.equal(requiredAssistantTool("Run 16S identification / NCBI BLAST for this DNA FASTA:\\n" + fasta), "workflow.16s-handoff");
+  assert.equal(requiredAssistantTool("Build a phylogenetic tree with MAFFT and IQ-TREE from these DNA sequences:\\n" + fasta), "workflow.phylo-handoff");
+  assert.equal(requiredAssistantTool("Profile this DNA FASTA and calculate GC statistics:\\n" + fasta), "sequence-stats.profile");
+});
+
 test("anonymous visitors can use ordinary text chat without a sign-in", async () => {
   let providerRequest = null;
   const ctx = anonymousPost(JSON.stringify({ message: "Explain the difference between FASTA and FASTQ." }));
@@ -90,8 +97,8 @@ test("anonymous visitors can use ordinary text chat without a sign-in", async ()
 [
   "sequence-stats.validate", "sequence-stats.profile",
   "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
-  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff",
-  "protein.validate", "site.open_tool"
+  "protein.validate",
+  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "site.open_tool"
 ],
     "anonymous chat receives deterministic local tools, prepared workflow handoffs and the safe site-page router"
   );
@@ -115,8 +122,8 @@ test("anonymous chat exposes deterministic tools and safe handoffs, never privat
   assert.deepEqual(names, [
   "sequence-stats.validate", "sequence-stats.profile",
   "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
-  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff",
-  "protein.validate", "site.open_tool"
+  "protein.validate",
+  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "site.open_tool"
 ]);
   for (const forbidden of ["protein.annotate", "protein.get_result", "protein.get_domain_details",
     "microbiome.validate", "microbiome.annotate", "microbiome.run", "microbiome.get_result", "ncbi.blastn"]) {

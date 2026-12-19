@@ -509,6 +509,16 @@ export function requiredAssistantTool(request) {
     return "protein.validate";
   }
 
+  // Route explicit remote-workflow intent to a prepared, browser-local
+  // handoff before the generic sequence profiler. The FASTA is extracted and
+  // withheld from 9Router by preparePrivateToolInput; the destination page
+  // still owns the Run and consent action.
+  const requestsWorkflowRun = /\\b(run|search|identify|identification|blastn?|align|alignment|infer|tree|build|construct|submit|execute|perform|workflow)\\b/i.test(text);
+  const phylogeneticsIntent = /\\b(phylogen(?:etic|etics|y)?|mafft|iq[- ]?tree|multiple[- ]sequence alignment|msa)\\b/i.test(text);
+  const sixteenIntent = /\\b(16s|16 s|rrna|ribosomal|ncbi blast)\\b/i.test(text);
+  if (hasFasta && requestsWorkflowRun && phylogeneticsIntent) return "workflow.phylo-handoff";
+  if (hasFasta && requestsWorkflowRun && sixteenIntent) return "workflow.16s-handoff";
+
   if (hasFasta && dnaIntent && hasAction) {
     const validationOnly = /\b(validate|validation|check format|check alphabet)\b/i.test(text)
       && !/\b(profile|profiling|analyse|analyze|analysis|calculate|compute|statistics|stats|n50|gc(?: content| percentage|%)?)\b/i.test(text);

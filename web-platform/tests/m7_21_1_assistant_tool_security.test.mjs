@@ -245,8 +245,8 @@ test("1 anonymous visitor can use text chat but receives no private result tools
   assert.deepEqual(double.calls[0].request.tools.map((tool) => tool.function.name), [
   "sequence-stats.validate", "sequence-stats.profile",
   "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
-  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff",
-  "protein.validate", "site.open_tool"
+  "protein.validate",
+  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "site.open_tool"
 ]);
   assertNoSentinels(JSON.stringify(body), "anonymous chat body");
   assert.equal(f.records.length, 0);
@@ -295,8 +295,8 @@ test("4 operator token alone permits only the public text-chat surface", async (
   assert.deepEqual(double.calls[0].request.tools.map((tool) => tool.function.name), [
   "sequence-stats.validate", "sequence-stats.profile",
   "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
-  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff",
-  "protein.validate", "site.open_tool"
+  "protein.validate",
+  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "site.open_tool"
 ]);
   assert.equal(f.records.length, 0);
 });
@@ -314,8 +314,8 @@ test("5 expired/invalid cookies fall back to public text chat, never private too
   assert.deepEqual(double.calls[0].request.tools.map((tool) => tool.function.name), [
   "sequence-stats.validate", "sequence-stats.profile",
   "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
-  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff",
-  "protein.validate", "site.open_tool"
+  "protein.validate",
+  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "site.open_tool"
 ]);
 });
 
@@ -430,8 +430,8 @@ test("12 public chat makes one text-only model call; private cross-owner tool us
   assert.deepEqual(anonymousDouble.calls[0].request.tools.map((tool) => tool.function.name), [
   "sequence-stats.validate", "sequence-stats.profile",
   "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
-  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff",
-  "protein.validate", "site.open_tool"
+  "protein.validate",
+  "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "site.open_tool"
 ]);
   const crossDouble = chatDouble({ toolCalls: TOOL_CALL("protein.get_result", { run_id: RUN_PROTEIN_A }) });
   await onChat(context(f.envB, { body: { message: "hi" }, headers: humanHeaders(f.sessionB),

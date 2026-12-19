@@ -69,7 +69,7 @@ test("stored microbiome evidence generates alpha diversity, PCoA and Bray-Curtis
 
 test("SSE parser strictly sanitizes chart payloads and does not expose private fields",()=>{
   const parsed=parseAssistantSsePayload(JSON.stringify({
-    tool_id:"microbiome.get_result",status:"ok",execution_location:"worker",
+    tool_id:"workflow.microbiome-handoff",status:"ok",execution_location:"prepared handoff",
     result_card:{visualization:{kind:"microbiome_result",title:"PCoA",
       metrics:[{label:"Samples",value:2,unit:"samples"}],
       charts:[{type:"scatter",title:"PCoA",data:[{label:"S1",x:-0.2,y:0.3}]}],
