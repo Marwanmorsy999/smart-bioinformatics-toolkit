@@ -117,7 +117,7 @@ test("Research Assistant loads the live catalogue and renders actual visual cont
 
 
 test("protein FASTA handoff validates locally and never starts an annotation provider job", async () => {
-  const fasta = [">p53", "MEEPQSDPSVEPPLSQETFSDLWKLLPEN"].join(String.fromCharCode(10));
+  const fasta = read("./fixtures/m7_13_protein/P04637.fasta");
   const result = await executeTool("workflow.protein-handoff", { fasta_text: fasta, filename: "protein.fasta" });
   assert.equal(result.ok, true);
   assert.equal(result.tool_id, "workflow.protein-handoff");

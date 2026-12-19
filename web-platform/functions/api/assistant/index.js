@@ -485,13 +485,13 @@ export function requiredAssistantTool(request) {
   // The Worker executor hard-pins this tool to route="precomputed"; this does
   // not expose or authorize the executed InterProScan Route B.
   const requestsPrecomputedMatches = /\b(?:precomputed|interpro\s+matches|matches\s+api)\b/i.test(text);
-  const requestsProteinExecution = /\b(interproscan|iprscan\s*6|executed scan|submit.*scan)\b/i.test(text);
-  // Protein FASTA remains on the Worker; annotation starts only on the page.
-  if (proteinIntent && hasFasta && hasAction
-      && (requestsPrecomputedMatches || PROTEIN_ANNOTATION_PATTERN.test(text) || requestsProteinExecution)) {
-    return "workflow.protein-handoff";
+  if (requestsPrecomputedMatches && proteinIntent && (hasFasta || accession) && hasAction) {
+    return "protein.annotate";
   }
-  if (requestsProteinExecution && !hasFasta) return null;
+
+  // Executed InterProScan is not a chat operation. Keep this conservative
+  // refusal for requests that do not explicitly select the read-only Route A.
+  if (/\b(interproscan|iprscan\s*6|executed scan|submit.*scan)\b/i.test(text)) return null;
 
   if (runId && proteinIntent && (interproAccession || accession)
       && /\b(domain|family|site|feature|coordinates|location|entry)\b/i.test(text)) {
@@ -1291,9 +1291,18 @@ export async function onChat(context) {
   // Classify while the original payload is still available to the Worker, then
   // redact all biological bytes before any model-bound message is assembled.
   const normalizedMessage = safeChatText(payload.message, MAX_MESSAGE_CHARS);
-  const requiredToolName = requiredAssistantTool(normalizedMessage);
+  const inferredToolName = requiredAssistantTool(normalizedMessage);
+  // Anonymous (or authenticated) raw protein FASTA annotation requests are
+  // prepared for the Protein page. Accession-only precomputed Route A remains
+  // available to verified human sessions through the existing Worker tool.
+  const proteinHandoffProbe = preparePrivateToolInput(normalizedMessage, "workflow.protein-handoff");
+  const proteinHandoffIntent = /\b(protein|amino[- ]acid|uniprot|interpro|iprscan)\b/i.test(normalizedMessage)
+    && /\b(annotat|interpro|iprscan|scan|domain|precomputed|matches)\b/i.test(normalizedMessage);
+  const useProteinHandoff = Boolean(proteinHandoffProbe.toolRequest) && proteinHandoffIntent;
+  const requiredToolName = useProteinHandoff ? "workflow.protein-handoff" : inferredToolName;
   const requiredToolArgs = requiredAssistantToolArguments(normalizedMessage, requiredToolName);
-  const privateInput = preparePrivateToolInput(normalizedMessage, requiredToolName);
+  const privateInput = useProteinHandoff
+    ? proteinHandoffProbe : preparePrivateToolInput(normalizedMessage, requiredToolName);
   const message = privateInput.message;
   if (!message) {
     return typedError("message must be non-empty text.", 400, request, { "X-Assistant-Error": "assistant_invalid_request" });

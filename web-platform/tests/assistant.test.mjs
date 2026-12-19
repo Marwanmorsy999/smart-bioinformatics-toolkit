@@ -2,6 +2,7 @@
 // contacted and no response is treated as evidence that AI chat works.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   ASSISTANT_SYSTEM_INSTRUCTION, UNAVAILABLE_NOTICE, UNAVAILABLE_REASON,
   UNAVAILABLE_TYPE, onStatus, onChat, requiredAssistantTool
@@ -79,9 +80,35 @@ test("explicit 16S and phylogenetics FASTA requests prepare the correct page han
   assert.equal(requiredAssistantTool(request("Build a phylogenetic tree with MAFFT and IQ-TREE from these DNA sequences:")), "workflow.phylo-handoff");
   assert.equal(requiredAssistantTool(request("Profile this DNA FASTA and calculate GC statistics:")), "sequence-stats.profile");
   const protein = [">protein_one", "MEEPQSDPSVEPPLSQETFSDLWKLLPEN"].join(String.fromCharCode(10));
-  assert.equal(requiredAssistantTool(["Annotate this protein FASTA with UniProt and InterPro:", protein].join(String.fromCharCode(10))), "workflow.protein-handoff");
-  assert.equal(requiredAssistantTool(["Run InterProScan on this protein FASTA:", protein].join(String.fromCharCode(10))), "workflow.protein-handoff");
+  assert.equal(requiredAssistantTool(["Annotate this protein FASTA with UniProt and InterPro:", protein].join(String.fromCharCode(10))), "protein.annotate");
+  assert.equal(requiredAssistantTool(["Run InterProScan on this protein FASTA:", protein].join(String.fromCharCode(10))), null);
 });
+test("anonymous protein FASTA annotation requests prepare the Protein page handoff", async () => {
+  const proteinFasta = readFileSync(new URL("./fixtures/m7_13_protein/P04637.fasta", import.meta.url), "utf8");
+  let providerRequest = null;
+  const ctx = anonymousPost(JSON.stringify({
+    message: "Annotate this protein FASTA with UniProt and InterPro:\\n" + proteinFasta
+  }));
+  ctx.deps = {
+    adapterFactory: () => ({
+      config: () => ({ enabled: true, configured: true, selected_model: "test-model" }),
+      chat: async (request) => {
+        providerRequest = request;
+        return { text: "The protein FASTA is ready. Review it on the Protein page and press Run to retrieve annotation evidence.", model: "test-model", finish_reason: "stop" };
+      }
+    })
+  };
+  const response = await onChat(ctx);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.generated, true);
+  assert.equal(body.tool_activity[0].tool_id, "workflow.protein-handoff");
+  assert.equal(body.tool_activity[0].status, "ok");
+  assert.equal(body.tool_activity[0].handoff.page, "protein.html");
+  assert.equal(body.tool_activity[0].handoff.storage_key, "sbt-assistant-handoff-protein");
+  assert.equal(JSON.stringify(providerRequest.messages).includes(proteinFasta), false);
+});
+
 test("anonymous visitors can use ordinary text chat without a sign-in", async () => {
   let providerRequest = null;
   const ctx = anonymousPost(JSON.stringify({ message: "Explain the difference between FASTA and FASTQ." }));
