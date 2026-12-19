@@ -699,6 +699,68 @@ async function loadToolLibrary() {
   }
 }
 
+function safeAssistantPageHref(value) {
+  return typeof value === "string" && /^[a-z0-9][a-z0-9./#_-]{0,159}$/i.test(value)
+    && !value.includes("..") && !value.includes(":") ? value : "";
+}
+
+function downloadAssistantArtifact(item) {
+  if (!item || typeof item.content !== "string" || !item.content || item.content.length > 48000) return null;
+  const mime = ["text/csv", "text/tab-separated-values", "text/plain", "application/json"]
+    .includes(item.mime_type) ? item.mime_type : "text/plain";
+  const filename = String(item.filename ?? "result.txt").replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 100) || "result.txt";
+  const url = URL.createObjectURL(new Blob([item.content], { type: mime + ";charset=utf-8" }));
+  const anchor = el("a", "ra-tool-action-link", "Download " + (item.name || filename));
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.addEventListener("click", () => window.setTimeout(() => URL.revokeObjectURL(url), 1500), { once: true });
+  return anchor;
+}
+
+function renderToolLinks(parent, links) {
+  if (!Array.isArray(links) || !links.length) return;
+  const row = el("div", "ra-tool-actions");
+  for (const item of links.slice(0, 4)) {
+    const href = safeAssistantPageHref(item?.href);
+    if (!href) continue;
+    const link = el("a", "ra-tool-action-link", item.label || "Open tool page");
+    link.href = href;
+    row.append(link);
+  }
+  if (row.childElementCount) parent.append(row);
+}
+
+function renderToolHandoff(parent, handoff) {
+  const href = safeAssistantPageHref(handoff?.page);
+  if (!href) return;
+  const row = el("div", "ra-tool-actions");
+  const link = el("a", "ra-tool-action-link ra-tool-handoff-link", handoff.label || "Continue in workflow");
+  link.href = href;
+  const storageKeys = {
+    "sbt-assistant-handoff-16s": "16s.html",
+    "sbt-assistant-handoff-phylo": "phylo.html"
+  };
+  const expectedPage = storageKeys[handoff.storage_key];
+  if (handoff.storage_key && expectedPage === href && handoff.payload
+      && typeof handoff.payload.fasta_text === "string"
+      && handoff.payload.fasta_text.length <= 65536) {
+    link.addEventListener("click", (event) => {
+      try {
+        localStorage.setItem(handoff.storage_key, JSON.stringify({
+          filename: String(handoff.payload.filename || "input.fasta").slice(0, 100),
+          fasta_text: handoff.payload.fasta_text
+        }));
+      } catch {
+        event.preventDefault();
+        row.append(el("span", "ra-tool-error-code", "Browser storage is unavailable; copy the sequence into the workflow page instead."));
+      }
+    });
+  }
+  row.append(link);
+  if (handoff.destination) row.append(el("span", "ra-tool-destination", "Destination: " + handoff.destination));
+  parent.append(row);
+}
+
 function renderToolActivity(parent, activity) {
   if (!Array.isArray(activity) || activity.length === 0) return;
   const section = el("section", "ra-tool-activity");
@@ -721,6 +783,16 @@ function renderToolActivity(parent, activity) {
     }
     const visualization = ok ? renderAssistantVisualization(item.visualization) : null;
     if (visualization) li.append(visualization);
+    if (ok && Array.isArray(item.artifacts) && item.artifacts.length) {
+      const downloads = el("div", "ra-tool-actions");
+      for (const file of item.artifacts.slice(0, 3)) {
+        const action = downloadAssistantArtifact(file);
+        if (action) downloads.append(action);
+      }
+      if (downloads.childElementCount) li.append(downloads);
+    }
+    if (ok && item.handoff) renderToolHandoff(li, item.handoff);
+    if (ok) renderToolLinks(li, (item.links ?? []).filter(link => link.href !== item.handoff?.page));
     list.append(li);
   }
   if (list.childElementCount) {

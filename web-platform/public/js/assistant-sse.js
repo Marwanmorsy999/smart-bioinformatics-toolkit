@@ -19,6 +19,54 @@ function finiteNumber(value, limit = 1e15) {
   return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= limit;
 }
 
+function safeLocalHref(value) {
+  return typeof value === "string" && /^[a-z0-9][a-z0-9./#_-]{0,159}$/i.test(value)
+    && !value.includes("..") && !value.includes(":") ? value : "";
+}
+
+function sanitizeArtifacts(input) {
+  if (!Array.isArray(input)) return [];
+  return input.slice(0, 3).flatMap((item) => {
+    if (!item || typeof item !== "object" || typeof item.content !== "string"
+        || !item.content || item.content.length > 48000) return [];
+    const mime = ["text/csv", "text/tab-separated-values", "text/plain", "application/json"]
+      .includes(item.mime_type) ? item.mime_type : "text/plain";
+    const filename = safeText(item.filename, 100).replace(/[^A-Za-z0-9._-]+/g, "_") || "result.txt";
+    return [{ name: safeText(item.name, 100) || "Analysis output", filename,
+      mime_type: mime, encoding: "utf8", size: item.content.length, content: item.content }];
+  });
+}
+
+function sanitizeLinks(input) {
+  if (!Array.isArray(input)) return [];
+  return input.slice(0, 4).flatMap((item) => {
+    const href = safeLocalHref(item?.href);
+    if (!href) return [];
+    return [{ label: safeText(item.label, 100) || "Open tool page", href,
+      kind: item.kind === "workflow_page" ? "workflow_page" : "tool_page" }];
+  });
+}
+
+function sanitizeHandoff(input, toolId) {
+  const expected = {
+    "workflow.16s-handoff": { page: "16s.html", key: "sbt-assistant-handoff-16s" },
+    "workflow.phylo-handoff": { page: "phylo.html", key: "sbt-assistant-handoff-phylo" },
+    "workflow.microbiome-handoff": { page: "microbiome.html", key: null }
+  }[toolId];
+  if (!expected || !input || input.page !== expected.page) return null;
+  const handoff = { page: expected.page, label: safeText(input.label, 100) || "Continue workflow",
+    storage_key: expected.key, destination: safeText(input.destination, 180),
+    records: Number.isInteger(input.records) ? Math.max(0, Math.min(100, input.records)) : 0 };
+  if (expected.key) {
+    const payload = input.payload;
+    if (!payload || typeof payload.fasta_text !== "string" || !payload.fasta_text.trim()
+        || payload.fasta_text.length > 65536) return null;
+    handoff.filename = safeText(payload.filename, 100).replace(/[^A-Za-z0-9._-]+/g, "_") || "input.fasta";
+    handoff.payload = { filename: handoff.filename, fasta_text: payload.fasta_text };
+  } else handoff.payload = null;
+  return handoff;
+}
+
 function sanitizeVisualization(input) {
   const kinds = ["sequence_profile", "protein_validation", "protein_annotation", "microbiome_result"];
   if (!input || typeof input !== "object" || !kinds.includes(input.kind)) return null;
@@ -103,12 +151,18 @@ export function parseAssistantSsePayload(payload, eventName = "message") {
     const tool = {
       tool_id: toolId,
       status,
-      execution_location: data?.execution_location === "worker" ? "worker" : "unreported",
-      summary: safeText(data?.result_card?.summary, 240),
+      execution_location: safeText(data?.execution_location, 40) || "unreported",
+      summary: safeText(data?.summary ?? data?.result_card?.summary, 240),
       error: status === "error" ? safeErrorMessage(data?.error?.message) : ""
     };
-    const visualization = sanitizeVisualization(data?.result_card?.visualization);
+    const visualization = sanitizeVisualization(data?.visualization ?? data?.result_card?.visualization);
     if (visualization) tool.visualization = visualization;
+    const artifacts = sanitizeArtifacts(data?.artifacts);
+    const links = sanitizeLinks(data?.links);
+    const handoff = sanitizeHandoff(data?.handoff, toolId);
+    if (artifacts.length) tool.artifacts = artifacts;
+    if (links.length) tool.links = links;
+    if (handoff) tool.handoff = handoff;
     return { type: "tool", tool };
   }
 

@@ -180,6 +180,30 @@ $("phylo-objective").addEventListener("input", () => {
   state.objective = $("phylo-objective").value.trim();
 });
 
+function consumeAssistantHandoff() {
+  const key = "sbt-assistant-handoff-phylo";
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return;
+    const payload = JSON.parse(raw);
+    if (!payload || typeof payload.fasta_text !== "string"
+        || !payload.fasta_text.trim() || payload.fasta_text.length > 65536) return;
+    $("phylo-fasta-text").value = payload.fasta_text;
+    state.filename = typeof payload.filename === "string"
+      ? payload.filename.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 100) || "assistant-input.fasta"
+      : "assistant-input.fasta";
+    localStorage.removeItem(key);
+    syncFasta({ forceInvalidate: true });
+    if (state.validation?.valid) fillDefaultObjective($("phylo-objective"), "phylogenetics");
+    $("phylo-status").textContent =
+      "Input preloaded from S Bio Assistant. Review the taxa, then use the existing Run and Galaxy approval controls. No job was submitted.";
+  } catch {
+    $("phylo-status").textContent =
+      "The assistant handoff could not be read from browser storage. Paste the FASTA manually; no Galaxy job was submitted.";
+  }
+}
+consumeAssistantHandoff();
+
 
 function friendlyError(body, status) {
   const message = String(body?.error ?? "");

@@ -1277,6 +1277,31 @@ ui.downloadCsv.disabled = true;
 ui.downloadReport.disabled = true;
 ui.downloadAlignment.disabled = true;
 refreshInput();
+
+async function consumeAssistantHandoff() {
+  const key = "sbt-assistant-handoff-16s";
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return;
+    const payload = JSON.parse(raw);
+    if (!payload || typeof payload.fasta_text !== "string"
+        || !payload.fasta_text.trim() || payload.fasta_text.length > 65536) return;
+    ui.fasta.value = payload.fasta_text;
+    state.filename = typeof payload.filename === "string"
+      ? payload.filename.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 100) || "assistant-input.fasta"
+      : "assistant-input.fasta";
+    localStorage.removeItem(key);
+    await refreshInput();
+    if (ui.submitNote) ui.submitNote.textContent =
+      "Input preloaded from S Bio Assistant. Review it, then use the existing Run, approval and NCBI consent controls.";
+    if (ui.inputInfo) ui.inputInfo.setAttribute("data-assistant-handoff", "received");
+  } catch {
+    if (ui.submitNote) ui.submitNote.textContent =
+      "The assistant handoff could not be read from browser storage. Paste the FASTA manually; no search was submitted.";
+  }
+}
+void consumeAssistantHandoff();
+
 // Public sessions do not load account history; the current browser tab resumes its own RID.
 try {
   const savedRid = String(sessionStorage.getItem(RID_STORAGE_KEY) ?? "").trim();
