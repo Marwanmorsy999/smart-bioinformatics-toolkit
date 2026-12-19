@@ -1297,7 +1297,8 @@ export async function onChat(context) {
   // available to verified human sessions through the existing Worker tool.
   const proteinHandoffProbe = preparePrivateToolInput(normalizedMessage, "workflow.protein-handoff");
   const proteinHandoffIntent = /\b(protein|amino[- ]acid|uniprot|interpro|iprscan)\b/i.test(normalizedMessage)
-    && /\b(annotat|interpro|iprscan|scan|domain|precomputed|matches)\b/i.test(normalizedMessage);
+    && (inferredToolName === "protein.annotate"
+      || /\b(interproscan|iprscan\s*6|scan|interpro|domain|precomputed|matches)\b/i.test(normalizedMessage));
   const useProteinHandoff = Boolean(proteinHandoffProbe.toolRequest) && proteinHandoffIntent;
   const requiredToolName = useProteinHandoff ? "workflow.protein-handoff" : inferredToolName;
   const requiredToolArgs = requiredAssistantToolArguments(normalizedMessage, requiredToolName);
