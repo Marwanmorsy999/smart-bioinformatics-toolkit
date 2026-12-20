@@ -224,8 +224,8 @@ test("terminal states stop polling and do not contact NCBI again", async () => {
   assert.deepEqual(calls, []);
 });
 
-test("network timeout and non-2xx status become honest unavailable states", async () => {
-  const { db } = createFakeD1([
+test("transient network and 5xx failures stay retryable instead of poisoning the search", async () => {
+  const { db, state } = createFakeD1([
     realRow({ rid: "RIDTIMEOUT", status: "queued" }),
     realRow({ rid: "RIDHTTP503", status: "queued" })
   ]);
@@ -238,7 +238,15 @@ test("network timeout and non-2xx status become honest unavailable states", asyn
     now: T0,
     fetchImpl: aborting
   });
-  assert.equal((await timeout.json()).reason, "timeout");
+  const timeoutBody = await timeout.json();
+  assert.equal(timeoutBody.state, "unavailable");
+  assert.equal(timeoutBody.reason, "timeout");
+  assert.equal(timeoutBody.terminal, false);
+  assert.equal(timeoutBody.retryable, true);
+  assert.equal(timeoutBody.code, "provider_temporarily_unavailable");
+  assert.equal(state.rows.find((row) => row.rid === "RIDTIMEOUT").status, "queued",
+    "a timeout must not overwrite the open search state");
+
   const http = await handleStatus("RIDHTTP503", makeGetRequest("/api/blast/status/RIDHTTP503"), realEnv(db), {
     now: T0 + 10000,
     fetchImpl: async () => response("service down", { status: 503 })
@@ -247,6 +255,20 @@ test("network timeout and non-2xx status become honest unavailable states", asyn
   assert.equal(body.state, "unavailable");
   assert.equal(body.reason, "http_error");
   assert.equal(body.evidence.http_status, 503);
+  assert.equal(body.terminal, false);
+  assert.equal(body.retryable, true);
+  assert.equal(state.rows.find((row) => row.rid === "RIDHTTP503").status, "queued",
+    "a transient 5xx must not overwrite the open search state");
+
+  const retry = await handleStatus("RIDHTTP503", makeGetRequest("/api/blast/status/RIDHTTP503"), realEnv(db), {
+    now: T0 + 120000,
+    fetchImpl: async () => response(READY_BODY, { contentType: "text/html" })
+  });
+  const retryBody = await retry.json();
+  assert.equal(retryBody.state, "complete");
+  assert.equal(retryBody.terminal, true);
+  assert.equal(state.rows.find((row) => row.rid === "RIDHTTP503").status, "complete",
+    "a later poll can finish the same RID after the transient failure");
 });
 
 // ------------------------------------------------------------ results gates
