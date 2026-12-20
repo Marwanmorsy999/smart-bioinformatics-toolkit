@@ -1704,7 +1704,13 @@ function wireControls() {
       const action = button.dataset.action;
       if (action === "chat") {
         const question = button.dataset.question ?? "";
-        if (question) sendToModel(question);
+        if (question) {
+          // A starter action should visibly prepare the composer first. Sending
+          // remains the user's choice and still reports provider outages honestly.
+          dom.modelInput.value = question;
+          dom.modelInput.dispatchEvent(new Event("input", { bubbles: true }));
+          dom.modelInput.focus();
+        }
       } else if (action === "understand") understandQuestion(button.dataset.question ?? "");
       else if (action === "interpret") {
         // A stored result must be supplied explicitly; the shortcut opens the
