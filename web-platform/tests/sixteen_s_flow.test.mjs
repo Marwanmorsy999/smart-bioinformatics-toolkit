@@ -99,6 +99,14 @@ test("client-side NCBI throttles are explicit and status is never tight-polled",
   assert.match(MOCK_TSV, /MOCK DATA/);
 });
 
+test("authenticated 16S account history loads only after identity confirmation", () => {
+  const js = readFileSync(new URL("../public/js/16s-flow.js", import.meta.url), "utf8");
+  assert.match(js, /async function initBlastHistory\(\)/);
+  assert.match(js, /identity\?\.authenticated !== true\) return/);
+  assert.match(js, /void initBlastHistory\(\);/);
+  assert.match(js, /historyPanel\.hidden = false/);
+});
+
 test("transient NCBI failures keep 16S monitoring active for the next poll", () => {
   const js = readFileSync(new URL("../public/js/16s-flow.js", import.meta.url), "utf8");
   assert.match(js, /data\.retryable === true && data\.terminal === false/);
