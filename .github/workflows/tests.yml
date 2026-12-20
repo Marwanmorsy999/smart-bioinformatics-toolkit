@@ -149,15 +149,14 @@ jobs:
           BASE_URL="https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev"
 
           curl --fail --silent --show-error --retry 5 --retry-delay 3 "$BASE_URL/" -o "$RUNNER_TEMP/staging-index.html"
-          if grep -q 'Smart Bioinformatics AI' "$RUNNER_TEMP/staging-index.html" &&
-             grep -q 'id="ra-message-list"' "$RUNNER_TEMP/staging-index.html" &&
-             grep -q 'id="ra-model-input"' "$RUNNER_TEMP/staging-index.html" &&
-             grep -q 'id="ra-sequence-file"' "$RUNNER_TEMP/staging-index.html"; then
-            echo "PASS: staging homepage serves the public AI assistant"
+          if grep -q 'Bioinformatics research, from question to evidence.' "$RUNNER_TEMP/staging-index.html" &&
+             grep -q 'href="research-assistant.html"' "$RUNNER_TEMP/staging-index.html" &&
+             grep -q 'href="tools.html#tools"' "$RUNNER_TEMP/staging-index.html"; then
+            echo "PASS: staging homepage serves the public product landing page with distinct AI Assistant and Tools destinations"
           else
-            echo "::error::Staging AI assistant homepage marker missing"
+            echo "::error::Staging public homepage markers or separate destinations are missing"
             wc -c "$RUNNER_TEMP/staging-index.html"
-            head -c 1200 "$RUNNER_TEMP/staging-index.html"
+            head -c 1600 "$RUNNER_TEMP/staging-index.html"
             exit 1
           fi
 
@@ -176,8 +175,12 @@ jobs:
             head -c 1400 "$RUNNER_TEMP/staging-research-assistant.html"
             exit 1
           fi
-          if grep -q 'Connected bioinformatics toolkit' "$RUNNER_TEMP/staging-research-assistant.html" && grep -q 'ra-tool-library' "$RUNNER_TEMP/staging-research-assistant.html"; then
-            echo "PASS: Research Assistant exposes the live connected toolkit library"
+          if grep -q 'Connected bioinformatics toolkit' "$RUNNER_TEMP/staging-research-assistant.html" &&
+             grep -q 'id="ra-tool-library"' "$RUNNER_TEMP/staging-research-assistant.html" &&
+             grep -q 'id="ra-message-list"' "$RUNNER_TEMP/staging-research-assistant.html" &&
+             grep -q 'id="ra-model-input"' "$RUNNER_TEMP/staging-research-assistant.html" &&
+             grep -q 'id="ra-sequence-file"' "$RUNNER_TEMP/staging-research-assistant.html"; then
+            echo "PASS: dedicated Research Assistant serves chat, FASTA attachment and connected toolkit library"
           else
             echo "::error::Research Assistant connected-toolkit marker missing"
             grep -n 'tool-library\|capability-guide' "$RUNNER_TEMP/staging-research-assistant.html" || true
