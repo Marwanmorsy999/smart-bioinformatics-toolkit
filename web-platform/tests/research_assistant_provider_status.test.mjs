@@ -190,8 +190,8 @@ test("sendToModel: refresh after chat success AND typed stream error AND network
   assert.match(fn, /streamError/);
   assert.match(fn, /catch \(error\)/);
   assert.match(fn, /finally/);
-  // awaited loadProviderStatus() in finally runs on success + typed stream error + network error
-  assert.match(fn, /finally \{[\s\S]*await loadProviderStatus\(\)/);
+  // awaited forced loadProviderStatus() in finally runs on success + typed stream error + network error
+  assert.match(fn, /finally \{[\s\S]*await loadProviderStatus\(\{\s*force:\s*true\s*\}\)/);
   // no stale warning left
   assert.doesNotMatch(fn, /Live model chat requires an authorized provider/);
 });
