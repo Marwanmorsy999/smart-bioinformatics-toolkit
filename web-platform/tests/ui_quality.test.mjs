@@ -12,6 +12,7 @@ const count = (text, pattern) => (text.match(pattern) || []).length;
 const indexHtml = read("index.html");
 const assistantHtml = read("research-assistant.html");
 const toolsHtml = read("tools.html");
+const researchUseHtml = read("research-use.html");
 const aiHtml = read("ai.html");
 const navJs = read("js/nav.js");
 const css = read("css/main.css") + read("css/components.css");
@@ -43,9 +44,24 @@ test("global navigation offers Analyze tools without workspace destinations", ()
   assert.ok(navJs.includes('makeGroup("Analyze", analysisItems)'));
   assert.ok(navJs.includes('["index.html", "Home", "index.html"]'));
   assert.ok(navJs.includes('["research-assistant.html", "AI Assistant", "research-assistant.html"]'));
+  assert.ok(navJs.includes('["research-use.html", "Evidence & limitations", "research-use.html"]'));
   assert.ok(navJs.includes('["tools.html#tools", "Sequence tools", "tools.html"]'));
   assert.doesNotMatch(navJs, /if \(name === "research-assistant\.html"\) name = "index\.html"/);
   assert.doesNotMatch(navJs, /workspace\.html|workbench\.html|Research workbench|Projects/);
+});
+
+test("evidence and limitations page is policy-only and does not route visitors to legacy workspaces", () => {
+  assert.match(researchUseHtml, /<title>Evidence &amp; limitations/);
+  assert.match(researchUseHtml, /id="policy-title">Evidence &amp; limitations/);
+  assert.match(researchUseHtml, /not a workflow or a second homepage/i);
+  assert.match(researchUseHtml, /Research and educational use only/i);
+  assert.match(researchUseHtml, /configured model provider/i);
+  assert.match(researchUseHtml, /raw sequence text is withheld from the model/i);
+  assert.match(researchUseHtml, /Galaxy Europe/i);
+  assert.match(researchUseHtml, /NCBI/i);
+  assert.match(researchUseHtml, /href="index.html"/);
+  assert.match(researchUseHtml, /href="research-assistant.html"/);
+  assert.doesNotMatch(researchUseHtml, /Choose a workflow|workspace\.html|workbench\.html|ai\.html|history\.html|benchmark\.html|blast\.html|taxonomy\.html/);
 });
 
 test("tools page preserves the public catalogue and browser-local sequence tools", () => {
