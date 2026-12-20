@@ -38,6 +38,12 @@ test("AI assistant keeps its own dedicated page", () => {
   assert.match(assistantHtml, /Connected bioinformatics toolkit/);
   assert.ok(assistantHtml.includes("js/research-assistant.js"));
   assert.match(assistantHtml, /class="ra-project-bar"[^>]*hidden/);
+  const assistantNav = assistantHtml.slice(
+    assistantHtml.indexOf('<nav id="primary-nav"'),
+    assistantHtml.indexOf("</nav>", assistantHtml.indexOf('<nav id="primary-nav"'))
+  );
+  assert.match(assistantNav, /<a href="index\.html">Home<\/a>/, "assistant navigation must label index.html as Home");
+  assert.match(assistantNav, /<a href="research-assistant\.html" aria-current="page">AI Assistant<\/a>/, "assistant navigation must mark its own page");
 });
 
 test("global navigation offers Analyze tools without workspace destinations", () => {

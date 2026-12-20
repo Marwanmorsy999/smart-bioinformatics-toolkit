@@ -14,15 +14,28 @@
 
   const DESKTOP = "(min-width: 1025px)";
 
+  // Static Workers serve clean URLs, so the address bar may hold either
+  // "research-assistant" or "research-assistant.html". Compare both forms so
+  // the current page is still marked on extensionless routes.
+  function normalizedFile(name) {
+    const base = String(name || "").split("#")[0].split("?")[0].split("/").pop() || "index.html";
+    return base.replace(/\.html$/i, "") || "index.html";
+  }
+
   const currentFile = (function () {
     const parts = (window.location && window.location.pathname ? window.location.pathname : "").split("/");
     let name = parts[parts.length - 1] || "index.html";
     if (name === "") name = "index.html";
     return name;
   })();
+  const currentNormalized = normalizedFile(currentFile);
+
+  function isCurrentPage(file) {
+    return normalizedFile(file) === currentNormalized;
+  }
 
   // Preserve bookmarks to the former tools landing page.
-  if (currentFile === "index.html" && ["#tools", "#about"].includes(window.location.hash)) {
+  if (currentNormalized === "index" && ["#tools", "#about"].includes(window.location.hash)) {
     window.location.replace("tools.html" + window.location.hash);
     return;
   }
@@ -63,7 +76,7 @@
       const link = document.createElement("a");
       link.href = item[0];
       link.textContent = item[1];
-      if (item[2] === currentFile) link.setAttribute("aria-current", "location");
+      if (isCurrentPage(item[2])) link.setAttribute("aria-current", "location");
       return link;
     }
 
@@ -80,7 +93,7 @@
       panel.className = "nav-more-panel";
       panel.setAttribute("aria-label", label + " destinations");
 
-      const active = items.some(function (item) { return item[2] === currentFile; });
+      const active = items.some(function (item) { return isCurrentPage(item[2]); });
       if (active) {
         summary.setAttribute("aria-current", "location");
         group.dataset.active = "true";
@@ -137,7 +150,7 @@
         // Ignore hash-only, external and empty links; match the bare file name.
         if (href.charAt(0) === "#" || /^[a-z]+:/i.test(href)) continue;
         const filePart = href.split("#")[0].split("?")[0].split("/").pop() || "index.html";
-        if (filePart === currentFile) {
+        if (isCurrentPage(filePart)) {
           link.setAttribute("aria-current", "location");
           break; // only one current link
         }
