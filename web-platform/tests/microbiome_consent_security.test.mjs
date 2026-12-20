@@ -157,3 +157,11 @@ test("ORDERING optional identity -> validate -> scoped token -> provider+dest+op
   const firstExternalCallAfter = order.length; // external calls aren't in `order`
   assert.ok(firstExternalCallAfter >= reserveIdx);
 });
+
+test("worker registers the microbiome consent preflight route used by the public page", async () => {
+  const { ROUTES, handlers } = await import("../worker.js");
+  const route = ROUTES.find((item) => item.key === "microbiomeConsent");
+  assert.ok(route, "microbiomeConsent route must be registered before generic AI run/plan paths");
+  assert.equal(route.re.test("/api/ai/workflows/microbiome/consent"), true);
+  assert.equal(typeof handlers.microbiomeConsent, "function");
+});
