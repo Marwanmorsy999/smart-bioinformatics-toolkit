@@ -224,3 +224,52 @@ test("research assistant keeps provider state honest without disabling the publi
   );
   assert.doesNotMatch(render, /dom\.modelInput\.disabled\s*=\s*true/);
 });
+
+const workbenchHtml = read("workbench.html");
+const workbenchJs = read("js/workbench.js");
+const workbenchCss = read("css/workbench.css");
+const researchAssistantJs = read("js/research-assistant.js");
+const researchSystemCss = read("css/research-system.css");
+
+test("brand lockups match the light header and dark footer surfaces", () => {
+  for (const file of readdirSync(PUBLIC).filter((name) => name.endsWith(".html"))) {
+    const html = read(file);
+    const header = html.slice(0, html.indexOf("</header>") + "</header>".length);
+    const footerStart = html.lastIndexOf("<footer");
+    const footer = footerStart >= 0 ? html.slice(footerStart) : "";
+    if (header.includes("class=\"brand-logo\"")) {
+      assert.match(header, /src="brand\/sbio-logo-dark\.svg"/, `${file} header needs the dark wordmark on its light surface`);
+    }
+    if (footer.includes("sbio-logo-")) {
+      assert.match(footer, /src="brand\/sbio-logo-primary\.svg"/, `${file} footer needs the light wordmark on its dark surface`);
+    }
+  }
+  assert.match(researchSystemCss, /\.topbar \.top-nav > a[\s\S]*?color: var\(--ink-2\)/);
+});
+
+test("assistant starter actions prepare a visible editable message", () => {
+  assert.match(researchAssistantJs, /dom\.modelInput\.value = question/);
+  assert.match(researchAssistantJs, /dom\.modelInput\.dispatchEvent\(new Event\("input", \{ bubbles: true \}\)\)/);
+  assert.match(researchAssistantJs, /dom\.modelInput\.focus\(\)/);
+  assert.doesNotMatch(researchAssistantJs, /if \(question\) sendToModel\(question\)/);
+});
+
+test("workbench project reads preserve stored objectives and timestamps", () => {
+  assert.match(workbenchJs, /api\("\/api\/workspace\/projects"\)/);
+  assert.match(workbenchJs, /scientific_objective: project\.scientific_objective \?\? known\?\.scientific_objective/);
+  assert.match(workbenchJs, /created_at: project\.created_at \?\? known\?\.created_at/);
+  assert.match(workbenchJs, /updated_at: project\.updated_at \?\? known\?\.updated_at/);
+});
+
+test("topbar access button opens and focuses the sign-in panel", () => {
+  assert.match(workbenchHtml, /<button id="wb-access-badge"[^>]*aria-controls="wb-access"/);
+  assert.match(workbenchJs, /accessBadge\.addEventListener\("click"/);
+  assert.match(workbenchJs, /accessDisclosure\.open = true/);
+  assert.match(workbenchJs, /\$\("wb-auth-email"\)\.focus\(\{ preventScroll: true \}\)/);
+});
+
+test("workbench disclosure chevrons use CSS unicode escapes", () => {
+  assert.match(workbenchCss, /\.wb-app \.wb-access > summary::before \{ content: "\\25B8";/);
+  assert.match(workbenchCss, /\.wb-app \.wb-access\[open\] > summary::before \{ content: "\\25BE";/);
+  assert.doesNotMatch(workbenchCss, /content: "\\\\25B[8E]"/);
+});

@@ -239,10 +239,26 @@ async function loadWorkflow(projectId, { dataset = null, run = null } = {}) {
   }
 
   const dto = result.body;
+  // Keep the richer owner-scoped project DTO from /api/workspace/projects.
+  // The workflow composition endpoint intentionally returns a reduced summary
+  // and omits timestamps/description; merge by the exact project id.
+  const knownProjects = Array.isArray(state.projects) ? state.projects : [];
+  const mergeProject = (project) => {
+    if (!project || typeof project !== "object") return project;
+    const known = knownProjects.find((item) => D.resourceId(item) === D.resourceId(project));
+    return {
+      ...(known ?? {}),
+      ...project,
+      scientific_objective: project.scientific_objective ?? known?.scientific_objective ?? null,
+      description: project.description ?? known?.description ?? null,
+      created_at: project.created_at ?? known?.created_at ?? null,
+      updated_at: project.updated_at ?? known?.updated_at ?? null
+    };
+  };
   state.workflow = dto;
   state.workflowError = null;
-  state.currentProject = dto.project;
-  state.projects = Array.isArray(dto.projects) ? dto.projects : [];
+  state.currentProject = mergeProject(dto.project);
+  state.projects = Array.isArray(dto.projects) ? dto.projects.map(mergeProject) : knownProjects;
   state.projectCounts = {};
   for (const project of state.projects) {
     const id = D.resourceId(project);
@@ -327,6 +343,24 @@ function reportFailedSignOut(observed, error) {
 }
 
 function wireAccess() {
+  const accessDisclosure = $("wb-access");
+  const accessBadge = $("wb-access-badge");
+  const syncAccessExpanded = () => {
+    accessBadge.setAttribute("aria-expanded", String(accessDisclosure.open));
+  };
+  accessDisclosure.addEventListener("toggle", syncAccessExpanded);
+  accessBadge.addEventListener("click", () => {
+    accessDisclosure.open = true;
+    syncAccessExpanded();
+    accessDisclosure.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (state.accessMode === "session") {
+      accessDisclosure.querySelector("summary")?.focus();
+    } else {
+      $("wb-auth-email").focus({ preventScroll: true });
+    }
+  });
+  syncAccessExpanded();
+
   $("wb-auth-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const email = $("wb-auth-email").value.trim();
@@ -440,9 +474,10 @@ async function loadProjects({ silent = false, autoOpenDefault = true } = {}) {
   state.datasetsByProject = {};
   state.dataUnavailable = new Set();
   if (serverMode()) {
-    // One composition read supplies the roster AND its counts. No per-project
-    // /datasets or /runs fan-out is needed (or permitted) in server mode.
-    const roster = await api("/api/workflow");
+    // Read the full project DTO, including the stored objective and timestamps.
+    // The workflow endpoint remains the authoritative source for per-project
+    // datasets/runs when a project is opened, but its roster is intentionally lean.
+    const roster = await api("/api/workspace/projects");
     state.projects = Array.isArray(roster?.projects) ? roster.projects : [];
     for (const project of state.projects) {
       const id = D.resourceId(project);
