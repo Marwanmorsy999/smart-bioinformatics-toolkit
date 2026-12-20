@@ -16,6 +16,7 @@ import { onRequest as onPhyloRun } from "./functions/api/ai/workflows/phylo/run.
 import { onRequest as onPhyloStatus } from "./functions/api/ai/workflows/phylo/status.js";
 import { onRequest as onPhyloTool } from "./functions/api/ai/workflows/phylo/tool.js";
 import { onRequest as onMicrobiomePlan } from "./functions/api/ai/workflows/microbiome/plan.js";
+import { onRequest as onMicrobiomeConsent } from "./functions/api/ai/workflows/microbiome/consent.js";
 import { onRequest as onMicrobiomeRun } from "./functions/api/ai/workflows/microbiome/run.js";
 import { onRequest as onMicrobiomeRetry } from "./functions/api/ai/workflows/microbiome/retry.js";
 import { onRequest as onMicrobiomeRefreshDiscovery } from "./functions/api/ai/workflows/microbiome/refresh-discovery.js";
@@ -117,6 +118,7 @@ export const handlers = {
   phyloStatus: onPhyloStatus,
   phyloTool: onPhyloTool,
   microbiomePlan: onMicrobiomePlan,
+  microbiomeConsent: onMicrobiomeConsent,
   microbiomeRun: onMicrobiomeRun,
   microbiomeRetry: onMicrobiomeRetry,
   microbiomeRefreshDiscovery: onMicrobiomeRefreshDiscovery,
@@ -278,6 +280,7 @@ export const ROUTES = [
   // M7.14 microbiome routes. Specific static paths precede every generic AI
   // run/plan path so no /api/** request can fall through to a static asset.
   { key: "microbiomePlan", re: /^\/api\/ai\/workflows\/microbiome\/plan\/?$/, names: [] },
+  { key: "microbiomeConsent", re: /^\/api\/ai\/workflows\/microbiome\/consent\/?$/, names: [] },
   { key: "microbiomeRun", re: /^\/api\/ai\/workflows\/microbiome\/run\/?$/, names: [] },
   { key: "microbiomeRetry", re: /^\/api\/ai\/workflows\/microbiome\/retry\/?$/, names: [] },
   { key: "microbiomeRefreshDiscovery", re: /^\/api\/ai\/workflows\/microbiome\/refresh-discovery\/?$/, names: [] },
