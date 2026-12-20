@@ -273,3 +273,9 @@ test("workbench disclosure chevrons use CSS unicode escapes", () => {
   assert.match(workbenchCss, /\.wb-app \.wb-access\[open\] > summary::before \{ content: "\\25BE";/);
   assert.doesNotMatch(workbenchCss, /content: "\\\\25B[8E]"/);
 });
+
+test("phylogenetics explains an emergency-stop refusal without implying Galaxy is offline", () => {
+  const phyloJs = read("js/phylo.js");
+  assert.match(phyloJs, /Galaxy is reachable, but workflow submission is paused by its emergency stop/);
+  assert.match(phyloJs, /No job was submitted/);
+});

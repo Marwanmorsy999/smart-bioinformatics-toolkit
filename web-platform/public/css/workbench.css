@@ -161,8 +161,8 @@
   font-size: 12px; color: var(--wb-muted);
 }
 .wb-app .wb-access > summary::-webkit-details-marker { display: none; }
-.wb-app .wb-access > summary::before { content: "\25B8"; color: var(--wb-accent); font-size: 12px; }
-.wb-app .wb-access[open] > summary::before { content: "\25BE"; }
+.wb-app .wb-access > summary::before { content: "\\25B8"; color: var(--wb-accent); font-size: 12px; }
+.wb-app .wb-access[open] > summary::before { content: "\\25BE"; }
 .wb-app .wb-access-label { font-weight: 700; color: var(--wb-ink); }
 .wb-app .wb-access-body { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 4px 0 16px; border-top: 1px solid var(--wb-line-soft); }
 .wb-app .wb-access-col { min-width: 0; }

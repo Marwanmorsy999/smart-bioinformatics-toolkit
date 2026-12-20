@@ -210,6 +210,9 @@ function friendlyError(body, status) {
   if (/MAFFT|IQ-TREE|schema|tool/i.test(message) && /not available|failure|failed/i.test(message)) {
     return "This Galaxy instance could not provide a required tool or its verified input schema. No tree was inferred.";
   }
+  if (/emergency_stop/i.test(message)) {
+    return "Galaxy is reachable, but workflow submission is paused by its emergency stop. No job was submitted; an operator must clear the stop before another approved run can start.";
+  }
   if (/database|binding/i.test(message)) return "The run record store is unavailable. No job was accepted.";
   if (/multi-fasta|FASTA|three distinct/i.test(message)) return "The submitted dataset did not pass the multi-sequence checks. Nothing was executed.";
   return `The run could not produce verified results (HTTP ${status}). No outputs are claimed.`;
