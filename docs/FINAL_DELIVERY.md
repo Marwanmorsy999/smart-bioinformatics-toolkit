@@ -1,6 +1,6 @@
 # Final delivery — Smart Bioinformatics AI
 
-Branch: `final/homepage-assistant` · Final source commit: `FINAL_COMMIT_SHA`
+Branch: `final/homepage-assistant` · Final source commit: `302bd4e26b03a0ef5c472f69bc5ce5b42e1130bf`
 
 ## What actually changed
 
