@@ -890,13 +890,13 @@ ui.blastHistoryRefresh?.addEventListener("click", loadBlastHistory);
 // Public sessions keep the history section hidden and use no account data.
 async function initBlastHistory() {
   try {
-    const response = await fetch("/api/assistant/identity", {
+    const identityResponse = await fetch("/api/assistant/identity", {
       method: "GET",
       headers: { Accept: "application/json" },
       credentials: "same-origin"
     });
-    if (!response.ok) return;
-    const identity = await response.json().catch(() => null);
+    if (!identityResponse.ok) return;
+    const identity = await identityResponse.json().catch(() => null);
     if (identity?.authenticated !== true) return;
     const historyPanel = ui.blastHistoryStatus?.closest(".blast-history");
     if (historyPanel) historyPanel.hidden = false;
