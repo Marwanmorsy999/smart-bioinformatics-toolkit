@@ -3,134 +3,72 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Research-use policy for Smart Bioinformatics AI: evidence limits, consent and interpretation responsibilities.">
+  <meta name="description" content="Understand the evidence, data handling and scientific limits of Smart Bioinformatics AI.">
   <meta name="theme-color" content="#F5F7F6">
-  <title>Research-use policy — Smart Bioinformatics AI</title>
+  <title>Evidence &amp; limitations — Smart Bioinformatics AI</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/components.css">
-<link rel="stylesheet" href="css/research-system.css?v=ui-finish-20261220-2">
+  <link rel="stylesheet" href="css/research-system.css?v=ui-finish-20261220-2">
 </head>
 <body>
   <a class="skip-link" href="#research-use-main">Skip to main content</a>
-
-    <header class="topbar app-header">
-    <a class="brand" href="index.html" aria-label="Smart Bioinformatics AI home">
-      <img class="brand-logo" src="brand/sbio-logo-dark.svg" alt="Smart Bioinformatics AI" width="245" height="28">
-    </a>
-    <button class="nav-toggle" type="button" aria-label="Open navigation" aria-controls="primary-nav" aria-expanded="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-    </button>
+  <header class="topbar app-header">
+    <a class="brand" href="index.html" aria-label="Smart Bioinformatics AI home"><img class="brand-logo" src="brand/sbio-logo-dark.svg" alt="Smart Bioinformatics AI" width="245" height="28"></a>
+    <button class="nav-toggle" type="button" aria-label="Open navigation" aria-controls="primary-nav" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
-      <a href="tools.html#tools">Tools</a>
-      <a href="workspace.html">Research workspace</a>
-      <a href="phylo.html">Phylogenetics</a>
-      <a href="protein.html">Protein annotation</a>
-      <a href="16s.html">16S</a>
-      <a href="microbiome.html">Microbiome</a>
-      <a href="research-assistant.html">Assistant</a>
-      <a href="history.html">Research history</a>
-      <a href="tools.html#about" aria-current="location">About</a>
+      <a href="index.html">Home</a><a href="research-assistant.html">AI Assistant</a><a href="research-use.html" aria-current="location">Evidence &amp; limitations</a>
     </nav>
-    <a class="nav-start-action" href="tools.html#analyze">Choose a workflow</a>
-    <span class="local-badge"><span class="status-dot" aria-hidden="true"></span> Research use only</span>
+    <a class="nav-start-action" href="research-assistant.html">Open AI Assistant</a>
   </header>
-
   <main id="research-use-main" class="policy-view" tabindex="-1">
     <section class="section-block policy-intro" aria-labelledby="policy-title">
-      <p class="eyebrow section-kicker">Scope and limits</p>
-      <h1 id="policy-title">Research-use policy</h1>
-      <p class="section-lede">This policy covers browser FASTA validation and statistics, BLAST TSV filtering, taxonomic consensus, the AI workspace plan and approval flow, the phylogenetics page, the research workspace metadata view and the synthetic benchmark walkthrough. No clinical, forensic or regulatory decision is supported.</p>
+      <p class="eyebrow section-kicker">How to read results</p>
+      <h1 id="policy-title">Evidence &amp; limitations</h1>
+      <p class="section-lede">This page explains what the platform's results mean, when information is sent to an external service, and what the software cannot establish. It is guidance for using the platform responsibly — it is not a workflow or a second homepage.</p>
+      <div class="hero-actions" aria-label="Main destinations"><a class="primary-link" href="index.html">Back to Home</a><a class="text-link" href="research-assistant.html">Open AI Assistant</a></div>
     </section>
-
     <section class="section-block" aria-labelledby="policy-statement-title">
-      <h2 id="policy-statement-title">Full statement</h2>
+      <h2 id="policy-statement-title">Research and educational use only</h2>
       <p class="policy-statement">This platform is designed for research and educational use. Its outputs are computational evidence and do not constitute clinical diagnosis. Taxonomic assignments and other scientific interpretations depend on input quality, reference databases, methods and validation. Results do not independently confirm organism identity or pathogenicity and are not validated for clinical, forensic or regulatory decision-making. Users remain responsible for independent scientific assessment and interpretation.</p>
     </section>
-
-    <section class="section-block" aria-labelledby="policy-taxonomy-title">
-      <h2 id="policy-taxonomy-title">Taxonomy confidence and reference coverage</h2>
+    <section class="section-block" aria-labelledby="evidence-title">
+      <h2 id="evidence-title">How to interpret an output</h2>
       <div class="info-grid">
-        <article class="info-card is-validation">
-          <div class="info-card-head"><h3>Evidence fractions</h3><span class="card-status">Consensus</span></div>
-          <p>Consensus support is an evidence fraction, not a probability of correct identification. A 98.65% identity threshold is a screening reference, not a universal species boundary. BLAST similarity is evidence, not proof of species identity.</p>
-        </article>
-        <article class="info-card is-result">
-          <div class="info-card-head"><h3>Reference coverage</h3><span class="card-status">Input dependent</span></div>
-          <p>Results depend on the BLAST TSV you supply and, optionally, a taxonomy mapping. Without a mapping, taxa are reported as unresolved; queries with no hits are reported as insufficient evidence; truncated candidate sets, multiple taxids and missing taxids are caveated. Local-agent taxa calls need a local BLAST database and are not claimed without one.</p>
-        </article>
-      </div>
-      <p class="results-note">Difficult-group literature notes are references for review, not validated identification rules.</p>
-    </section>
-
-    <section class="section-block" aria-labelledby="policy-phylo-title">
-      <h2 id="policy-phylo-title">Phylogenetic hypotheses</h2>
-      <div class="info-card is-education">
-        <div class="info-card-head"><h3>Reported status</h3><span class="card-status">Not production-ready</span></div>
-        <p>MAFFT submission/completion was evidenced once; full multi-step execution is unverified; workflow not production-ready. Proposed steps are a plan, not evidence that a job ran.</p>
-        <p>Trees are hypotheses, not publication-grade inference without independent validation. Your FASTA is uploaded to Galaxy only after you approve the plan.</p>
+        <article class="info-card is-result"><div class="info-card-head"><h3>Measurements and files</h3><span class="card-status">Tool evidence</span></div><p>Sequence counts, statistics, tables, alignments and other measurements should come from an executed tool or a clearly identified stored result. Check the input, method, reference database, parameters and provenance attached to that result.</p></article>
+        <article class="info-card is-education"><div class="info-card-head"><h3>AI explanations</h3><span class="card-status">Unverified phrasing</span></div><p>AI-generated wording can help explain a method or summarize returned evidence. It is not an independent measurement, citation, validation step or scientific conclusion. Treat suggestions and hypotheses as suggestions.</p></article>
+        <article class="info-card is-validation"><div class="info-card-head"><h3>Taxonomy and phylogeny</h3><span class="card-status">Interpret with care</span></div><p>Sequence similarity is evidence, not proof of species identity. Consensus support is not a probability of correctness. A phylogenetic tree is a hypothesis about relationships and requires appropriate reference coverage and independent validation.</p></article>
       </div>
     </section>
-
-    <section class="section-block" aria-labelledby="policy-consent-title">
-      <h2 id="policy-consent-title">External execution and consent</h2>
-      <div class="info-card is-locality">
-        <div class="info-card-head"><h3>Destination and approval</h3><span class="card-status">Per-step consent</span></div>
-        <p>Standalone tools parse data locally. A Worker plan request is sent only after you submit a request; heavy tools require a local agent, plan approval and per-step consent.</p>
-        <p>Nothing is sent to a remote service without a separate, dataset-scoped consent. Files leave the platform only with explicit, dataset-scoped consent. The data-transfer ledger and locality receipt record destinations, byte counts and consent references.</p>
+    <section class="section-block" aria-labelledby="data-title">
+      <h2 id="data-title">What happens to your data</h2>
+      <p class="section-lede">The destination depends on the feature you use. Read the notice on the relevant tool page before you press Run.</p>
+      <div class="info-grid">
+        <article class="info-card is-locality"><div class="info-card-head"><h3>Browser-local tools</h3><span class="card-status">Stays in this browser</span></div><p>FASTA validation and sequence statistics labelled browser-local are computed in your browser. The file is not uploaded for those local calculations. Downloads are created only when you choose to export them.</p></article>
+        <article class="info-card is-result"><div class="info-card-head"><h3>AI Assistant</h3><span class="card-status">Model request</span></div><p>When you send a chat message, its text and bounded recent conversation context are sent through the platform's server-side AI gateway to the configured model provider to generate a reply. For supported FASTA requests, sequence validation is performed by the Worker and raw sequence text is withheld from the model. Do not include passwords, confidential records or information you are not allowed to share.</p></article>
+        <article class="info-card is-validation"><div class="info-card-head"><h3>External analysis services</h3><span class="card-status">Run-specific destination</span></div><p>Some analysis pages submit selected inputs to an external provider when you choose to run them. The page identifies the destination and the data involved before submission. For example, phylogenetics and microbiome workflows use Galaxy Europe; 16S identification uses the configured NCBI search route. Check the exact notice on that tool page before proceeding.</p></article>
       </div>
     </section>
-
-    <section class="section-block" aria-labelledby="policy-reports-title">
-      <h2 id="policy-reports-title">Report evidence quality</h2>
-      <div class="info-card">
-        <div class="info-card-head"><h3>What a report records</h3><span class="card-status">Evidence, not conclusion</span></div>
-        <p>JSON, CSV and HTML exports carry parameters, thresholds, input hashes and limitations so an output can be judged on its evidence. A completed stage does not imply validated artifacts, and no output is labelled a conclusion.</p>
-        <p>Use each report as a record of what was run, not as an independent confirmation of identity or pathogenicity. Interpretation remains the user's responsibility.</p>
-      </div>
+    <section class="section-block" aria-labelledby="limits-title">
+      <h2 id="limits-title">What the platform does not promise</h2>
+      <div class="info-card"><ul>
+        <li>A format check does not confirm that a sequence or organism identification is biologically correct.</li>
+        <li>A proposed plan does not mean a job was approved, submitted or completed.</li>
+        <li>A provider being listed does not guarantee that it is reachable or that every workflow is available.</li>
+        <li>Precomputed reference evidence is not the same as a newly executed analysis.</li>
+        <li>Incomplete, unavailable or synthetic results must remain labelled as such and must not be used as real biological findings.</li>
+      </ul></div>
+      <p class="results-note">Use the status, provenance and limitations shown on each tool's own page. This policy does not launch a workflow or replace those page-specific instructions.</p>
     </section>
   </main>
-
-    <footer class="site-footer app-footer">
+  <footer class="site-footer app-footer">
     <div class="footer-grid">
-      <div>
-        <div class="footer-brand">
-          <img class="footer-logo" src="brand/sbio-logo-primary.svg" alt="Smart Bioinformatics AI" width="245" height="28">
-        </div>
-        <p>A precise, research-grade workspace for scientific analysis. Inspect the inputs, keep the outputs, and read the caveats.</p>
-      </div>
-      <div>
-        <h2 class="footer-heading">Analyze</h2>
-        <ul class="footer-links">
-          <li><a href="16s.html">16S identification</a></li>
-          <li><a href="phylo.html">Phylogenetics</a></li>
-          <li><a href="protein.html">Protein annotation</a></li>
-          <li><a href="microbiome.html">Microbiome</a></li>
-          <li><a href="tools.html#tools">Sequence analysis &amp; statistics</a></li>
-        </ul>
-      </div>
-      <div>
-        <h2 class="footer-heading">Research</h2>
-        <ul class="footer-links">
-          <li><a href="research-assistant.html">AI assistant</a></li>
-          <li><a href="workspace.html">Research workspace</a></li>
-          <li><a href="history.html">Research history</a></li>
-          <li><a href="ai.html">AI research workspace</a></li>
-        </ul>
-      </div>
-      <div>
-        <h2 class="footer-heading">About</h2>
-        <ul class="footer-links">
-          <li><a href="tools.html#about">About</a></li>
-          <li><a href="benchmark.html#bench-limits-title">Known limitations</a></li>
-          <li><a href="research-use.html">Research-use policy</a></li>
-          <li><a href="blast.html">BLAST results</a></li>
-          <li><a href="taxonomy.html">Taxonomy</a></li>
-        </ul>
-      </div>
+      <div><div class="footer-brand"><img class="footer-logo" src="brand/sbio-logo-primary.svg" alt="Smart Bioinformatics AI" width="245" height="28"></div><p>Public bioinformatics tools for research and education. No account or workspace setup is required to start.</p></div>
+      <div><h2 class="footer-heading">Start</h2><ul class="footer-links"><li><a href="index.html">Home</a></li><li><a href="research-assistant.html">AI Assistant</a></li></ul></div>
+      <div><h2 class="footer-heading">Evidence</h2><ul class="footer-links"><li><a href="research-use.html" aria-current="page">Evidence &amp; limitations</a></li></ul></div>
     </div>
-    <p class="footer-disclaimer">Research and educational use only. Results require independent scientific interpretation. <a href="research-use.html">Full research-use statement</a>.</p>
+    <p class="footer-disclaimer">Research and educational use only. Results require independent scientific interpretation.</p>
     <div class="footer-bottom"><span>Smart Bioinformatics AI</span></div>
   </footer>
   <script src="js/nav.js"></script>

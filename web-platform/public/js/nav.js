@@ -54,7 +54,7 @@
     const primaryItems = [
       ["index.html", "Home", "index.html"],
       ["research-assistant.html", "AI Assistant", "research-assistant.html"],
-      ["research-use.html", "Research use", "research-use.html"]
+      ["research-use.html", "Evidence & limitations", "research-use.html"]
     ];
 
     nav.replaceChildren();
