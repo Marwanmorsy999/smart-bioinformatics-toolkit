@@ -46,16 +46,33 @@ try {
   await page.goto(BASE + "/phylo.html", { waitUntil: "domcontentloaded" });
   await page.fill("#phylo-fasta-text", fasta);
   await page.fill("#phylo-objective", "Staging execution using six public NCBI 16S reference sequences: MAFFT alignment followed by IQ-TREE inference.");
-  await page.click("#phylo-plan");
-  await page.waitForSelector("#phylo-plan-view:not([hidden])");
-  await page.check("#phylo-approve-check");
 
-  const runResponse = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === "/api/ai/workflows/phylo/run"
-      && response.request().method() === "POST", { timeout: 600000 });
+  // The public phylogenetics page is one-click: clicking Run is the explicit
+  // consent. The page then polls the accepted provider jobs and resumes the
+  // same run read-only until the workflow finishes or reports a failure.
+  const runBodies = [];
+  page.on("response", async (response) => {
+    try {
+      if (new URL(response.url()).pathname !== "/api/ai/workflows/phylo/run"
+        || response.request().method() !== "POST") return;
+      runBodies.push({ status: response.status(), body: await response.json().catch(() => ({})) });
+    } catch {
+      // A disposed or non-JSON response is ignored; final assertions use the captured body.
+    }
+  });
   await page.click("#phylo-run");
-  const response = await runResponse;
-  const result = await response.json();
+  await page.waitForFunction(() => {
+    const button = document.getElementById("phylo-run");
+    const status = document.getElementById("phylo-status")?.textContent ?? "";
+    const label = button?.textContent ?? "";
+    return Boolean(document.querySelector("#phylo-tree svg"))
+      || (/Tree generated|Analysis did not complete|Job still running|still processing/i.test(status)
+        && !/Running|Preparing/i.test(label));
+  }, null, { timeout: 840000 });
+  const uiStatus = await page.locator("#phylo-status").innerText();
+  const finalRun = runBodies.at(-1) ?? { status: 0, body: {} };
+  const responseStatus = finalRun.status;
+  const result = finalRun.body;
   const summarize = (step) => ({
     step_id: step.step_id,
     status: step.status,
@@ -69,7 +86,11 @@ try {
       executable_tool_count: preflight.tools.length },
     input: { records: records.map((r) => r.header), lengths_bp: records.map((r) => r.sequence.length),
       sha256: createHash("sha256").update(fasta).digest("hex"), metadata_bytes: metadata.length },
-    response_http: response.status(),
+    response_http: responseStatus,
+    ui_status: uiStatus,
+    run_responses: runBodies.map((item) => ({
+      status: item.status, workflow_completed: item.body?.workflow_completed === true
+    })),
     run_id: result.run_id ?? null,
     history_id: result.history_id ?? null,
     job_ids: result.job_ids ?? null,
@@ -89,7 +110,7 @@ try {
     error: result.error ?? result.error_code ?? result.code ?? null
   };
   console.log("LIVE_STAGING_PHYLO_FULL_RUN " + JSON.stringify(evidence));
-  assert.equal(response.status(), 200, "Real Galaxy workflow failed: " + JSON.stringify(evidence));
+  assert.equal(responseStatus, 200, "Real Galaxy workflow failed: " + JSON.stringify(evidence));
   assert.equal(result.workflow_completed, true, "Workflow did not complete.");
   assert.ok(["pass", "pass_with_warnings"].includes(result.validation?.status));
   assert.equal(result.validation?.alignment?.valid, true);

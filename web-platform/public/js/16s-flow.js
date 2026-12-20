@@ -806,6 +806,7 @@ function blastHistoryDate(value) {
 
 async function loadBlastHistory() {
   if (!ui.blastHistoryStatus || !ui.blastHistoryList) return;
+  const historyPanel = ui.blastHistoryStatus.closest(".blast-history");
   if (ui.blastHistoryRefresh) ui.blastHistoryRefresh.disabled = true;
   ui.blastHistoryStatus.textContent = "Loading saved searches for this account…";
   ui.blastHistoryList.replaceChildren();
@@ -819,6 +820,7 @@ async function loadBlastHistory() {
     const body = await response.json().catch(() => null);
 
     if (response.status === 401) {
+      if (historyPanel) historyPanel.hidden = true;
       ui.blastHistoryStatus.textContent = "Search history stays in this browser. No account is required.";
       return;
     }
@@ -830,6 +832,7 @@ async function loadBlastHistory() {
     if (!response.ok || !body || !Array.isArray(body.submissions)) {
       throw new Error("The saved history response was unavailable.");
     }
+    if (historyPanel) historyPanel.hidden = false;
 
     const submissions = body.submissions.filter((entry) =>
       entry && typeof entry === "object"
@@ -882,6 +885,26 @@ async function loadBlastHistory() {
 }
 
 ui.blastHistoryRefresh?.addEventListener("click", loadBlastHistory);
+
+// Load account history only after the server confirms a signed-in session.
+// Public sessions keep the history section hidden and use no account data.
+async function initBlastHistory() {
+  try {
+    const identityResponse = await fetch("/api/assistant/identity", {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      credentials: "same-origin"
+    });
+    if (!identityResponse.ok) return;
+    const identity = await identityResponse.json().catch(() => null);
+    if (identity?.authenticated !== true) return;
+    const historyPanel = ui.blastHistoryStatus?.closest(".blast-history");
+    if (historyPanel) historyPanel.hidden = false;
+    await loadBlastHistory();
+  } catch {
+    // Public sessions do not load account history; no error is surfaced.
+  }
+}
 
 // ------------------------------------------------------------------ step 4
 function detectSchema(tsv) {
@@ -1323,7 +1346,8 @@ async function consumeAssistantHandoff() {
 }
 void consumeAssistantHandoff();
 
-// Public sessions do not load account history; the current browser tab resumes its own RID.
+void initBlastHistory();
+// The current browser tab resumes its own RID; account history stays optional.
 try {
   const savedRid = String(sessionStorage.getItem(RID_STORAGE_KEY) ?? "").trim();
   if (savedRid && /^[A-Za-z0-9_-]{8,64}$/.test(savedRid)) {

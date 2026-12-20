@@ -173,17 +173,22 @@ try {
   assert.match(await page.locator("#project-context").textContent(), /loaded .* from this browser/i);
   assert.deepEqual(prohibitedSubmissions, [], "Loading a local dataset in 16S must not create or submit an NCBI request.");
 
-  // The same browser-local FASTA is reused in phylogenetics; this prepares a
-  // local proposal only. The explicit Galaxy consent checkbox remains unticked.
+  // The same browser-local FASTA is reused in phylogenetics. The page is
+  // one-click now, so restoration validates the input and enables Run without
+  // clicking it, submitting a Galaxy workflow or claiming results.
   await page.goto(
     `${BASE}/phylo.html?project=${encodeURIComponent(registeredDataset.project_id)}&dataset=${encodeURIComponent(registeredDataset.id)}`,
     { waitUntil: "domcontentloaded" }
   );
   await page.waitForFunction((expected) => document.getElementById("phylo-fasta-text")?.value === expected, fasta, { timeout: 20000 });
-  await page.waitForFunction(() => document.getElementById("phylo-plan-view")?.hidden === false, null, { timeout: 20000 });
-  assert.equal(await page.locator("#phylo-approve-check").isChecked(), false);
-  assert.equal(await page.locator("#phylo-run").isEnabled(), false);
-  assert.deepEqual(prohibitedSubmissions, [], "Local phylogenetics planning must not submit a Galaxy workflow.");
+  await page.waitForFunction(() => {
+    const button = document.getElementById("phylo-run");
+    return button && !button.disabled;
+  }, null, { timeout: 20000 });
+  assert.match(await page.locator("#phylo-fasta-stats").innerText(), /Valid multi-FASTA/i);
+  assert.equal(await page.locator("#phylo-results").isHidden(), true,
+    "Restoring a local FASTA must not execute the workflow or claim results.");
+  assert.deepEqual(prohibitedSubmissions, [], "Local phylogenetics reuse must not submit a Galaxy workflow.");
   assert.deepEqual(rawSequencePosts, [], "The FASTA bytes must never appear in any POST made during local reuse.");
 
   // Return to Workbench before testing its one-click plan recommendation.
