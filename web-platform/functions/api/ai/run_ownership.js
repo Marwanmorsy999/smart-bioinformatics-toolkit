@@ -233,10 +233,14 @@ export async function authorizeRunAccess(request, env, runId, options = {}) {
   } catch {
     return deny(request, 503, { error: "AI database binding is unavailable.", code: "db_unavailable" });
   }
+  // Legacy run endpoints do not pass an explicit kind, so derive it from the
+  // stored job. Only protein jobs may use the reserved public scope, and only
+  // for the exact owner value "public" (handled below).
+  const kind = options.kind ?? (isProteinRunJob(job) ? "protein" : undefined);
   // Microbiome rows tagged with the reserved public owner are readable
   // without login only when they have no workspace project and are not demos.
   // Other owner values still pass through the normal human/operator gates.
-  if (runId && options.kind !== "protein") {
+  if (runId && kind !== "protein") {
     try {
       const microbiomeOwner = await getRow(db, SQL.getMicrobiomeOwnership, [runId]);
       if (microbiomeOwner?.owner === "public" && !microbiomeOwner.project_id && microbiomeOwner.is_demo !== 1) {
@@ -268,7 +272,7 @@ export async function authorizeRunAccess(request, env, runId, options = {}) {
       return dbUnavailable(request);
     }
   }
-  const owners = await collectOwners(db, { job, runId, kind: options.kind });
+  const owners = await collectOwners(db, { job, runId, kind });
   const owner = await singleOwner(owners);
   if (!owner) {
     // Unowned, ambiguous, or a row with only a non-identity owner value.
@@ -276,7 +280,7 @@ export async function authorizeRunAccess(request, env, runId, options = {}) {
     if (!job) return missingAfterIdentity(request, env);
     return noAccess(request);
   }
-  return authorizeStoredOwner(request, env, owner, options);
+  return authorizeStoredOwner(request, env, owner, { ...options, kind });
 }
 
 /**

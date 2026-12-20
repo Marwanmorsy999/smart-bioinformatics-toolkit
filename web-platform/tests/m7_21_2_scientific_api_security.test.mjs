@@ -589,6 +589,17 @@ test("7 anonymous and operator-only callers can use public protein annotation wi
     assertNoSentinel(text, "public protein annotation");
     const publicDataset = f.state.tables.datasets.find((row) => row.public_id === `ds_${body.run_id.slice(4)}`);
     assert.equal(publicDataset?.owner, "public", "anonymous output is isolated in the public scope");
+
+    const detailResponse = await workerFetch(request(`/api/ai/runs/${body.run_id}`), f.env, {});
+    const detailText = await bodyText(detailResponse);
+    assert.equal(detailResponse.status, 200, detailText.slice(0, 300));
+    assert.equal(detailText.includes(body.run_id), true, "public protein run detail is readable");
+    assertNoSentinel(detailText, "public protein run detail");
+
+    const recoveryResponse = await workerFetch(request(`/api/ai/runs/${body.run_id}/recovery`), f.env, {});
+    const recoveryText = await bodyText(recoveryResponse);
+    assert.equal(recoveryResponse.status, 200, recoveryText.slice(0, 300));
+    assertNoSentinel(recoveryText, "public protein run recovery");
   }
 });
 
