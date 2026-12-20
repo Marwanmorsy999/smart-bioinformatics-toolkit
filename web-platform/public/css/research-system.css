@@ -1851,3 +1851,47 @@ html,body{background:var(--doc-bg);color:var(--ink)}
   padding:0!important;margin:-1px!important;overflow:hidden!important;
   clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important
 }
+
+
+/* M7.29 — correct header contrast on light porcelain chrome. The shared
+   navigation rule above had higher specificity than the earlier token pass. */
+.topbar .top-nav > a,
+.topbar .top-nav .nav-more > summary {
+  color: var(--ink-2);
+}
+.topbar .top-nav > a:hover,
+.topbar .top-nav .nav-more > summary:hover {
+  color: var(--accent-strong);
+  background: var(--accent-tint);
+}
+.topbar .top-nav > a[aria-current="location"],
+.topbar .top-nav > a[aria-current="page"],
+.topbar .top-nav > a.active,
+.topbar .nav-more[open] > summary {
+  color: var(--accent-strong);
+  background: var(--accent-tint);
+}
+.wb-app .topbar button#wb-access-badge {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 7px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.wb-app .topbar button#wb-access-badge:hover {
+  border-color: var(--accent-line);
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+}
+.wb-app .topbar button#wb-access-badge .status-dot {
+  flex: 0 0 7px;
+}
