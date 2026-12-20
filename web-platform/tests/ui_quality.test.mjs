@@ -257,6 +257,11 @@ test("research assistant keeps provider state honest without disabling the publi
     js.indexOf("async function loadProviderStatus")
   );
   assert.doesNotMatch(render, /dom\.modelInput\.disabled\s*=\s*true/);
+  // After a chat request the composer chip must leave "Sending…" by forcing a
+  // fresh status render; the cached status path returns without re-rendering.
+  assert.equal(count(js, /loadProviderStatus\(\{\s*force:\s*true\s*\}\)/g), 1,
+    "sendToModel finally must force a provider status render");
+  assert.match(js, /setBusy\(false\);\s*\/\/ Force a fresh status render[\s\S]*?loadProviderStatus\(\{\s*force:\s*true\s*\}\);\s*recomputeSendModel\(\);/);
 });
 
 const workbenchHtml = read("workbench.html");

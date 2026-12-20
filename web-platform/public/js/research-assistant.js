@@ -1628,7 +1628,9 @@ async function sendToModel(message) {
     typingNode.remove();
     li.setAttribute("aria-busy", "false");
     setBusy(false);
-    await loadProviderStatus();
+    // Force a fresh status render so the composer chip leaves "Sending…"
+    // even when the cached provider status is still within its TTL.
+    await loadProviderStatus({ force: true });
     recomputeSendModel();
   }
 }
