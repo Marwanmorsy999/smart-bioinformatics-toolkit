@@ -67,63 +67,80 @@ try {
   assert.equal(await page.locator("#create-request").isDisabled(), true);
 
   await page.click("#load-example");
-  await page.click("#validate-fasta");
+  // Validation runs automatically on input; the legacy manual Validate button
+  // is hidden in the current one-click 16S page.
+  assert.equal(await page.locator("#validate-fasta").isHidden(), true);
   await page.waitForFunction(() => {
     const node = document.getElementById("input-info");
     return node && !node.hidden && node.textContent.includes("SHA-256");
   }, null, { timeout: 15000 });
-  assert.equal(await page.locator("#create-request").isEnabled(), true);
+  assert.equal(await page.locator("#run-identification").isEnabled(), true);
+  assert.equal(await page.locator("#submit-blast").isDisabled(), true,
+    "Loading the example must not enable or trigger NCBI submission by itself.");
 
-  const createResponsePromise = page.waitForResponse((response) => {
-    try {
-      return new URL(response.url()).pathname === "/api/ai/requests"
-        && response.request().method() === "POST";
-    } catch { return false; }
-  }, { timeout: 60000 });
-  await page.click("#create-request");
-  const createResponse = await createResponsePromise;
-  assert.equal(createResponse.status(), 200, "The authenticated 16S request/plan endpoint must return HTTP 200.");
-  await page.waitForSelector("#plan-view:not([hidden])", { timeout: 30000 });
-  const planText = await page.locator("#plan-view").innerText();
-  assert.match(planText, /ncbi\.blastn/i);
-  assert.match(planText, /16S_ribosomal_RNA/);
-  assert.match(planText, /External egress\s*yes/i);
-  assert.match(planText, /not an approval/i);
-  assert.equal(await page.locator("#approve-plan").isDisabled(), true);
-  assert.equal(await page.locator("#submit-blast").isDisabled(), true);
-
-  await page.check("#approve-check");
-  assert.equal(await page.locator("#approve-plan").isEnabled(), true);
-  assert.equal(await page.locator("#submit-blast").isDisabled(), true);
-
-  const approvalResponsePromise = page.waitForResponse((response) => {
-    try {
-      const url = new URL(response.url());
-      return url.pathname.startsWith("/api/ai/plans/")
-        && url.pathname.endsWith("/approve")
-        && response.request().method() === "POST";
-    } catch { return false; }
-  }, { timeout: 60000 });
-  await page.click("#approve-plan");
-  const approvalResponse = await approvalResponsePromise;
-  assert.equal(approvalResponse.status(), 200, "The explicit approval/consent endpoint must return HTTP 200.");
-  const approval = await approvalResponse.json();
-  assert.equal(typeof approval.blast_consent?.token, "string");
-  assert.ok(approval.blast_consent.token.startsWith("consent_"));
-  assert.equal(approval.blast_consent.database, "rRNA_typestrains/16S_ribosomal_RNA");
-  assert.equal(approval.blast_consent.program, "blastn");
-  await page.waitForFunction(() => {
-    const node = document.getElementById("consent-view");
-    return node && !node.hidden && node.textContent.includes("Consent issued");
-  }, null, { timeout: 20000 });
-
-  const consentText = await page.locator("#consent-view").innerText();
-  assert.match(consentText, /token value intentionally not displayed/i);
-  assert.match(consentText, /rRNA_typestrains\/16S_ribosomal_RNA/);
-  assert.match(consentText, /blastn/);
-  assert.equal(/consent_[a-f0-9]{32}/i.test(consentText), false);
-  assert.equal(await page.locator("#submit-blast").isEnabled(), true,
-    "Consent makes the explicit Submit button available, but does not submit by itself.");
+  // The public 16S page is one-click: clicking Run would submit to NCBI. Keep
+  // this gate non-submitting by exercising the same authenticated request and
+  // explicit approval/consent APIs directly without clicking Run or posting to
+  // /api/blast/submit.
+  const consentGate = await page.evaluate(async () => {
+    const fasta = document.getElementById("fasta-text")?.value ?? "";
+    const objective = document.getElementById("objective")?.value?.trim()
+      || "Identify taxa for these 16S rRNA sequences using BLASTN";
+    const createResponse = await fetch("/api/ai/requests", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ text: objective, fasta, filename: "example-input.fasta" })
+    });
+    const created = await createResponse.json().catch(() => ({}));
+    if (!createResponse.ok || !created?.plan_id) {
+      return { create_status: createResponse.status };
+    }
+    const step = created?.plan?.steps?.[0] ?? {};
+    const approvalResponse = await fetch(`/api/ai/plans/${encodeURIComponent(created.plan_id)}/approve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({
+        approvals: [{ step_id: "step_1", approved: true, consent_granted: true }],
+        consents: ["external-blast"]
+      })
+    });
+    const approval = await approvalResponse.json().catch(() => ({}));
+    const token = typeof approval?.blast_consent?.token === "string"
+      ? approval.blast_consent.token : null;
+    return {
+      create_status: createResponse.status,
+      approval_status: approvalResponse.status,
+      plan_intent: created?.plan?.intent ?? null,
+      plan_tool_id: step.tool_id ?? null,
+      plan_database: step.params?.database ?? null,
+      plan_program: step.params?.program ?? null,
+      plan_external_egress: step.external_egress ?? null,
+      plan_consent_required: step.consent_required ?? null,
+      consent_token_present: Boolean(token),
+      consent_token_pattern: token ? /^consent_[a-f0-9]{32}$/i.test(token) : false,
+      consent_database: approval?.blast_consent?.database ?? null,
+      consent_program: approval?.blast_consent?.program ?? null,
+      token_displayed: token ? document.documentElement.innerHTML.includes(token) : false
+    };
+  });
+  assert.equal(consentGate.create_status, 200,
+    "The authenticated 16S request/plan endpoint must return HTTP 200: " + JSON.stringify(consentGate));
+  assert.equal(consentGate.approval_status, 200,
+    "The explicit approval/consent endpoint must return HTTP 200.");
+  assert.equal(consentGate.plan_intent, "identify_taxa");
+  assert.equal(consentGate.plan_tool_id, "ncbi.blastn");
+  assert.equal(consentGate.plan_database, "rRNA_typestrains/16S_ribosomal_RNA");
+  assert.equal(consentGate.plan_program, "blastn");
+  assert.equal(consentGate.plan_external_egress, true);
+  assert.equal(consentGate.plan_consent_required, true);
+  assert.equal(consentGate.consent_token_present, true);
+  assert.equal(consentGate.consent_token_pattern, true);
+  assert.equal(consentGate.consent_database, "rRNA_typestrains/16S_ribosomal_RNA");
+  assert.equal(consentGate.consent_program, "blastn");
+  assert.equal(consentGate.token_displayed, false,
+    "The single-use consent token must never be displayed in the page.");
 
   // A fresh QA account must still have no BLAST submission after plan approval.
   const history = await page.evaluate(async () => {
@@ -185,6 +202,7 @@ try {
   console.log("LIVE_STAGING_16S_APPROVAL_GATE " + JSON.stringify({
     authentication: "server-verified human session",
     local_fasta_validation: "passed",
+    ui_mode: "one-click; Run not clicked and no NCBI submission made",
     deterministic_plan: "ncbi.blastn / rRNA_typestrains/16S_ribosomal_RNA",
     explicit_approval: "passed",
     single_use_consent: "issued; token not logged or exposed in UI",
