@@ -1,0 +1,24 @@
+name: Live anonymous assistant acceptance
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-anonymous-assistant:
+    name: Real anonymous 9Router chat on staging
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[run-live-anonymous-assistant]')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Verify anonymous live staging chat (one real inference request)
+        env:
+          STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
+        run: node web-platform/tests/live-anonymous-assistant.acceptance.mjs

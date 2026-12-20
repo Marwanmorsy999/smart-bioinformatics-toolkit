@@ -14,7 +14,7 @@ const viewports = [
 const pages = [
   { name: "homepage", url: "/" },
   { name: "microbiome-run", url: "/microbiome.html?run_id=job_a8817e35d7534d98" },
-  { name: "assistant", url: "/assistant.html?run_id=job_a8817e35d7534d98" },
+  { name: "assistant", url: "/research-assistant.html?run_id=job_a8817e35d7534d98" },
   { name: "workspace", url: "/workspace.html" },
   { name: "history", url: "/history.html" },
   { name: "phylo", url: "/phylo.html" },

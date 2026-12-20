@@ -10,29 +10,41 @@ const read = (relative) => readFileSync(resolve(PUBLIC, relative), "utf8");
 const count = (text, pattern) => (text.match(pattern) || []).length;
 
 const indexHtml = read("index.html");
+const assistantHtml = read("research-assistant.html");
 const toolsHtml = read("tools.html");
 const aiHtml = read("ai.html");
 const navJs = read("js/nav.js");
 const css = read("css/main.css") + read("css/components.css");
 
-test("public homepage opens directly into the AI assistant", () => {
-  for (const id of ["main-content", "ra-message-list", "ra-model-input", "ra-sequence-file", "ra-composer", "ra-send-model"]) {
-    assert.match(indexHtml, new RegExp(`id="${id}"`), `homepage is missing #${id}`);
-  }
-  assert.match(indexHtml, /Public chat/);
-  assert.match(indexHtml, /no account required/i);
-  assert.match(indexHtml, /Connected bioinformatics toolkit/);
-  assert.ok(indexHtml.includes("js/research-assistant.js"));
-  assert.match(indexHtml, /class="ra-project-bar"[^>]*hidden/);
+test("public homepage is a product landing page, separate from the chat", () => {
+  assert.match(indexHtml, /id="hero"/);
+  assert.match(indexHtml, /href="research-assistant\.html"/);
+  assert.match(indexHtml, /href="tools\.html#tools"/);
+  assert.match(indexHtml, /class="preview-grid"/);
+  assert.doesNotMatch(indexHtml, /id="ra-model-input"/, "the chat composer must not live on the homepage");
   const navMarkup = indexHtml.slice(indexHtml.indexOf('<nav id="primary-nav"'), indexHtml.indexOf("</nav>", indexHtml.indexOf('<nav id="primary-nav"')));
   assert.ok(navMarkup.includes("tools.html#tools"));
+  assert.ok(navMarkup.includes("research-assistant.html"));
   assert.doesNotMatch(navMarkup, /workspace|workbench|projects/i);
+});
+
+test("AI assistant keeps its own dedicated page", () => {
+  for (const id of ["main-content", "ra-message-list", "ra-model-input", "ra-sequence-file", "ra-composer", "ra-send-model"]) {
+    assert.match(assistantHtml, new RegExp(`id="${id}"`), `assistant page is missing #${id}`);
+  }
+  assert.match(assistantHtml, /Public chat/);
+  assert.match(assistantHtml, /no account required/i);
+  assert.match(assistantHtml, /Connected bioinformatics toolkit/);
+  assert.ok(assistantHtml.includes("js/research-assistant.js"));
+  assert.match(assistantHtml, /class="ra-project-bar"[^>]*hidden/);
 });
 
 test("global navigation offers Analyze tools without workspace destinations", () => {
   assert.ok(navJs.includes('makeGroup("Analyze", analysisItems)'));
-  assert.ok(navJs.includes('["index.html", "Assistant", "index.html"]'));
+  assert.ok(navJs.includes('["index.html", "Home", "index.html"]'));
+  assert.ok(navJs.includes('["research-assistant.html", "AI Assistant", "research-assistant.html"]'));
   assert.ok(navJs.includes('["tools.html#tools", "Sequence tools", "tools.html"]'));
+  assert.doesNotMatch(navJs, /if \(name === "research-assistant\.html"\) name = "index\.html"/);
   assert.doesNotMatch(navJs, /workspace\.html|workbench\.html|Research workbench|Projects/);
 });
 
@@ -157,7 +169,7 @@ test("mock Worker mode is labelled in the badge and chip and styled as a warning
 
 
 test("tools page links directly back to the assistant and explains local sequence use", () => {
-  assert.ok(toolsHtml.includes('class="floating-assistant" href="index.html"'));
+  assert.ok(toolsHtml.includes('class="floating-assistant" href="research-assistant.html"'));
   assert.match(toolsHtml, /id="sequence-guide-title"/);
   assert.match(toolsHtml, /Choose the alphabet/);
   assert.match(toolsHtml, /Review and export/);

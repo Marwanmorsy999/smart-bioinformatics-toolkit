@@ -18,7 +18,6 @@
     const parts = (window.location && window.location.pathname ? window.location.pathname : "").split("/");
     let name = parts[parts.length - 1] || "index.html";
     if (name === "") name = "index.html";
-    if (name === "research-assistant.html") name = "index.html";
     return name;
   })();
 
@@ -50,8 +49,11 @@
       ["blast.html", "BLAST results", "blast.html"],
       ["taxonomy.html", "Taxonomy", "taxonomy.html"]
     ];
+    // Home and AI Assistant are separate destinations: index.html is the
+    // product homepage, research-assistant.html is the chat interface.
     const primaryItems = [
-      ["index.html", "Assistant", "index.html"],
+      ["index.html", "Home", "index.html"],
+      ["research-assistant.html", "AI Assistant", "research-assistant.html"],
       ["research-use.html", "Research use", "research-use.html"]
     ];
 
@@ -100,6 +102,7 @@
     nav.appendChild(makeLink(primaryItems[0]));
     nav.appendChild(makeGroup("Analyze", analysisItems));
     nav.appendChild(makeLink(primaryItems[1]));
+    nav.appendChild(makeLink(primaryItems[2]));
   }
 
   for (const header of document.querySelectorAll(".topbar")) {

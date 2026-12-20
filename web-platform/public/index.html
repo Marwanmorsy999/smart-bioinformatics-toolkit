@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Public AI bioinformatics assistant. Ask questions, attach a FASTA for local validation and statistics, and use public analysis tools without an account or workspace.">
+  <meta name="description" content="Smart Bioinformatics AI is a public bioinformatics platform for sequence statistics, 16S identification, phylogenetics, protein annotation and microbiome analysis. Ask the AI assistant or open a tool directly - no account or workspace setup required.">
   <meta name="theme-color" content="#F5F7F6">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <title>Smart Bioinformatics AI · AI assistant</title>
+  <title>Smart Bioinformatics AI · Bioinformatics research platform</title>
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/components.css">
-  <link rel="stylesheet" href="css/research-assistant.css">
-<link rel="stylesheet" href="css/research-system.css?v=ui-finish-20261220-2">
+  <link rel="stylesheet" href="css/research-system.css?v=ui-finish-20261220-2">
+  <link rel="stylesheet" href="css/home.css">
 </head>
-<body class="ra-page">
+<body class="home-page">
   <a class="skip-link" href="#main-content">Skip to main content</a>
 
   <header class="topbar app-header">
@@ -24,229 +24,195 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
     <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
-      <a href="index.html" aria-current="page">Assistant</a>
+      <a href="index.html" aria-current="page">Home</a>
       <a href="tools.html#tools">Tools</a>
-      <a href="16s.html">16S identification</a>
+      <a href="16s.html">16S</a>
       <a href="phylo.html">Phylogenetics</a>
-      <a href="protein.html">Protein annotation</a>
+      <a href="protein.html">Protein</a>
       <a href="microbiome.html">Microbiome</a>
+      <a href="research-assistant.html">AI Assistant</a>
       <a href="research-use.html">Research use</a>
     </nav>
-    <span id="ra-backend-badge" class="local-badge unavailable">
-      <span class="status-dot" aria-hidden="true"></span> Deterministic only
-    </span>
+    <a class="nav-start-action" href="research-assistant.html">Open AI Assistant</a>
+    <span class="local-badge"><span class="status-dot" aria-hidden="true"></span> Research use only</span>
   </header>
 
-  <main id="main-content" class="ra-main" tabindex="-1">
-    <header class="ra-page-head">
+  <main id="main-content" tabindex="-1">
+
+    <!-- ===================================================== HERO ===================================================== -->
+    <section id="hero" class="hero has-context home-hero" aria-labelledby="hero-title">
+      <div class="hero-inner">
+        <div class="hero-copy">
+          <p class="eyebrow section-kicker">SMART BIOINFORMATICS AI · PUBLIC BIOINFORMATICS TOOLS</p>
+          <h1 id="hero-title">Bioinformatics research, from question to evidence.</h1>
+          <p class="hero-description">Ask a scientific question, run real analysis tools and read results that keep their provenance. Sequence statistics, 16S identification, phylogenetics, protein annotation and microbiome analysis - no account, project or workspace setup required.</p>
+          <div class="hero-actions">
+            <a class="primary-link" href="research-assistant.html">Open AI Assistant</a>
+            <a class="text-link" href="tools.html#tools">Explore Tools</a>
+          </div>
+          <ul class="hero-proof" aria-label="Platform principles">
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>No account required</li>
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Real tool outputs</li>
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Research use only</li>
+          </ul>
+        </div>
+        <aside class="hero-context" aria-label="How the platform works">
+          <h2>Ask. Analyze. Understand.</h2>
+          <ul>
+            <li><strong>Ask</strong><span>Start with a question in the public AI Assistant.</span></li>
+            <li><strong>Analyze</strong><span>Attach a FASTA or launch the relevant analysis with one clear Run action.</span></li>
+            <li><strong>Understand</strong><span>Review real outputs, graphs, warnings and downloads.</span></li>
+          </ul>
+          <p class="hero-context-foot"><a href="research-use.html">Research-use terms</a></p>
+        </aside>
+      </div>
+    </section>
+
+    <p class="research-notice" role="note">
+      <strong>Research use only.</strong> Outputs are computational evidence, not clinical diagnosis or proof of identity; independent scientific interpretation stays with you. <a href="research-use.html">Research-use terms</a>.
+    </p>
+
+    <!-- ============================================= SCIENTIFIC CAPABILITIES ============================================= -->
+    <section id="capabilities" class="section-block capabilities-section" aria-labelledby="capabilities-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow section-kicker">Scientific capabilities</p>
+          <h2 id="capabilities-title">One platform, five kinds of analysis</h2>
+          <p class="section-lede">Each capability is a working tool with its own inputs, validation and retrievable outputs. Open one directly, or let the assistant route you to it.</p>
+        </div>
+      </div>
+      <div class="capability-grid">
+        <article class="capability-card">
+          <span class="capability-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10m5 10V4m5 16v-7m5 7V8"/></svg></span>
+          <h3>Sequence analysis &amp; statistics</h3>
+          <p>Validate FASTA structure, compute length, GC content, composition and N50, and analyze BLAST results locally.</p>
+          <span class="status-badge is-success">Available · in-browser</span>
+          <a class="card-link" href="tools.html#tools">Open sequence tools</a>
+        </article>
+        <article class="capability-card">
+          <span class="capability-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.3-7 10-4-1.7-7-5.4-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></span>
+          <h3>16S identification</h3>
+          <p>Paste or upload a 16S FASTA and run one NCBI BLASTN search. Results and taxonomy evidence are retrieved automatically.</p>
+          <span class="status-badge is-success">Public · one-click run</span>
+          <a class="card-link" href="16s.html">Open 16S identification</a>
+        </article>
+        <article class="capability-card">
+          <span class="capability-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="7" r="2"/><circle cx="12" cy="19" r="2"/><path d="M7.7 6.4L11 17m5.4-9.1L13 17M8 5h8"/></svg></span>
+          <h3>Phylogenetics</h3>
+          <p>Send multi-FASTA to Galaxy for MAFFT alignment and IQ-TREE inference. Outputs are retrieved and the tree is validated.</p>
+          <span class="status-badge is-info">Public · one-click run</span>
+          <a class="card-link" href="phylo.html">Open phylogenetics</a>
+        </article>
+        <article class="capability-card">
+          <span class="capability-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.7 4.6L18 9l-4.3 1.4L12 15l-1.7-4.6L6 9l4.3-1.4L12 3z"/><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8L18 15z"/></svg></span>
+          <h3>Protein functional annotation</h3>
+          <p>Use precomputed InterPro evidence or choose an executed InterProScan 6 job when the live route is configured and confirmed.</p>
+          <span class="status-badge is-info">Precomputed route available · live scan gated</span>
+          <a class="card-link" href="protein.html">Open protein annotation</a>
+        </article>
+        <article class="capability-card">
+          <span class="capability-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M4 20V8m4 12V4m4 16v-9m4 9V10"/></svg></span>
+          <h3>Microbiome analysis</h3>
+          <p>Analyze multi-sample FASTQ data with taxonomy, diversity and ordination when the configured pipeline is available.</p>
+          <span class="status-badge is-warning">Approval-gated · completeness not independently verified</span>
+          <a class="card-link" href="microbiome.html">Open microbiome</a>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================================================= GENUINE PREVIEWS ================================================= -->
+    <section id="previews" class="section-block preview-section" aria-labelledby="previews-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow section-kicker">Genuine interface previews</p>
+          <h2 id="previews-title">The real working screens</h2>
+          <p class="section-lede">Captured from the deployed tools, not design mockups. Each view reads from retrieved data or a stored validated artifact.</p>
+        </div>
+      </div>
+      <div class="preview-grid">
+        <figure class="preview-frame">
+          <img src="preview/home-assistant.png" alt="AI Assistant screen with conversation panel, FASTA attachment and the connected tool catalogue" loading="lazy" width="1440" height="900">
+          <figcaption><strong>AI Assistant</strong><span>Conversation, FASTA attachment and the connected tool catalogue in one page.</span></figcaption>
+        </figure>
+        <figure class="preview-frame">
+          <img src="preview/home-studio.png" alt="Microbiome Results Studio showing alpha diversity, taxonomy and ordination sections from a stored analysis" loading="lazy" width="1440" height="900">
+          <figcaption><strong>Microbiome Results Studio</strong><span>Every sample, taxon and coordinate read from a stored, validated result artifact.</span></figcaption>
+        </figure>
+        <figure class="preview-frame">
+          <img src="preview/home-protein.png" alt="Protein annotation result with domain architecture viewer and an evidence table" loading="lazy" width="1440" height="900">
+          <figcaption><strong>Protein annotation</strong><span>Domain architecture and evidence rows drawn from stored InterPro coordinates.</span></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ================================================= EVIDENCE ================================================= -->
+    <section id="evidence" class="about-section evidence-section" aria-labelledby="evidence-title">
       <div>
-        <h1>Bioinformatics assistant</h1>
+        <p class="eyebrow section-kicker">Scientific evidence</p>
+        <h2 id="evidence-title">Evidence you can inspect</h2>
+        <p>Scientific values come from executed tools or validated stored artifacts - never from a language model. The assistant may phrase an explanation, but every measurement, sequence count and coordinate shown is retrieved, checksummed where possible and kept with its provenance. When a provider is unreachable or an artifact is missing, the page says so instead of filling the gap.</p>
       </div>
-      <p class="research-notice"><span>Public assistant</span><a href="research-use.html">Research use</a></p>
-    </header>
-
-    <div class="ra-workspace-toolbar">
-      <div id="ra-provider-banner" class="ra-provider-status" role="status" aria-live="polite">
-        <span class="ra-banner-mark" aria-hidden="true">●</span>
-        <p class="ra-banner-title" id="ra-provider-title">Checking provider…</p>
-        <p id="ra-provider-detail" class="ra-visually-hidden">Model access is checked before chat is enabled.</p>
+      <div class="about-points">
+        <p><span aria-hidden="true">✓</span> Retrieved measurements only, never model-invented numbers</p>
+        <p><span aria-hidden="true">✓</span> Provenance, checksums and run identifiers kept with results</p>
+        <p><span aria-hidden="true">✓</span> Honest unavailable and in-progress states</p>
+        <p><span aria-hidden="true">✓</span> Downloadable reports, tables and coordinates</p>
+        <p><span aria-hidden="true">✓</span> Research-use caveats visible on every analysis</p>
       </div>
+    </section>
 
-      <section class="ra-project-bar" aria-label="Optional project context" hidden>
-        <div class="ra-project-identity ra-visually-hidden">
-          <p class="ra-eyebrow">Active project</p>
-          <h2 id="ra-active-name">No project selected</h2>
-          <p id="ra-active-description">Select an owned project to ground research context.</p>
-          <p id="ra-active-meta">Access not determined</p>
-        </div>
-        <div class="ra-project-controls">
-          <label for="ra-project-picker">Project</label>
-          <select id="ra-project-picker" aria-describedby="ra-project-help">
-            <option value="">Loading projects…</option>
-          </select>
-          <button id="ra-reload-projects" class="quiet-button ra-refresh" type="button" aria-label="Reload projects" title="Reload projects">↻</button>
-          <p id="ra-project-help" class="ra-visually-hidden">Projects are loaded from your owner-scoped workspace.</p>
-        </div>
-      </section>
-    </div>
-
-    <div id="ra-error" class="ra-error" role="alert" aria-live="assertive" hidden></div>
-
-    <div class="ra-shell ra-dashboard-shell">
-      <button id="ra-sidebar-toggle" class="ra-sidebar-toggle" type="button" aria-controls="ra-sidebar" aria-expanded="false">
-        <span aria-hidden="true">☰</span> History
-      </button>
-
-      <aside id="ra-sidebar" class="ra-sidebar" aria-label="Conversation history">
-        <div class="ra-sidebar-head">
-          <h2>History</h2>
-          <button id="ra-new-conversation" class="primary-button small-button" type="button" aria-label="New conversation">+</button>
-        </div>
-        <p id="ra-identity-note" class="ra-identity-note ra-visually-hidden" role="status">Public chat · history stays in this browser · no account required. No account or workspace is required.</p>
-        <div class="ra-field ra-history-search">
-          <label class="ra-visually-hidden" for="ra-conversation-search">Search history</label>
-          <input id="ra-conversation-search" type="search" placeholder="Search history" autocomplete="off">
-        </div>
-        <ul id="ra-conversation-list" class="ra-conversation-list" aria-live="polite"></ul>
-        <p id="ra-conversation-empty" class="ra-sidebar-empty">No conversations yet</p>
-        <p id="ra-current-conversation" class="ra-visually-hidden">Current conversation: none</p>
-        <button id="ra-clear-conversations" class="quiet-button ra-clear" type="button">Clear history</button>
-      </aside>
-
-      <section class="ra-panel" aria-labelledby="ra-assistant-title">
-        <header class="ra-panel-head">
-          <div>
-            <h2 id="ra-assistant-title">Conversation</h2>
-            <p id="ra-assistant-state" class="ra-visually-hidden">Checking model availability…</p>
-          </div>
-          <span id="ra-run-badge" class="status-chip ra-stored-chip" hidden>Awaiting interpretation</span>
-        </header>
-
-        <section class="ra-timeline" aria-label="Conversation">
-          <div id="ra-referenced-result" class="ra-referenced" role="note" hidden>
-            <span class="ra-referenced-id">Run <code id="ra-referenced-id"></code></span>
-            <span id="ra-referenced-note" class="ra-help">No request has been made.</span>
-            <div class="ra-referenced-actions">
-              <button id="ra-referenced-explain" class="secondary-button small-button" type="button">Explain result</button>
-              <button id="ra-referenced-ask" class="quiet-button" type="button">Ask about result</button>
-            </div>
-          </div>
-          <ol id="ra-message-list" class="ra-message-list" aria-live="polite" aria-relevant="additions text"></ol>
-          <p id="ra-timeline-note" class="ra-timeline-note">What would you like to explore?</p>
-
-          <div class="ra-suggested" aria-labelledby="ra-suggested-title">
-            <h3 id="ra-suggested-title">Quick actions</h3>
-            <div id="ra-suggested-list" class="ra-suggested-list">
-              <button type="button" class="ra-suggested-button" data-action="chat" data-question="Explain how 16S BLAST identification works and what the result can and cannot prove.">16S identification</button>
-              <button type="button" class="ra-suggested-button" data-action="chat" data-question="Explain how MAFFT alignment and IQ-TREE phylogenetic inference work.">Phylogenetic trees</button>
-              <button type="button" class="ra-suggested-button" data-action="chat" data-question="What evidence do protein domains and InterPro annotations provide?">Protein domains</button>
-            </div>
-          </div>
-        </section>
-
-        <details class="ra-advanced-tools" hidden>
-          <summary>Analysis tools</summary>
-          <div id="ask" class="ra-action-bar" tabindex="-1">
-            <div class="ra-field">
-              <label for="ra-plan-question">Research question</label>
-              <input id="ra-plan-question" type="text" maxlength="2000" placeholder="Describe the analysis">
-            </div>
-            <div class="ra-field">
-              <label for="ra-plan-dataset">Dataset</label>
-              <select id="ra-plan-dataset"><option value="">No dataset selected</option></select>
-            </div>
-            <div class="ra-field">
-              <label for="ra-run-id">Stored run ID</label>
-              <input id="ra-run-id" type="text" maxlength="100" placeholder="job_…" spellcheck="false">
-            </div>
-            <div class="ra-action-buttons">
-              <button id="ra-draft-plan" class="primary-button small-button" type="button">Draft plan</button>
-              <button id="ra-explain-result" class="secondary-button small-button" type="button">Explain result</button>
-              <button id="ra-reload-context" class="quiet-button" type="button">Refresh context</button>
-            </div>
-          </div>
-        </details>
-
-        <form id="ra-composer" class="ra-composer" novalidate>
-          <div class="ra-composer-head">
-            <label for="ra-model-input">Message</label>
-            <span id="ra-chat-state" class="ra-chip-off">Checking model</span>
-          </div>
-          <textarea id="ra-model-input" rows="3" maxlength="71680"
-            aria-describedby="ra-composer-help"
-            placeholder="Ask about sequences, FASTA, 16S, proteins, phylogenetics or microbiome analysis…"></textarea>
-          <p id="ra-composer-help" class="ra-composer-help ra-visually-hidden">Attach a FASTA up to 64 KB for local validation and statistics. The raw sequence is not sent to the AI model.</p>
-          <div class="ra-composer-actions">
-            <label class="ra-attach-control" for="ra-sequence-file">Attach FASTA</label>
-            <input id="ra-sequence-file" type="file" accept=".fa,.fasta,.fna,.ffn,.fas,.faa,text/plain" hidden>
-            <button id="ra-send-model" class="primary-button small-button" type="submit" disabled>Send</button>
-          </div>
-        </form>
-
-        <details class="ra-capability-guide ra-tool-library-panel">
-          <summary>Explore tools <span class="ra-visually-hidden">Connected bioinformatics toolkit</span></summary>
-          <div id="ra-tool-library" class="ra-tool-library" aria-live="polite">
-            <p class="ra-tool-library-state">Loading current site catalogue…</p>
-          </div>
-        </details>
-
-        <details class="ra-capability-guide">
-          <summary>How analyses run</summary>
-          <p>FASTA checks run directly in chat. Database searches and larger analyses open their dedicated tool page.</p>
-          <div class="ra-visually-hidden">
-            <p>Full 16S, protein, phylogenetic and microbiome workflows are available as public tools.</p>
-            <h3>Can run from this chat</h3>
-            <ul>
-              <li><strong>DNA FASTA validation and statistics.</strong> Paste or attach a DNA FASTA. The Worker validates it and calculates statistics locally; raw sequence is withheld from the AI model.</li>
-              <li><strong>Protein FASTA validation.</strong> Attach or paste a protein FASTA. The Worker checks the records locally; accession lookups and annotation use the public Protein page.</li>
-            </ul>
-            <h3>Requires its workflow page</h3>
-            <ul>
-              <li><a href="16s.html">16S identification</a>: provide a 16S FASTA and press Run for an NCBI BLAST search.</li>
-              <li><a href="microbiome.html">Microbiome analysis</a>: run the included Moving Pictures dataset or upload your own FASTQ, barcode and metadata files.</li>
-              <li><a href="protein.html">Protein annotation</a>: run precomputed UniProt/InterPro evidence; live InterProScan is shown only when configured.</li>
-              <li><a href="phylo.html">Phylogenetics</a>: submit multi-FASTA for MAFFT and IQ-TREE; the page follows provider progress and reports incomplete runs honestly.</li>
-            </ul>
-          </div>
-        </details>
-
-      </section>
-    </div>
-
-    <details class="ra-advanced-planner" hidden>
-      <summary>Structured plan <span>Tools · prerequisites · project context</span></summary>
-      <section id="ra-orch" class="ra-orch" aria-labelledby="ra-orch-title">
-        <header class="ra-orch-head">
-          <div>
-            <h2 id="ra-orch-title">Plan details</h2>
-            <p class="ra-help ra-visually-hidden">Structured guidance only. Nothing here executes or grants approval.</p>
-          </div>
-          <span id="ra-orch-provider-chip" class="ra-chip-off">Checking provider…</span>
-        </header>
-
-        <div id="ra-orch-banner" class="ra-banner" role="status" aria-live="polite">
-          <span class="ra-visually-hidden" id="ra-orch-banner-title">AI model unavailable — no authorized provider configured. Structured deterministic guidance only.</span>
-          <p class="ra-visually-hidden" id="ra-orch-banner-detail">Structured deterministic guidance only.</p>
-        </div>
-
-        <form id="ra-orch-form" class="ra-orch-form" novalidate>
-          <div class="ra-field">
-            <label for="ra-orch-question">Research question</label>
-            <input id="ra-orch-question" type="text" maxlength="2000" placeholder="Describe the analysis">
-          </div>
-          <div class="ra-orch-actions">
-            <button id="ra-orch-run" class="primary-button small-button" type="submit">Build plan</button>
-            <span class="ra-help ra-visually-hidden">Uses selected project and dataset. No file bytes are sent to a model.</span>
-          </div>
-        </form>
-
-        <p class="ra-help ra-orch-approval-note">Approval and execution stay in the <a id="ra-orch-approval-link" href="ai.html#plan-panel">existing workflow</a>.</p>
-
-        <div id="ra-orch-output" class="ra-orch-output" hidden>
-          <div class="ra-orch-grid">
-            <article class="ra-orch-card" aria-labelledby="ra-orch-generated-title">
-              <h3 id="ra-orch-generated-title">Model guidance <span id="ra-orch-gen-badge" class="ra-badge-unverified"><span class="ra-visually-hidden">AI-generated — unverified phrasing</span><span aria-hidden="true">Unverified</span></span></h3>
-              <div id="ra-orch-generated"></div>
-            </article>
-            <article class="ra-orch-card" aria-labelledby="ra-orch-app-title">
-              <h3 id="ra-orch-app-title">Verified app state <span class="ra-badge-verified"><span class="ra-visually-hidden">Deterministic / server-verified</span><span aria-hidden="true">Verified</span></span></h3>
-              <div id="ra-orch-app"></div>
-            </article>
-          </div>
-        </div>
-      </section>
-    </details>
+    <!-- ================================================= START HERE ================================================= -->
+    <section class="home-cta" aria-labelledby="cta-title">
+      <div>
+        <p class="eyebrow section-kicker">Start here</p>
+        <h2 id="cta-title">Ask a question, or open a tool.</h2>
+        <p>The assistant helps you choose a workflow and explains results. The tools run the analysis.</p>
+      </div>
+      <div class="home-cta-actions">
+        <a class="primary-link" href="research-assistant.html">Open AI Assistant</a>
+        <a class="text-link" href="tools.html#tools">Explore Tools</a>
+      </div>
+    </section>
   </main>
 
   <footer class="site-footer app-footer">
     <div class="footer-grid">
       <div>
-        <p>For research use only · Not for clinical diagnosis.</p>
+        <div class="footer-brand">
+          <img class="footer-logo" src="brand/sbio-logo-primary.svg" alt="Smart Bioinformatics AI" width="245" height="28">
+        </div>
+        <p>Free public bioinformatics tools for sequence, phylogenetic, protein and microbiome analysis.</p>
+      </div>
+      <div>
+        <h2 class="footer-heading">Analyze</h2>
+        <ul class="footer-links">
+          <li><a href="16s.html">16S identification</a></li>
+          <li><a href="phylo.html">Phylogenetics</a></li>
+          <li><a href="protein.html">Protein annotation</a></li>
+          <li><a href="microbiome.html">Microbiome</a></li>
+          <li><a href="tools.html#tools">Sequence analysis &amp; statistics</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2 class="footer-heading">Research</h2>
+        <ul class="footer-links">
+          <li><a href="research-assistant.html">AI assistant</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2 class="footer-heading">About</h2>
+        <ul class="footer-links">
+          <li><a href="tools.html#about">About</a></li>
+          <li><a href="benchmark.html#bench-limits-title">Known limitations</a></li>
+          <li><a href="research-use.html">Research-use policy</a></li>
+          <li><a href="blast.html">BLAST results</a></li>
+          <li><a href="taxonomy.html">Taxonomy</a></li>
+        </ul>
       </div>
     </div>
+    <p class="footer-disclaimer">Research and educational use only. Results require independent scientific interpretation. <a href="research-use.html">Full research-use statement</a>.</p>
+    <div class="footer-bottom"><span>Smart Bioinformatics AI</span></div>
   </footer>
-
-  <script type="module" src="js/nav.js"></script>
-  <script type="module" src="js/research-assistant.js?v=assistant-actions-20261219-2"></script>
+  <script src="js/nav.js"></script>
 </body>
 </html>

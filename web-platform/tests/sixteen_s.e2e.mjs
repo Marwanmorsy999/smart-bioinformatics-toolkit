@@ -189,6 +189,19 @@ before(async () => {
     fetchAttempts.push(route.request().url());
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(CATALOG_FIXTURE) });
   });
+  await context.route("**/api/assistant/identity", async (route) => {
+    fetchAttempts.push(route.request().url());
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        authenticated: false,
+        account_scope: null,
+        mode: "anonymous",
+        notice: "OFFLINE FIXTURE: public visitor; no account required"
+      })
+    });
+  });
   await context.route("**/api/assistant/status", async (route) => {
     fetchAttempts.push(route.request().url());
     // Honest unavailable status: chat stays disabled, nothing is generated.
@@ -222,35 +235,60 @@ function watch(page, label) {
   });
 }
 
-test("(offline fixture) capability browser lists real tools and drafts a deterministic plan", async () => {
+test("(offline fixture) public assistant is account-free and legacy route redirects to canonical chat", async () => {
   const page = await context.newPage();
   watch(page, "assistant");
-  await page.goto(`${baseUrl}/assistant.html`);
-  await page.waitForSelector("#tool-catalog-list .tool-card");
-  const cards = await page.locator("#tool-catalog-list .tool-card").count();
-  assert.equal(cards, CATALOG_FIXTURE.tools.length);
-  const text = await page.locator("#capability-browser").innerText();
-  assert.match(text, /Capability browser — real registered tools and workflows/);
-  assert.match(text, /ncbi\.blastn/);
-  assert.match(text, /16S/);
-  assert.match(text, /partial/); // phylogenetics is not upgraded
-  await page.locator("#capability-browser").scrollIntoViewIfNeeded();
-  await page.screenshot({ path: resolve(SHOTS, "assistant-capability-1440x900.png"), animations: "disabled" });
+  const forbiddenRequests = [];
+  page.on("request", (request) => {
+    const pathname = new URL(request.url()).pathname;
+    if (pathname.startsWith("/api/workspace/") || pathname === "/api/assistant/context") {
+      forbiddenRequests.push(pathname);
+    }
+  });
 
-  await page.selectOption("#plan-tool-select", "ncbi.blastn");
-  const plan = await page.locator("#plan-output").innerText();
-  assert.match(plan, /Deterministic draft for ncbi\.blastn/);
-  assert.match(plan, /NCBI BLAST/);
-  assert.match(plan, /approval requirement/i);
-  assert.equal(await page.locator("#plan-ack").isChecked(), false);
-  assert.match(await page.locator("#composer-help").innerText(), /Chat is disabled/);
-  await page.locator("#plan-output").scrollIntoViewIfNeeded();
-  await page.screenshot({ path: resolve(SHOTS, "assistant-plan-draft-1440x900.png"), animations: "disabled" });
+  await page.goto(`${baseUrl}/research-assistant.html`);
+  await page.locator("details.ra-tool-library-panel > summary").click();
+  await page.waitForSelector("#ra-tool-library .ra-tool-library-card", { state: "visible", timeout: 10000 });
+  await page.waitForFunction(() =>
+    document.getElementById("ra-identity-note")?.textContent?.toLowerCase().includes("no account or workspace required")
+  );
 
+  assert.match(await page.locator("h1").first().innerText(), /Bioinformatics assistant/i);
+  assert.equal(await page.locator("#ra-model-input").isDisabled(), false,
+    "the public composer remains available even when provider status is unavailable");
+  assert.equal(await page.locator("#ra-send-model").isDisabled(), true,
+    "Send stays disabled until the visitor enters a question");
+  assert.equal(await page.locator(".ra-project-bar").isHidden(), true,
+    "project context is not part of the public landing path");
+  assert.equal(await page.locator("details.ra-advanced-planner").isHidden(), true,
+    "workspace orchestration remains optional and hidden from first-run chat");
+
+  const listedTools = await page.locator("#ra-tool-library .ra-tool-library-id").allTextContents();
+  assert.ok(listedTools.length > 0, "the assistant must load the registered site catalogue");
+  assert.ok(listedTools.includes("ncbi.blastn"), "the catalogue should include the registered 16S BLAST capability");
+  assert.deepEqual(forbiddenRequests, [], "public assistant must not bootstrap workspace or private result context");
+  await page.locator("#ra-model-input").fill("Explain what FASTA validation checks.");
+  assert.equal(await page.locator("#ra-send-model").isEnabled(), true);
+  await page.screenshot({ path: resolve(SHOTS, "assistant-public-1440x900.png"), animations: "disabled" });
   await page.setViewportSize(MOBILE);
-  await page.locator("#capability-browser").scrollIntoViewIfNeeded();
-  await page.screenshot({ path: resolve(SHOTS, "assistant-capability-390x844.png"), animations: "disabled" });
+  await page.screenshot({ path: resolve(SHOTS, "assistant-public-390x844.png"), animations: "disabled" });
+
   await page.close();
+
+  // Preserve bookmarks to the retired route, including query and fragment.
+  const legacy = await context.newPage();
+  watch(legacy, "assistant-legacy");
+  await legacy.goto(`${baseUrl}/assistant.html?run_id=job_a8817e35d7534d98#result-evidence`);
+  await legacy.waitForFunction(() =>
+    window.location.pathname.endsWith("/research-assistant.html")
+    && window.location.search === "?run_id=job_a8817e35d7534d98"
+    && window.location.hash === "#result-evidence"
+  );
+  assert.equal(new URL(legacy.url()).pathname, "/research-assistant.html");
+  assert.equal(new URL(legacy.url()).search, "?run_id=job_a8817e35d7534d98");
+  assert.equal(new URL(legacy.url()).hash, "#result-evidence");
+  assert.deepEqual(browserErrors, [], "assistant and legacy redirect must produce no browser console or page errors");
+  await legacy.close();
 });
 
 test("(offline fixture) one-click 16S run ends in a clearly labelled synthetic result", async () => {

@@ -368,9 +368,9 @@ try {
 
   // ------------------- G. truthful unavailable/partial states on other pages
   const pageChecks = [
-    { file: "assistant.html", label: "assistant",
-      selectors: [["#assistant-banner", /AI chat is unavailable/]],
-      disabled: ["#send-message"] },
+    { file: "research-assistant.html", label: "assistant",
+      selectors: [["#ra-timeline-note", /What would you like to explore\?/]],
+      disabled: ["#ra-send-model"] },
     { file: "16s.html", label: "16s",
       selectors: [["#submit-note", /One submission per 10 seconds/]],
       disabled: ["#create-request", "#approve-plan", "#submit-blast"] },

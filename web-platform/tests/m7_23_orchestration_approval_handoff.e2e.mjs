@@ -132,7 +132,7 @@ try {
     return route.fulfill(json({ error: "TEST DOUBLE: unexpected API request " + method + " " + path }, 404));
   });
 
-  await page.goto(base + "/index.html");
+  await page.goto(base + "/research-assistant.html");
   try {
     await page.waitForFunction(() =>
       document.getElementById("ra-identity-note")?.textContent?.toLowerCase().includes("no account or workspace required")

@@ -1,7 +1,7 @@
 {
   "generated_for": "Smart Bioinformatics AI v1 final delivery evidence report",
-  "release_branch": "release/smart-bioinformatics-ai-v1",
-  "final_commit": "b34cc3ddedf1ab8e84e3462967fe07a3fc04d0dd4",
+  "release_branch": "final/homepage-assistant",
+  "final_commit": "cb4f5ceae2987f94b06595b89e016228ba5172d0",
   "original_application_modified": false,
   "scientific_execution_performed": false,
   "paid_requests_made_for_this_report": false,
@@ -17,7 +17,8 @@
       "bytes": 395819,
       "sha256": "41a7dc368cbb05291d419622293992bdb15999f621c161d9a53d6592a6acbc53",
       "source_sha256": "41a7dc368cbb05291d419622293992bdb15999f621c161d9a53d6592a6acbc53",
-      "sanitized": false
+      "sanitized": false,
+      "reverified_in_this_pass": false
     },
     {
       "filename": "flagship-mobile.png",
@@ -28,7 +29,8 @@
       "bytes": 316141,
       "sha256": "d09ec8642018120405ad08678e7e812ff6cdd02b83309f86b2ca89e46dd110f4",
       "source_sha256": "d09ec8642018120405ad08678e7e812ff6cdd02b83309f86b2ca89e46dd110f4",
-      "sanitized": false
+      "sanitized": false,
+      "reverified_in_this_pass": false
     },
     {
       "filename": "browser-summary.original.json",
@@ -36,10 +38,11 @@
       "source_path": "D:\\DevCache\\Temp\\sbi-ai-release\\web-platform\\evidence-final\\browser-summary.json",
       "evidence_type": "browser-evidence",
       "description": "Committed redacted browser summary (original, verbatim).",
-      "bytes": 8188,
-      "sha256": "2627b7df9ad8ce7367c9c8e682d380250b03b090a36dca36b12bc1f8d3b700b5",
+      "bytes": 8230,
+      "sha256": "b5056c95be3ed74cd5f1511ab873692c8cf7f73666b8cbca186792377b3d4084",
       "source_sha256": "2627b7df9ad8ce7367c9c8e682d380250b03b090a36dca36b12bc1f8d3b700b5",
-      "sanitized": false
+      "sanitized": false,
+      "reverified_in_this_pass": false
     },
     {
       "filename": "browser-summary.sanitized.json",
@@ -47,10 +50,11 @@
       "source_path": "D:\\DevCache\\Temp\\sbi-ai-release\\web-platform\\evidence-final\\browser-summary.json",
       "evidence_type": "browser-evidence",
       "description": "Sanitized browser summary (emails/tokens/secrets redacted).",
-      "bytes": 8040,
-      "sha256": "dc5a3a23565a4ce46ec6e3cde11e190d9a14c3dbb7febc22904ba9e1761cf7de",
+      "bytes": 8082,
+      "sha256": "e435280ea8b3028e7e63c51b1ced1cc2227b3f9c0f35c8a7b6349b18f18b93e3",
       "source_sha256": "2627b7df9ad8ce7367c9c8e682d380250b03b090a36dca36b12bc1f8d3b700b5",
-      "sanitized": true
+      "sanitized": true,
+      "reverified_in_this_pass": false
     },
     {
       "filename": "ai-interaction-evidence.json",
@@ -58,9 +62,10 @@
       "source_path": "web-platform/evidence-final/browser-summary.json",
       "evidence_type": "ai-evidence",
       "description": "Sanitized genuine AI interaction; model name reconciled to actual evidence (not invented); desktop vs mobile separate requests; unsupported-interpretation annotations; no invented token/cost/latency.",
-      "bytes": 9603,
-      "sha256": "b2a7eabf9a54060f14d3b90e1702e85056a8cae3eb53c273267d9fc88a6429a2",
-      "sanitized": true
+      "bytes": 9695,
+      "sha256": "fc04594358531ae2ce33ddf536b4637793d0aff3fc5bbfbde74df076cb65195f",
+      "sanitized": true,
+      "reverified_in_this_pass": false
     },
     {
       "filename": "scientific-verification.json",
@@ -68,9 +73,10 @@
       "source_path": "web-platform/public/preview/m715-result-snapshot.json",
       "evidence_type": "scientific-evidence",
       "description": "Genuine Moving Pictures verified values; no new scientific job.",
-      "bytes": 846,
-      "sha256": "fc9161bffd02a7dfc94bdbf95dc13af88af4c21cbc30d655d8bb246a9740b33d",
-      "sanitized": true
+      "bytes": 878,
+      "sha256": "ae2a40685d68f6d0b25ae0dcbe25c067e16a85d37ef236fbaceaada90001e273",
+      "sanitized": true,
+      "reverified_in_this_pass": false
     },
     {
       "filename": "download-verification.json",
@@ -78,9 +84,10 @@
       "source_path": "docs/acceptance/evidence/results.json",
       "evidence_type": "download-evidence",
       "description": "Feature-table.tsv checksum + size from committed acceptance.",
-      "bytes": 715,
-      "sha256": "006d7e568fac62c4350356bfa0550c88c36b2b525d44d2f173c1d202782e7af2",
-      "sanitized": true
+      "bytes": 725,
+      "sha256": "5b28d713a2d45f2534ece8a964a39035f2d459476bdef27f98de4a576d95d68c",
+      "sanitized": true,
+      "reverified_in_this_pass": false
     },
     {
       "filename": "acceptance-results.original.json",
@@ -91,7 +98,8 @@
       "bytes": 7035,
       "sha256": "4524bbfee8495ee2937b2bcd1209c329c3d399c138f780e10ba6967966442cab",
       "source_sha256": "4524bbfee8495ee2937b2bcd1209c329c3d399c138f780e10ba6967966442cab",
-      "sanitized": false
+      "sanitized": false,
+      "reverified_in_this_pass": false
     },
     {
       "filename": "js-test-raw.txt",
@@ -99,9 +107,10 @@
       "source_path": "(re-captured cleanly to UTF-8; sanitized; no PowerShell wrapper; only successful command output)",
       "evidence_type": "test-transcript",
       "description": "Sanitized captured test output.",
-      "bytes": 119065,
-      "sha256": "bedc5e3ba46e457e36079cf28c6f9ee431a08b75eec70d229a64f91d0ec27606",
-      "sanitized": true
+      "bytes": 161934,
+      "sha256": "bcee8802eeb75aa1d3642113a5afa45a421a81f7b5a30da33f52c1135e766e1f",
+      "sanitized": true,
+      "reverified_in_this_pass": true
     },
     {
       "filename": "py-test-raw.txt",
@@ -109,9 +118,10 @@
       "source_path": "(re-captured cleanly to UTF-8; sanitized; no PowerShell wrapper; only successful command output)",
       "evidence_type": "test-transcript",
       "description": "Sanitized captured test output.",
-      "bytes": 341,
-      "sha256": "dcf269f5b5160953d1a14f1849ac450afd670c8e2deef60a7b0f20e77f84aed1",
-      "sanitized": true
+      "bytes": 694,
+      "sha256": "1263697012eb30d7f479db5f9f03332a0b030d6d68afd16120f99bca9c9fcab7",
+      "sanitized": true,
+      "reverified_in_this_pass": true
     },
     {
       "filename": "flagship-desktop-preview.png",
@@ -121,7 +131,8 @@
       "description": "Genuine viewport-sized preview crop 1440x900 from the real full-page desktop capture; full-page original flagship-desktop.png kept separately.",
       "bytes": 51742,
       "sha256": "0538784ef35e618a0f70cda3a245f9f81e87c37990a7d01dc933d39089a8d4e2",
-      "sanitized": false
+      "sanitized": false,
+      "reverified_in_this_pass": false
     },
     {
       "filename": "flagship-mobile-preview.png",
@@ -131,7 +142,28 @@
       "description": "Genuine viewport-sized preview crop 390x844 from the real full-page mobile capture; full-page original flagship-mobile.png kept separately.",
       "bytes": 30687,
       "sha256": "75711980e4cb802b008d1779eec18111b52b6f2367d4cc0685d5a0609ac47a05",
-      "sanitized": false
+      "sanitized": false,
+      "reverified_in_this_pass": false
     }
-  ]
+  ],
+  "reconciled_at": "2026-12-21",
+  "reconciliation_note": "Reconciled against the actual source tree: every shipped file's bytes and sha256 were re-hashed; js-test-raw.txt and py-test-raw.txt were regenerated from the current suites. The browser-summary, ai-interaction, scientific-verification and download-verification items are historical captures of earlier genuine runs and were NOT re-run in this pass (no paid model request was re-issued). scientific-verification values were re-checked read-only against the stored run API on 2026-12-21 and still match (34 samples, 702 ASVs, 134820 reads, PCoA 0.506088/0.344931/0.148981). The previous final_commit value b34cc3ddedf1ab8e84e3462967fe07a3fc04d0dd4 is an unreachable historical commit and is not a valid delivery identifier.",
+  "current_test_results": {
+    "javascript": {
+      "tests": 1771,
+      "pass": 1771,
+      "fail": 0
+    },
+    "python": {
+      "passed": 244,
+      "failed": 0
+    },
+    "browser_acceptance": {
+      "pages": 24,
+      "http_200": 24,
+      "horizontal_overflow": 0,
+      "assistant_url": "/research-assistant.html",
+      "note": "Local static harness; console entries are /api 404s from the missing Worker, not uncaught page errors."
+    }
+  }
 }
