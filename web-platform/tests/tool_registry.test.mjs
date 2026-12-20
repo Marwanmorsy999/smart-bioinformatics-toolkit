@@ -130,31 +130,17 @@ test("the Worker serves the new catalog route without changing GET /api/tools", 
   assert.deepEqual(legacy.tools, TOOLS);
 });
 
-test("the assistant page stays honest: read-only catalog, disabled composer, no fabricated success", () => {
+test("the legacy assistant route forwards to the canonical assistant without losing query parameters", () => {
   const html = readFileSync(new URL("../public/assistant.html", import.meta.url), "utf8");
-  const js = readFileSync(new URL("../public/js/assistant.js", import.meta.url), "utf8");
-  for (const fragment of [
-    "Capability browser — real registered tools and workflows",
-    "Deterministic plan draft — not AI-generated and not an approved execution.",
-    "I understand execution requires the existing approval and consent flow",
-    "/api/tools/catalog",
-    "href=\"16s.html\""
-  ]) {
-    assert.equal(html.includes(fragment), true, fragment);
-  }
-  assert.match(html, /AI chat is unavailable: no authorized model provider is configured for this deployment\./);
-  assert.match(html, /<textarea[^>]*\bdisabled/);
-  for (const falseClaim of [
-    /assistant (?:said|answered|responded) with a result/i,
-    /chat is (?:working|available|connected)/i,
-    /here is your (?:result|answer)/i,
-    /analysis completed successfully/i,
-    /AI-generated result/i
-  ]) {
-    assert.doesNotMatch(html, falseClaim);
-  }
-  // The browser never invents capabilities when served from an offline file.
-  assert.match(js, /location\.protocol !== "http:" && location\.protocol !== "https:"/);
+  const js = readFileSync(new URL("../public/js/assistant-redirect.js", import.meta.url), "utf8");
+  assert.match(html, /<link rel="canonical" href="research-assistant\.html">/);
+  assert.match(html, /http-equiv="refresh"/);
+  assert.ok(html.includes("js/assistant-redirect.js"), "the forwarder must be a same-origin script");
+  // CSP is script-src 'self': the redirect logic may never be inline.
+  assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)/);
+  // Query string and fragment are preserved for saved links such as ?run_id=...
+  assert.match(js, /research-assistant\.html" \+ window\.location\.search \+ window\.location\.hash/);
+  assert.match(js, /window\.location\.replace\(target\)/);
 });
 
 test("identify_taxa hands off to a real Worker BLAST step with egress and consent", () => {

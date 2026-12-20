@@ -78,8 +78,10 @@ test("NAV: every HTML page with a topbar nav links to the microbiome workflow", 
   const dir = resolve(HERE, "..", "public");
   const pages = readFileSync(resolve(dir, "index.html"), "utf8"); // presence check
   assert.ok(pages.includes("primary-nav"));
+  // assistant.html is now a redirect stub to research-assistant.html, so the
+  // canonical assistant page is the one that must carry the primary nav.
   const files = ["index.html", "workspace.html", "phylo.html", "protein.html", "16s.html",
-    "assistant.html", "history.html", "blast.html", "taxonomy.html", "benchmark.html",
+    "research-assistant.html", "history.html", "blast.html", "taxonomy.html", "benchmark.html",
     "research-use.html", "ai.html", "microbiome.html"];
   for (const file of files) {
     const source = readFileSync(resolve(dir, file), "utf8");

@@ -5,7 +5,7 @@
       "page": "homepage",
       "http": 200,
       "overflow": false,
-      "h1": "Turn biological questions into scientific analysis.",
+      "h1": "Bioinformatics research, from question to evidence.",
       "consoleErrors": [],
       "failedRequests": [],
       "screenshot": "homepage-desktop.png"
@@ -16,19 +16,22 @@
       "http": 200,
       "overflow": false,
       "h1": "Multi-sample 16S microbiome workflow",
-      "consoleErrors": [],
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 404 (File not found)"
+      ],
       "failedRequests": [],
       "screenshot": "microbiome-run-desktop.png"
     },
     {
       "viewport": "desktop",
       "page": "assistant",
-      "http": null,
+      "http": 200,
       "overflow": false,
-      "h1": "AI assistant",
+      "h1": "Bioinformatics assistant",
       "consoleErrors": [
-        "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        "Failed to load resource: the server responded with a status of 404 (File not found)",
+        "Failed to load resource: the server responded with a status of 404 (File not found)",
+        "Failed to load resource: the server responded with a status of 404 (File not found)"
       ],
       "failedRequests": [],
       "screenshot": "assistant-desktop.png"
@@ -39,7 +42,9 @@
       "http": 200,
       "overflow": false,
       "h1": "Research workspace",
-      "consoleErrors": [],
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 404 (File not found)"
+      ],
       "failedRequests": [],
       "screenshot": "workspace-desktop.png"
     },
@@ -58,7 +63,7 @@
       "page": "phylo",
       "http": 200,
       "overflow": false,
-      "h1": "Multi-step phylogenetics on Galaxy",
+      "h1": "Build a phylogenetic tree",
       "consoleErrors": [],
       "failedRequests": [],
       "screenshot": "phylo-desktop.png"
@@ -88,7 +93,7 @@
       "page": "homepage",
       "http": 200,
       "overflow": false,
-      "h1": "Turn biological questions into scientific analysis.",
+      "h1": "Bioinformatics research, from question to evidence.",
       "consoleErrors": [],
       "failedRequests": [],
       "screenshot": "homepage-tablet.png"
@@ -99,19 +104,22 @@
       "http": 200,
       "overflow": false,
       "h1": "Multi-sample 16S microbiome workflow",
-      "consoleErrors": [],
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 404 (File not found)"
+      ],
       "failedRequests": [],
       "screenshot": "microbiome-run-tablet.png"
     },
     {
       "viewport": "tablet",
       "page": "assistant",
-      "http": null,
+      "http": 200,
       "overflow": false,
-      "h1": "AI assistant",
+      "h1": "Bioinformatics assistant",
       "consoleErrors": [
-        "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        "Failed to load resource: the server responded with a status of 404 (File not found)",
+        "Failed to load resource: the server responded with a status of 404 (File not found)",
+        "Failed to load resource: the server responded with a status of 404 (File not found)"
       ],
       "failedRequests": [],
       "screenshot": "assistant-tablet.png"
@@ -122,7 +130,9 @@
       "http": 200,
       "overflow": false,
       "h1": "Research workspace",
-      "consoleErrors": [],
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 404 (File not found)"
+      ],
       "failedRequests": [],
       "screenshot": "workspace-tablet.png"
     },
@@ -141,7 +151,7 @@
       "page": "phylo",
       "http": 200,
       "overflow": false,
-      "h1": "Multi-step phylogenetics on Galaxy",
+      "h1": "Build a phylogenetic tree",
       "consoleErrors": [],
       "failedRequests": [],
       "screenshot": "phylo-tablet.png"
@@ -171,7 +181,7 @@
       "page": "homepage",
       "http": 200,
       "overflow": false,
-      "h1": "Turn biological questions into scientific analysis.",
+      "h1": "Bioinformatics research, from question to evidence.",
       "consoleErrors": [],
       "failedRequests": [],
       "screenshot": "homepage-mobile.png"
@@ -182,19 +192,22 @@
       "http": 200,
       "overflow": false,
       "h1": "Multi-sample 16S microbiome workflow",
-      "consoleErrors": [],
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 404 (File not found)"
+      ],
       "failedRequests": [],
       "screenshot": "microbiome-run-mobile.png"
     },
     {
       "viewport": "mobile",
       "page": "assistant",
-      "http": null,
+      "http": 200,
       "overflow": false,
-      "h1": "AI assistant",
+      "h1": "Bioinformatics assistant",
       "consoleErrors": [
-        "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+        "Failed to load resource: the server responded with a status of 404 (File not found)",
+        "Failed to load resource: the server responded with a status of 404 (File not found)",
+        "Failed to load resource: the server responded with a status of 404 (File not found)"
       ],
       "failedRequests": [],
       "screenshot": "assistant-mobile.png"
@@ -205,7 +218,9 @@
       "http": 200,
       "overflow": false,
       "h1": "Research workspace",
-      "consoleErrors": [],
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 404 (File not found)"
+      ],
       "failedRequests": [],
       "screenshot": "workspace-mobile.png"
     },
@@ -224,7 +239,7 @@
       "page": "phylo",
       "http": 200,
       "overflow": false,
-      "h1": "Multi-step phylogenetics on Galaxy",
+      "h1": "Build a phylogenetic tree",
       "consoleErrors": [],
       "failedRequests": [],
       "screenshot": "phylo-mobile.png"
@@ -250,9 +265,5 @@
       "screenshot": "16s-mobile.png"
     }
   ],
-  "download": {
-    "filename": "feature-table.tsv",
-    "bytes": 72865,
-    "sha256": "ba92b7020d63f5679c43c79832f9c6a2c244faed2b4ef824fdec746b06c0f697"
-  }
+  "download": null
 }
