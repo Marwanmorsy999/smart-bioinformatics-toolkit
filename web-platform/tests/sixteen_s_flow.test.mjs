@@ -98,3 +98,11 @@ test("client-side NCBI throttles are explicit and status is never tight-polled",
   assert.match(js, /MOCK DATA\|MOCK000001/);
   assert.match(MOCK_TSV, /MOCK DATA/);
 });
+
+test("transient NCBI failures keep 16S monitoring active for the next poll", () => {
+  const js = readFileSync(new URL("../public/js/16s-flow.js", import.meta.url), "utf8");
+  assert.match(js, /data\.retryable === true && data\.terminal === false/);
+  assert.match(js, /function isRetryableUnavailable\(\)/);
+  assert.match(js, /temporarily unavailable — retry scheduled/);
+  assert.match(js, /NCBI did not answer on this check\. The search remains open/);
+});

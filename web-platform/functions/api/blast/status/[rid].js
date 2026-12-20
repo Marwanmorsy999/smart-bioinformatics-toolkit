@@ -20,6 +20,7 @@ import {
   parseQBlastStatus,
   POLL_INTERVAL_MS,
   preflightResponse,
+  QBLAST_STATES,
   QBLAST_TERMINAL_STATES,
   releaseBlastSubmitSlot,
   reserveBlastSubmitSlot,
@@ -49,16 +50,29 @@ const CACHED_MESSAGES = {
 };
 
 function typedStatusResponse(rid, status, request, extra = {}) {
-  return jsonResponse({
+  const payload = {
     status,
     state: status,
     code: extra.code ?? (status === "status_conflict" ? "status_conflict" : null),
     reason: extra.reason ?? null,
     message: extra.message ?? CACHED_MESSAGES[status] ?? "No results were retrieved.",
-    terminal: QBLAST_TERMINAL_STATES.has(status),
+    terminal: typeof extra.terminal === "boolean" ? extra.terminal : QBLAST_TERMINAL_STATES.has(status),
     evidence: extra.evidence ?? { rid, from_cache: true },
     mock: false
-  }, 200, request);
+  };
+  if (extra.retryable === true) payload.retryable = true;
+  return jsonResponse(payload, 200, request);
+}
+
+// A timeout, network failure or 5xx/408/429 from NCBI says nothing about the
+// search itself. Keep the stored open state so a later one-minute poll can
+// continue the same RID instead of permanently poisoning it as unavailable.
+function isTransientProviderFailure(parsed) {
+  if (parsed?.state !== QBLAST_STATES.UNAVAILABLE) return false;
+  if (parsed.reason === "timeout" || parsed.reason === "network_error") return true;
+  if (parsed.reason !== "http_error") return false;
+  const httpStatus = Number(parsed.evidence?.http_status);
+  return !Number.isFinite(httpStatus) || httpStatus === 408 || httpStatus === 429 || httpStatus >= 500;
 }
 
 export async function onRequest(context) {
@@ -157,10 +171,20 @@ export async function handleStatus(rid, request, env, { now = Date.now(), fetchI
     mode: "canonical"
   });
 
+  const transient = isTransientProviderFailure(parsed);
   try {
-    await updateStatus(db, safeRid, parsed.state, new Date(now).toISOString());
+    await updateStatus(db, safeRid, transient ? row.status : parsed.state, new Date(now).toISOString());
   } catch {
     return errorResponse("Could not update the BLAST request.", 500, request);
+  }
+  if (transient) {
+    return typedStatusResponse(safeRid, parsed.state, request, {
+      ...parsed,
+      terminal: false,
+      retryable: true,
+      code: "provider_temporarily_unavailable",
+      message: `${parsed.message} The search remains open and the next status check can retry.`
+    });
   }
   return typedStatusResponse(safeRid, parsed.state, request, parsed);
 }

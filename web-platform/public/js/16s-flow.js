@@ -86,7 +86,7 @@ const ui = {
 const state = {
   fasta: "", filename: "16s.fasta", byteSize: 0, inputHash: null, inputCheck: null,
   plan: null, planId: null, requestId: null, datasetId: null,
-  consent: null, rid: null, status: null, mockRid: false, rtoe: null,
+  consent: null, rid: null, status: null, retryable: false, mockRid: false, rtoe: null,
   statusMessage: null, providerError: null, provenance: null, noHits: false,
   lastSubmitAt: 0, lastStatusAt: 0, submittedAt: null, fetchedAt: null,
   tsv: null, parsed: null, analysis: null, taxonomy: null, mockResult: false,
@@ -229,6 +229,7 @@ async function refreshInput() {
   state.rid = null;
   state.rtoe = null;
   state.status = null;
+  state.retryable = false;
   state.statusMessage = null;
   state.providerError = null;
 }
@@ -485,6 +486,16 @@ function clearPollTimer() {
   state.pollTimer = null;
 }
 
+// A transient NCBI failure keeps the previous open search state on the server;
+// the UI mirrors that by leaving monitoring active for the next permitted poll.
+function isRetryableUnavailable() {
+  return state.status === "unavailable" && state.retryable === true;
+}
+
+function isOpenStatus() {
+  return OPEN_STATUSES.has(state.status) || isRetryableUnavailable();
+}
+
 // Stop the countdown ticker on a terminal state; no indefinite animation.
 function stopCountdown() {
   if (state.countdownTimer !== null) clearInterval(state.countdownTimer);
@@ -504,14 +515,14 @@ function startCountdown() {
     if (state.rid) {
       // Terminal states have no next permitted check and no indefinite
       // animation; only open states tick down toward the next poll.
-      if (TERMINAL_STATUSES.has(state.status)) {
+      if (TERMINAL_STATUSES.has(state.status) && !isRetryableUnavailable()) {
         ui.countdown.textContent = "No next status check — terminal state.";
         ui.checkStatus.disabled = true;
       } else {
         ui.countdown.textContent = waitStatus > 0
           ? `Next status check allowed in ${Math.ceil(waitStatus / 1000)} s.`
           : "Status check available now.";
-        ui.checkStatus.disabled = waitStatus > 0 || !OPEN_STATUSES.has(state.status);
+        ui.checkStatus.disabled = waitStatus > 0 || !isOpenStatus();
       }
     } else {
       ui.countdown.textContent = waitSubmit > 0
@@ -527,8 +538,9 @@ function startCountdown() {
 // states respect the once-per-minute NCBI polling limit. The live countdown
 // element mirrors this; nothing animates on a terminal state.
 function nextPermittedCheckText(status) {
-  if (TERMINAL_STATUSES.has(status)) return "no further checks — terminal state";
-  if (!OPEN_STATUSES.has(status)) return "—";
+  const retryableUnavailable = status === "unavailable" && state.retryable === true;
+  if (TERMINAL_STATUSES.has(status) && !retryableUnavailable) return "no further checks — terminal state";
+  if (!OPEN_STATUSES.has(status) && !retryableUnavailable) return "—";
   const wait = Math.max(0, STATUS_INTERVAL_MS - (Date.now() - state.lastStatusAt));
   return wait > 0 ? `${Math.ceil(wait / 1000)} s` : "now";
 }
@@ -540,7 +552,10 @@ function renderRid(rid, status) {
   ui.rid.append(element("p", "small", "The request reference is managed automatically in this browser."));
   // Technical `status_conflict` stays in the API + concise details area, not
   // ordinary copy; show researcher-facing status text instead.
-  field(ui.rid, "Status", status === "status_conflict" ? "held for verification" : status);
+  const retryableUnavailable = status === "unavailable" && state.retryable === true;
+  field(ui.rid, "Status", status === "status_conflict"
+    ? "held for verification"
+    : (retryableUnavailable ? "temporarily unavailable — retry scheduled" : status));
   // Submission time, last check and next permitted check are shown so the
   // researcher can see monitoring state without inferring it; RTOE is shown
   // only when the provider returned a finite value.
@@ -556,7 +571,7 @@ function renderRid(rid, status) {
 
   ui.providerStatus.replaceChildren();
   ui.providerStatus.hidden = false;
-  ui.providerStatus.className = `provider-status ${TERMINAL_STATUSES.has(status) && status !== "complete" ? "failed" : "pending"}`;
+  ui.providerStatus.className = `provider-status ${TERMINAL_STATUSES.has(status) && status !== "complete" && !retryableUnavailable ? "failed" : "pending"}`;
   // For inconsistent NCBI status evidence, ordinary copy uses researcher
   // wording (STATUS_CONFLICT_COPY); the raw technical message stays in the API
   // and the concise details area, not in ordinary copy.
@@ -565,7 +580,9 @@ function renderRid(rid, status) {
     ui.providerStatus.append(element("p", "provider-error", `NCBI error (verbatim, truncated by the server): ${state.providerError}`));
   }
   if (status === "unavailable") {
-    ui.providerStatus.append(element("p", "small", "NCBI could not be reached or returned an unusable response. No result was substituted."));
+    ui.providerStatus.append(element("p", "small", retryableUnavailable
+      ? "NCBI did not answer on this check. The search remains open, no result was substituted, and the next status check will retry."
+      : "NCBI could not be reached or returned an unusable response. No result was substituted."));
   }
   if (status === "status_conflict") {
     // Contradictory NCBI status evidence: honest, terminal, never success.
@@ -632,6 +649,7 @@ async function submitRequestStep() {
     }
     state.rid = data.rid;
     state.status = data.status ?? "queued";
+    state.retryable = false;
     // RTOE: provider-estimated seconds to completion; only a finite number.
     state.rtoe = Number.isFinite(Number(data.rtoe)) && data.rtoe !== null && data.rtoe !== "" ? Number(data.rtoe) : null;
     state.mockRid = /^MOCK/i.test(String(data.rid));
@@ -664,7 +682,7 @@ ui.submit.addEventListener("click", submitRequestStep);
 
 async function checkStatus(manual) {
   if (!state.rid) return;
-  if (!manual && !OPEN_STATUSES.has(state.status)) return;
+  if (!manual && !isOpenStatus()) return;
   const wait = STATUS_INTERVAL_MS - (Date.now() - state.lastStatusAt);
   if (wait > 0) {
     if (manual) setError(`NCBI RID polling limit: wait ${Math.ceil(wait / 1000)} s before checking again.`);
@@ -683,7 +701,9 @@ async function checkStatus(manual) {
       return;
     }
     const data = await jsonOrThrow(response);
+    const retryable = data.retryable === true && data.terminal === false;
     state.status = data.state ?? data.status;
+    state.retryable = retryable;
     state.statusMessage = data.message ?? null;
     state.providerError = data.evidence?.provider_error ?? null;
     state.lastStatusAt = Date.now();
@@ -694,7 +714,7 @@ async function checkStatus(manual) {
       ui.checkStatus.disabled = true;
       ui.countdown.textContent = "No next status check — terminal state.";
       await fetchResults();
-    } else if (TERMINAL_STATUSES.has(state.status)) {
+    } else if (TERMINAL_STATUSES.has(state.status) && !retryable) {
       clearPollTimer();
       stopCountdown();
       ui.checkStatus.disabled = true;
@@ -720,7 +740,7 @@ async function checkStatus(manual) {
   } finally {
     // A completed or failed job must never be polled again.
     ui.checkStatus.disabled = !state.rid
-      || !OPEN_STATUSES.has(state.status)
+      || !isOpenStatus()
       || (Date.now() - state.lastStatusAt) < STATUS_INTERVAL_MS;
   }
 }
@@ -741,6 +761,7 @@ async function resumeFromRid(value) {
   }
   state.rid = value;
   state.status = "queued";
+  state.retryable = false;
   state.rtoe = null;
   state.statusMessage = null;
   state.providerError = null;
