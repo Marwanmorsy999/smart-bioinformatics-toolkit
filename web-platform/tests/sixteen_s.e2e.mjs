@@ -247,7 +247,8 @@ test("(offline fixture) public assistant is account-free and legacy route redire
   });
 
   await page.goto(`${baseUrl}/research-assistant.html`);
-  await page.waitForSelector("#ra-tool-library .ra-tool-library-card", { timeout: 10000 });
+  await page.locator("details.ra-tool-library-panel > summary").click();
+  await page.waitForSelector("#ra-tool-library .ra-tool-library-card", { state: "visible", timeout: 10000 });
   await page.waitForFunction(() =>
     document.getElementById("ra-identity-note")?.textContent?.toLowerCase().includes("no account or workspace required")
   );
