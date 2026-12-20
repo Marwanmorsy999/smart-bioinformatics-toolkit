@@ -1843,3 +1843,11 @@ html,body{background:var(--doc-bg);color:var(--ink)}
 @media(prefers-reduced-motion:reduce){.ra-page .ra-suggested-button{transition:none}}
 
 .ra-page .ra-message-list{list-style:none;margin:0;padding:0}
+
+/* Keep the semantic section name available to assistive technology without
+   adding another visible heading to the clean chat canvas. */
+.ra-page #ra-suggested-title{
+  position:absolute!important;width:1px!important;height:1px!important;
+  padding:0!important;margin:-1px!important;overflow:hidden!important;
+  clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important
+}

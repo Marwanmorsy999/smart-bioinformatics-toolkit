@@ -82,7 +82,7 @@
           <h2>History</h2>
           <button id="ra-new-conversation" class="primary-button small-button" type="button" aria-label="New conversation">+</button>
         </div>
-        <p id="ra-identity-note" class="ra-identity-note ra-visually-hidden" role="status">Public chat · history stays in this browser · no account required</p>
+        <p id="ra-identity-note" class="ra-identity-note ra-visually-hidden" role="status">Public chat · history stays in this browser · no account required. No account or workspace is required.</p>
         <div class="ra-field ra-history-search">
           <label class="ra-visually-hidden" for="ra-conversation-search">Search history</label>
           <input id="ra-conversation-search" type="search" placeholder="Search history" autocomplete="off">
@@ -115,7 +115,7 @@
           <p id="ra-timeline-note" class="ra-timeline-note">What would you like to explore?</p>
 
           <div class="ra-suggested" aria-labelledby="ra-suggested-title">
-            <h3 id="ra-suggested-title" class="ra-visually-hidden">Suggested questions</h3>
+            <h3 id="ra-suggested-title">Quick actions</h3>
             <div id="ra-suggested-list" class="ra-suggested-list">
               <button type="button" class="ra-suggested-button" data-action="chat" data-question="Explain how 16S BLAST identification works and what the result can and cannot prove.">16S identification</button>
               <button type="button" class="ra-suggested-button" data-action="chat" data-question="Explain how MAFFT alignment and IQ-TREE phylogenetic inference work.">Phylogenetic trees</button>
@@ -155,7 +155,7 @@
           <textarea id="ra-model-input" rows="3" maxlength="71680"
             aria-describedby="ra-composer-help"
             placeholder="Ask about sequences, FASTA, 16S, proteins, phylogenetics or microbiome analysis…"></textarea>
-          <p id="ra-composer-help" class="ra-composer-help ra-visually-hidden">Attach a FASTA up to 64 KB for local validation and statistics.</p>
+          <p id="ra-composer-help" class="ra-composer-help ra-visually-hidden">Attach a FASTA up to 64 KB for local validation and statistics. The raw sequence is not sent to the AI model.</p>
           <div class="ra-composer-actions">
             <label class="ra-attach-control" for="ra-sequence-file">Attach FASTA</label>
             <input id="ra-sequence-file" type="file" accept=".fa,.fasta,.fna,.ffn,.fas,.faa,text/plain" hidden>
@@ -172,7 +172,21 @@
 
         <details class="ra-capability-guide">
           <summary>How analyses run</summary>
-          <p>FASTA checks and sequence statistics run directly in chat. Database searches and larger analyses open the relevant tool page, where you can review the options and start the run.</p>
+          <p>FASTA checks run directly in chat. Database searches and larger analyses open their dedicated tool page.</p>
+          <div class="ra-visually-hidden">
+            <h3>Can run from this chat</h3>
+            <ul>
+              <li><strong>DNA FASTA validation and statistics.</strong> Paste or attach a DNA FASTA. The Worker validates it and calculates statistics locally; raw sequence is withheld from the AI model.</li>
+              <li><strong>Protein FASTA validation.</strong> Attach or paste a protein FASTA. The Worker checks the records locally; accession lookups and annotation use the public Protein page.</li>
+            </ul>
+            <h3>Requires its workflow page</h3>
+            <ul>
+              <li><a href="16s.html">16S identification</a>: provide a 16S FASTA and press Run for an NCBI BLAST search.</li>
+              <li><a href="microbiome.html">Microbiome analysis</a>: run the included Moving Pictures dataset or upload your own FASTQ, barcode and metadata files.</li>
+              <li><a href="protein.html">Protein annotation</a>: run precomputed UniProt/InterPro evidence; live InterProScan is shown only when configured.</li>
+              <li><a href="phylo.html">Phylogenetics</a>: submit multi-FASTA for MAFFT and IQ-TREE; the page follows provider progress and reports incomplete runs honestly.</li>
+            </ul>
+          </div>
         </details>
 
       </section>
