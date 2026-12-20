@@ -1841,3 +1841,5 @@ html,body{background:var(--doc-bg);color:var(--ink)}
   .ra-page .ra-composer textarea{min-height:58px}
 }
 @media(prefers-reduced-motion:reduce){.ra-page .ra-suggested-button{transition:none}}
+
+.ra-page .ra-message-list{list-style:none;margin:0;padding:0}
