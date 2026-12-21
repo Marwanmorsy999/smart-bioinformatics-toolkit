@@ -13,10 +13,10 @@ export const PROVIDER_STATUS = Object.freeze({
 });
 
 export const PROVIDER_HELP = Object.freeze({
-  LOADING: "Checking provider status…",
-  AVAILABLE: "Live model chat is available. Generated phrasing is unverified.",
-  UNAUTHORIZED: "Private project actions require a verified researcher session.",
-  UNAVAILABLE: "Model provider is unavailable."
+  LOADING: "Checking assistant availability…",
+  AVAILABLE: "Assistant is ready.",
+  UNAUTHORIZED: "This action requires a verified researcher session.",
+  UNAVAILABLE: "The assistant is temporarily unavailable. Please try again shortly."
 });
 
 // Public chat does not require a researcher session. Provider authentication
@@ -85,16 +85,10 @@ export function providerHelpText(view = {}) {
   switch (status) {
     case PROVIDER_STATUS.AVAILABLE:
       return PROVIDER_HELP.AVAILABLE;
-    case PROVIDER_STATUS.UNAUTHORIZED: {
-      const base = PROVIDER_HELP.UNAUTHORIZED;
-      const notice = text(view.notice) || text(view.serverNotice);
-      return notice && notice !== base ? `${base} ${notice}` : base;
-    }
-    case PROVIDER_STATUS.UNAVAILABLE: {
-      const base = PROVIDER_HELP.UNAVAILABLE;
-      const reason = text(view.reason);
-      return reason ? `${base} ${reason}` : base;
-    }
+    case PROVIDER_STATUS.UNAUTHORIZED:
+      return PROVIDER_HELP.UNAUTHORIZED;
+    case PROVIDER_STATUS.UNAVAILABLE:
+      return PROVIDER_HELP.UNAVAILABLE;
     case PROVIDER_STATUS.LOADING:
     default:
       return PROVIDER_HELP.LOADING;
