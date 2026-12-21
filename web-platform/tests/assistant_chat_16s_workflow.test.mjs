@@ -272,7 +272,7 @@ test("phylogenetics chat handoff warns when fewer than three valid distinct sequ
   assert.equal(result.result_card.status, "prepared_with_warnings");
   assert.equal(result.handoff.records, 2);
   assert.match(result.result_card.summary, /at least 3 valid, distinct DNA sequences/);
-  assert.match(result.result_card.summary, /phylogenetics page remains a fallback/);
+  assert.match(result.result_card.summary, /phylogenetics page remains available as a fallback/);
 });
 
 
