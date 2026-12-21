@@ -67,12 +67,12 @@ body:not(.home-page):not(.ra-page) {
 }
 body:not(.home-page):not(.ra-page) :where(button, input, select, textarea, summary, table) { font-family: inherit; }
 
-::selection { background: var(--brand-mint-2); color: var(--brand-navy); }
+body:not(.home-page):not(.ra-page) ::selection { background: var(--brand-mint-2); color: var(--brand-navy); }
 body:not(.home-page):not(.ra-page) { accent-color: var(--accent); caret-color: var(--accent); scrollbar-color: #b9cfc6 transparent; }
 
 /* Data, not costume: monospace keeps its job for sequences, ids and code. */
-body:not(.ra-page) :where(code, kbd, samp, pre, .mono, .input-mono, .run-id, .hash, .checksum, .accession) { font-family: var(--font-mono); }
-body:not(.ra-page) :where(td, th, .metric-value, .stat-value, output, data, time) { font-variant-numeric: tabular-nums; }
+body:not(.home-page):not(.ra-page) :where(code, kbd, samp, pre, .mono, .input-mono, .run-id, .hash, .checksum, .accession) { font-family: var(--font-mono); }
+body:not(.home-page):not(.ra-page) :where(td, th, .metric-value, .stat-value, output, data, time) { font-variant-numeric: tabular-nums; }
 
 /* -------------------------------------------------------------- typography -- */
 body:not(.home-page):not(.ra-page) :where(h1, h2, h3, h4) { font-family: var(--font-ui); color: var(--brand-navy); text-wrap: balance; }

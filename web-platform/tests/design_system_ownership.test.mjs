@@ -8,7 +8,7 @@ const tokens = read("../public/css/tokens.css");
 const system = read("../public/css/system.css");
 test("the platform design system stays out of Assistant-owned pages", () => {
   for (const html of [assistant, legacy]) assert.doesNotMatch(html, /css\/system\.css/);
-  assert.doesNotMatch(system, /\.(?!ra-page\b)ra[-_]\w*|\bbody\.ra-page\b/);
+  assert.doesNotMatch(system, /\.ra-(?!page(?=[)\s,]))[a-z0-9_-]+|\bbody\.ra-page\b/);
   assert.doesNotMatch(system, /text-transform:\s*none\s*!important/);
 });
 test("root tokens preserve the Assistant baseline while the platform font remains self-hosted", () => {

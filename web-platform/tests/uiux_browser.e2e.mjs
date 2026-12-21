@@ -18,15 +18,22 @@ const SHOTS = resolve(HERE, "../test-results/uiux/after");
 mkdirSync(SHOTS, { recursive: true });
 
 const PAGES = [
-  { key: "assistant", file: "index.html", title: /AI assistant/i },
-  { key: "landing", file: "tools.html", title: /Bioinformatics tools/ },
-  { key: "ai", file: "ai.html", title: /AI Research Workspace/ },
-  { key: "benchmark", file: "benchmark.html", title: /Risk-coverage analysis/ },
-  { key: "blast", file: "blast.html", title: /BLAST Results Analyzer/ },
-  { key: "taxonomy", file: "taxonomy.html", title: /Taxonomy Analyzer/ },
-  { key: "workspace", file: "workspace.html", title: /Research workspace/ },
-  { key: "phylo", file: "phylo.html", title: /Phylogenetics workflow/ },
-  { key: "history", file: "history.html", title: /Research history/ }
+  { key: "home", file: "index.html", title: /Smart Bioinformatics AI/i },
+  { key: "landing", file: "tools.html", title: /Smart Bioinformatics AI/i },
+  { key: "ai", file: "ai.html", title: /Smart Bioinformatics AI/i },
+  { key: "assistant", file: "research-assistant.html", title: /Smart Bioinformatics AI/i },
+  { key: "benchmark", file: "benchmark.html", title: /Smart Bioinformatics AI/i },
+  { key: "blast", file: "blast.html", title: /Smart Bioinformatics AI/i },
+  { key: "taxonomy", file: "taxonomy.html", title: /Smart Bioinformatics AI/i },
+  { key: "workspace", file: "workspace.html", title: /Smart Bioinformatics AI/i },
+  { key: "workbench", file: "workbench.html", title: /Smart Bioinformatics AI/i },
+  { key: "phylo", file: "phylo.html", title: /Smart Bioinformatics AI/i },
+  { key: "sixteen", file: "16s.html", title: /Smart Bioinformatics AI/i },
+  { key: "microbiome", file: "microbiome.html", title: /Smart Bioinformatics AI/i },
+  { key: "studio", file: "microbiome-studio.html", title: /Smart Bioinformatics AI/i },
+  { key: "protein", file: "protein.html", title: /Smart Bioinformatics AI/i },
+  { key: "research-use", file: "research-use.html", title: /Smart Bioinformatics AI/i },
+  { key: "history", file: "history.html", title: /Smart Bioinformatics AI/i }
 ];
 const VIEWPORTS = [
   { width: 1440, height: 900 },
@@ -109,43 +116,72 @@ test("(a,b) public entry pages and tools load from file:// with valid skip links
 });
 
 // ------------------------------------------------------------------- (c)
-test("(c) global nav links are identical and the 390px toggle opens/closes", async () => {
-  const navSets = [];
+test("(c) page-specific navigation preserves product destinations and the 390px toggle works", async () => {
+  const signatures = new Set();
+  const navByPage = new Map();
   const problems = [];
   for (const def of PAGES) {
     const page = await open(def.key, MOBILE);
     const navLinks = await page.$$eval("#primary-nav a", (items) =>
       items.map((a) => ({ text: a.textContent.trim(), href: a.getAttribute("href") })));
-    navSets.push({ key: def.key, links: navLinks });
-    if (navLinks.some((item) => /workspace|workbench|projects|history|results/i.test(item.text))) problems.push(`${def.key}: public navigation exposes a workspace/history destination`);
+    const hrefs = navLinks.map((item) => item.href);
+    signatures.add(JSON.stringify(hrefs));
+    navByPage.set(def.key, hrefs);
+    if (!hrefs.includes("research-assistant.html")) {
+      problems.push(def.key + ": missing direct canonical Assistant destination");
+    }
 
     const toggle = page.locator(".nav-toggle");
     const nav = page.locator("#primary-nav");
-    if (!(await toggle.isVisible())) problems.push(`${def.key}: nav toggle not visible at 390px`);
-    if ((await toggle.getAttribute("aria-expanded")) !== "false") problems.push(`${def.key}: toggle not initially collapsed`);
-    if (await nav.isVisible()) problems.push(`${def.key}: nav visible while collapsed`);
-
+    if (!(await toggle.isVisible())) problems.push(def.key + ": nav toggle not visible at 390px");
+    if ((await toggle.getAttribute("aria-expanded")) !== "false") problems.push(def.key + ": toggle not initially collapsed");
+    if (await nav.isVisible()) problems.push(def.key + ": nav visible while collapsed");
     await toggle.click();
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") problems.push(`${def.key}: aria-expanded did not flip to true`);
-    if (!(await nav.isVisible())) problems.push(`${def.key}: nav not visible after toggle`);
-
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") problems.push(def.key + ": aria-expanded did not flip to true");
+    if (!(await nav.isVisible())) problems.push(def.key + ": nav not visible after toggle");
     await page.keyboard.press("Escape");
-    if ((await toggle.getAttribute("aria-expanded")) !== "false") problems.push(`${def.key}: Escape did not collapse`);
-    if (await nav.isVisible()) problems.push(`${def.key}: nav still visible after Escape`);
+    if ((await toggle.getAttribute("aria-expanded")) !== "false") problems.push(def.key + ": Escape did not collapse");
+    if (await nav.isVisible()) problems.push(def.key + ": nav still visible after Escape");
     const focusReturned = await page.evaluate(() => document.activeElement?.classList.contains("nav-toggle"));
-    if (!focusReturned) problems.push(`${def.key}: focus not returned to toggle after Escape`);
+    if (!focusReturned) problems.push(def.key + ": focus not returned to toggle after Escape");
     await page.close();
   }
-  const baseline = JSON.stringify(navSets[0].links);
-  for (const entry of navSets) {
-    if (JSON.stringify(entry.links) !== baseline) {
-      problems.push(`${entry.key}: nav links differ from landing (${JSON.stringify(entry.links)})`);
-    }
+
+  if (signatures.size < 4) problems.push("navigation is flattened into too few page groups");
+  const has = (page, href) => navByPage.get(page)?.includes(href) === true;
+  for (const [page, href] of [
+    ["home", "research-use.html"],
+    ["research-use", "research-assistant.html"],
+    ["workspace", "workbench.html"],
+    ["workbench", "workspace.html"],
+    ["workbench", "ai.html"],
+    ["ai", "workspace.html"]
+  ]) {
+    if (!has(page, href)) problems.push(page + ": required navigation destination " + href + " missing");
   }
-  assert.deepEqual(problems, [], `navigation failures:\n- ${problems.join("\n- ")}`);
+  assert.deepEqual(problems, [], "page-specific navigation failures:\n- " + problems.join("\n- "));
 });
 
-test("(c1) home is a public AI assistant with direct FASTA attachment", async () => {
+
+
+test("(c2) legacy assistant deep links redirect to the canonical Assistant without losing context", async () => {
+  const page = await context.newPage();
+  const target = urlFor("assistant.html") + "?source=legacy&tab=chat#ra-message-list";
+  await page.goto(target);
+  await page.waitForFunction(() => window.location.pathname.endsWith("/research-assistant.html"), null, { timeout: 5000 });
+  const location = await page.evaluate(() => ({
+    pathname: window.location.pathname,
+    search: window.location.search,
+    hash: window.location.hash
+  }));
+  assert.ok(location.pathname.endsWith("/research-assistant.html"), location.pathname);
+  assert.equal(location.search, "?source=legacy&tab=chat");
+  assert.equal(location.hash, "#ra-message-list");
+  assert.equal(await page.locator("#ra-model-input").count(), 1);
+  await page.close();
+});
+
+test("(c1) canonical Research Assistant is public and supports direct FASTA attachment", async () => {
   const page = await open("assistant");
   await page.waitForSelector("#ra-message-list");
   assert.equal(await page.locator("#ra-model-input").count(), 1);
@@ -261,8 +297,8 @@ test("(h) no horizontal overflow at five viewports; responsive screenshots saved
       await page.close();
     }
   }
-  // M7.12: the new history page is included in PAGES, so the loop above checks
-  // it at every viewport; make the tablet-width guarantee explicit as well.
+  // Every canonical page is included in the responsive loop; verify history's
+  // tablet width explicitly as an additional route-level guard.
   assert.equal(problems.filter((line) => line.startsWith("history @ 768x1024")).length, 0,
     "history page must not overflow at tablet width");
   assert.equal(shots, PAGES.length * VIEWPORTS.length, "unexpected screenshot count");
