@@ -130,7 +130,7 @@ test("profiles FASTQ locally and sends only read-quality metrics to the assistan
 });
 
 test("profiles gzip-compressed FASTQ locally without sending reads or quality strings", async () => {
-  const fastq = "@readSecret\\nACGT\\n+\\nIIII\\n";
+  const fastq = "@readSecret\nACGT\n+\nIIII\n";
   const compressedStream = new Blob([new TextEncoder().encode(fastq)]).stream()
     .pipeThrough(new CompressionStream("gzip"));
   const compressed = await new Response(compressedStream).arrayBuffer();
