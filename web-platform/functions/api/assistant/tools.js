@@ -645,7 +645,17 @@ function executeHandoffTool(name, args, deps = {}) {
       ? "The protein FASTA contains no valid records, so no handoff was prepared."
       : "The FASTA contains no valid DNA record, so no handoff was prepared." } };
   }
-  const ready = validRecords >= target.minimum_records;
+  const distinctSequences = name === "workflow.phylo-handoff"
+    ? new Set((Array.isArray(validation?.records) ? validation.records : [])
+      .filter((record) => record?.valid === true)
+      .map((record) => String(record.sequence ?? "").replace(/\s+/g, "").toUpperCase())
+      .filter(Boolean)).size
+    : validRecords;
+  const ready = validRecords >= target.minimum_records
+    && (name !== "workflow.phylo-handoff" || distinctSequences >= target.minimum_records);
+  const readinessWarning = name === "workflow.phylo-handoff"
+    ? `Galaxy phylogenetics needs at least ${target.minimum_records} valid, distinct DNA sequences; this input has ${validRecords} valid record(s) and ${distinctSequences} distinct sequence(s).`
+    : `The workflow page needs at least ${target.minimum_records} valid records; this input has ${validRecords}.`;
   const sequenceLabel = name === "workflow.protein-handoff" ? "protein" : "DNA";
   const filename = safeArtifactName(args?.filename, name === "workflow.16s-handoff" ? "handoff-16s.fasta"
     : name === "workflow.protein-handoff" ? "handoff-protein.fasta" : "handoff-phylo.fasta");
@@ -661,7 +671,7 @@ function executeHandoffTool(name, args, deps = {}) {
           : name === "workflow.phylo-handoff"
             ? "No sequence has been sent. Galaxy MAFFT and IQ-TREE start only after the researcher explicitly clicks the in-chat transfer action."
             : "Execution, approval and consent happen on the workflow page after you press Run.")
-        : `The workflow page needs at least ${target.minimum_records} valid records; this input has ${validRecords}.`,
+        : readinessWarning,
       "The payload stays in this browser's local storage until you run or clear it."
     ],
     source: EXTENDED_TOOL_SOURCE,
@@ -676,8 +686,8 @@ function executeHandoffTool(name, args, deps = {}) {
           : name === "workflow.phylo-handoff"
             ? "No sequence has been sent. Click the in-chat 'Send FASTA to Galaxy & run MAFFT + IQ-TREE' action below only when you intend to transfer it. The phylogenetics page remains a fallback."
             : "Press the handoff button to open the page with this input preloaded.")
-        : "The workflow page will check whether the input meets its requirements."} No byte has left the platform; the destination is ${target.destination}.`,
-      counts: { valid_records: validRecords, invalid_records: invalidRecords, minimum_records: target.minimum_records },
+        : readinessWarning + " No byte has left the platform; the destination is " + target.destination,
+      counts: { valid_records: validRecords, distinct_sequences: distinctSequences, invalid_records: invalidRecords, minimum_records: target.minimum_records },
       limitations: [name === "workflow.16s-handoff"
         ? "NCBI submission requires the explicit in-chat transfer action; this handoff itself does not submit a job."
         : name === "workflow.phylo-handoff"
@@ -691,7 +701,7 @@ function executeHandoffTool(name, args, deps = {}) {
       label: target.label,
       storage_key: target.storage_key,
       destination: target.destination,
-      records: validRecords,
+      records: name === "workflow.phylo-handoff" ? distinctSequences : validRecords,
       filename,
       payload: { filename, fasta_text: fasta }
     },

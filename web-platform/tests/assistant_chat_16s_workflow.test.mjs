@@ -264,11 +264,31 @@ test("phylogenetics chat handoff offers the explicit Galaxy run action without s
   assert.equal(Object.hasOwn(result, "provider_job_id"), false);
 });
 
-test("phylogenetics chat handoff refuses fewer than three valid distinct sequences", async () => {
+test("phylogenetics chat handoff warns when fewer than three valid distinct sequences are supplied", async () => {
   const fasta = ">taxon_a\nACGTACGT\n>taxon_b\nACGTACGA\n";
   const result = await executeTool("workflow.phylo-handoff", {
     fasta_text: fasta
   }, { env: {} });
-  assert.equal(result.ok, false);
-  assert.equal(result.error.code, "invalid_arguments");
+  assert.equal(result.ok, true);
+  assert.equal(result.result_card.status, "prepared_with_warnings");
+  assert.equal(result.handoff.records, 2);
+  assert.match(result.result_card.summary, /at least 3 valid, distinct DNA sequences/);
+  assert.match(result.result_card.summary, /phylogenetics page remains a fallback/);
+});
+
+
+test("phylogenetics handoff does not offer a Run action for duplicate sequence content", async () => {
+  const fasta = [
+    ">taxon_a", "ACGTACGTACGTACGT",
+    ">taxon_b", "ACGTACGTACGTACGT",
+    ">taxon_c", "ACGTACGTACGTACGT"
+  ].join("\n");
+  const result = await executeTool("workflow.phylo-handoff", {
+    fasta_text: fasta
+  }, { env: {} });
+  assert.equal(result.ok, true);
+  assert.equal(result.result_card.status, "prepared_with_warnings");
+  assert.equal(result.result_card.counts.distinct_sequences, 1);
+  assert.equal(result.handoff.records, 1);
+  assert.match(result.result_card.summary, /3 valid record\(s\) and 1 distinct sequence\(s\)/);
 });

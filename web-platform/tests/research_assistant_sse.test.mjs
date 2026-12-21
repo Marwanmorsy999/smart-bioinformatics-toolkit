@@ -214,7 +214,7 @@ test("Research Assistant exposes an explicit, disclosure-first 16S workflow acti
   assert.match(controller, /api\/blast\/results/);
   assert.match(controller, /microbiome-16s\.taxonomy/);
   assert.match(controller, /Do not click submit again until you check/);
-  assert.match(page, /assistant-chat-16s-run-20261221-1/);
+  assert.match(page, /assistant-chat-phylo-run-20261221-1/);
   assert.match(css, /ra-direct-workflow/);
   assert.match(route, /issueBlastConsent/);
   assert.match(route, /handleSubmit\(submitRequest/);
@@ -236,12 +236,12 @@ test("Research Assistant starts Galaxy phylogenetics only from the explicit disc
   assert.match(controller, /resume_submission_unknown/);
   assert.match(controller, /Do not click Run again/);
   assert.match(page, /assistant-chat-phylo-run-20261221-1/);
-  assert.match(controller, /assistant-phylo-workflow\\.js\\?v=assistant-chat-phylo-run-20261221-1/);
+  assert.ok(controller.includes("assistant-phylo-workflow.js?v=assistant-chat-phylo-run-20261221-1"));
   assert.match(helper, /approved: true/);
   assert.match(helper, /consent_granted: true/);
   assert.match(helper, /resume_provider_job_id/);
   assert.match(helper, /resume_iqtree_provider_job_id/);
-  assert.match(helper, /api\\/ai\\/workflows\\/phylo\\/tool\\?job_id=/);
+  assert.ok(helper.includes('"/api/ai/workflows/phylo/tool?job_id="'));
   assert.match(tools, /Send FASTA to Galaxy & run MAFFT \+ IQ-TREE/);
   assert.match(tools, /No sequence has been sent/);
 });
