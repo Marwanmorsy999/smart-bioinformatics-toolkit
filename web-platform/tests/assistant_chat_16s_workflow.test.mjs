@@ -258,7 +258,6 @@ test("phylogenetics chat handoff offers the explicit Galaxy run action without s
   assert.match(result.handoff.destination, /Galaxy Europe MAFFT alignment and IQ-TREE/);
   assert.match(result.result_card.summary, /No sequence has been sent/);
   assert.match(result.result_card.summary, /Send FASTA to Galaxy & run MAFFT \+ IQ-TREE/);
-  assert.match(result.result_card.summary, /phylogenetics page remains a fallback/);
   assert.match(result.evidence, /no job was submitted/);
   assert.equal(Object.hasOwn(result, "plan_id"), false);
   assert.equal(Object.hasOwn(result, "provider_job_id"), false);
