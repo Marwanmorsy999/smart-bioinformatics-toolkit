@@ -1,4 +1,5 @@
 import { extractPdfText } from "./assistant-pdf.js?v=assistant-pdf-20261221-1";
+import { profilePrivateBioFile } from "./assistant-bio-files.js?v=assistant-bio-files-20261221-1";
 
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 const OFFICE_TYPES = new Set([
@@ -14,7 +15,8 @@ const TEXT_EXTENSIONS = new Set([
   "js", "jsx", "mjs", "cjs", "ts", "tsx", "py", "r", "sql", "sh", "bash", "ps1", "bat",
   "ipynb", "toml", "ini", "cfg", "conf", "properties", "env", "mdx", "rst", "tex", "dockerfile", "makefile"
 ]);
-const PRIVATE_BIO_EXTENSIONS = new Set(["fastq", "fq", "vcf", "sam", "bam", "cram", "bcf", "gb", "gbk", "genbank"]);
+const PRIVATE_BIO_EXTENSIONS = new Set(["fastq", "fq", "fastq.gz", "fq.gz", "vcf", "sam", "bam", "cram", "bcf", "gb", "gbk", "genbank"]);
+const PROFILEABLE_PRIVATE_BIO_EXTENSIONS = new Set(["fastq", "fq", "fastq.gz", "fq.gz", "vcf", "sam", "gb", "gbk", "genbank"]);
 const MAX_FILES = 8;
 const MAX_IMAGE_FILES = 4;
 const MAX_IMAGE_BYTES = 2.5 * 1024 * 1024;
@@ -23,7 +25,11 @@ const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_TEXT_CHARS = 220000;
 
 function extensionOf(name) {
-  const match = typeof name === "string" ? /\.([a-z0-9]+)$/i.exec(name) : null;
+  if (typeof name !== "string") return "";
+  const lower = name.toLowerCase();
+  if (lower.endsWith(".fastq.gz")) return "fastq.gz";
+  if (lower.endsWith(".fq.gz")) return "fq.gz";
+  const match = /\.([a-z0-9]+)$/i.exec(name);
   return match ? match[1].toLowerCase() : "";
 }
 
@@ -247,8 +253,27 @@ export async function prepareAssistantAttachments(files) {
       continue;
     }
     if (kind === "private-bio") {
-      warnings.push(file.name + ": kept local. Raw sequencing/variant files of this type are not sent to a model; use the matching public analysis tool.");
-      metadata.push({ name: file.name, mime_type: file.type || "application/octet-stream", size: file.size, status: "local_private_data" });
+      const extension = extensionOf(file.name);
+      if (PROFILEABLE_PRIVATE_BIO_EXTENSIONS.has(extension)) {
+        try {
+          const summary = await profilePrivateBioFile(file);
+          if (textChars + summary.length > MAX_TEXT_CHARS) {
+            warnings.push(file.name + ": the local profile was not added because the extracted summaries exceed the chat context limit.");
+            metadata.push({ name: file.name, mime_type: file.type || "application/octet-stream", size: file.size, status: "text_limit" });
+            continue;
+          }
+          textChars += summary.length;
+          textParts.push("--- BEGIN LOCAL BIOINFORMATICS PROFILE: " + file.name + " ---\\n"
+            + summary + "\\n--- END LOCAL BIOINFORMATICS PROFILE: " + file.name + " ---");
+          metadata.push({ name: file.name, mime_type: file.type || "application/octet-stream", size: file.size, status: "private_profiled_local" });
+        } catch (error) {
+          warnings.push(file.name + ": local profiling was unavailable (" + (error?.message || "unsupported content") + "); raw data stayed in this browser.");
+          metadata.push({ name: file.name, mime_type: file.type || "application/octet-stream", size: file.size, status: "local_private_data" });
+        }
+      } else {
+        warnings.push(file.name + ": kept local. This binary bioinformatics format needs a dedicated parser; raw data is not sent to a model.");
+        metadata.push({ name: file.name, mime_type: file.type || "application/octet-stream", size: file.size, status: "local_private_data" });
+      }
       continue;
     }
     if (kind === "text" || kind === "office" || kind === "pdf") {
@@ -296,7 +321,7 @@ export async function prepareAssistantAttachments(files) {
   const imageNote = images.length
     ? "\n\nAttached image(s) supplied as visual input: " + images.map((item) => item.name).join(", ") + "."
     : "";
-  const localOnly = metadata.filter((item) => !["sent_as_image", "text_extracted"].includes(item.status));
+  const localOnly = metadata.filter((item) => !["sent_as_image", "text_extracted", "private_profiled_local"].includes(item.status));
   const availabilityNote = localOnly.length
     ? "\n\nATTACHMENT CONTENT NOT PROVIDED: " + localOnly.map((item) => item.name + " (" + item.status + ")").join("; ")
       + ". Do not infer or summarize the contents of these local-only files."
