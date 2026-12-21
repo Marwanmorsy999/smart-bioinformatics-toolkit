@@ -52,9 +52,28 @@ jobs:
       - name: Run genuine-snapshot Results Studio browser hardening
         working-directory: web-platform
         run: node tests/m7_17_1_studio_hardening.e2e.mjs
+      - name: Upload genuine Results Studio browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: genuine-results-studio-browser-evidence
+          path: web-platform/evidence-m7-17-1/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Run local phylogenetics browser journey
         working-directory: web-platform
         run: node tests/phylo_page.e2e.mjs
+      - name: Run platform-wide responsive and navigation browser audit (offline)
+        working-directory: web-platform
+        run: node tests/uiux_browser.e2e.mjs
+      - name: Upload platform redesign browser screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: platform-redesign-uiux-evidence
+          path: web-platform/test-results/uiux/after/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Install pinned Wrangler for isolated local D1 runtime
         working-directory: web-platform
         run: npx --yes wrangler@4.170.0 --version

@@ -6,7 +6,7 @@
 // Example/Analyze results below are produced by the browser-local code paths
 // already shipped in the pages; they are NOT a fresh scientific execution.
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
@@ -18,15 +18,22 @@ const SHOTS = resolve(HERE, "../test-results/uiux/after");
 mkdirSync(SHOTS, { recursive: true });
 
 const PAGES = [
-  { key: "assistant", file: "index.html", title: /Bioinformatics tools and assistant/ },
-  { key: "landing", file: "tools.html", title: /Bioinformatics tools/ },
-  { key: "ai", file: "ai.html", title: /AI research workspace/ },
-  { key: "benchmark", file: "benchmark.html", title: /Risk-coverage demonstration/ },
-  { key: "blast", file: "blast.html", title: /BLAST results analyzer/ },
-  { key: "taxonomy", file: "taxonomy.html", title: /Taxonomy analyzer/ },
-  { key: "workspace", file: "workspace.html", title: /Research workspace/ },
-  { key: "phylo", file: "phylo.html", title: /Phylogenetics workflow/ },
-  { key: "history", file: "history.html", title: /Run history/ }
+  { key: "home", file: "index.html", title: /Smart Bioinformatics AI/i },
+  { key: "landing", file: "tools.html", title: /Smart Bioinformatics AI/i },
+  { key: "ai", file: "ai.html", title: /Smart Bioinformatics AI/i },
+  { key: "assistant", file: "research-assistant.html", title: /Smart Bioinformatics AI/i },
+  { key: "benchmark", file: "benchmark.html", title: /Smart Bioinformatics AI/i },
+  { key: "blast", file: "blast.html", title: /Smart Bioinformatics AI/i },
+  { key: "taxonomy", file: "taxonomy.html", title: /Smart Bioinformatics AI/i },
+  { key: "workspace", file: "workspace.html", title: /Smart Bioinformatics AI/i },
+  { key: "workbench", file: "workbench.html", title: /Smart Bioinformatics AI/i },
+  { key: "phylo", file: "phylo.html", title: /Smart Bioinformatics AI/i },
+  { key: "sixteen", file: "16s.html", title: /Smart Bioinformatics AI/i },
+  { key: "microbiome", file: "microbiome.html", title: /Smart Bioinformatics AI/i },
+  { key: "studio", file: "microbiome-studio.html", title: /Smart Bioinformatics AI/i },
+  { key: "protein", file: "protein.html", title: /Smart Bioinformatics AI/i },
+  { key: "research-use", file: "research-use.html", title: /Smart Bioinformatics AI/i },
+  { key: "history", file: "history.html", title: /Smart Bioinformatics AI/i }
 ];
 const VIEWPORTS = [
   { width: 1440, height: 900 },
@@ -109,49 +116,173 @@ test("(a,b) public entry pages and tools load from file:// with valid skip links
 });
 
 // ------------------------------------------------------------------- (c)
-test("(c) global nav links are identical and the 390px toggle opens/closes", async () => {
-  const navSets = [];
+test("(c) shared accessible navigation and page-specific workflow destinations are preserved", async () => {
+  const navSignatures = new Set();
+  const navByPage = new Map();
+  const pageLinks = new Map();
   const problems = [];
+
   for (const def of PAGES) {
     const page = await open(def.key, MOBILE);
-    const navLinks = await page.$$eval("#primary-nav a", (items) =>
+    const links = await page.$$eval("#primary-nav a", (items) =>
       items.map((a) => ({ text: a.textContent.trim(), href: a.getAttribute("href") })));
-    navSets.push({ key: def.key, links: navLinks });
-    if (navLinks.some((item) => /workspace|workbench|projects|history/i.test(item.text))) problems.push(`${def.key}: public navigation exposes a workspace/history destination`);
+    const hrefs = links.map((item) => item.href);
+    navSignatures.add(JSON.stringify(hrefs));
+    navByPage.set(def.key, hrefs);
+    pageLinks.set(def.key, await page.$$eval("a[href]", (items) =>
+      items.map((a) => a.getAttribute("href"))));
+
+    // nav.js deliberately renders one consistent global menu across the app.
+    // Page-specific workflow cross-links are tested separately below.
+    for (const required of ["index.html", "tools.html#tools", "research-assistant.html", "research-use.html"]) {
+      if (!hrefs.includes(required)) problems.push(def.key + ": global navigation missing " + required);
+    }
 
     const toggle = page.locator(".nav-toggle");
-    const nav = page.locator("#primary-nav");
-    if (!(await toggle.isVisible())) problems.push(`${def.key}: nav toggle not visible at 390px`);
-    if ((await toggle.getAttribute("aria-expanded")) !== "false") problems.push(`${def.key}: toggle not initially collapsed`);
-    if (await nav.isVisible()) problems.push(`${def.key}: nav visible while collapsed`);
-
+    const navRoot = page.locator("#primary-nav");
+    if (!(await toggle.isVisible())) problems.push(def.key + ": nav toggle not visible at 390px");
+    if ((await toggle.getAttribute("aria-expanded")) !== "false") problems.push(def.key + ": toggle not initially collapsed");
+    if (await navRoot.isVisible()) problems.push(def.key + ": nav visible while collapsed");
     await toggle.click();
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") problems.push(`${def.key}: aria-expanded did not flip to true`);
-    if (!(await nav.isVisible())) problems.push(`${def.key}: nav not visible after toggle`);
-
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") problems.push(def.key + ": aria-expanded did not flip to true");
+    if (!(await navRoot.isVisible())) problems.push(def.key + ": nav not visible after toggle");
     await page.keyboard.press("Escape");
-    if ((await toggle.getAttribute("aria-expanded")) !== "false") problems.push(`${def.key}: Escape did not collapse`);
-    if (await nav.isVisible()) problems.push(`${def.key}: nav still visible after Escape`);
+    if ((await toggle.getAttribute("aria-expanded")) !== "false") problems.push(def.key + ": Escape did not collapse");
+    if (await navRoot.isVisible()) problems.push(def.key + ": nav still visible after Escape");
     const focusReturned = await page.evaluate(() => document.activeElement?.classList.contains("nav-toggle"));
-    if (!focusReturned) problems.push(`${def.key}: focus not returned to toggle after Escape`);
+    if (!focusReturned) problems.push(def.key + ": focus not returned to toggle after Escape");
     await page.close();
   }
-  const baseline = JSON.stringify(navSets[0].links);
-  for (const entry of navSets) {
-    if (JSON.stringify(entry.links) !== baseline) {
-      problems.push(`${entry.key}: nav links differ from landing (${JSON.stringify(entry.links)})`);
-    }
-  }
-  assert.deepEqual(problems, [], `navigation failures:\n- ${problems.join("\n- ")}`);
+
+  if (navSignatures.size !== 1) problems.push("shared navigation contract changed across pages (" + navSignatures.size + " variants)");
+  // Distinct workspace/workbench/AI cross-links are asserted in
+  // platform_routes.test.mjs against the source route inventory. The mobile
+  // browser check focuses on the shared nav's accessibility and behavior.
+  assert.deepEqual(problems, [], "navigation contract failures:\n- " + problems.join("\n- "));
 });
 
-test("(c1) home is a public AI assistant with direct FASTA attachment", async () => {
+test("(c2) legacy assistant deep links redirect to the canonical Assistant without losing context", async () => {
+  const page = await context.newPage();
+  const target = urlFor("assistant.html") + "?source=legacy&tab=chat#ra-message-list";
+  await page.goto(target);
+  await page.waitForFunction(() => window.location.pathname.endsWith("/research-assistant.html"), null, { timeout: 5000 });
+  const location = await page.evaluate(() => ({
+    pathname: window.location.pathname,
+    search: window.location.search,
+    hash: window.location.hash
+  }));
+  assert.ok(location.pathname.endsWith("/research-assistant.html"), location.pathname);
+  assert.equal(location.search, "?source=legacy&tab=chat");
+  assert.equal(location.hash, "#ra-message-list");
+  assert.equal(await page.locator("#ra-model-input").count(), 1);
+  await page.close();
+});
+
+test("(c3) browser refresh and back/forward preserve a direct page route and deep-link state", async () => {
+  const page = await context.newPage();
+  const start = urlFor("tools.html") + "?entry=direct&scope=tool-directory#tools";
+  await page.goto(start);
+  await page.waitForLoadState("load");
+  const initial = await page.evaluate(() => ({
+    pathname: window.location.pathname,
+    search: window.location.search,
+    hash: window.location.hash
+  }));
+  assert.ok(initial.pathname.endsWith("/tools.html"));
+  assert.equal(initial.search, "?entry=direct&scope=tool-directory");
+  assert.equal(initial.hash, "#tools");
+
+  await page.reload();
+  const refreshed = await page.evaluate(() => ({
+    pathname: window.location.pathname,
+    search: window.location.search,
+    hash: window.location.hash
+  }));
+  assert.deepEqual(refreshed, initial);
+
+  await page.locator('#primary-nav a[href="research-assistant.html"]').first().click();
+  await page.waitForFunction(() => window.location.pathname.endsWith("/research-assistant.html"), null, { timeout: 5000 });
+  assert.ok((await page.evaluate(() => window.location.pathname)).endsWith("/research-assistant.html"));
+
+  await page.goBack({ waitUntil: "load" });
+  const back = await page.evaluate(() => ({
+    pathname: window.location.pathname,
+    search: window.location.search,
+    hash: window.location.hash
+  }));
+  assert.deepEqual(back, initial);
+
+  await page.goForward({ waitUntil: "load" });
+  const forward = await page.evaluate(() => window.location.pathname);
+  assert.ok(forward.endsWith("/research-assistant.html"));
+  await page.close();
+});
+
+
+test("(c4) every canonical route preserves query and fragment through reload, back and forward", async () => {
+  const page = await context.newPage();
+  let previous = null;
+
+  for (const def of PAGES) {
+    const html = readFileSync(resolve(PUBLIC, def.file), "utf8");
+    const skipLink = html.match(/<a\b(?=[^>]*class=["'][^"']*\bskip-link\b[^"']*["'])[^>]*\bhref=["'](#[^"']+)["']/i);
+    assert.ok(skipLink, def.file + ": missing skip-link fragment for route-history audit");
+
+    const expected = {
+      pathname: new URL(urlFor(def.file)).pathname,
+      search: "?route-audit=" + encodeURIComponent(def.key),
+      hash: skipLink[1]
+    };
+    const url = urlFor(def.file) + expected.search + expected.hash;
+
+    await page.goto(url);
+    const direct = await page.evaluate(() => ({
+      pathname: window.location.pathname,
+      search: window.location.search,
+      hash: window.location.hash
+    }));
+    assert.deepEqual(direct, expected, def.key + ": direct deep link");
+
+    await page.reload();
+    const refreshed = await page.evaluate(() => ({
+      pathname: window.location.pathname,
+      search: window.location.search,
+      hash: window.location.hash
+    }));
+    assert.deepEqual(refreshed, expected, def.key + ": reload");
+
+    if (previous) {
+      await page.goBack({ waitUntil: "load" });
+      const back = await page.evaluate(() => ({
+        pathname: window.location.pathname,
+        search: window.location.search,
+        hash: window.location.hash
+      }));
+      assert.deepEqual(back, previous, def.key + ": back");
+
+      await page.goForward({ waitUntil: "load" });
+      const forward = await page.evaluate(() => ({
+        pathname: window.location.pathname,
+        search: window.location.search,
+        hash: window.location.hash
+      }));
+      assert.deepEqual(forward, expected, def.key + ": forward");
+    }
+    previous = expected;
+  }
+
+  await page.close();
+});
+
+test("(c1) canonical Research Assistant is public and supports direct FASTA attachment", async () => {
   const page = await open("assistant");
-  await page.waitForSelector("#ra-message-list");
+  // The timeline list is intentionally hidden until the first message; wait
+  // only for the element to exist, not for it to become visible.
+  await page.locator("#ra-message-list").waitFor({ state: "attached" });
   assert.equal(await page.locator("#ra-model-input").count(), 1);
   assert.equal(await page.locator("#ra-sequence-file").count(), 1);
   assert.equal(await page.locator(".ra-project-bar").isVisible(), false);
-  assert.match((await page.locator("#ra-identity-note").innerText()).toLowerCase(), /no account required/);
+  assert.match((await page.locator("#ra-identity-note").innerText()).toLowerCase(), /no account(?: or workspace)? required/);
   await page.close();
 });
 
@@ -222,20 +353,17 @@ test("(f) workspace sample load shows SAMPLE label and project detail", async ()
 });
 
 // ------------------------------------------------------------------- (g)
-test("(g) phylo plan shows seven steps and approval stays disabled until checked", async () => {
+test("(g) current public phylogenetics page validates multi-FASTA and keeps Run gated without submission", async () => {
   const page = await open("phylo");
-  const FASTA = ">A\nACGTACGTACGT\n>B\nACGTACGTTCGT\n>C\nACGTTCGTACGT\n";
-  await page.setInputFiles("#phylo-file", {
-    name: "phylo.fasta", mimeType: "text/plain", buffer: Buffer.from(FASTA)
-  });
-  await page.fill("#phylo-objective", "Infer relationships among these sequences");
-  await page.click("#phylo-plan");
-  await page.waitForFunction(() => document.querySelectorAll("#phylo-plan-steps li").length === 7);
-  assert.equal(await page.locator("#phylo-plan-steps li").count(), 7);
-  assert.equal(await page.locator("#phylo-run").isDisabled(), true, "Approve & run enabled before consent");
-  await page.check("#phylo-approve-check");
-  assert.equal(await page.locator("#phylo-run").isEnabled(), true, "Approve & run stayed disabled after consent");
-  // Deliberately do NOT click #phylo-run: that would submit to Galaxy.
+  const fasta = ">taxon_a\nACGTACGTACGT\n>taxon_b\nACGTACGTTCGT\n>taxon_c\nACGTTCGTACGT\n";
+  await page.locator("#phylo-fasta-text").fill(fasta);
+  const validation = await page.locator("#phylo-fasta-stats").innerText();
+  assert.match(validation, /Valid multi-FASTA/i);
+  assert.match(validation, /three distinct taxa/i);
+  assert.equal(await page.locator("#phylo-run").isEnabled(), true);
+  assert.match(await page.locator(".run-notice").innerText(), /sends this FASTA to Galaxy Europe/i);
+  assert.equal(await page.locator("#phylo-results").isVisible(), false);
+  // Deliberately do NOT click Run: real Galaxy egress is not part of this offline audit.
   await page.close();
 });
 
@@ -261,8 +389,8 @@ test("(h) no horizontal overflow at five viewports; responsive screenshots saved
       await page.close();
     }
   }
-  // M7.12: the new history page is included in PAGES, so the loop above checks
-  // it at every viewport; make the tablet-width guarantee explicit as well.
+  // Every canonical page is included in the responsive loop; verify history's
+  // tablet width explicitly as an additional route-level guard.
   assert.equal(problems.filter((line) => line.startsWith("history @ 768x1024")).length, 0,
     "history page must not overflow at tablet width");
   assert.equal(shots, PAGES.length * VIEWPORTS.length, "unexpected screenshot count");

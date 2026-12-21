@@ -5,6 +5,9 @@ Covers every page in `public/` except the AI Assistant (`research-assistant.html
 
 ## Stylesheets
 
+`platform.css` is the only page layer. It replaced `system.css`, which has been removed. The Plus Jakarta Sans
+font face is declared in `tokens.css`; the logo files in `brand/` are shared with the Assistant.
+
 Pages load styles in this order. Later files win.
 
 `tokens.css` → `main.css` → `components.css` / `tool-views.css` / `app-views.css` → page file →
