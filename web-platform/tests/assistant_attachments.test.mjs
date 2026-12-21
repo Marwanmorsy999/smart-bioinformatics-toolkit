@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { classifyAssistantFile, prepareAssistantAttachments, ASSISTANT_ATTACHMENT_LIMITS } from "../public/js/assistant-attachments.js";
 import { extractPdfTextFromBuffer } from "../public/js/assistant-pdf.js";
+import { profilePrivateBioFile } from "../public/js/assistant-bio-files.js";
 
 function textPdfFixture(body = "PDF text extraction works.") {
   const stream = "BT /F1 12 Tf 72 720 Td (" + body + ") Tj ET";
@@ -112,6 +113,81 @@ test("keeps scanned or unsupported PDFs local and explains why extraction was un
   assert.equal(result.metadata[0].status, "pdf_no_text");
   assert.match(result.warnings.join(" "), /No selectable text was found/);
   assert.match(result.promptText, /ATTACHMENT CONTENT NOT PROVIDED/);
+});
+
+test("profiles FASTQ locally and sends only read-quality metrics to the assistant", async () => {
+  const fastq = "@readA\nACGT\n+\nIIII\n@readB\nNNRY\n+\n!!!!\n";
+  const result = await prepareAssistantAttachments([{
+    name: "reads.fastq", type: "application/octet-stream", size: fastq.length,
+    text: async () => fastq
+  }]);
+  assert.equal(result.metadata[0].status, "private_profiled_local");
+  assert.match(result.promptText, /Reads: 2/);
+  assert.match(result.promptText, /Bases with Q20 or higher: 50.00%/);
+  assert.doesNotMatch(result.promptText, /readA|readB|ACGT|NNRY|IIII|!!!!/);
+});
+
+test("profiles VCF locally without sending sample names, coordinates, alleles or genotype values", async () => {
+  const vcf = [
+    "##fileformat=VCFv4.2",
+    "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tprivate_sample_name",
+    "chr1\t100\trs1\tA\tG\t50\tPASS\t.\tGT\t0/1",
+    "chr1\t101\trs2\tAT\tA\t.\tq10\t.\tGT\t0/0"
+  ].join("\n");
+  const summary = await profilePrivateBioFile({
+    name: "calls.vcf", text: async () => vcf
+  });
+  assert.match(summary, /Variant records: 2/);
+  assert.match(summary, /Single-base SNP records: 1/);
+  assert.match(summary, /Records with an indel alternate allele: 1/);
+  assert.match(summary, /Sample columns: 1/);
+  assert.doesNotMatch(summary, /private_sample_name|chr1|rs1|rs2|0\\/1|0\\/0|AT|100|101/);
+});
+
+test("profiles SAM locally without including query names, references, bases or qualities", async () => {
+  const sam = [
+    "@HD\tVN:1.6\tSO:coordinate",
+    "@SQ\tSN:chrSecret\tLN:1000",
+    "readSecretA\t0\tchrSecret\t1\t60\t4M\t*\t0\t0\tACGT\tIIII",
+    "readSecretB\t4\t*\t0\t0\t4M\t*\t0\t0\tTTAA\t!!!!"
+  ].join("\n");
+  const summary = await profilePrivateBioFile({
+    name: "alignments.sam", text: async () => sam
+  });
+  assert.match(summary, /Alignment records: 2/);
+  assert.match(summary, /Mapped: 1, unmapped: 1/);
+  assert.match(summary, /Reference sequences declared: 1/);
+  assert.doesNotMatch(summary, /readSecret|chrSecret|ACGT|TTAA|IIII|!!!!/);
+});
+
+test("profiles GenBank record structure without including the ORIGIN nucleotide sequence", async () => {
+  const genbank = [
+    "LOCUS       TESTSEQ 4 bp DNA linear",
+    "DEFINITION  synthetic test record.",
+    "ACCESSION   TEST0001",
+    "FEATURES             Location/Qualifiers",
+    "     source          1..4",
+    "     gene            1..4",
+    "ORIGIN",
+    "        1 atgc",
+    "//"
+  ].join("\n");
+  const summary = await profilePrivateBioFile({
+    name: "record.gb", text: async () => genbank
+  });
+  assert.match(summary, /Records: 1/);
+  assert.match(summary, /Total sequence length declared in LOCUS rows: 4/);
+  assert.match(summary, /gene:1/);
+  assert.doesNotMatch(summary, /TEST0001|atgc/);
+});
+
+test("keeps BAM, CRAM and BCF local because no in-browser parser is enabled", async () => {
+  const result = await prepareAssistantAttachments([{
+    name: "alignments.bam", type: "application/octet-stream", size: 200,
+    arrayBuffer: async () => new ArrayBuffer(200)
+  }]);
+  assert.equal(result.metadata[0].status, "local_private_data");
+  assert.doesNotMatch(result.promptText, /binary alignment contents/);
 });
 
 test("FASTA attachments are sent as private Worker input without a trailing attachment marker", async () => {
