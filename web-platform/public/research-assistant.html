@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/components.css">
-  <link rel="stylesheet" href="css/research-assistant.css">
+  <link rel="stylesheet" href="css/research-assistant.css?v=ra-rich-output-files-20261221-1">
 <link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
 </head>
 <body class="ra-page">
@@ -157,10 +157,11 @@
           <textarea id="ra-model-input" rows="3" maxlength="262144"
             aria-describedby="ra-composer-help"
             placeholder="Describe a research task — analyze sequences, identify organisms, retrieve a protein record, search literature, or plan a workflow…"></textarea>
-          <p id="ra-composer-help" class="ra-composer-help">Attach a FASTA up to 64 KB for local validation and statistics (or drop a file on the composer). The raw sequence is not sent to the AI model. Describe any research task in plain language: the assistant chooses the needed tools, shows each tool result, and larger files use their dedicated tool page.</p>
+          <p id="ra-composer-help" class="ra-composer-help">Attach up to eight files or drop them here. Images (PNG, JPEG, WebP, GIF), text and scientific formats, plus Word, Excel and PowerPoint documents are supported. Text is extracted in your browser and sent as model context; images are sent to the configured model, which must support vision. FASTA files up to 64 KB use the private Worker path; raw sequence is not sent to the AI model. Larger FASTA, FASTQ/variant files and unsupported binaries stay local for the dedicated workflow pages. PDF text extraction is not enabled yet.</p>
+          <div id="ra-attachment-list" class="ra-attachment-list" aria-live="polite"></div>
           <div class="ra-composer-actions">
-            <label class="ra-attach-control" for="ra-sequence-file">Attach FASTA</label>
-            <input id="ra-sequence-file" type="file" accept=".fa,.fasta,.fna,.ffn,.fas,.faa,text/plain" hidden>
+            <label class="ra-attach-control" for="ra-sequence-file">Attach files</label>
+            <input id="ra-sequence-file" type="file" accept="*/*" multiple hidden>
             <button id="ra-stop-model" class="quiet-button small-button" type="button" hidden>Stop</button>
             <button id="ra-send-model" class="primary-button small-button" type="submit" disabled>Send</button>
           </div>
@@ -250,6 +251,6 @@
   </footer>
 
   <script type="module" src="js/nav.js"></script>
-  <script type="module" src="js/research-assistant.js?v=agent-external-20261221-1"></script>
+  <script type="module" src="js/research-assistant.js?v=assistant-rich-files-20261221-1"></script>
 </body>
 </html>

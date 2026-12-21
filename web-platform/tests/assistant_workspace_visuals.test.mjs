@@ -95,7 +95,7 @@ test("SSE parser strictly sanitizes chart payloads and does not expose private f
   assert.equal(rejected.tool.visualization,undefined);
   const badArtifact=parseAssistantSsePayload(JSON.stringify({
     tool_id:"sequence-stats.profile",status:"ok",
-    artifacts:[{filename:"x.csv",mime_type:"text/csv",content:"x".repeat(480*1024+1)}],
+    artifacts:[{filename:"x.csv",mime_type:"text/csv",content:"x".repeat(2*1024*1024+1)}],
     links:[{label:"bad",href:"//evil.example"}]
   }),"tool");
   assert.equal(badArtifact.tool.artifacts,undefined);
@@ -154,4 +154,22 @@ test("protein FASTA handoff validates locally and never starts an annotation pro
   assert.equal(result.handoff.records, 1);
   assert.match(result.result_card.summary, /No byte has left the platform/);
   assert.deepEqual(result.links.map(item => item.href), ["protein.html"]);
+});
+
+
+test("SSE supports safe binary result files such as images and PDFs", () => {
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jcYoAAAAASUVORK5CYII=";
+  const parsed = parseAssistantSsePayload(JSON.stringify({
+    tool_id: "structure.alphafold",
+    status: "ok",
+    artifacts: [
+      { name: "Predicted structure confidence", filename: "confidence.png", mime_type: "image/png", encoding: "base64", content: png },
+      { name: "Supplementary report", filename: "report.pdf", mime_type: "application/pdf", encoding: "base64", content: "JVBERi0xLjQK" },
+      { name: "Active SVG", filename: "unsafe.svg", mime_type: "image/svg+xml", encoding: "base64", content: "PHN2Zz4=" }
+    ]
+  }), "tool");
+  assert.equal(parsed.tool.artifacts.length, 2);
+  assert.equal(parsed.tool.artifacts[0].mime_type, "image/png");
+  assert.equal(parsed.tool.artifacts[0].encoding, "base64");
+  assert.equal(parsed.tool.artifacts[1].mime_type, "application/pdf");
 });

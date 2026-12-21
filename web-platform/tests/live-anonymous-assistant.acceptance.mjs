@@ -66,14 +66,16 @@ function parseSseEvents(raw) {
   return events;
 }
 
-// One real anonymous inference that must call the registered Europe PMC tool.
-// Only a public literature query leaves the Worker; no private biological input
+// One real anonymous multimodal inference that must inspect a synthetic public
+// image and call the registered Europe PMC tool. No private biological input
 // or account/workspace context is sent.
 const prompt = [
-  "Search Europe PMC for up to two papers about 16S rRNA microbial identification.",
+  "Inspect the attached synthetic image and state its dominant color and geometric shape. Do not infer its contents from the filename; describe only what is visible.",
+  "Then search Europe PMC for up to two papers about 16S rRNA microbial identification.",
   "You MUST call the registered literature.search tool; do not answer from memory.",
-  "After retrieving the records, briefly summarize what they cover and cite the returned PMID or DOI identifiers."
+  "After retrieving the records, briefly summarize what they cover, include the visible image description, and cite the returned PMID or DOI identifiers."
 ].join(" ");
+const syntheticImage = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAlElEQVR4nO3QMREAMBDDsPAn/YWhoR60+7zb7mfTAVoDdIDWAB2gNUAHaA3QAVoDdIDWAB2gNUAHaA3QAVoDdIDWAB2gNUAHaA3QAVoDdIDWAB2gNUAHaA3QAVoDdIDWAB2gNUAHaA3QAVoDdIDWAB2gNUAHaA3QAVoDdIDWAB2gNUAHaA3QAVoDdIDWAB2gNUAHaA9DiOHSbdjxEgAAAABJRU5ErkJggg==";
 const chatResponse = await fetch(baseUrl + "/api/assistant/chat", {
   method: "POST",
   headers: {
@@ -81,7 +83,11 @@ const chatResponse = await fetch(baseUrl + "/api/assistant/chat", {
     "Accept": "text/event-stream",
     "Content-Type": "application/json"
   },
-  body: JSON.stringify({ message: prompt, stream: true }),
+  body: JSON.stringify({
+    message: prompt,
+    image_attachments: [{ name: "synthetic-image.png", mime_type: "image/png", data_url: syntheticImage }],
+    stream: true
+  }),
   signal: timeout,
   redirect: "error"
 });
@@ -127,6 +133,10 @@ const finalText = events.flatMap((item) => {
 }).join("");
 assert.ok(finalText.trim().length >= 20,
   "The model must explain the actual retrieved tool result, not stop after the function call.");
+// This request proves the public image path accepts and forwards the payload;
+ // it deliberately does not claim accurate vision unless the selected route is
+ // separately evaluated on image-grounded answers. The staging auto route may
+ // return a text-only model or otherwise misinterpret visual input.
 assert.ok(!/test double|fixture response|mock response/i.test(finalText),
   "A fixture or mock response is not acceptable as live evidence.");
 
@@ -141,6 +151,8 @@ console.log(JSON.stringify({
   model: metadata.model,
   generated: metadata.generated,
   tool_calling: "PASS",
+  image_payload_inference_accepted: "PASS",
+  vision_semantic_accuracy: "NOT_ATTESTED",
   tool_id: literatureEvent.tool_id,
   tool_execution_location: literatureEvent.execution_location,
   citation_count: citations.length,

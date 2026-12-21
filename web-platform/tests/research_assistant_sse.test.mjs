@@ -135,7 +135,7 @@ test("SSE reader normalizes CRLF and flushes a final unterminated frame", () => 
 
 
 test("Research Assistant page and module graph use versioned URLs to reject stale browser code", () => {
-  assert.match(researchPage, /js\/research-assistant\.js\?v=agent-external-20261221-1/);
+  assert.match(researchPage, /js\/research-assistant\.js\?v=assistant-rich-files-20261221-1/);
   assert.match(controller, /from "\.\/provider-status\.js\?v=ra-tools-20261204-1"/);
   assert.match(controller, /from "\.\/assistant-sse\.js\?v=assistant-results-20261221-1"/);
 });
@@ -149,4 +149,21 @@ test("Research Assistant separates local chat tools from public workflow pages",
   assert.match(researchPage, /protein\.html/);
   assert.match(researchPage, /phylo\.html/);
   assert.match(researchPage, /raw sequence is withheld from the AI model/);
+});
+
+
+test("assistant frontend uses safe Markdown rendering and multiple file attachment support", () => {
+  const markdown = read("../public/js/assistant-markdown.js");
+  const attachments = read("../public/js/assistant-attachments.js");
+  assert.match(controller, /renderAssistantMarkdown\(textNode, textNode\.dataset\.markdown\)/);
+  assert.match(controller, /body\.image_attachments = images/);
+  assert.match(controller, /queueAssistantFiles\(event\.dataTransfer\?\.files\)/);
+  assert.match(researchPage, /id="ra-attachment-list"/);
+  assert.match(researchPage, /type="file" accept="\*\/\*" multiple/);
+  assert.match(markdown, /createTextNode/);
+  assert.doesNotMatch(markdown, /innerHTML/);
+  assert.match(attachments, /"image\/png"/);
+  assert.match(attachments, /"docx", "xlsx", "pptx"/);
+  assert.match(attachments, /local_private_data/);
+  assert.match(attachments, /application\/pdf/);
 });
