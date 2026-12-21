@@ -31,6 +31,7 @@
   const currentNormalized = normalizedFile(currentFile);
 
   function isCurrentPage(file) {
+    if (!file) return false;
     return normalizedFile(file) === currentNormalized;
   }
 
@@ -39,6 +40,10 @@
     window.location.replace("tools.html" + window.location.hash);
     return;
   }
+
+  // Every page lives at the site root. The "page not found" page can also be
+  // served for a nested address, where relative links would point below it.
+  const linkPrefix = document.documentElement.hasAttribute("data-root-links") ? "/" : "";
 
   function focusableIn(container) {
     return Array.prototype.slice.call(
@@ -53,8 +58,11 @@
 
   // Assistant-first navigation. Public analysis tools stay one click away.
   function renderPrimaryNavigation(nav) {
+    // [href, label, page to mark as current]. "Sequence tools" is a section of
+    // the tools page, so only "All tools" is marked as current there.
     const analysisItems = [
-      ["tools.html#tools", "Sequence tools", "tools.html"],
+      ["tools.html", "All tools", "tools.html"],
+      ["tools.html#tools", "Sequence tools", null],
       ["16s.html", "16S identification", "16s.html"],
       ["phylo.html", "Phylogenetics", "phylo.html"],
       ["protein.html", "Protein annotation", "protein.html"],
@@ -74,7 +82,7 @@
 
     function makeLink(item) {
       const link = document.createElement("a");
-      link.href = item[0];
+      link.href = linkPrefix + item[0];
       link.textContent = item[1];
       if (isCurrentPage(item[2])) link.setAttribute("aria-current", "location");
       return link;
