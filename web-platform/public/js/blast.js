@@ -214,7 +214,7 @@ export function parseBlastTsv(text, schema = "auto") {
     columns,
     rows,
     file_errors: fileErrors,
-    total_lines: lines.length
+    total_lines: lines.length,
     data_rows: rows.length,
     parsed_rows: rows.filter((r) => r.valid).length,
     malformed_rows: rows.filter((r) => !r.valid).length
