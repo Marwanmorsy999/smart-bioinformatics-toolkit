@@ -222,7 +222,7 @@ async function main() {
       await page.locator('details.nav-group[data-nav-group="analyze"] a[href="tools.html#tools"]').count() === 1);
     await page.waitForFunction(() => {
       const text = document.querySelector("#ra-chat-state")?.textContent?.trim() || "";
-      return text && text !== "Checking model" && text !== "Sending…";
+      return text === "Ready" || text === "Unavailable";
     }, null, { timeout: 10000 });
     const chatState = (await page.locator("#ra-chat-state").innerText()).trim();
     const bannerTitle = (await page.locator("#ra-provider-title").innerText()).trim();
@@ -232,15 +232,14 @@ async function main() {
     check("assistant initialized without an account",
       await page.locator("#ra-identity-note").count() === 1 &&
       workspaceBootstrapRequests.length === 0 &&
-      ["Available", "Status unconfirmed"].includes(chatState), chatState);
+      ["Ready", "Unavailable"].includes(chatState), chatState);
     check("assistant provider status API is reachable anonymously",
       providerResponse.status() === 200 &&
       providerStatus?.provider === "ninerouter" &&
       typeof providerStatus?.available === "boolean", JSON.stringify({ status: providerResponse.status(), provider: providerStatus?.provider, available: providerStatus?.available }));
-    check("assistant represents provider availability honestly",
-      ["Model available", "Provider status unconfirmed"].includes(bannerTitle) &&
-      (bannerTitle !== "Model available" || providerStatus?.available === true),
-      JSON.stringify({ bannerTitle, serverAvailable: providerStatus?.available, reason: providerStatus?.reason ?? null }));
+    check("assistant uses plain-language availability matching the server",
+      bannerTitle === (providerStatus?.available === true ? "Assistant ready" : "Assistant temporarily unavailable"),
+      JSON.stringify({ bannerTitle, serverAvailable: providerStatus?.available }));
     check("router selects the model without requiring visitor choice",
       providerStatus?.available !== true ||
       (typeof providerStatus?.selected_model === "string" && providerStatus.selected_model.length > 0),
