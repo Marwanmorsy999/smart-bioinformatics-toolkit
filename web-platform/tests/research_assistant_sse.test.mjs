@@ -167,3 +167,25 @@ test("assistant frontend uses safe Markdown rendering and multiple file attachme
   assert.match(attachments, /local_private_data/);
   assert.match(attachments, /application\/pdf/);
 });
+
+
+test("Research Assistant exposes an explicit, disclosure-first 16S workflow action with status and results follow-up", () => {
+  const controller = read("../public/js/research-assistant.js");
+  const page = read("../public/research-assistant.html");
+  const css = read("../public/css/research-assistant.css");
+  const route = read("../functions/api/assistant/workflows/16s/run.js");
+  assert.match(controller, /Send FASTA to NCBI & run BLASTN/);
+  assert.match(controller, /sends the exact FASTA sequence to NCBI BLASTN/);
+  assert.match(controller, /confirm_external_transfer: true/);
+  assert.match(controller, /api\/assistant\/workflows\/16s\/run/);
+  assert.match(controller, /api\/blast\/status/);
+  assert.match(controller, /api\/blast\/results/);
+  assert.match(controller, /microbiome-16s\.taxonomy/);
+  assert.match(controller, /Do not click submit again until you check/);
+  assert.match(page, /assistant-chat-16s-run-20261221-1/);
+  assert.match(css, /ra-direct-workflow/);
+  assert.match(route, /issueBlastConsent/);
+  assert.match(route, /handleSubmit\(submitRequest/);
+  assert.match(route, /confirm_external_transfer !== true/);
+  assert.doesNotMatch(route, /jsonResponse\(\{[^}]*consent_token/);
+});

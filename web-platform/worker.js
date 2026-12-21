@@ -85,6 +85,7 @@ import { onRequest as onWorkspaceDemo } from "./functions/api/workspace/demo.js"
 // M7.22b: thin, read-only workflow journey composition (additive static route).
 import { onRequest as onWorkflow } from "./functions/api/workflow/index.js";
 import { onStatus as onAssistantStatus, onChat as onAssistantChat } from "./functions/api/assistant/index.js";
+import { onRequest as onAssistant16sRun } from "./functions/api/assistant/workflows/16s/run.js";
 // M7.18 research assistant (additive). Legacy assistant routes and handlers
 // above are unchanged; these deterministic endpoints are new keys only.
 import {
@@ -188,6 +189,7 @@ export const handlers = {
   workflow: onWorkflow,
   assistantStatus: onAssistantStatus,
   assistantChat: onAssistantChat,
+  assistant16sRun: onAssistant16sRun,
   researchContext: onResearchContext,
   researchQuestion: onResearchQuestion,
   researchPlan: onResearchPlan,
@@ -211,6 +213,7 @@ export const ROUTES = [
   // an /api/assistant/** path can never fall through to a static HTML page.
   { key: "assistantStatus", re: /^\/api\/assistant\/status\/?$/, names: [] },
   { key: "assistantChat", re: /^\/api\/assistant\/chat\/?$/, names: [] },
+  { key: "assistant16sRun", re: /^\/api\/assistant\/workflows\/16s\/run\/?$/, names: [] },
   // M7.18: explicit static paths immediately after the legacy assistant
   // routes. No /api/assistant/** path may fall through to a static asset.
   { key: "researchContext", re: /^\/api\/assistant\/context\/?$/, names: [] },

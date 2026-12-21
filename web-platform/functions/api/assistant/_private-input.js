@@ -277,7 +277,23 @@ export function summarizePrivateToolResult(toolName, result) {
       const output = result.output ?? {};
       summary.verdict_counts = output.verdict_counts ?? {};
       summary.counts = { ...(output.summary ?? {}) };
-      summary.summary = `Worker derived conservative verdicts from the parsed BLAST evidence: ${Object.entries(output.verdict_counts ?? {}).map(([name, count]) => `${name}: ${count}`).join(", ") || "no verdicts"}. No network taxonomy lookup was performed.`;
+      summary.taxonomy_mapping = {
+        loaded: output.taxonomy_mapping?.loaded === true,
+        note: typeof output.taxonomy_mapping?.note === "string"
+          ? output.taxonomy_mapping.note.slice(0, 300) : "Taxonomy lineage mapping is not available in this chat run."
+      };
+      summary.ncbi_reported_best_hits = (Array.isArray(output.ncbi_reported_best_hits)
+        ? output.ncbi_reported_best_hits : []).slice(0, 20).map((hit) => ({
+        query: typeof hit?.query === "string" ? hit.query.slice(0, 80) : null,
+        accession: typeof hit?.accession === "string" ? hit.accession.slice(0, 100) : null,
+        ncbi_taxids: typeof hit?.ncbi_taxids === "string" ? hit.ncbi_taxids.slice(0, 160) : null,
+        ncbi_scientific_names: typeof hit?.ncbi_scientific_names === "string" ? hit.ncbi_scientific_names.slice(0, 200) : null,
+        identity_percent: Number.isFinite(hit?.identity_percent) ? hit.identity_percent : null,
+        query_coverage_percent: Number.isFinite(hit?.query_coverage_percent) ? hit.query_coverage_percent : null,
+        evalue: Number.isFinite(hit?.evalue) ? hit.evalue : null,
+        bitscore: Number.isFinite(hit?.bitscore) ? hit.bitscore : null
+      }));
+      summary.summary = `Worker derived conservative verdicts from the parsed BLAST evidence: ${Object.entries(output.verdict_counts ?? {}).map(([name, count]) => `${name}: ${count}`).join(", ") || "no verdicts"}. It also preserved up to 20 NCBI-reported best hits; no network taxonomy lookup or lineage-map resolution was performed.`;
     }
   } else if (toolName === "workflow.16s-handoff" || toolName === "workflow.phylo-handoff"
       || toolName === "workflow.microbiome-handoff" || toolName === "workflow.protein-handoff") {

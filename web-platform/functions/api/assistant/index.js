@@ -586,6 +586,9 @@ export function requiredAssistantTool(request) {
   const hasBarcodes = /(?:^|\n)\s*(?:barcodes|barcodes_text)\s*[:=]/i.test(text);
   const hasMetadata = /(?:^|\n)\s*(?:metadata|metadata_text)\s*[:=]/i.test(text);
   const publicDataset = /\b(?:public dataset|dataset)\s*[:=]\s*([a-z0-9_.-]{1,80})/i.exec(text)?.[1] ?? null;
+  const hasBlastTsv = /(?:^|\n)\s*(?:blast_tsv|tsv)\s*[:=]/i.test(text);
+  const requestsBlastInterpretation = /\b(parse|taxonomy|taxonomic|interpret|identify|classify|analy[sz]e)\b/i.test(text);
+  if (hasBlastTsv && requestsBlastInterpretation) return "microbiome-16s.taxonomy";
 
   // An explicit precomputed Matches request is Route A, even when the
   // researcher mentions InterProScan to say that no scan should be submitted.

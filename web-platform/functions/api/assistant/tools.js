@@ -415,6 +415,25 @@ function executeTaxonomyTool(args, deps = {}) {
     return { ok: false, tool_id: "microbiome-16s.taxonomy", error: { code: "tool_execution_failed", message: "The taxonomy analyzer returned no report." } };
   }
   const tool = getTool("microbiome-16s.taxonomy");
+  const sourceRows = Array.isArray(analyzed.rows) ? analyzed.rows : [];
+  const bestRows = new Map();
+  for (const row of sourceRows) {
+    if (!row || row.valid !== true || row.pass_all !== true || typeof row.qseqid !== "string") continue;
+    const previous = bestRows.get(row.qseqid);
+    if (!previous || (Number.isFinite(row.rank) && (!Number.isFinite(previous.rank) || row.rank < previous.rank))) {
+      bestRows.set(row.qseqid, row);
+    }
+  }
+  const bestHits = [...bestRows.entries()].slice(0, 20).map(([query, row]) => ({
+    query: query.slice(0, 80),
+    accession: String(row.sacc ?? row.sseqid ?? "").slice(0, 100),
+    ncbi_taxids: typeof row.staxids === "string" ? row.staxids.slice(0, 160) : null,
+    ncbi_scientific_names: typeof row.sscinames === "string" ? row.sscinames.slice(0, 200) : null,
+    identity_percent: Number.isFinite(row.pident) ? row.pident : null,
+    query_coverage_percent: Number.isFinite(row.query_coverage) ? row.query_coverage : null,
+    evalue: Number.isFinite(row.evalue) ? row.evalue : null,
+    bitscore: Number.isFinite(row.bitscore) ? row.bitscore : null
+  }));
   const verdictCounts = taxonomy.verdict_counts ?? {};
   const verdictText = Object.entries(verdictCounts)
     .filter(([, count]) => Number.isFinite(count))
@@ -437,10 +456,18 @@ function executeTaxonomyTool(args, deps = {}) {
     tool_id: "microbiome-16s.taxonomy",
     execution_location: "worker",
     evidence: "actual tool output",
-    limitations: [...(tool?.limitations ?? [])],
+    limitations: [
+      ...(tool?.limitations ?? []),
+      "Public chat does not load a local taxonomy lineage map or perform a network taxonomy lookup; NCBI-reported names remain hit annotations, not verified taxonomic consensus."
+    ],
     source: EXTENDED_TOOL_SOURCE,
     output: {
       summary: taxonomy.summary ?? {},
+      ncbi_reported_best_hits: bestHits,
+      taxonomy_mapping: {
+        loaded: false,
+        note: "No taxonomy lineage map is loaded in public chat. The NCBI-reported accession, taxid and scientific-name fields are preserved as BLAST evidence; a consensus verdict remains unresolved without a lineage map."
+      },
       verdict_counts: verdictCounts,
       flags: (Array.isArray(taxonomy.flags) ? taxonomy.flags : []).slice(0, 8),
       per_query: Object.entries(taxonomy.per_query ?? {}).slice(0, 20).map(([queryId, entry]) => ({
@@ -686,6 +713,48 @@ function executeSiteRouteTool(args) {
   };
 }
 
+function validateChatBlastTsvInput(name, args) {
+  if (!args || typeof args !== "object" || Array.isArray(args)) {
+    return "BLAST analysis arguments must be an object.";
+  }
+  const allowed = name === "microbiome-16s.blast-parse"
+    ? new Set(["tsv_text", "schema", "filename", "min_identity", "min_query_coverage"])
+    : new Set(["tsv_text", "schema", "min_identity", "min_query_coverage", "top_n", "min_consensus", "species_threshold"]);
+  if (Object.keys(args).some((key) => !allowed.has(key))) {
+    return "The chat BLAST parser received an unsupported argument.";
+  }
+  if (typeof args.tsv_text !== "string" || !args.tsv_text.trim()) {
+    return "tsv_text is required for chat-side BLAST analysis.";
+  }
+  if (args.tsv_text.length > 65536) {
+    return "The retrieved BLAST TSV exceeds the 65,536-character chat analysis limit.";
+  }
+  const schema = args.schema ?? "auto";
+  if (!["auto", "standard", "extended", "blastn_local_v1"].includes(schema)) {
+    return "schema must be auto, standard, extended or blastn_local_v1.";
+  }
+  const ranges = {
+    min_identity: [0, 100],
+    min_query_coverage: [0, 100],
+    min_consensus: [0, 1],
+    species_threshold: [0, 100]
+  };
+  for (const [key, [minimum, maximum]] of Object.entries(ranges)) {
+    if (args[key] !== undefined
+        && (!Number.isFinite(args[key]) || args[key] < minimum || args[key] > maximum)) {
+      return key + " must be between " + minimum + " and " + maximum + ".";
+    }
+  }
+  if (args.top_n !== undefined && (!Number.isInteger(args.top_n) || args.top_n < 1 || args.top_n > 100)) {
+    return "top_n must be an integer between 1 and 100.";
+  }
+  if (args.filename !== undefined
+      && (typeof args.filename !== "string" || args.filename.length > 120 || /[\\u0000-\\u001f]/.test(args.filename))) {
+    return "filename must be a short plain-text filename.";
+  }
+  return "";
+}
+
 export async function executeTool(name, args, deps = {}) {
   if (SITE_ASSISTANT_TOOL_IDS.includes(name)) return executeSiteRouteTool(args);
   // External scientific services run through their own validated adapter
@@ -716,6 +785,19 @@ export async function executeTool(name, args, deps = {}) {
     return executeHandoffTool(name, args, deps);
   }
   if (EXTENDED_ASSISTANT_TOOL_IDS.includes(name)) {
+    // The public chat's BLAST parser is a separate, bounded capability: it
+    // consumes an already retrieved NCBI TSV and runs the existing in-Worker
+    // JavaScript parser. It does not require a stored TSV dataset or a local
+    // BLAST database, and it never submits a search or performs external egress.
+    if (name === "microbiome-16s.blast-parse" || name === "microbiome-16s.taxonomy") {
+      const chatInputError = validateChatBlastTsvInput(name, args);
+      if (chatInputError) {
+        return { ok: false, tool_id: name, error: { code: "invalid_arguments", message: chatInputError } };
+      }
+      return name === "microbiome-16s.blast-parse"
+        ? executeBlastParseTool(args, deps)
+        : executeTaxonomyTool(args, deps);
+    }
     if (!args || typeof args !== "object" || Array.isArray(args)) {
       return { ok: false, tool_id: name, error: { code: "invalid_arguments", message: "Tool arguments must be an object." } };
     }

@@ -165,11 +165,13 @@ function clearError() {
 }
 
 class AssistantApiError extends Error {
-  constructor(message, status, code) {
+  constructor(message, status, code, retryAfterSeconds = 0) {
     super(message);
     this.name = "AssistantApiError";
     this.status = status;
     this.code = typeof code === "string" ? code : "";
+    this.retryAfterSeconds = Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
+      ? Math.min(3600, Math.ceil(retryAfterSeconds)) : 0;
     // Denied bodies contain error/code only. The full body is deliberately
     // not retained here so no scientific field can leak into the UI.
   }
@@ -187,7 +189,8 @@ async function api(path, { method = "GET", body } = {}) {
   if (!response.ok) {
     const message = typeof payload?.error === "string" && payload.error
       ? payload.error : `Request failed (${response.status}).`;
-    throw new AssistantApiError(message, response.status, payload?.code);
+    const retryAfter = Number(response.headers.get("Retry-After")) || Number(payload?.retry_after_seconds) || 0;
+    throw new AssistantApiError(message, response.status, payload?.code, retryAfter);
   }
   return payload;
 }
@@ -849,9 +852,263 @@ function renderToolLinks(parent, links) {
   if (row.childElementCount) parent.append(row);
 }
 
-function renderToolHandoff(parent, handoff) {
+function chat16sRid(value) {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : "";
+}
+
+function persistChatHandoff() {
+  persistConversations();
+  renderConversations();
+}
+
+function chatWorkflowButton(label, onClick, className = "secondary-button small-button") {
+  const button = el("button", className, label);
+  button.type = "button";
+  button.addEventListener("click", () => { void onClick(); });
+  return button;
+}
+
+function applyChatWorkflowCooldown(button, label, until) {
+  const remaining = Number(until) - Date.now();
+  if (!Number.isFinite(remaining) || remaining <= 0) return;
+  button.disabled = true;
+  button.textContent = label + " · " + Math.ceil(remaining / 1000) + "s";
+  window.setTimeout(() => {
+    if (!button.isConnected) return;
+    button.disabled = false;
+    button.textContent = label;
+  }, Math.min(remaining, 3600000));
+}
+
+function renderChat16sWorkflow(parent, handoff) {
+  const fasta = handoff?.payload?.fasta_text;
+  if (typeof fasta !== "string" || !fasta.trim()) return;
+  const card = el("section", "ra-direct-workflow");
+  card.append(el("p", "ra-direct-workflow-title", "Run 16S identification directly from chat"));
+  card.append(el("p", "ra-card-note",
+    "Nothing leaves this browser until you click the action below. Clicking sends the exact FASTA sequence to NCBI BLASTN and uses the 16S ribosomal RNA database for Bacteria and Archaea. This is an external transfer, not a local-only calculation."));
+  const run = handoff.run && typeof handoff.run === "object" ? handoff.run : {};
+  const rid = chat16sRid(run.rid);
+  if (fasta.length > 10000) {
+    card.append(el("p", "ra-tool-error-code",
+      "This sequence exceeds the in-chat NCBI BLASTN limit of 10,000 characters. Use the 16S page for the full workflow."));
+    parent.append(card);
+    return;
+  }
+  if (!rid) {
+    if (run.state === "submission_unknown") {
+      card.append(el("p", "ra-tool-error-code",
+        run.message || "The submission response was not confirmed. It may already have reached NCBI. Do not submit again automatically; check the 16S page or NCBI before retrying."));
+    } else {
+      const label = run.state === "submitting" ? "Submitting to NCBI…" : run.state === "rate_limited"
+        ? "Try NCBI submission again" : "Send FASTA to NCBI & run BLASTN";
+      const button = chatWorkflowButton(label, () => startChat16sWorkflow(handoff), "primary-button small-button");
+      if (run.state === "submitting") button.disabled = true;
+      if (run.state === "rate_limited") applyChatWorkflowCooldown(button, label, run.retry_at);
+      card.append(button);
+      if (run.message) card.append(el("p", "ra-tool-error-code", run.message));
+    }
+    parent.append(card);
+    return;
+  }
+
+  card.append(chip("NCBI request · " + rid, "yes"));
+  if (run.execution_mode === "mock" || rid.startsWith("MOCK")) {
+    card.append(el("p", "ra-tool-error-code", "This is synthetic MOCK_NCBI output. No sequence was transmitted to NCBI and it cannot support a biological conclusion."));
+    parent.append(card);
+    return;
+  }
+  card.append(el("p", "ra-card-note", "Submitted to NCBI. The request ID is saved in this browser conversation; status checks are read-only."));
+  if (run.status_message) card.append(el("p", "ra-card-note", run.status_message));
+
+  const status = String(run.status || run.state || "queued").toLowerCase();
+  const terminalFailure = ["failed", "error", "unavailable", "status_conflict"].includes(status);
+  if (status === "no_hits") {
+    card.append(el("p", "ra-card-note", "NCBI completed the search but reported no hits. No taxonomic result was fabricated."));
+  } else if (terminalFailure) {
+    card.append(el("p", "ra-tool-error-code", "NCBI reported a terminal state: " + status + ". No automatic resubmission will occur."));
+  } else if (run.result_too_large === true) {
+    card.append(el("p", "ra-card-note", "The returned TSV exceeds the in-chat taxonomy parser limit (65,536 characters). Download the full cached result or use the 16S analysis page."));
+    const download = el("a", "ra-tool-action-link", "Download cached NCBI BLAST TSV");
+    download.href = "/api/blast/results/" + encodeURIComponent(rid) + "?cached=1";
+    download.download = rid + ".tsv";
+    card.append(download);
+  } else if (run.taxonomy_requested === true) {
+    card.append(el("p", "ra-card-note", "The real BLAST TSV has been handed to the Worker-side taxonomy parser. See the next assistant response for parsed hits and conservative verdicts."));
+  } else if (status === "complete" || run.result_ready === true) {
+    const retrieve = chatWorkflowButton("Retrieve NCBI results & analyze in chat", () => retrieveChat16sResults(handoff));
+    if (run.state === "retrieving_results") retrieve.disabled = true;
+    applyChatWorkflowCooldown(retrieve, "Retrieve NCBI results & analyze in chat", run.next_result_at);
+    card.append(retrieve);
+  } else {
+    const check = chatWorkflowButton("Check NCBI status", () => checkChat16sStatus(handoff));
+    if (run.state === "checking_status") check.disabled = true;
+    applyChatWorkflowCooldown(check, "Check NCBI status", run.next_status_at);
+    card.append(check);
+  }
+  parent.append(card);
+}
+
+async function startChat16sWorkflow(handoff) {
+  const fasta = handoff?.payload?.fasta_text;
+  if (typeof fasta !== "string" || !fasta.trim() || fasta.length > 10000 || state.busy) return;
+  handoff.run = { state: "submitting", status: "submitting" };
+  persistChatHandoff();
+  renderTimeline();
+  try {
+    const result = await api("/api/assistant/workflows/16s/run", {
+      method: "POST",
+      body: { fasta, confirm_external_transfer: true }
+    });
+    const rid = chat16sRid(result?.rid);
+    if (!rid) throw new AssistantApiError("NCBI submission returned no confirmed request ID.", 502, "submission_unknown");
+    handoff.run = {
+      rid,
+      state: "queued",
+      status: result.status || "queued",
+      status_message: "Request accepted; first NCBI status check is available shortly.",
+      submitted_at: new Date().toISOString(),
+      next_status_at: Date.now() + 10000,
+      execution_mode: result.execution_mode === "mock" ? "mock" : "real",
+      transmitted: result.transmitted === true
+    };
+    persistChatHandoff();
+    renderTimeline();
+  } catch (error) {
+    const retryAfter = Number(error?.retryAfterSeconds) || 10;
+    if (error?.status === 429) {
+      handoff.run = {
+        state: "rate_limited",
+        retry_at: Date.now() + retryAfter * 1000,
+        message: error.message || "NCBI submission is rate-limited. Wait before trying again."
+      };
+    } else if (error?.status >= 500 || !error?.status || error?.code === "submission_unknown") {
+      handoff.run = {
+        state: "submission_unknown",
+        message: "The submission response was not confirmed (" + (error?.message || "network error") + "). The sequence may already have reached NCBI. Do not click submit again until you check the 16S page or NCBI."
+      };
+    } else {
+      handoff.run = {
+        state: "rejected",
+        message: error?.message || "The request was rejected before a confirmed submission."
+      };
+    }
+    persistChatHandoff();
+    renderTimeline();
+  }
+}
+
+async function checkChat16sStatus(handoff) {
+  const rid = chat16sRid(handoff?.run?.rid);
+  if (!rid || state.busy) return;
+  handoff.run.state = "checking_status";
+  persistChatHandoff();
+  renderTimeline();
+  try {
+    const result = await api("/api/blast/status/" + encodeURIComponent(rid));
+    const status = String(result?.status || result?.state || "unknown").toLowerCase();
+    handoff.run.status = status;
+    handoff.run.state = status;
+    handoff.run.status_message = typeof result?.message === "string" ? result.message : "";
+    handoff.run.next_status_at = Date.now() + 60000;
+    if (status === "complete") handoff.run.next_result_at = Date.now() + 10000;
+    persistChatHandoff();
+    renderTimeline();
+  } catch (error) {
+    handoff.run.state = handoff.run.status || "queued";
+    handoff.run.status_message = error.message || "The status check did not complete.";
+    handoff.run.next_status_at = Date.now() + (Number(error?.retryAfterSeconds) || (error?.status === 429 ? 60 : 10)) * 1000;
+    persistChatHandoff();
+    renderTimeline();
+  }
+}
+
+async function retrieveChat16sResults(handoff) {
+  const rid = chat16sRid(handoff?.run?.rid);
+  if (!rid || state.busy) return;
+  handoff.run.state = "retrieving_results";
+  persistChatHandoff();
+  renderTimeline();
+  try {
+    const result = await api("/api/blast/results/" + encodeURIComponent(rid) + "?format=json&structured=1");
+    if (result?.mock === true || result?.outcome === "mock") {
+      handoff.run.state = "mock_result";
+      handoff.run.execution_mode = "mock";
+      handoff.run.status_message = "Synthetic MOCK_NCBI result. No sequence was transmitted to NCBI; no biological interpretation will be generated.";
+      persistChatHandoff();
+      renderTimeline();
+      return;
+    }
+    if (result?.status === "no_hits" || result?.outcome === "no_hits") {
+      handoff.run.status = "no_hits";
+      handoff.run.state = "no_hits";
+      handoff.run.status_message = result.message || "NCBI reported no hits.";
+      persistChatHandoff();
+      renderTimeline();
+      return;
+    }
+    const tsv = typeof result?.tsv === "string" ? result.tsv : "";
+    if (!tsv) {
+      handoff.run.state = "results_unavailable";
+      handoff.run.status_message = result?.message || "NCBI did not return a tabular result for this request.";
+      persistChatHandoff();
+      renderTimeline();
+      return;
+    }
+    handoff.run.status = "complete";
+    handoff.run.state = "complete";
+    handoff.run.result_ready = true;
+    handoff.run.next_result_at = Date.now() + 10000;
+    if (tsv.length > 65536) {
+      handoff.run.result_too_large = true;
+      handoff.run.status_message = "The real NCBI TSV is larger than the supported 65,536-character in-chat taxonomy input.";
+      persistChatHandoff();
+      renderTimeline();
+      return;
+    }
+    handoff.run.result_retrieved = true;
+    // A "tsv:" private-input block is redacted before model inference and
+    // deterministically routed to the Worker-side microbiome-16s.taxonomy
+    // parser. The parser preserves NCBI-reported top hits while keeping
+    // lineage-based consensus unresolved unless a taxonomy map is available.
+    handoff.run.taxonomy_requested = true;
+    handoff.run.taxonomy_requested_at = new Date().toISOString();
+    const provenance = result?.provenance && typeof result.provenance === "object" ? result.provenance : {};
+    const provenanceLines = [
+      "NCBI request ID: " + rid,
+      typeof provenance.database === "string" ? "Database: " + provenance.database.slice(0, 120) : "",
+      typeof provenance.retrieved_at === "string" ? "Retrieved at: " + provenance.retrieved_at.slice(0, 40) : "",
+      typeof provenance.result_format === "string" ? "Result format: " + provenance.result_format.slice(0, 40) : "",
+      typeof provenance.parser_schema === "string" ? "Upstream parser schema: " + provenance.parser_schema.slice(0, 40) : "",
+      Number.isFinite(provenance.rows_read) ? "Rows read: " + provenance.rows_read : "",
+      typeof provenance.sha256 === "string" && /^[a-f0-9]{64}$/i.test(provenance.sha256)
+        ? "Result SHA-256: " + provenance.sha256 : "",
+      Array.isArray(provenance.warnings) && provenance.warnings.length
+        ? "Provider/parser warnings: " + provenance.warnings.slice(0, 5).map((item) => String(item).slice(0, 160)).join(" | ")
+        : ""
+    ].filter(Boolean).join("\n");
+    persistChatHandoff();
+    renderTimeline();
+    await sendToModel(
+      "Analyze this retrieved NCBI BLASTN result for 16S identification. Separate measured hit values from taxonomic interpretation. Treat NCBI scientific names and taxids as hit annotations, not proof of identity. The Worker has no taxonomy lineage map in public chat, so explicitly report when the conservative taxonomy verdict remains unresolved.\n\nNCBI RESULT PROVENANCE\n" + provenanceLines + "\n\nTSV:\n" + tsv,
+      { displayText: "Analyze the retrieved NCBI BLASTN results for request " + rid + " using the Worker-side hit parser and taxonomy tool." }
+    );
+  } catch (error) {
+    handoff.run.state = "complete";
+    handoff.run.result_ready = true;
+    handoff.run.status_message = error.message || "The result could not be retrieved yet.";
+    handoff.run.next_result_at = Date.now() + (Number(error?.retryAfterSeconds) || (error?.status === 429 ? 10 : 10)) * 1000;
+    persistChatHandoff();
+    renderTimeline();
+  }
+}
+
+function renderToolHandoff(parent, handoff, toolId) {
   const href = safeAssistantPageHref(handoff?.page);
   if (!href) return;
+  if (toolId === "workflow.16s-handoff" && handoff.page === "16s.html") {
+    renderChat16sWorkflow(parent, handoff);
+  }
   const row = el("div", "ra-tool-actions");
   const link = el("a", "ra-tool-action-link ra-tool-handoff-link", handoff.label || "Continue in workflow");
   link.href = href;
@@ -1017,7 +1274,7 @@ function renderToolActivity(parent, activity) {
       }
       if (downloads.childElementCount) li.append(downloads);
     }
-    if (ok && item.handoff) renderToolHandoff(li, item.handoff);
+    if (ok && item.handoff) renderToolHandoff(li, item.handoff, toolId);
     if (ok) renderToolLinks(li, (item.links ?? []).filter(link => link.href !== item.handoff?.page));
     list.append(li);
   }

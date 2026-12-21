@@ -807,3 +807,31 @@ a.ra-citation-title { color: var(--accent-strong); text-decoration: underline; }
   .ra-attachment-name { max-width: 160px; }
   .ra-markdown-code { font-size: 11px; }
 }
+
+
+/* Direct public 16S workflow actions in the assistant timeline. */
+.ra-direct-workflow {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--info-line);
+  border-left: var(--border-accent-width) solid var(--accent);
+  border-radius: var(--radius-3);
+  background: var(--surface-2);
+}
+.ra-direct-workflow-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-300);
+  font-weight: var(--fw-semibold);
+}
+.ra-direct-workflow > p { margin: 0; }
+.ra-direct-workflow .ra-tool-actions { margin: 0; }
+.ra-direct-workflow .ra-chip { width: fit-content; }
+.ra-direct-workflow .ra-tool-error-code { overflow-wrap: anywhere; }
+.ra-direct-workflow a.ra-tool-action-link { width: fit-content; }
+@media (max-width: 640px) {
+  .ra-direct-workflow { padding: var(--space-2); }
+  .ra-direct-workflow button { width: 100%; }
+}

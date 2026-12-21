@@ -52,6 +52,7 @@ const ROUTE_SAMPLES = [
   ["/api/blast/submit", "blastSubmit", {}],
   ["/api/blast/status/MOCKa1b2c3d4e5f6a7", "blastStatus", { rid: "MOCKa1b2c3d4e5f6a7" }],
   ["/api/blast/results/MOCKa1b2c3d4e5f6a7", "blastResults", { rid: "MOCKa1b2c3d4e5f6a7" }],
+  ["/api/assistant/workflows/16s/run", "assistant16sRun", {}],
   ["/api/blast/history", "blastHistory", {}]
 ];
 
