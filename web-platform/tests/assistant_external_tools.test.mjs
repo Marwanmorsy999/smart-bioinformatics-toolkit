@@ -128,6 +128,68 @@ test("mafft submit discloses the external destination and requires confirmation 
   assert.equal(calls, 1);
 });
 
+test("MAFFT transfer disclosure blocks a same-turn model follow-up submission", async () => {
+  let externalSubmissions = 0;
+  const externalFetch = async (url) => {
+    if (String(url).endsWith("/run")) externalSubmissions += 1;
+    return new Response("mafft-R20261221-0043", { status: 200 });
+  };
+  const env = {
+    ASSETS: { fetch() {} },
+    BLAST_DB: {},
+    NINEROUTER_ENABLED: "true",
+    NINEROUTER_BASE_URL: "https://router.example.test/v1",
+    NINEROUTER_API_KEY: "test-key-not-real",
+    NINEROUTER_MODEL: "auto",
+    EBI_TOOL_EMAIL: "operator@example.test",
+    ...ZERO_COST_ENV,
+    FETCH_IMPL: externalFetch
+  };
+  const fasta = ">seq_a\\nACGTACGTACGTACGTACGT\\n>seq_b\\nACGTACGTACGTACGTACGA\\n";
+  let round = 0;
+  let secondRequestTools;
+  const adapterDouble = {
+    config: () => ({ enabled: true, configured: true, selected_model: "auto" }),
+    chat: async (request) => {
+      round += 1;
+      if (round === 1) {
+        return {
+          text: "", finish_reason: "tool_calls", model: "auto",
+          tool_calls: [{
+            id: "mafft-disclosure",
+            function: { name: "alignment.mafft", arguments: JSON.stringify({ fasta_text: fasta }) }
+          }]
+        };
+      }
+      secondRequestTools = request.tools;
+      return {
+        text: "", finish_reason: "tool_calls", model: "auto",
+        tool_calls: [{
+          id: "mafft-premature-submit",
+          function: {
+            name: "alignment.mafft",
+            arguments: JSON.stringify({ fasta_text: fasta, confirm_external_transfer: true })
+          }
+        }]
+      };
+    }
+  };
+  const request = new Request(ORIGIN + "/api/assistant/chat", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message: "Align these sequences with MAFFT and send them to EMBL-EBI." })
+  });
+  const response = await onChat({
+    request, env, params: {}, next: () => Promise.resolve(),
+    deps: { adapterFactory: () => adapterDouble }
+  });
+  assert.equal(response.status, 502);
+  assert.equal(round, 2);
+  assert.deepEqual(secondRequestTools, [], "the follow-up round must not advertise tools");
+  assert.equal(externalSubmissions, 0, "no FASTA may be transferred in the same turn as the disclosure");
+  const payload = await response.json();
+  assert.match(payload.error, /external-transfer disclosure/i);
+});
+
 test("an assistant turn runs independent external tools in parallel and preserves call order", async () => {
   let active = 0;
   let maxActive = 0;
