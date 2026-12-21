@@ -1,0 +1,451 @@
+/* ============================================================================
+   assistant-chat.css: the Assistant's chat layout. research-assistant.html
+   loads it last, after research-system.css. Every rule is scoped to
+   body.ra-chat-page, so the shared files and other pages are unaffected.
+
+   Light only: a white sidebar, a main area with a faint blue wash and a
+   translucent DNA helix on the right (media/assistant-dna.svg), a centred
+   heading and one rounded message bar. With messages, the conversation
+   fills the main area and the message bar stays at the bottom.
+   ========================================================================== */
+
+/* 1. Tokens ---------------------------------------------------------------- */
+.ra-chat-page {
+  --rc-top: 70px;                 /* the sticky site header */
+  --rc-side: 188px;
+  --rc-ink: #0b1b3f;
+  --rc-ink-2: #3d4b68;
+  --rc-muted: #5f6b85;
+  --rc-line: #e4eaf3;
+  --rc-blue: #1a73e8;
+  --rc-blue-strong: #1662c4;
+  --rc-tint: #e8f0fd;
+  --rc-hover: #f2f5fa;
+  --rc-wash: #f4f8fe;
+  --rc-font: "Plus Jakarta Sans", var(--font-ui);
+  --rc-column: 880px;
+  --focus: var(--rc-blue);
+  /* The shared accent tokens turn blue on this page only, so links, chips,
+     message bubbles and tool cards follow the new palette. */
+  --accent: #1767d4;
+  --accent-strong: #1453ad;
+  --accent-tint: #eaf2fe;
+  --accent-line: #c9dcf9;
+  --teal-bright: #3b82f6;
+  --line-soft: #e8eef6;
+  --surface-2: #f7f9fd;
+  background: #fff;
+}
+
+/* 2. Page frame: the app fills the window under the site header ------------ */
+.ra-chat-page main.ra-main { width: 100%; max-width: none; margin: 0; padding: 0; }
+.ra-chat-page .site-footer.app-footer { margin-top: 0; }
+.ra-chat-page .ra-workspace-toolbar {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+.ra-chat-page .ra-error { max-width: var(--rc-column); margin: 12px auto; }
+.ra-chat-page .ra-shell {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--rc-side) minmax(0, 1fr);
+  gap: 0;
+  align-items: stretch;
+  min-height: calc(100svh - var(--rc-top));
+}
+
+/* 3. Sidebar ------------------------------------------------------------------ */
+.ra-chat-page .ra-sidebar {
+  position: sticky;
+  top: var(--rc-top);
+  display: flex;
+  flex-direction: column;
+  height: calc(100svh - var(--rc-top));
+  max-height: none;
+  padding: 24px 10px 20px;
+  overflow-y: auto;
+  border: 0;
+  border-right: 1px solid var(--rc-line);
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+}
+.ra-chat-page .ra-side-brand {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  margin: 0 auto;
+  border-radius: 14px;
+  color: var(--rc-blue);
+}
+.ra-chat-page .ra-side-brand svg {
+  width: 50px; height: 50px;
+  fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round;
+}
+.ra-chat-page .ra-side-brand:focus-visible { outline: 2px solid var(--rc-blue); outline-offset: 2px; }
+/* The short rule under the logo. */
+.ra-chat-page .ra-side-nav::before {
+  content: "";
+  display: block;
+  width: 48px;
+  height: 1px;
+  margin: 18px auto 20px;
+  background: var(--rc-line);
+}
+.ra-chat-page .ra-side-nav { display: grid; gap: 8px; }
+.ra-chat-page .ra-side-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 50px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--rc-ink-2);
+  font: 500 15px/1.2 var(--rc-font);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+.ra-chat-page .ra-side-item:hover { background: var(--rc-hover); color: var(--rc-ink); }
+.ra-chat-page .ra-side-item:focus-visible { outline: 2px solid var(--rc-blue); outline-offset: 1px; }
+.ra-chat-page .ra-side-item[aria-expanded="true"] { background: var(--rc-hover); color: var(--rc-ink); }
+.ra-chat-page .ra-side-item.ra-side-new { background: var(--rc-tint); color: var(--rc-blue-strong); }
+.ra-chat-page .ra-side-item.ra-side-new:hover { background: #dce8fc; }
+.ra-chat-page .ra-side-item:disabled { opacity: .55; cursor: not-allowed; }
+.ra-chat-page .ra-icon {
+  width: 22px; height: 22px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+}
+.ra-chat-page .ra-side-divider { margin: 18px 12px 14px; border: 0; border-top: 1px solid var(--rc-line); }
+
+/* History list, shown by the History and Search Chats items. */
+.ra-chat-page .ra-history-panel { display: grid; gap: 8px; min-height: 0; padding: 0 2px; }
+.ra-chat-page .ra-history-search input {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--rc-line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--rc-ink);
+  font: 400 14px/1.4 var(--rc-font);
+}
+.ra-chat-page .ra-history-search input:focus-visible { outline: 2px solid var(--rc-blue); outline-offset: 1px; border-color: transparent; }
+.ra-chat-page .ra-conversation-list { gap: 2px; margin: 0; }
+/* A saved conversation: the open one is tinted, without a side stripe. */
+.ra-chat-page .ra-conversation-select {
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--rc-ink-2);
+  font: 500 13px/1.35 var(--rc-font);
+}
+.ra-chat-page .ra-conversation-select:hover { background: var(--rc-hover); color: var(--rc-ink); }
+.ra-chat-page .ra-conversation-item.active .ra-conversation-select {
+  border: 0;
+  box-shadow: none;
+  background: var(--rc-tint);
+  color: var(--rc-blue-strong);
+}
+.ra-chat-page .ra-sidebar-empty { margin: 4px 10px; color: var(--rc-muted); font-size: 13px; }
+.ra-chat-page .ra-clear {
+  justify-self: start;
+  text-align: left;
+  min-height: 36px;
+  padding: 0 10px;
+  color: var(--rc-muted);
+  font-size: 13px;
+}
+
+/* 4. Main area ------------------------------------------------------------------ */
+.ra-chat-page .ra-panel {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 clamp(16px, 4vw, 56px);
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background:
+    radial-gradient(90% 80% at 100% 45%, #e4eefc 0%, rgb(236 243 253 / .7) 40%, rgb(255 255 255 / 0) 72%),
+    radial-gradient(55% 45% at 0% 100%, #e7effc 0%, rgb(231 239 252 / 0) 100%),
+    linear-gradient(160deg, #fdfeff 0%, #f6f9fe 55%, #eef4fd 100%);
+  box-shadow: none;
+}
+/* The DNA: decorative, behind everything, kept to the right. */
+.ra-chat-page .ra-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url("../media/assistant-dna.svg") no-repeat right -2% center / auto 104%;
+  pointer-events: none;
+}
+.ra-chat-page .ra-panel-head {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+.ra-chat-page .ra-timeline {
+  flex: 0 0 auto;
+  width: min(100%, var(--rc-column));
+  min-height: 0;
+  max-height: none;
+  margin: 0 auto;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+}
+.ra-chat-page .ra-welcome { display: none; }
+
+/* Empty: the heading and the message bar, centred together. */
+.ra-chat-page .ra-panel:not(:has(.ra-message-list > li)) { justify-content: center; padding-bottom: 7vh; }
+.ra-chat-page .ra-panel:not(:has(.ra-message-list > li)) .ra-welcome {
+  display: block;
+  margin: 0 0 36px;
+  color: var(--rc-ink);
+  font: 560 clamp(2rem, 1.25rem + 1.9vw, 3.25rem) / 1.12 var(--rc-font);
+  letter-spacing: -.02em;
+  text-align: center;
+  text-wrap: balance;
+}
+.ra-chat-page .ra-welcome span { color: var(--rc-blue); }
+
+/* Conversation: messages fill the area, the bar stays at the bottom. */
+.ra-chat-page .ra-panel:has(.ra-message-list > li)::before { opacity: .4; }
+.ra-chat-page .ra-panel:has(.ra-message-list > li) .ra-timeline {
+  flex: 1 1 auto;
+  width: min(100%, var(--rc-column));
+  margin: 0 auto;
+  padding: 28px 0 12px;
+}
+.ra-chat-page .ra-panel:has(.ra-message-list > li) .ra-composer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  isolation: isolate;
+  padding: 12px 0 20px;
+}
+/* Messages scroll under the bar: a fade across the whole width hides them. */
+.ra-chat-page .ra-panel:has(.ra-message-list > li) .ra-composer::before {
+  content: "";
+  position: absolute;
+  inset: -16px -100vw 0;
+  z-index: -1;
+  background: linear-gradient(to top, rgb(246 249 254 / .97) 70%, rgb(246 249 254 / 0));
+}
+.ra-chat-page .ra-message { border-color: var(--line-soft); }
+.ra-chat-page .ra-message.chat { background: #fff; }
+.ra-chat-page .ra-message-label { color: var(--rc-muted); }
+
+/* Tool guides: two quiet links under the bar; an opened one spans the column. */
+.ra-chat-page .ra-chat-extras {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 22px;
+  width: min(100%, var(--rc-column));
+  margin: 14px auto 0;
+}
+.ra-chat-page .ra-panel:has(.ra-message-list > li) .ra-chat-extras { margin: 0 auto 18px; }
+.ra-chat-page .ra-chat-extras .ra-capability-guide {
+  max-width: none;
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+.ra-chat-page .ra-chat-extras .ra-capability-guide[open] { order: 1; flex: 1 0 100%; }
+.ra-chat-page .ra-chat-extras .ra-capability-guide > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--rc-muted);
+  font: 500 14px / 1 var(--rc-font);
+  cursor: pointer;
+}
+.ra-chat-page .ra-chat-extras .ra-capability-guide > summary:hover { color: var(--rc-blue-strong); }
+.ra-chat-page .ra-chat-extras .ra-capability-guide[open] > summary { color: var(--rc-blue-strong); }
+.ra-chat-page .ra-chat-extras .ra-capability-guide > p,
+.ra-chat-page .ra-chat-extras .ra-tool-library {
+  margin: 0 0 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--rc-line);
+  border-radius: 16px;
+  background: rgb(255 255 255 / .92);
+  color: var(--rc-ink-2);
+  font-size: 14px;
+  line-height: 1.55;
+  text-align: left;
+}
+
+/* 5. Message bar ------------------------------------------------------------------ */
+.ra-chat-page .ra-composer {
+  width: min(100%, var(--rc-column));
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.ra-chat-page .ra-attachment-list:not(:empty) { margin: 0 0 10px; }
+.ra-chat-page .ra-composer-bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 11px;
+  border: 1px solid var(--rc-line);
+  border-radius: 40px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(15 23 42 / .04), 0 14px 34px -16px rgb(15 23 42 / .2);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+/* Focus shows as a firmer blue edge on the bar, not a glow. */
+.ra-chat-page .ra-composer-bar:focus-within { border-color: var(--rc-blue); box-shadow: inset 0 0 0 1px var(--rc-blue), 0 14px 34px -16px rgb(15 23 42 / .2); }
+.ra-chat-page .ra-composer textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 56px;
+  max-height: 220px;
+  padding: 16px 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--rc-ink);
+  font: 400 17px/24px var(--rc-font);
+  resize: none;
+  overflow-y: hidden;
+}
+.ra-chat-page .ra-composer textarea::placeholder { color: var(--rc-muted); opacity: 1; }
+.ra-chat-page .ra-composer textarea:focus,
+.ra-chat-page .ra-composer textarea:focus-visible { outline: none; box-shadow: none; }
+.ra-chat-page .ra-attach-control {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #f1f4fa;
+  color: var(--rc-ink);
+  cursor: pointer;
+  transition: background-color .15s ease;
+}
+.ra-chat-page .ra-attach-control .ra-icon { width: 24px; height: 24px; stroke-width: 1.9; }
+.ra-chat-page .ra-attach-control:hover { background: #e6ecf6; }
+.ra-chat-page .ra-model-mode {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 56px;
+  padding: 0 20px;
+  /* The two short rules either side of "Auto". */
+  background:
+    linear-gradient(var(--rc-line), var(--rc-line)) left center / 1px 30px no-repeat,
+    linear-gradient(var(--rc-line), var(--rc-line)) right center / 1px 30px no-repeat;
+  color: var(--rc-ink);
+  font: 500 16px/1 var(--rc-font);
+  cursor: default;
+}
+.ra-chat-page .ra-send-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--rc-blue);
+  color: #fff;
+  cursor: pointer;
+  transition: background-color .15s ease;
+}
+.ra-chat-page .ra-send-button .ra-icon { width: 22px; height: 22px; margin: 1px 2px 0 0; stroke-width: 1.9; }
+.ra-chat-page .ra-send-button:hover:not(:disabled) { background: var(--rc-blue-strong); }
+/* Waiting for a question: lighter, still the same button. */
+.ra-chat-page .ra-composer .ra-send-button:disabled { background: #8db4ee; opacity: 1; cursor: not-allowed; }
+.ra-chat-page .ra-stop-button {
+  flex: none;
+  align-self: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--rc-line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--rc-ink);
+  font: 600 14px/1 var(--rc-font);
+  cursor: pointer;
+}
+.ra-chat-page .ra-stop-button:hover { background: var(--rc-hover); }
+.ra-chat-page :is(.ra-attach-control, .ra-send-button, .ra-stop-button):focus-visible { outline: 2px solid var(--rc-blue); outline-offset: 2px; }
+
+/* 6. Narrow screens: the sidebar becomes a drawer ---------------------------------- */
+@media (max-width: 980px) {
+  .ra-chat-page .ra-shell { grid-template-columns: minmax(0, 1fr); }
+  .ra-chat-page .ra-sidebar-toggle {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    z-index: 6;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--rc-line);
+    border-radius: 12px;
+    background: #fff;
+    color: var(--rc-ink);
+  }
+  .ra-chat-page .ra-sidebar-toggle:focus-visible { outline: 2px solid var(--rc-blue); outline-offset: 2px; }
+  .ra-chat-page .ra-shell .ra-sidebar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 5;
+    width: min(280px, 86vw);
+    height: 100%;
+    max-height: none;
+    padding-top: 24px;
+    box-shadow: 0 24px 48px -20px rgb(15 23 42 / .35);
+  }
+  .ra-chat-page .ra-shell[data-sidebar-open="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    background: rgb(15 23 42 / .18);
+  }
+  .ra-chat-page .ra-panel { padding-top: 76px; }
+  .ra-chat-page .ra-panel:not(:has(.ra-message-list > li)) { padding-bottom: 10vh; }
+  .ra-chat-page .ra-panel::before { background-position: right -60px center; background-size: auto 100%; opacity: .7; }
+}
+@media (max-width: 600px) {
+  .ra-chat-page .ra-panel { padding-inline: 14px; }
+  .ra-chat-page .ra-panel::before { background-position: right -190px center; background-size: auto 100%; opacity: .5; }
+  .ra-chat-page .ra-panel:not(:has(.ra-message-list > li)) .ra-welcome { margin-bottom: 24px; }
+  .ra-chat-page .ra-composer-bar { gap: 4px; padding: 6px; border-radius: 30px; }
+  .ra-chat-page .ra-composer textarea { min-height: 44px; padding: 10px 6px; font-size: 16px; }
+  .ra-chat-page .ra-attach-control,
+  .ra-chat-page .ra-send-button { width: 44px; height: 44px; }
+  .ra-chat-page .ra-model-mode { height: 44px; padding: 0 10px; font-size: 15px; }
+}
+
+/* 7. Motion ------------------------------------------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  .ra-chat-page :is(.ra-side-item, .ra-composer-bar, .ra-attach-control, .ra-send-button) { transition: none; }
+}
