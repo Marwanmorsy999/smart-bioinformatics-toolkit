@@ -25,7 +25,7 @@ import { PROVIDER_STATUS, classifyProviderStatus, providerHelpText } from "./pro
 import { buildAutomaticPlanQuestion, chooseDefaultDataset, chooseDefaultProject } from "./autopilot-context.js?v=ra-autopilot-20261210-1";
 import { parseAssistantSsePayload } from "./assistant-sse.js?v=assistant-16s-blast-results-20261221-1";
 import { renderAssistantMarkdown } from "./assistant-markdown.js?v=assistant-md-20261221-1";
-import { prepareAssistantAttachments } from "./assistant-attachments.js?v=ra-attachments-20261221-1";
+import { prepareAssistantAttachments } from "./assistant-attachments.js?v=assistant-attachments-20261221-2";
 import { renderAssistantVisualization } from "./assistant-visualizations.js?v=ra-visuals-20261204-1";
 import { queryLengthsFromFasta } from "./blast.js";
 
@@ -722,6 +722,7 @@ function renderMessageAttachments(parent, attachments) {
       : item.status === "fasta_private_input" ? "Worker-private FASTA"
       : item.status === "fasta_too_large_local" ? "Large FASTA · local only"
       : item.status === "sent_as_image" ? "Image attached"
+      : item.status === "pdf_no_text" ? "Kept local · PDF text unavailable"
       : item.status === "too_large" ? "Too large"
       : item.status === "text_limit" ? "Skipped · text limit" : "Local only";
     name.append(el("span", "", item.name + " · " + status));
