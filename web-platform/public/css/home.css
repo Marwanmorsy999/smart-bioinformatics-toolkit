@@ -1,57 +1,12 @@
 /* Public homepage composition.
    Shared primitives (hero, section blocks, capability cards, footer) live in
    research-system.css / main.css / components.css. This file only adds the
-   landing-page pieces: genuine interface previews and the closing call to
-   action. Restrained editorial system: paper, evergreen, hairlines, no
+   landing-page piece: the closing call to action. Restrained editorial system: paper, evergreen, hairlines, no
    decorative clutter. */
 
 /* Hero keeps the shared shell; only the measure is tuned for a product
    statement rather than a tool page. */
 .home-hero .hero-copy h1 { max-width: 18ch; }
-
-/* ------------------------------------------------- genuine previews ---- */
-.preview-section .section-heading { margin-bottom: 20px; }
-
-.preview-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-5, 20px);
-}
-
-.preview-frame {
-  margin: 0;
-  min-width: 0;
-}
-
-.preview-frame img {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 16 / 10;
-  object-fit: cover;
-  object-position: top center;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-3, 4px);
-  background: var(--surface-2);
-}
-
-.preview-frame figcaption {
-  display: grid;
-  gap: 3px;
-  padding: 11px 2px 0;
-}
-
-.preview-frame figcaption strong {
-  color: var(--ink);
-  font-size: var(--fs-300, 13px);
-  font-weight: 650;
-}
-
-.preview-frame figcaption span {
-  color: var(--muted);
-  font-size: var(--fs-200, 12px);
-  line-height: 1.45;
-}
 
 /* ------------------------------------------------------- closing CTA ---- */
 .home-cta {
@@ -106,10 +61,6 @@
 
 .home-cta .text-link { color: #dbe7dc; }
 .home-cta .text-link:hover { color: #ffffff; }
-
-@media (max-width: 980px) {
-  .preview-grid { grid-template-columns: 1fr; }
-}
 
 @media (max-width: 720px) {
   .home-cta { margin-inline: 14px; }
