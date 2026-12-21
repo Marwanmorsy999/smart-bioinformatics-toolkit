@@ -47,10 +47,10 @@ test("ra-composer-help summarizes file support without model implementation deta
   assert.doesNotMatch(html, /sent as model context|configured model|AI model/);
 });
 
-test("ra-composer-help updated and stale cleared after success", () => {
-  // renderProviderStatus rebuilds text from latest server-confirmed state.
+test("assistant status does not overwrite the concise attachment guidance", () => {
   assert.match(js, /function renderProviderStatus\(\)/);
-  assert.match(js, /dom\.composerHelp\.textContent = help/);
+  assert.doesNotMatch(js, /dom\.composerHelp\.textContent = help/);
+  assert.match(js, /dom\.bannerDetail\.textContent = help/);
   assert.match(js, /function applyProviderStatus\(data\)/);
   assert.match(js, /providerHelpText\(view\)/);
   // Available branch no longer carries the stale authorization warning.
