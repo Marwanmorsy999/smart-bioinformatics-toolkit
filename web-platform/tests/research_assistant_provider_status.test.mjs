@@ -39,9 +39,10 @@ test("dom.composerHelp bound to ra-composer-help", () => {
   assert.match(js, /dom\.composerHelp/);
 });
 
-test("ra-composer-help explains mixed attachments and keeps private sequencing files local", () => {
+test("ra-composer-help explains local profiling and unsupported private file formats", () => {
   assert.match(html, /id="ra-composer-help"[^>]*>Attach up to eight files or drop them here/);
-  assert.match(html, /FASTQ\/variant files and unsupported binaries stay local/);
+  assert.match(html, /FASTQ \(including gzip\), VCF, SAM and GenBank files are profiled in your browser/);
+  assert.match(html, /BAM, CRAM and BCF remain local/);
   assert.match(html, /aria-describedby="ra-composer-help"/);
   // The old stale standalone warning is no longer the initial rendered text.
   assert.doesNotMatch(html, /id="ra-composer-help"[^>]*>Live model chat requires an authorized provider\.</);

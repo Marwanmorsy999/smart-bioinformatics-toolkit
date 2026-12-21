@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { classifyAssistantFile, prepareAssistantAttachments, ASSISTANT_ATTACHMENT_LIMITS } from "../public/js/assistant-attachments.js";
 import { extractPdfTextFromBuffer } from "../public/js/assistant-pdf.js";
+import { profilePrivateBioFile } from "../public/js/assistant-bio-files.js";
 
 function textPdfFixture(body = "PDF text extraction works.") {
   const stream = "BT /F1 12 Tf 72 720 Td (" + body + ") Tj ET";
@@ -20,6 +21,8 @@ test("classifies supported scientific text, office, image and local-only file fo
   assert.equal(classifyAssistantFile({ name: "results.xlsx", type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "office");
   assert.equal(classifyAssistantFile({ name: "micrograph.png", type: "image/png" }), "image");
   assert.equal(classifyAssistantFile({ name: "reads.fastq", type: "application/octet-stream" }), "private-bio");
+  assert.equal(classifyAssistantFile({ name: "reads.fastq.gz", type: "application/gzip" }), "private-bio");
+  assert.equal(classifyAssistantFile({ name: "reads.fq.gz", type: "application/gzip" }), "private-bio");
   assert.equal(classifyAssistantFile({ name: "report.pdf", type: "application/pdf" }), "pdf");
   assert.equal(classifyAssistantFile({ name: "archive.exe", type: "application/octet-stream" }), "local-only");
   assert.equal(classifyAssistantFile({ name: "analysis.py", type: "application/octet-stream" }), "text");
@@ -29,18 +32,20 @@ test("classifies supported scientific text, office, image and local-only file fo
   assert.equal(ASSISTANT_ATTACHMENT_LIMITS.maxImageFiles, 4);
 });
 
-test("extracts ordinary text and selectable PDF text while keeping raw FASTQ local", async () => {
+test("extracts text and selectable PDF text while only sending an aggregate FASTQ profile", async () => {
   const files = [
     { name: "notes.txt", type: "text/plain", size: 22, text: async () => "A short research note." },
-    { name: "reads.fastq", type: "application/octet-stream", size: 40, text: async () => "@read\nACGT\n+\n!!!!" },
+    { name: "patient-private-reads.fastq", type: "application/octet-stream", size: 40, text: async () => "@read\nACGT\n+\n!!!!" },
     { name: "paper.pdf", type: "application/pdf", size: 100, arrayBuffer: async () => textPdfFixture().buffer }
   ];
   const result = await prepareAssistantAttachments(files);
   assert.match(result.promptText, /A short research note/);
-  assert.doesNotMatch(result.promptText, /ACGT/);
+  assert.match(result.promptText, /Reads: 1/);
+  assert.doesNotMatch(result.promptText, /ACGT|!!!!|@read/);
+  assert.equal(result.promptText.includes("patient-private-reads.fastq"), false);
   assert.match(result.promptText, /PDF text extraction works/);
-  assert.deepEqual(result.metadata.map((item) => item.status), ["text_extracted", "local_private_data", "text_extracted"]);
-  assert.equal(result.warnings.length, 1);
+  assert.deepEqual(result.metadata.map((item) => item.status), ["text_extracted", "private_profiled_local", "text_extracted"]);
+  assert.equal(result.warnings.length, 0);
 });
 
 
@@ -112,6 +117,97 @@ test("keeps scanned or unsupported PDFs local and explains why extraction was un
   assert.equal(result.metadata[0].status, "pdf_no_text");
   assert.match(result.warnings.join(" "), /No selectable text was found/);
   assert.match(result.promptText, /ATTACHMENT CONTENT NOT PROVIDED/);
+});
+
+test("profiles FASTQ locally and sends only read-quality metrics to the assistant", async () => {
+  const fastq = "@readA\nACGT\n+\nIIII\n@readB\nNNRY\n+\n!!!!\n";
+  const result = await prepareAssistantAttachments([{
+    name: "reads.fastq", type: "application/octet-stream", size: fastq.length,
+    text: async () => fastq
+  }]);
+  assert.equal(result.metadata[0].status, "private_profiled_local");
+  assert.match(result.promptText, /Reads: 2/);
+  assert.match(result.promptText, /Bases with Q20 or higher: 50.00%/);
+  assert.doesNotMatch(result.promptText, /readA|readB|ACGT|NNRY|IIII|!!!!/);
+});
+
+test("profiles gzip-compressed FASTQ locally without sending reads or quality strings", async () => {
+  const fastq = "@readSecret\nACGT\n+\nIIII\n";
+  const compressedStream = new Blob([new TextEncoder().encode(fastq)]).stream()
+    .pipeThrough(new CompressionStream("gzip"));
+  const compressed = await new Response(compressedStream).arrayBuffer();
+  const result = await prepareAssistantAttachments([{
+    name: "reads.fastq.gz", type: "application/gzip", size: compressed.byteLength,
+    arrayBuffer: async () => compressed
+  }]);
+  assert.equal(result.metadata[0].status, "private_profiled_local");
+  assert.match(result.promptText, /Reads: 1/);
+  assert.doesNotMatch(result.promptText, /readSecret|ACGT|IIII/);
+});
+
+test("profiles VCF locally without sending sample names, coordinates, alleles or genotype values", async () => {
+  const vcf = [
+    "##fileformat=VCFv4.2",
+    "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tprivate_sample_name",
+    "chr1\t100\trs1\tA\tG\t50\tPASS\t.\tGT\t0/1",
+    "chr1\t101\trs2\tAT\tA\t.\tq10\t.\tGT\t0/0"
+  ].join("\n");
+  const summary = await profilePrivateBioFile({
+    name: "calls.vcf", text: async () => vcf
+  });
+  assert.match(summary, /Variant records: 2/);
+  assert.match(summary, /Single-base SNP records: 1/);
+  assert.match(summary, /Records with an indel alternate allele: 1/);
+  assert.match(summary, /Sample columns: 1/);
+  for (const privateValue of ["private_sample_name", "chr1", "rs1", "rs2", "0/1", "0/0", "AT", "100", "101"]) {
+    assert.equal(summary.includes(privateValue), false, "private VCF value was leaked: " + privateValue);
+  }
+});
+
+test("profiles SAM locally without including query names, references, bases or qualities", async () => {
+  const sam = [
+    "@HD\tVN:1.6\tSO:coordinate",
+    "@SQ\tSN:chrSecret\tLN:1000",
+    "readSecretA\t0\tchrSecret\t1\t60\t4M\t*\t0\t0\tACGT\tIIII",
+    "readSecretB\t4\t*\t0\t0\t4M\t*\t0\t0\tTTAA\t!!!!"
+  ].join("\n");
+  const summary = await profilePrivateBioFile({
+    name: "alignments.sam", text: async () => sam
+  });
+  assert.match(summary, /Alignment records: 2/);
+  assert.match(summary, /Mapped: 1, unmapped: 1/);
+  assert.match(summary, /Reference sequences declared: 1/);
+  assert.doesNotMatch(summary, /readSecret|chrSecret|ACGT|TTAA|IIII|!!!!/);
+});
+
+test("profiles GenBank record structure without including the ORIGIN nucleotide sequence", async () => {
+  const genbank = [
+    "LOCUS       TESTSEQ 4 bp DNA linear",
+    "DEFINITION  synthetic test record.",
+    "ACCESSION   TEST0001",
+    "FEATURES             Location/Qualifiers",
+    "     source          1..4",
+    "     gene            1..4",
+    "ORIGIN",
+    "        1 atgc",
+    "//"
+  ].join("\n");
+  const summary = await profilePrivateBioFile({
+    name: "record.gb", text: async () => genbank
+  });
+  assert.match(summary, /Records: 1/);
+  assert.match(summary, /Total sequence length declared in LOCUS rows: 4/);
+  assert.match(summary, /gene:1/);
+  assert.doesNotMatch(summary, /TEST0001|atgc/);
+});
+
+test("keeps BAM, CRAM and BCF local because no in-browser parser is enabled", async () => {
+  const result = await prepareAssistantAttachments([{
+    name: "alignments.bam", type: "application/octet-stream", size: 200,
+    arrayBuffer: async () => new ArrayBuffer(200)
+  }]);
+  assert.equal(result.metadata[0].status, "local_private_data");
+  assert.doesNotMatch(result.promptText, /binary alignment contents|alignments\.bam/);
 });
 
 test("FASTA attachments are sent as private Worker input without a trailing attachment marker", async () => {
