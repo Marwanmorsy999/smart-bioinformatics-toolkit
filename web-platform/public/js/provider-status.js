@@ -75,10 +75,10 @@ export function classifyProviderStatus(data) {
 /**
  * Accurate help text per state. Never asserts availability from client data.
  *
- * loading     -> "Checking provider status…"
- * available   -> "Live model chat is available. Generated phrasing is unverified."
- * unauthorized-> "Live model chat requires a verified signed-in session." + server `notice` if any
- * unavailable -> "Model provider is unavailable." + reason
+ * loading     -> "Checking assistant availability…"
+ * available   -> "Assistant is ready."
+ * unauthorized-> a plain-language note for an action requiring a session
+ * unavailable -> a generic retry message; internal reason codes are never shown
  */
 export function providerHelpText(view = {}) {
   const status = view && view.status ? view.status : PROVIDER_STATUS.LOADING;
