@@ -9,6 +9,9 @@ test("classifies supported scientific text, office, image and local-only file fo
   assert.equal(classifyAssistantFile({ name: "reads.fastq", type: "application/octet-stream" }), "private-bio");
   assert.equal(classifyAssistantFile({ name: "report.pdf", type: "application/pdf" }), "pdf");
   assert.equal(classifyAssistantFile({ name: "archive.exe", type: "application/octet-stream" }), "local-only");
+  assert.equal(classifyAssistantFile({ name: "analysis.py", type: "application/octet-stream" }), "text");
+  assert.equal(classifyAssistantFile({ name: "notebook.ipynb", type: "application/json" }), "text");
+  assert.equal(classifyAssistantFile({ name: "Dockerfile", type: "application/octet-stream" }), "text");
   assert.equal(ASSISTANT_ATTACHMENT_LIMITS.maxFiles, 8);
   assert.equal(ASSISTANT_ATTACHMENT_LIMITS.maxImageFiles, 4);
 });

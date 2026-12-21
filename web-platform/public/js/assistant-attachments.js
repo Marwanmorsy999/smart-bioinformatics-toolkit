@@ -8,7 +8,9 @@ const TEXT_EXTENSIONS = new Set([
   "txt", "text", "md", "markdown", "csv", "tsv", "json", "xml", "yaml", "yml", "log",
   "fa", "fasta", "fas", "fna", "ffn", "faa", "frn", "gb", "gbk", "genbank",
   "gff", "gff3", "gtf", "bed", "pdb", "ent", "cif", "mmcif", "aln", "clustal",
-  "phy", "phylip", "nwk", "newick", "tree", "sto", "stockholm", "hmm", "html", "htm", "rtf"
+  "phy", "phylip", "nwk", "newick", "tree", "sto", "stockholm", "hmm", "html", "htm", "rtf",
+  "js", "jsx", "mjs", "cjs", "ts", "tsx", "py", "r", "sql", "sh", "bash", "ps1", "bat",
+  "ipynb", "toml", "ini", "cfg", "conf", "properties", "env", "mdx", "rst", "tex", "dockerfile", "makefile"
 ]);
 const PRIVATE_BIO_EXTENSIONS = new Set(["fastq", "fq", "vcf", "sam", "bam", "cram", "bcf", "gb", "gbk", "genbank"]);
 const MAX_FILES = 8;
@@ -31,7 +33,10 @@ export function classifyAssistantFile(file) {
   if (OFFICE_TYPES.has(type) || ["docx", "xlsx", "pptx"].includes(ext)) return "office";
   if (PRIVATE_BIO_EXTENSIONS.has(ext)) return "private-bio";
   if (type.startsWith("text/") || TEXT_EXTENSIONS.has(ext)
-      || ["application/json", "application/xml", "application/x-pdb"].includes(type)) return "text";
+      || ["application/json", "application/xml", "application/x-pdb", "application/javascript",
+        "text/javascript", "application/x-python", "application/sql", "application/yaml",
+        "application/x-ndjson"].includes(type)
+      || ["dockerfile", "makefile"].includes(String(file.name || "").toLowerCase())) return "text";
   if (type === "application/pdf" || ext === "pdf") return "pdf";
   return "local-only";
 }
