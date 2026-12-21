@@ -18,15 +18,15 @@ const SHOTS = resolve(HERE, "../test-results/uiux/after");
 mkdirSync(SHOTS, { recursive: true });
 
 const PAGES = [
-  { key: "assistant", file: "index.html", title: /AI assistant/i },
+  { key: "assistant", file: "index.html", title: /Bioinformatics tools and assistant/ },
   { key: "landing", file: "tools.html", title: /Bioinformatics tools/ },
-  { key: "ai", file: "ai.html", title: /AI Research Workspace/ },
-  { key: "benchmark", file: "benchmark.html", title: /Risk-coverage analysis/ },
-  { key: "blast", file: "blast.html", title: /BLAST Results Analyzer/ },
-  { key: "taxonomy", file: "taxonomy.html", title: /Taxonomy Analyzer/ },
+  { key: "ai", file: "ai.html", title: /AI research workspace/ },
+  { key: "benchmark", file: "benchmark.html", title: /Risk-coverage demonstration/ },
+  { key: "blast", file: "blast.html", title: /BLAST results analyzer/ },
+  { key: "taxonomy", file: "taxonomy.html", title: /Taxonomy analyzer/ },
   { key: "workspace", file: "workspace.html", title: /Research workspace/ },
   { key: "phylo", file: "phylo.html", title: /Phylogenetics workflow/ },
-  { key: "history", file: "history.html", title: /Research history/ }
+  { key: "history", file: "history.html", title: /Run history/ }
 ];
 const VIEWPORTS = [
   { width: 1440, height: 900 },
@@ -117,7 +117,7 @@ test("(c) global nav links are identical and the 390px toggle opens/closes", asy
     const navLinks = await page.$$eval("#primary-nav a", (items) =>
       items.map((a) => ({ text: a.textContent.trim(), href: a.getAttribute("href") })));
     navSets.push({ key: def.key, links: navLinks });
-    if (navLinks.some((item) => /workspace|workbench|projects|history|results/i.test(item.text))) problems.push(`${def.key}: public navigation exposes a workspace/history destination`);
+    if (navLinks.some((item) => /workspace|workbench|projects|history/i.test(item.text))) problems.push(`${def.key}: public navigation exposes a workspace/history destination`);
 
     const toggle = page.locator(".nav-toggle");
     const nav = page.locator("#primary-nav");

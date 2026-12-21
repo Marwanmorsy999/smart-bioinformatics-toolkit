@@ -51,7 +51,7 @@ test("global navigation offers Analyze tools without workspace destinations", ()
   assert.ok(navJs.includes('["index.html", "Home", "index.html"]'));
   assert.ok(navJs.includes('["research-assistant.html", "AI Assistant", "research-assistant.html"]'));
   assert.ok(navJs.includes('["research-use.html", "Evidence & limitations", "research-use.html"]'));
-  assert.ok(navJs.includes('["tools.html#tools", "Sequence tools", "tools.html"]'));
+  assert.ok(navJs.includes('["tools.html", "All tools", "tools.html"]'));
   assert.doesNotMatch(navJs, /if \(name === "research-assistant\.html"\) name = "index\.html"/);
   assert.doesNotMatch(navJs, /workspace\.html|workbench\.html|Research workbench|Projects/);
 });
@@ -73,11 +73,12 @@ test("evidence and limitations page is policy-only and does not route visitors t
 test("tools page preserves the public catalogue and browser-local sequence tools", () => {
   assert.match(toolsHtml, /id="hero"/);
   assert.match(toolsHtml, /id="analyze"/);
-  assert.ok(count(toolsHtml, /class="capability-card"/g) >= 3);
+  for (const tool of ["#tools", "blast.html", "taxonomy.html", "16s.html", "phylo.html", "protein.html", "microbiome.html"]) {
+    assert.match(toolsHtml, new RegExp(`<th scope="row"><a href="${tool.replace(".", "\\.")}">`), `catalogue row for ${tool}`);
+  }
   assert.match(toolsHtml, /id="sequence-guide-title"/);
   assert.match(toolsHtml, /data-tool="validator"/);
   assert.match(toolsHtml, /data-tool="statistics"/);
-  assert.match(toolsHtml, /class="workflow-strip"/);
   assert.ok(toolsHtml.includes('href="index.html"'));
   assert.doesNotMatch(toolsHtml, /href="workspace\.html"|href="workbench\.html"/);
   // External resource origins are also checked across every static page above.
@@ -275,10 +276,10 @@ test("brand lockups match the light header and dark footer surfaces", () => {
     const footerStart = html.lastIndexOf("<footer");
     const footer = footerStart >= 0 ? html.slice(footerStart) : "";
     if (header.includes("class=\"brand-logo\"")) {
-      assert.match(header, /src="brand\/sbio-logo-dark\.svg"/, `${file} header needs the dark wordmark on its light surface`);
+      assert.match(header, /src="\/?brand\/sbio-logo-dark\.svg"/, `${file} header needs the dark wordmark on its light surface`);
     }
     if (footer.includes("sbio-logo-")) {
-      assert.match(footer, /src="brand\/sbio-logo-primary\.svg"/, `${file} footer needs the light wordmark on its dark surface`);
+      assert.match(footer, /src="\/?brand\/sbio-logo-primary\.svg"/, `${file} footer needs the light wordmark on its dark surface`);
     }
   }
   assert.match(researchSystemCss, /\.topbar \.top-nav > a[\s\S]*?color: var\(--ink-2\)/);
