@@ -26,15 +26,22 @@ function safeLocalHref(value) {
 
 function sanitizeArtifacts(input) {
   if (!Array.isArray(input)) return [];
-  return input.slice(0, 3).flatMap((item) => {
+  // Tool events can carry a genuine MAFFT alignment or other substantial
+  // researcher-facing output. Preserve complete artifacts up to the event
+  // budget; never slice file contents and silently turn them into corrupt files.
+  let remaining = 480 * 1024;
+  const output = [];
+  for (const item of input.slice(0, 5)) {
     if (!item || typeof item !== "object" || typeof item.content !== "string"
-        || !item.content || item.content.length > 48000) return [];
+        || !item.content || item.content.length > remaining) continue;
     const mime = ["text/csv", "text/tab-separated-values", "text/plain", "application/json"]
       .includes(item.mime_type) ? item.mime_type : "text/plain";
     const filename = safeText(item.filename, 100).replace(/[^A-Za-z0-9._-]+/g, "_") || "result.txt";
-    return [{ name: safeText(item.name, 100) || "Analysis output", filename,
-      mime_type: mime, encoding: "utf8", size: item.content.length, content: item.content }];
-  });
+    output.push({ name: safeText(item.name, 100) || "Analysis output", filename,
+      mime_type: mime, encoding: "utf8", size: item.content.length, content: item.content });
+    remaining -= item.content.length;
+  }
+  return output;
 }
 
 function sanitizeLinks(input) {
@@ -45,6 +52,98 @@ function sanitizeLinks(input) {
     return [{ label: safeText(item.label, 100) || "Open tool page", href,
       kind: item.kind === "workflow_page" ? "workflow_page" : "tool_page" }];
   });
+}
+
+function safeExternalHref(value) {
+  return typeof value === "string" && /^https:\/\/[^\\s"'<>]+$/i.test(value) ? value.slice(0, 1000) : "";
+}
+
+function sanitizeExternalResultCard(input, eventToolId) {
+  const kinds = new Set([
+    "literature", "protein_record", "interpro_entries", "structure", "entrez",
+    "consent_disclosure", "alignment_job", "alignment_status", "alignment_result", "external"
+  ]);
+  if (!input || typeof input !== "object" || Array.isArray(input) || !kinds.has(input.kind)) return null;
+  const toolId = safeText(input.tool_id, 120);
+  if (toolId && toolId !== eventToolId) return null;
+  const card = {
+    kind: input.kind,
+    title: safeText(input.title, 120),
+    tool_id: toolId || eventToolId,
+    service: safeText(input.service, 60),
+    status: safeText(input.status, 40),
+    summary: safeText(input.summary, 600)
+  };
+  if (finiteNumber(input.total_matches, 1e12)) card.total_matches = input.total_matches;
+  if (Array.isArray(input.citations)) {
+    card.citations = input.citations.slice(0, 20).flatMap((item) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+      const citation = {};
+      for (const key of ["id", "source", "pmid", "pmcid", "doi", "title", "authors", "journal", "year"]) {
+        if (typeof item[key] === "string" || typeof item[key] === "number") {
+          citation[key] = safeText(String(item[key]), key === "title" ? 500 : key === "authors" ? 300 : 120);
+        }
+      }
+      const url = safeExternalHref(item.url);
+      if (url) citation.url = url;
+      return Object.keys(citation).length ? [citation] : [];
+    });
+  }
+  if (input.fields && typeof input.fields === "object" && !Array.isArray(input.fields)) {
+    const fields = {};
+    for (const [key, value] of Object.entries(input.fields).slice(0, 12)) {
+      if (!/^[a-zA-Z0-9_ -]{1,80}$/.test(key)) continue;
+      if (typeof value === "string") fields[key] = safeText(value, 500);
+      else if (typeof value === "number" && Number.isFinite(value)) fields[key] = value;
+      else if (typeof value === "boolean") fields[key] = value;
+      else if (Array.isArray(value)) {
+        fields[key] = value.slice(0, 20).filter((item) => ["string", "number"].includes(typeof item))
+          .map((item) => typeof item === "string" ? safeText(item, 180) : item);
+      }
+    }
+    if (Object.keys(fields).length) card.fields = fields;
+  }
+  if (Array.isArray(input.entries)) {
+    card.entries = input.entries.slice(0, 30).flatMap((item) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+      const entry = {};
+      for (const key of ["accession", "name", "type", "source_database"]) {
+        if (typeof item[key] === "string") entry[key] = safeText(item[key], 180);
+      }
+      return Object.keys(entry).length ? [entry] : [];
+    });
+  }
+  if (Array.isArray(input.summaries)) {
+    const keys = ["title", "scientific_name", "accession", "uid", "journal", "organism", "rank", "pubdate", "year"];
+    card.summaries = input.summaries.slice(0, 20).flatMap((item) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+      const summary = {};
+      for (const key of keys) {
+        if (typeof item[key] === "string" || typeof item[key] === "number") {
+          summary[key] = safeText(String(item[key]), 240);
+        }
+      }
+      return Object.keys(summary).length ? [summary] : [];
+    });
+  }
+  if (Array.isArray(input.links)) {
+    card.links = input.links.slice(0, 5).flatMap((value) => {
+      const href = safeExternalHref(value);
+      return href ? [href] : [];
+    });
+  }
+  if (typeof input.note === "string") card.note = safeText(input.note, 500);
+  if (typeof input.next_step === "string") card.next_step = safeText(input.next_step, 500);
+  if (input.provenance && typeof input.provenance === "object" && !Array.isArray(input.provenance)) {
+    const provenance = {};
+    for (const key of ["service", "retrieved_at", "source"]) {
+      if (typeof input.provenance[key] === "string") provenance[key] = safeText(input.provenance[key], 160);
+    }
+    const url = safeExternalHref(input.provenance.url);
+    if (url) provenance.url = url;
+    if (Object.keys(provenance).length) card.provenance = provenance;
+  }
+  return card;
 }
 
 function sanitizeHandoff(input, toolId) {
@@ -156,6 +255,8 @@ export function parseAssistantSsePayload(payload, eventName = "message") {
       summary: safeText(data?.summary ?? data?.result_card?.summary, 240),
       error: status === "error" ? safeErrorMessage(data?.error?.message) : ""
     };
+    const resultCard = sanitizeExternalResultCard(data?.result_card, toolId);
+    if (resultCard) tool.result_card = resultCard;
     const visualization = sanitizeVisualization(data?.visualization ?? data?.result_card?.visualization);
     if (visualization) tool.visualization = visualization;
     const artifacts = sanitizeArtifacts(data?.artifacts);

@@ -14,6 +14,7 @@ import {
 } from "../functions/api/assistant/tools.js";
 import { onChat } from "../functions/api/assistant/index.js";
 import { ZERO_COST_ENV } from "./helpers/zero-cost-env.mjs";
+import { parseAssistantSsePayload } from "../public/js/assistant-sse.js";
 
 const ORIGIN = "https://worker.example.test";
 
@@ -211,4 +212,76 @@ test("unknown tools remain refused and external tools cannot receive private-res
   const refused = await executeExternalTool("protein.get_result", { run_id: "job_0000000000000000" }, {});
   assert.equal(refused.ok, false);
   assert.equal(refused.error.code, "unknown_tool");
+});
+
+test("streamed tool events preserve safe external result cards and complete large alignment artifacts", () => {
+  const alignment = "ACGT".repeat(50000);
+  const event = {
+    tool_id: "literature.search",
+    status: "ok",
+    execution_location: "external",
+    summary: "Retrieved publication records.",
+    result_card: {
+      kind: "literature",
+      tool_id: "literature.search",
+      service: "europepmc",
+      status: "ok",
+      summary: "2 publication(s) returned.",
+      total_matches: 2,
+      citations: [
+        {
+          pmid: "12345678",
+          doi: "10.1000/example",
+          title: "A retrieved scientific paper",
+          authors: "Doe J",
+          journal: "Example Journal",
+          year: 2025,
+          url: "https://europepmc.org/article/MED/12345678"
+        },
+        {
+          title: "Unsafe link is removed",
+          url: "javascript:alert(1)"
+        }
+      ],
+      provenance: {
+        service: "europepmc",
+        source: "Europe PMC",
+        retrieved_at: "2026-12-21T15:00:00Z",
+        url: "https://www.ebi.ac.uk/europepmc/"
+      }
+    },
+    artifacts: [{
+      name: "MAFFT alignment",
+      filename: "alignment.fasta",
+      mime_type: "text/plain",
+      content: alignment
+    }]
+  };
+  const parsed = parseAssistantSsePayload(JSON.stringify(event), "tool");
+  assert.equal(parsed.type, "tool");
+  assert.equal(parsed.tool.result_card.kind, "literature");
+  assert.equal(parsed.tool.result_card.citations[0].pmid, "12345678");
+  assert.equal(parsed.tool.result_card.citations[0].url, "https://europepmc.org/article/MED/12345678");
+  assert.equal(parsed.tool.result_card.citations[1].url, undefined);
+  assert.equal(parsed.tool.result_card.provenance.service, "europepmc");
+  assert.equal(parsed.tool.artifacts.length, 1);
+  assert.equal(parsed.tool.artifacts[0].content.length, alignment.length);
+  assert.equal(parsed.tool.artifacts[0].content, alignment);
+});
+
+test("streamed tool result cards reject mismatched and unsupported external destinations", () => {
+  const mismatched = parseAssistantSsePayload(JSON.stringify({
+    tool_id: "literature.search",
+    status: "ok",
+    result_card: { kind: "literature", tool_id: "protein.uniprot", citations: [] }
+  }), "tool");
+  assert.equal(mismatched.type, "tool");
+  assert.equal(mismatched.tool.result_card, undefined);
+
+  const unsupported = parseAssistantSsePayload(JSON.stringify({
+    tool_id: "literature.search",
+    status: "ok",
+    result_card: { kind: "html", tool_id: "literature.search", html: "<script>alert(1)</script>" }
+  }), "tool");
+  assert.equal(unsupported.tool.result_card, undefined);
 });
