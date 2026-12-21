@@ -1,3 +1,5 @@
+import { extractPdfText } from "./assistant-pdf.js?v=assistant-pdf-20261221-1";
+
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 const OFFICE_TYPES = new Set([
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -249,8 +251,17 @@ export async function prepareAssistantAttachments(files) {
       metadata.push({ name: file.name, mime_type: file.type || "application/octet-stream", size: file.size, status: "local_private_data" });
       continue;
     }
-    if (kind === "text" || kind === "office") {
-      const content = String(kind === "office" ? await extractOfficeText(file) : await file.text()).replace(/\u0000/g, "").trim();
+    if (kind === "text" || kind === "office" || kind === "pdf") {
+      let content = "";
+      try {
+        content = String(kind === "pdf" ? await extractPdfText(file)
+          : kind === "office" ? await extractOfficeText(file) : await file.text()).replace(/\u0000/g, "").trim();
+      } catch (error) {
+        if (kind !== "pdf") throw error;
+        warnings.push(file.name + ": " + (error?.message || "PDF text extraction was not available; the file stayed local."));
+        metadata.push({ name: file.name, mime_type: file.type || "application/pdf", size: file.size, status: "pdf_no_text" });
+        continue;
+      }
       if (!content) {
         warnings.push(file.name + ": no readable text was found.");
         metadata.push({ name: file.name, mime_type: file.type || "text/plain", size: file.size, status: "empty" });
