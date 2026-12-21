@@ -263,8 +263,8 @@ export async function prepareAssistantAttachments(files) {
             continue;
           }
           textChars += summary.length;
-          textParts.push("--- BEGIN LOCAL BIOINFORMATICS PROFILE: " + file.name + " ---\\n"
-            + summary + "\\n--- END LOCAL BIOINFORMATICS PROFILE: " + file.name + " ---");
+          textParts.push("--- BEGIN LOCAL BIOINFORMATICS PROFILE: " + file.name + " ---\n"
+            + summary + "\n--- END LOCAL BIOINFORMATICS PROFILE: " + file.name + " ---");
           metadata.push({ name: file.name, mime_type: file.type || "application/octet-stream", size: file.size, status: "private_profiled_local" });
         } catch (error) {
           warnings.push(file.name + ": local profiling was unavailable (" + (error?.message || "unsupported content") + "); raw data stayed in this browser.");
