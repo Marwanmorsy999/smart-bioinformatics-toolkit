@@ -1835,7 +1835,6 @@ function renderProviderStatus() {
     ? "Getting the assistant ready…"
     : providerHelpText(view);
 
-  if (dom.composerHelp) dom.composerHelp.textContent = help;
   if (dom.chatState) {
     if (providerLoading) dom.chatState.textContent = "Checking…";
     else if (available) dom.chatState.textContent = "Ready";
