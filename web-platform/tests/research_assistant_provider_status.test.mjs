@@ -96,6 +96,8 @@ test("chat presentation hides model identity and keeps technical details collaps
   assert.match(assistantBackend, /Never mention the underlying model, model name/);
   assert.doesNotMatch(assistantBackend, /Say "AI-generated phrasing only/);
   assert.match(assistantBackend, /do not repeat a verbose tool log/);
+  assert.match(assistantBackend, /Suggest a plan only when the researcher asks for one/);
+  assert.doesNotMatch(assistantBackend, /output a plan proposal with clarifying questions and limitations/);
 });
 
 // ------------------------------------------------------------------ state
