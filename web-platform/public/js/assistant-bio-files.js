@@ -201,7 +201,7 @@ function summarizeGenbank(text) {
   const featureCounts = Object.create(null);
   for (let index = 0; index < starts.length; index += 1) {
     const record = text.slice(starts[index], starts[index + 1] ?? text.length);
-    const locus = /^LOCUS\s+\S+\s+(\d+)\s+(\S+)\s+(\S+)/m.exec(record);
+    const locus = /^LOCUS\s+\S+\s+(\d+)\s+(\S+)\s+(\S+)(?:\s+(\S+))?/m.exec(record);
     if (locus) {
       totalBases += Number(locus[1]);
       molecules.add(locus[3] + (locus[4] ? " " + locus[4] : ""));
