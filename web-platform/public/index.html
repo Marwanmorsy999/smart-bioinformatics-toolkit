@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Smart Bioinformatics AI is a public bioinformatics platform for sequence statistics, 16S identification, phylogenetics, protein annotation and microbiome analysis. Ask the AI assistant or open a tool directly - no account or workspace setup required.">
-  <meta name="theme-color" content="#F5F7F6">
+  <meta name="theme-color" content="#F4F7FB">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <title>Smart Bioinformatics AI — Bioinformatics tools and assistant</title>
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/home.css?v=home-blue-20261222-3">
   <link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
   <link rel="stylesheet" href="css/platform.css?v=platform-20261221-1">
 </head>
@@ -40,58 +41,162 @@
   </header>
 
   <main id="main-content" tabindex="-1">
-    <section id="hero" class="home-head" aria-labelledby="hero-title">
-      <h1 id="hero-title">Explore. Analyze. Discover.</h1>
-      <div class="home-head-copy">
-        <p>Check sequences, identify 16S rRNA, build phylogenetic trees, annotate proteins and profile microbiomes. Free to use, with no account or workspace setup required.</p>
-        <div class="hero-actions">
-          <a class="primary-link" href="research-assistant.html">Open AI Assistant</a>
-          <a class="secondary-link" href="tools.html#tools">Check a FASTA file</a>
+    <section id="hero" class="hp-hero" aria-labelledby="hero-title">
+      <div class="hp-hero-media">
+        <video id="hp-hero-video" src="media/home-hero.mp4" poster="media/home-hero-poster.jpg" width="1280" height="704" muted loop playsinline preload="metadata" disablepictureinpicture disableremoteplayback aria-hidden="true"></video>
+      </div>
+      <div class="hp-hero-copy">
+        <h1 id="hero-title"><span class="hp-line">Explore. Analyze.</span> <span class="hp-line hp-accent">Discover.</span></h1>
+        <p class="hp-lede">Check sequences, identify 16S rRNA, build phylogenetic trees, annotate proteins and profile microbiomes. Free to use, with no account or workspace setup required.</p>
+        <div class="hero-actions hp-actions">
+          <a class="primary-link hp-btn" href="research-assistant.html">Open AI Assistant<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M9 4.5 12.5 8 9 11.5"/></svg></a>
+          <a class="secondary-link hp-btn" href="tools.html#tools">Check a FASTA file</a>
         </div>
       </div>
     </section>
 
-    <section id="capabilities" class="tool-index-section" aria-labelledby="capabilities-title">
-      <div class="section-intro">
-        <h2 id="capabilities-title">Choose a tool by the data you have</h2>
-        <p>Not sure which one fits? <a href="research-assistant.html">Describe your data to the AI Assistant</a>, or <a href="tools.html">compare all tools</a>.</p>
+    <section id="capabilities" class="hp-tools" aria-labelledby="capabilities-title">
+      <div class="hp-section-head">
+        <div>
+          <h2 id="capabilities-title">Our tools</h2>
+          <p>Seven analysis tools and a studio for exploring a finished microbiome result. Not sure which fits? <a href="research-assistant.html">Describe your data to the AI Assistant</a>.</p>
+        </div>
+        <ul class="hp-legend" aria-label="Where the tools run">
+          <li><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="8.5" rx="1.5"/><path d="M5.5 13.75h5M8 11.25v2.5"/></svg><span><strong>In your browser:</strong> files stay on this device</span></li>
+          <li><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 12.75h6.9a2.85 2.85 0 0 0 .38-5.67 3.9 3.9 0 0 0-7.46-.9 3.3 3.3 0 0 0 .18 6.57Z"/></svg><span><strong>On a public service:</strong> input is sent when you press Run</span></li>
+        </ul>
       </div>
-      <div class="table-scroll">
-        <table class="tool-index">
-          <caption><strong>In your browser.</strong> Files stay on this device.</caption>
-          <thead><tr><th scope="col">Tool</th><th scope="col">You provide</th><th scope="col">You get</th></tr></thead>
-          <tbody>
-            <tr><th scope="row"><a href="tools.html#tools">Sequence check &amp; statistics</a></th><td data-label="You provide">DNA or protein FASTA</td><td data-label="You get">Validity report, length, GC content, composition and N50</td></tr>
-            <tr><th scope="row"><a href="blast.html">BLAST results</a></th><td data-label="You provide">BLAST tabular output (outfmt 6)</td><td data-label="You get">Filtered, ranked hit table</td></tr>
-            <tr><th scope="row"><a href="taxonomy.html">Taxonomy</a></th><td data-label="You provide">BLAST tabular output (outfmt 6)</td><td data-label="You get">Consensus taxon and support for each query</td></tr>
-          </tbody>
-        </table>
-        <table class="tool-index">
-          <caption><strong>On an external service.</strong> Your input is sent there when you press Run.</caption>
-          <thead><tr><th scope="col">Tool</th><th scope="col">You provide</th><th scope="col">You get</th></tr></thead>
-          <tbody>
-            <tr><th scope="row"><a href="16s.html">16S identification</a><small>NCBI</small></th><td data-label="You provide">16S rRNA gene FASTA</td><td data-label="You get">Closest reference organisms from NCBI BLASTN</td></tr>
-            <tr><th scope="row"><a href="phylo.html">Phylogenetics</a><small>Galaxy Europe</small></th><td data-label="You provide">Three or more homologous DNA sequences</td><td data-label="You get">MAFFT alignment and IQ-TREE tree; incomplete runs are not shown as results</td></tr>
-            <tr><th scope="row"><a href="protein.html">Protein annotation</a><small>EMBL-EBI, UniProt</small></th><td data-label="You provide">UniProt accession or protein FASTA</td><td data-label="You get">Domains, families and GO terms from InterPro</td></tr>
-            <tr><th scope="row"><a href="microbiome.html">Microbiome analysis</a><small>Galaxy Europe</small></th><td data-label="You provide">Multiplexed FASTQ, barcodes and metadata, or the included example</td><td data-label="You get">ASVs, taxonomy, diversity and ordination</td></tr>
-          </tbody>
-        </table>
-      </div>
+
+      <ul class="hp-tool-grid">
+        <li class="hp-tool">
+          <div class="hp-tool-visual" aria-hidden="true">
+            <svg viewBox="0 0 240 120" preserveAspectRatio="xMidYMid meet">
+              <text class="v-mono v-dim" x="24" y="34">&gt;sample_01</text>
+              <text class="v-mono" x="24" y="56">ATGGCGTACCTAGGCATTCG</text>
+              <rect x="24" y="72" width="54" height="10" rx="2" fill="#1A56DB"/><rect x="80" y="72" width="44" height="10" rx="2" fill="#7FA6F2"/><rect x="126" y="72" width="52" height="10" rx="2" fill="#0F9488"/><rect x="180" y="72" width="36" height="10" rx="2" fill="#7CCFC4"/>
+              <text class="v-label" x="24" y="100">A</text><text class="v-label" x="80" y="100">T</text><text class="v-label" x="126" y="100">G</text><text class="v-label" x="180" y="100">C</text>
+            </svg>
+          </div>
+          <h3><a href="tools.html#tools">Sequence tools</a></h3>
+          <p>Validate DNA or protein FASTA, then get length, GC content, composition and N50.</p>
+          <p class="hp-tool-runs is-local"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="8.5" rx="1.5"/><path d="M5.5 13.75h5M8 11.25v2.5"/></svg>In your browser</p>
+        </li>
+
+        <li class="hp-tool">
+          <div class="hp-tool-visual" aria-hidden="true">
+            <svg viewBox="0 0 240 120" preserveAspectRatio="xMidYMid meet">
+              <circle cx="31" cy="30" r="7" fill="#1A56DB"/><circle cx="31" cy="51" r="7" fill="#7FA6F2"/><circle cx="31" cy="72" r="7" fill="#A9C4F5"/><circle cx="31" cy="93" r="7" fill="#C9D7F2"/>
+              <rect x="48" y="27" width="40" height="6" rx="3" fill="#B7C6DE"/><rect x="48" y="48" width="34" height="6" rx="3" fill="#C9D4E6"/><rect x="48" y="69" width="44" height="6" rx="3" fill="#C9D4E6"/><rect x="48" y="90" width="30" height="6" rx="3" fill="#D6DEEC"/>
+              <rect x="100" y="26" width="116" height="8" rx="4" fill="#1A56DB"/><rect x="100" y="47" width="104" height="8" rx="4" fill="#7FA6F2"/><rect x="100" y="68" width="90" height="8" rx="4" fill="#A9C4F5"/><rect x="100" y="89" width="68" height="8" rx="4" fill="#C9D7F2"/>
+            </svg>
+          </div>
+          <h3><a href="16s.html">16S identification</a></h3>
+          <p>Find the closest reference organisms for a 16S rRNA sequence with an NCBI BLASTN search.</p>
+          <p class="hp-tool-runs"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 12.75h6.9a2.85 2.85 0 0 0 .38-5.67 3.9 3.9 0 0 0-7.46-.9 3.3 3.3 0 0 0 .18 6.57Z"/></svg>Runs on NCBI</p>
+        </li>
+
+        <li class="hp-tool">
+          <div class="hp-tool-visual" aria-hidden="true">
+            <svg viewBox="0 0 240 120" preserveAspectRatio="xMidYMid meet">
+              <path d="M24 57H44M44 36V77M44 36H120M120 27V45M120 27H196M120 45H196M44 77H96M96 63V91M96 63H196M96 91H150M150 82V100M150 82H196M150 100H196" fill="none" stroke="#1A56DB" stroke-width="2" stroke-linecap="square"/>
+              <circle cx="196" cy="27" r="4.5" fill="#1A56DB"/><circle cx="196" cy="45" r="4.5" fill="#1A56DB"/><circle cx="196" cy="63" r="4.5" fill="#0F9488"/><circle cx="196" cy="82" r="4.5" fill="#0F9488"/><circle cx="196" cy="100" r="4.5" fill="#0F9488"/>
+            </svg>
+          </div>
+          <h3><a href="phylo.html">Phylogenetics</a></h3>
+          <p>Align homologous DNA with MAFFT and infer a maximum-likelihood tree with IQ-TREE.</p>
+          <p class="hp-tool-runs"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 12.75h6.9a2.85 2.85 0 0 0 .38-5.67 3.9 3.9 0 0 0-7.46-.9 3.3 3.3 0 0 0 .18 6.57Z"/></svg>Runs on Galaxy Europe</p>
+        </li>
+
+        <li class="hp-tool">
+          <div class="hp-tool-visual" aria-hidden="true">
+            <svg viewBox="0 0 240 120" preserveAspectRatio="xMidYMid meet">
+              <rect x="40" y="28" width="134" height="6" rx="3" fill="#A9C4F5"/>
+              <path d="M24 60H216" stroke="#9DB2D3" stroke-width="3" stroke-linecap="round"/>
+              <rect x="44" y="48" width="50" height="24" rx="6" fill="#1A56DB"/><rect x="108" y="50" width="60" height="20" rx="10" fill="#0F9488"/><rect x="182" y="52" width="22" height="16" rx="4" fill="#7FA6F2"/>
+              <path d="M24 92H216M24 88V96M72 89V95M120 89V95M168 89V95M216 88V96" stroke="#C3CFE2" stroke-width="1.5" fill="none"/>
+            </svg>
+          </div>
+          <h3><a href="protein.html">Protein annotation</a></h3>
+          <p>Domains, families and GO terms from InterPro for a UniProt accession or protein FASTA.</p>
+          <p class="hp-tool-runs"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 12.75h6.9a2.85 2.85 0 0 0 .38-5.67 3.9 3.9 0 0 0-7.46-.9 3.3 3.3 0 0 0 .18 6.57Z"/></svg>Runs on EMBL-EBI and UniProt</p>
+        </li>
+
+        <li class="hp-tool">
+          <div class="hp-tool-visual" aria-hidden="true">
+            <svg viewBox="0 0 240 120" preserveAspectRatio="xMidYMid meet">
+              <g transform="translate(27 0)">
+                <rect x="0" y="70" width="18" height="30" fill="#1A56DB"/><rect x="0" y="52" width="18" height="18" fill="#7FA6F2"/><rect x="0" y="38" width="18" height="14" fill="#0F9488"/><rect x="0" y="30" width="18" height="8" fill="#7CCFC4"/><rect x="0" y="24" width="18" height="6" fill="#C9D7F2"/>
+                <rect x="28" y="76" width="18" height="24" fill="#1A56DB"/><rect x="28" y="54" width="18" height="22" fill="#7FA6F2"/><rect x="28" y="42" width="18" height="12" fill="#0F9488"/><rect x="28" y="32" width="18" height="10" fill="#7CCFC4"/><rect x="28" y="24" width="18" height="8" fill="#C9D7F2"/>
+                <rect x="56" y="66" width="18" height="34" fill="#1A56DB"/><rect x="56" y="54" width="18" height="12" fill="#7FA6F2"/><rect x="56" y="38" width="18" height="16" fill="#0F9488"/><rect x="56" y="32" width="18" height="6" fill="#7CCFC4"/><rect x="56" y="24" width="18" height="8" fill="#C9D7F2"/>
+                <rect x="84" y="80" width="18" height="20" fill="#1A56DB"/><rect x="84" y="60" width="18" height="20" fill="#7FA6F2"/><rect x="84" y="40" width="18" height="20" fill="#0F9488"/><rect x="84" y="30" width="18" height="10" fill="#7CCFC4"/><rect x="84" y="24" width="18" height="6" fill="#C9D7F2"/>
+                <rect x="112" y="72" width="18" height="28" fill="#1A56DB"/><rect x="112" y="58" width="18" height="14" fill="#7FA6F2"/><rect x="112" y="36" width="18" height="22" fill="#0F9488"/><rect x="112" y="30" width="18" height="6" fill="#7CCFC4"/><rect x="112" y="24" width="18" height="6" fill="#C9D7F2"/>
+                <rect x="140" y="64" width="18" height="36" fill="#1A56DB"/><rect x="140" y="48" width="18" height="16" fill="#7FA6F2"/><rect x="140" y="38" width="18" height="10" fill="#0F9488"/><rect x="140" y="30" width="18" height="8" fill="#7CCFC4"/><rect x="140" y="24" width="18" height="6" fill="#C9D7F2"/>
+                <rect x="168" y="78" width="18" height="22" fill="#1A56DB"/><rect x="168" y="54" width="18" height="24" fill="#7FA6F2"/><rect x="168" y="40" width="18" height="14" fill="#0F9488"/><rect x="168" y="30" width="18" height="10" fill="#7CCFC4"/><rect x="168" y="24" width="18" height="6" fill="#C9D7F2"/>
+              </g>
+            </svg>
+          </div>
+          <h3><a href="microbiome.html">Microbiome analysis</a></h3>
+          <p>From multiplexed 16S reads to ASVs, taxonomy, diversity and ordination across samples.</p>
+          <p class="hp-tool-runs"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 12.75h6.9a2.85 2.85 0 0 0 .38-5.67 3.9 3.9 0 0 0-7.46-.9 3.3 3.3 0 0 0 .18 6.57Z"/></svg>Runs on Galaxy Europe</p>
+        </li>
+
+        <li class="hp-tool">
+          <div class="hp-tool-visual" aria-hidden="true">
+            <svg viewBox="0 0 240 120" preserveAspectRatio="xMidYMid meet">
+              <rect x="24" y="22" width="192" height="8" rx="4" fill="#33476A"/>
+              <rect x="24" y="42" width="192" height="6" rx="3" fill="#1A56DB"/><rect x="24" y="56" width="170" height="6" rx="3" fill="#1A56DB"/><rect x="40" y="70" width="150" height="6" rx="3" fill="#5B8DEF"/><rect x="70" y="84" width="120" height="6" rx="3" fill="#A9C4F5"/><rect x="110" y="98" width="86" height="6" rx="3" fill="#C9D7F2"/>
+            </svg>
+          </div>
+          <h3><a href="blast.html">BLAST results</a></h3>
+          <p>Import BLAST tabular output (outfmt 6), then filter, rank and export the hits.</p>
+          <p class="hp-tool-runs is-local"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="8.5" rx="1.5"/><path d="M5.5 13.75h5M8 11.25v2.5"/></svg>In your browser</p>
+        </li>
+
+        <li class="hp-tool">
+          <div class="hp-tool-visual" aria-hidden="true">
+            <svg viewBox="0 0 240 120" preserveAspectRatio="xMidYMid meet">
+              <rect x="24" y="20" width="192" height="14" rx="3" fill="#1A56DB"/>
+              <rect x="24" y="38" width="134" height="14" rx="3" fill="#3F74E6"/><rect x="160" y="38" width="56" height="14" rx="3" fill="#C9D7F2"/>
+              <rect x="24" y="56" width="88" height="14" rx="3" fill="#5B8DEF"/><rect x="114" y="56" width="44" height="14" rx="3" fill="#C9D7F2"/><rect x="160" y="56" width="56" height="14" rx="3" fill="#DDE6F5"/>
+              <rect x="24" y="74" width="60" height="14" rx="3" fill="#0F9488"/><rect x="86" y="74" width="26" height="14" rx="3" fill="#A8DDD5"/><rect x="114" y="74" width="44" height="14" rx="3" fill="#DDE6F5"/><rect x="160" y="74" width="56" height="14" rx="3" fill="#E6ECF6"/>
+              <rect x="24" y="92" width="42" height="14" rx="3" fill="#0F9488"/><rect x="68" y="92" width="16" height="14" rx="3" fill="#A8DDD5"/><rect x="86" y="92" width="26" height="14" rx="3" fill="#E6ECF6"/><rect x="114" y="92" width="44" height="14" rx="3" fill="#E6ECF6"/><rect x="160" y="92" width="56" height="14" rx="3" fill="#EDF1F8"/>
+            </svg>
+          </div>
+          <h3><a href="taxonomy.html">Taxonomy</a></h3>
+          <p>Build a consensus taxon, with its support, for each query in BLAST results you already have.</p>
+          <p class="hp-tool-runs is-local"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="8.5" rx="1.5"/><path d="M5.5 13.75h5M8 11.25v2.5"/></svg>In your browser</p>
+        </li>
+
+        <li class="hp-tool">
+          <div class="hp-tool-visual" aria-hidden="true">
+            <svg viewBox="0 0 240 120" preserveAspectRatio="xMidYMid meet">
+              <path d="M36 18V100H216" fill="none" stroke="#C3CFE2" stroke-width="1.5"/>
+              <ellipse cx="89" cy="47" rx="28" ry="21" fill="#1A56DB" fill-opacity=".09"/><ellipse cx="165" cy="76" rx="28" ry="21" fill="#0F9488" fill-opacity=".1"/>
+              <g fill="#1A56DB" stroke="#fff" stroke-width="1.5"><circle cx="74" cy="40" r="5"/><circle cx="88" cy="33" r="5"/><circle cx="97" cy="50" r="5"/><circle cx="80" cy="56" r="5"/><circle cx="103" cy="41" r="5"/><circle cx="90" cy="61" r="5"/></g>
+              <g fill="#0F9488" stroke="#fff" stroke-width="1.5"><circle cx="150" cy="68" r="5"/><circle cx="166" cy="62" r="5"/><circle cx="173" cy="79" r="5"/><circle cx="156" cy="85" r="5"/><circle cx="181" cy="70" r="5"/><circle cx="163" cy="91" r="5"/></g>
+            </svg>
+          </div>
+          <h3><a href="microbiome-studio.html">Microbiome Results Studio</a></h3>
+          <p>Explore a completed microbiome analysis. Every sample, taxon and coordinate comes from the stored result.</p>
+          <p class="hp-tool-runs is-stored"><svg viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="8" cy="3.75" rx="5" ry="1.75"/><path d="M3 3.75v8.5c0 .97 2.24 1.75 5 1.75s5-.78 5-1.75v-8.5M3 8c0 .97 2.24 1.75 5 1.75S13 8.97 13 8"/></svg>Stored result</p>
+        </li>
+      </ul>
+
+      <p class="hp-more">Also here: <a href="history.html">Run history</a> reopens analyses started in this browser, and the <a href="benchmark.html">risk-coverage demonstration</a> walks through a calculation with synthetic data. <a href="tools.html">Compare all tools</a></p>
     </section>
 
-    <section id="evidence" class="evidence" aria-labelledby="evidence-title">
-      <div class="section-intro">
+    <section id="evidence" class="hp-evidence" aria-labelledby="evidence-title">
+      <div class="hp-evidence-head">
         <h2 id="evidence-title">Evidence you can inspect</h2>
-        <p>Scientific values come from executed tools or stored results, never from a language model. <a href="research-use.html">Evidence &amp; limitations</a> explains how to read them.</p>
+        <p>Scientific values come from executed tools or stored results, never from a language model. <span class="hp-nowrap"><a href="research-use.html">Evidence &amp; limitations</a></span></p>
       </div>
-      <dl>
-        <div><dt>Provenance stays attached</dt><dd>Run identifiers, tool versions, parameters and checksums are kept with each result.</dd></div>
-        <div><dt>Gaps are shown as gaps</dt><dd>If a provider is unreachable or a file is missing, the page says so and shows no substitute value.</dd></div>
-        <div><dt>Everything can leave with you</dt><dd>Download tables, alignments, trees and reports in standard formats.</dd></div>
-      </dl>
+      <ul class="hp-evidence-list">
+        <li><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8.6 1.75h4.65V6.4L7.1 12.55 2.45 7.9 8.6 1.75Z"/><circle cx="10.75" cy="4.25" r=".9"/></svg><p><strong>Provenance stays attached.</strong> Run IDs, tool versions, parameters and checksums.</p></li>
+        <li><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.75" stroke-dasharray="2.2 2.2"/></svg><p><strong>Gaps are shown as gaps.</strong> No substitute value when a provider or file is missing.</p></li>
+        <li><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.25v8M4.75 7 8 10.25 11.25 7M2.75 13.25h10.5"/></svg><p><strong>Everything can leave with you.</strong> Tables, alignments, trees and reports in standard formats.</p></li>
+      </ul>
+      <p class="hp-evidence-note" role="note"><strong>Research use only.</strong> Outputs are computational evidence, not clinical diagnosis or proof of identity. Independent scientific interpretation stays with you.</p>
     </section>
-
-    <p class="research-notice" role="note"><strong>Research use only.</strong> Outputs are computational evidence, not clinical diagnosis or proof of identity. Independent scientific interpretation stays with you.</p>
   </main>
 
   <footer class="site-footer app-footer">
@@ -135,5 +240,6 @@
     <p class="footer-disclaimer">Research and educational use only. Results require independent scientific interpretation. <a href="research-use.html">Full research-use statement</a>.</p>
   </footer>
   <script src="js/nav.js"></script>
+  <script src="js/home-hero.js?v=home-blue-20261222-3"></script>
 </body>
 </html>

@@ -89,7 +89,7 @@ test("old .html addresses keep their query string", async () => {
 test("menu, catalogue, breadcrumb, back and forward reach the right page", async () => {
   const { page, errors, close } = await open("/");
   await page.getByRole("link", { name: "Phylogenetics" }).first().waitFor({ state: "attached" });
-  await page.locator("main .tool-index").getByRole("link", { name: "Phylogenetics" }).click();
+  await page.locator("main #capabilities").getByRole("link", { name: "Phylogenetics" }).click();
   await page.waitForURL("**/phylo");
   await page.locator("#primary-nav summary").click();
   await page.locator("#primary-nav").getByRole("link", { name: "Taxonomy" }).click();

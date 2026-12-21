@@ -1864,7 +1864,7 @@ function renderProviderStatus() {
 
   // Provider status never disables the account-free chat textarea.
   if (dom.modelInput && !dom.modelInput.disabled) {
-    dom.modelInput.placeholder = "Ask a bioinformatics question…";
+    dom.modelInput.placeholder = "Ask anything...";
   }
   recomputeSendModel();
 }
