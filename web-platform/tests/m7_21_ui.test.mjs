@@ -62,8 +62,8 @@ test("UI: orchestration panel exists on the research assistant page with honest 
   ]) {
     assert.ok(html.includes(`id="${id}"`), `missing orchestration element ${id}`);
   }
-  assert.match(html, /AI model unavailable — no authorized provider configured\. Structured deterministic guidance only\./);
-  assert.match(html, /AI-generated — unverified phrasing/);
+  assert.match(html, /Planning assistant unavailable\./);
+  assert.match(html, /Unverified guidance/);
   assert.match(html, /Deterministic \/ server-verified/);
   assert.match(html, /href="ai\.html#plan-panel"/);
 });

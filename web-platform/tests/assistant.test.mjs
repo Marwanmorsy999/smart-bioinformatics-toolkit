@@ -406,11 +406,14 @@ test("the server-side system instruction is present and keeps the scientific gua
     "the bioinformatics research agent and tool-using assistant",
     "chain dependent calls when needed", "Never invent, estimate or compute results",
     "Keep consent and approval separate from conversation",
-    "AI-generated phrasing only", "LIVE SITE CAPABILITIES", "Only exact function definitions",
-    "never grant consent", "The proposal is never executable on its own"
+    "USER-FACING STYLE", "Never mention the underlying model, model name",
+    "LIVE SITE CAPABILITIES", "Only exact function definitions",
+    "never grant consent", "Suggest a plan only when the researcher asks for one"
   ]) {
     assert.equal(ASSISTANT_SYSTEM_INSTRUCTION.includes(fragment), true, fragment);
   }
+  assert.equal(ASSISTANT_SYSTEM_INSTRUCTION.includes("AI-generated phrasing only"), false,
+    "the assistant must not repeat the old blanket disclaimer");
   assert.equal(ASSISTANT_SYSTEM_INSTRUCTION.includes("sk-"), false);
   assert.equal(onChat.length, 1);
 });

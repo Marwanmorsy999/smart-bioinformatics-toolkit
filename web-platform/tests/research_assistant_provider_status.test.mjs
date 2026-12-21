@@ -19,7 +19,7 @@ const researchBackend = read("../functions/api/assistant/research.js");
 // ----------------------------------------------------------------- imports
 
 test("imports pure provider-status helpers from ./provider-status.js", () => {
-  assert.match(js, /from "\.\/provider-status\.js\?v=ra-tools-20261204-1"/);
+  assert.match(js, /from "\.\/provider-status\.js\?v=ra-tools-20261221-1"/);
   assert.match(js, /PROVIDER_STATUS/);
   assert.match(js, /classifyProviderStatus/);
   assert.match(js, /providerHelpText/);
@@ -39,19 +39,18 @@ test("dom.composerHelp bound to ra-composer-help", () => {
   assert.match(js, /dom\.composerHelp/);
 });
 
-test("ra-composer-help explains local profiling and unsupported private file formats", () => {
-  assert.match(html, /id="ra-composer-help"[^>]*>Attach up to eight files or drop them here/);
-  assert.match(html, /FASTQ \(including gzip\), VCF, SAM and GenBank files are profiled in your browser/);
-  assert.match(html, /BAM, CRAM and BCF remain local/);
+test("ra-composer-help summarizes file support without model implementation details", () => {
+  assert.match(html, /id="ra-composer-help"[^>]*>Attach up to eight files/);
+  assert.match(html, /FASTA, FASTQ, VCF, SAM and GenBank have dedicated local parsing/);
+  assert.match(html, /BAM, CRAM, BCF and scanned PDFs are not yet analyzed/);
   assert.match(html, /aria-describedby="ra-composer-help"/);
-  // The old stale standalone warning is no longer the initial rendered text.
-  assert.doesNotMatch(html, /id="ra-composer-help"[^>]*>Live model chat requires an authorized provider\.</);
+  assert.doesNotMatch(html, /sent as model context|configured model|AI model/);
 });
 
-test("ra-composer-help updated and stale cleared after success", () => {
-  // renderProviderStatus rebuilds text from latest server-confirmed state.
+test("assistant status does not overwrite the concise attachment guidance", () => {
   assert.match(js, /function renderProviderStatus\(\)/);
-  assert.match(js, /dom\.composerHelp\.textContent = help/);
+  assert.doesNotMatch(js, /dom\.composerHelp\.textContent = help/);
+  assert.match(js, /dom\.bannerDetail\.textContent = help/);
   assert.match(js, /function applyProviderStatus\(data\)/);
   assert.match(js, /providerHelpText\(view\)/);
   // Available branch no longer carries the stale authorization warning.
@@ -67,18 +66,38 @@ test("provider status never disables the public composer", () => {
   assert.match(render, /dom\.bannerTitle\.textContent/);
   assert.match(render, /dom\.bannerDetail\.textContent/);
   assert.doesNotMatch(render, /dom\.modelInput\.disabled\s*=\s*true/);
-  assert.match(render, /Chat is ready/);
+  assert.match(render, /Getting the assistant ready/);
   assert.match(render, /recomputeSendModel\(\)/);
 });
 
-test("public provider status renders only loading, available, or unconfirmed", () => {
+test("public assistant status renders loading, ready, or unavailable", () => {
   assert.match(js, /PROVIDER_STATUS\.LOADING/);
   assert.match(js, /PROVIDER_STATUS\.AVAILABLE/);
   assert.match(providerStatusSrc, /UNAUTHORIZED:/); // reserved for private actions only
   assert.match(js, /PROVIDER_STATUS\.UNAVAILABLE/);
-  assert.match(js, /dom\.bannerTitle\.textContent = "Model available"/);
-  assert.match(js, /dom\.bannerTitle\.textContent = "Provider status unconfirmed"/);
-  assert.match(js, /dom\.chatState\.textContent = "Status unconfirmed"/);
+  assert.match(js, /dom\.bannerTitle\.textContent = "Assistant ready"/);
+  assert.match(js, /dom\.bannerTitle\.textContent = "Assistant temporarily unavailable"/);
+  assert.match(js, /dom\.chatState\.textContent = "Unavailable"/);
+});
+
+test("chat presentation hides model identity and keeps technical details collapsed", () => {
+  assert.match(js, /chat: "Assistant"/);
+  assert.doesNotMatch(js, /Model response · real provider/);
+  assert.doesNotMatch(js, /chip\("Model · "/);
+  assert.doesNotMatch(js, /chip\("AI phrasing · unverified"/);
+  const activity = js.slice(js.indexOf("function renderToolActivity"), js.indexOf("function renderTimeline"));
+  assert.match(activity, /el\("details", "ra-tool-activity"\)/);
+  assert.match(activity, /section\.open = hasFailure/);
+  assert.match(activity, /parent\.append\(resultSection\)/);
+  assert.match(activity, /renderAssistantVisualization\(item\.visualization\)/);
+  assert.match(activity, /downloadAssistantArtifact\(file, output\)/);
+  assert.match(activity, /renderToolHandoff\(output/);
+  assert.match(assistantBackend, /USER-FACING STYLE/);
+  assert.match(assistantBackend, /Never mention the underlying model, model name/);
+  assert.doesNotMatch(assistantBackend, /Say "AI-generated phrasing only/);
+  assert.match(assistantBackend, /do not repeat a verbose tool log/);
+  assert.match(assistantBackend, /Suggest a plan only when the researcher asks for one/);
+  assert.doesNotMatch(assistantBackend, /output a plan proposal with clarifying questions and limitations/);
 });
 
 // ------------------------------------------------------------------ state
@@ -199,8 +218,8 @@ test("sendToModel: refresh after chat success AND typed stream error AND network
 
 test("sendToModel: fail-closed No response... + nothing generated", () => {
   const fn = js.slice(js.indexOf("async function sendToModel"), js.indexOf("// ------------------------------------------------- URL-referenced result panel"));
-  assert.match(fn, /No response/);
-  assert.match(fn, /Nothing was generated\./);
+  assert.match(fn, /The assistant could not complete that response/);
+  assert.match(fn, /The assistant did not return a response/);
   // The dedicated SSE parser classifies event:error; the controller
   // turns that typed result into a fail-closed, non-generated response.
   assert.match(fn, /parseAssistantSsePayload\(raw, kind\)/);

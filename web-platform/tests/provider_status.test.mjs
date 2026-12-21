@@ -62,11 +62,11 @@ test("available + authorized server payload -> AVAILABLE", () => {
   assert.equal(view.reason, "");
   assert.equal(
     view.message,
-    "Live model chat is available. Generated phrasing is unverified."
+    "Assistant is ready."
   );
   assert.equal(
     providerHelpText(view),
-    "Live model chat is available. Generated phrasing is unverified."
+    "Assistant is ready."
   );
 });
 
@@ -91,7 +91,7 @@ test("provider-side auth failures never masquerade as visitor sign-in requiremen
     assert.equal(view.status, PROVIDER_STATUS.UNAVAILABLE, payload.reason);
     assert.equal(view.available, false);
     assert.equal(view.authorized, false);
-    assert.match(view.message, /Model provider is unavailable/);
+    assert.equal(view.message, "The assistant is temporarily unavailable. Please try again shortly.");
     assert.doesNotMatch(view.message, /sign[ -]?in|signed-in/i);
   }
 });
@@ -99,7 +99,7 @@ test("provider-side auth failures never masquerade as visitor sign-in requiremen
 test("reserved UNAUTHORIZED help text is only for explicit private actions", () => {
   assert.equal(
     providerHelpText({ status: PROVIDER_STATUS.UNAUTHORIZED }),
-    "Private project actions require a verified researcher session."
+    "This action requires a verified researcher session."
   );
 });
 
@@ -126,8 +126,8 @@ for (const reason of [
     });
     assert.equal(view.status, PROVIDER_STATUS.UNAVAILABLE, reason);
     assert.equal(view.available, false);
-    assert.equal(view.message, `Model provider is unavailable. ${reason}`);
-    assert.equal(providerHelpText(view), `Model provider is unavailable. ${reason}`);
+    assert.equal(view.message, "The assistant is temporarily unavailable. Please try again shortly.");
+    assert.equal(providerHelpText(view), "The assistant is temporarily unavailable. Please try again shortly.");
   });
 }
 
@@ -137,7 +137,7 @@ test("feature_flag_disabled (enabled=false) -> UNAVAILABLE", () => {
   });
   assert.equal(view.status, PROVIDER_STATUS.UNAVAILABLE);
   assert.equal(view.enabled, false);
-  assert.match(view.message, /Model provider is unavailable\. feature_flag_disabled/);
+  assert.equal(view.message, "The assistant is temporarily unavailable. Please try again shortly.");
 });
 
 test("missing_configuration (configured=false) -> UNAVAILABLE", () => {
@@ -146,7 +146,7 @@ test("missing_configuration (configured=false) -> UNAVAILABLE", () => {
   });
   assert.equal(view.status, PROVIDER_STATUS.UNAVAILABLE);
   assert.equal(view.configured, false);
-  assert.match(view.message, /Model provider is unavailable\. missing_configuration/);
+  assert.equal(view.message, "The assistant is temporarily unavailable. Please try again shortly.");
 });
 
 test("provider_unavailable -> UNAVAILABLE", () => {
@@ -160,7 +160,7 @@ test("zero_cost_unverified -> UNAVAILABLE (not authorized provider)", () => {
   });
   assert.equal(view.status, PROVIDER_STATUS.UNAVAILABLE);
   assert.equal(view.authorized, false);
-  assert.match(view.message, /Model provider is unavailable\. zero_cost_unverified/);
+  assert.equal(view.message, "The assistant is temporarily unavailable. Please try again shortly.");
 });
 
 // ------------------------------------------------------------- fail closed
@@ -208,38 +208,38 @@ test("authorized requires server auth_ok===true; available does not imply author
 // ------------------------------------------------------------- help text
 
 test("providerHelpText: initial loading", () => {
-  assert.equal(providerHelpText({ status: PROVIDER_STATUS.LOADING }), "Checking provider status…");
-  assert.equal(providerHelpText({}), "Checking provider status…");
-  assert.equal(providerHelpText(), "Checking provider status…");
-  assert.equal(providerHelpText({ status: "nonsense" }), "Checking provider status…");
+  assert.equal(providerHelpText({ status: PROVIDER_STATUS.LOADING }), "Checking assistant availability…");
+  assert.equal(providerHelpText({}), "Checking assistant availability…");
+  assert.equal(providerHelpText(), "Checking assistant availability…");
+  assert.equal(providerHelpText({ status: "nonsense" }), "Checking assistant availability…");
 });
 
 test("providerHelpText: available", () => {
   assert.equal(
     providerHelpText({ status: PROVIDER_STATUS.AVAILABLE, available: true, authorized: true }),
-    "Live model chat is available. Generated phrasing is unverified."
+    "Assistant is ready."
   );
 });
 
 test("providerHelpText: unauthorized base + server notice", () => {
   assert.equal(
     providerHelpText({ status: PROVIDER_STATUS.UNAUTHORIZED }),
-    "Private project actions require a verified researcher session."
+    "This action requires a verified researcher session."
   );
   assert.equal(
     providerHelpText({ status: PROVIDER_STATUS.UNAUTHORIZED, notice: "Sign in to continue." }),
-    "Private project actions require a verified researcher session. Sign in to continue."
+    "This action requires a verified researcher session."
   );
 });
 
-test("providerHelpText: unavailable base + reason", () => {
+test("providerHelpText: unavailable hides internal reason codes", () => {
   assert.equal(
     providerHelpText({ status: PROVIDER_STATUS.UNAVAILABLE }),
-    "Model provider is unavailable."
+    "The assistant is temporarily unavailable. Please try again shortly."
   );
   assert.equal(
     providerHelpText({ status: PROVIDER_STATUS.UNAVAILABLE, reason: "zero_cost_unverified" }),
-    "Model provider is unavailable. zero_cost_unverified"
+    "The assistant is temporarily unavailable. Please try again shortly."
   );
 });
 
