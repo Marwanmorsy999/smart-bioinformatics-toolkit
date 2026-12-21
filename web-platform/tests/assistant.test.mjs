@@ -83,6 +83,13 @@ test("explicit 16S and phylogenetics FASTA requests prepare the correct page han
   const protein = [">protein_one", "MEEPQSDPSVEPPLSQETFSDLWKLLPEN"].join(String.fromCharCode(10));
   assert.equal(requiredAssistantTool(["Annotate this protein FASTA with UniProt and InterPro:", protein].join(String.fromCharCode(10))), "protein.annotate");
   assert.equal(requiredAssistantTool(["Run InterProScan on this protein FASTA:", protein].join(String.fromCharCode(10))), null);
+  const blastTsv = [
+    "Parse the real NCBI BLAST TSV and derive conservative 16S taxonomy.",
+    "tsv:",
+    ["qseqid", "sacc", "staxids", "sscinames", "pident", "length", "qstart", "qend", "qlen", "evalue", "bitscore", "qcovs"].join(String.fromCharCode(9)),
+    ["query_1", "AB123", "1234", "Test species", "99.5", "1400", "1", "1400", "1400", "0", "2500", "100"].join(String.fromCharCode(9))
+  ].join(String.fromCharCode(10));
+  assert.equal(requiredAssistantTool(blastTsv), "microbiome-16s.taxonomy");
 });
 test("anonymous protein FASTA annotation requests prepare the Protein page handoff", async () => {
   const proteinFasta = readFileSync(new URL("./fixtures/m7_13_protein/P04637.fasta", import.meta.url), "utf8");

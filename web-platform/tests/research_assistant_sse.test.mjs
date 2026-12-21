@@ -93,6 +93,36 @@ test("SSE tool events retain safe scientific chart values and discard untrusted 
   assert.equal(rejected.tool.visualization, undefined);
 });
 
+test("SSE retains safe NCBI 16S BLAST hits and taxonomy limitations in the result card", () => {
+  const parsed = parseAssistantSsePayload(JSON.stringify({
+    tool_id: "microbiome-16s.taxonomy",
+    status: "ok",
+    execution_location: "worker",
+    result_card: {
+      kind: "taxonomy_verdicts",
+      title: "NCBI 16S BLAST evidence and taxonomy screening",
+      tool_id: "microbiome-16s.taxonomy",
+      summary: "1 query screened; no lineage-based taxonomy verdict.",
+      fields: {
+        "Best NCBI hits": ["AB123 · Test species"],
+        "Identity percent": [99.9],
+        "Query coverage percent": [100]
+      },
+      note: "No taxonomy lineage map loaded.",
+      raw_tsv: "PRIVATE_RAW_TSV",
+      sequence: "PRIVATE_SEQUENCE"
+    },
+    raw_sequence: "PRIVATE_SEQUENCE"
+  }), "tool");
+  assert.equal(parsed.type, "tool");
+  assert.equal(parsed.tool.result_card.kind, "taxonomy_verdicts");
+  assert.deepEqual(parsed.tool.result_card.fields["Best NCBI hits"], ["AB123 · Test species"]);
+  assert.deepEqual(parsed.tool.result_card.fields["Identity percent"], [99.9]);
+  assert.equal(parsed.tool.result_card.note, "No taxonomy lineage map loaded.");
+  assert.equal(JSON.stringify(parsed).includes("PRIVATE_RAW_TSV"), false);
+  assert.equal(JSON.stringify(parsed).includes("PRIVATE_SEQUENCE"), false);
+});
+
 test("keeps [DONE] and malformed JSON out of the conversation", () => {
   assert.deepEqual(parseAssistantSsePayload("[DONE]"), { type: "done" });
   assert.deepEqual(parseAssistantSsePayload("{not valid json"), { type: "ignore" });
@@ -115,7 +145,9 @@ test("returns a bounded sanitized error event, not its raw JSON frame", () => {
 });
 
 test("controller uses the parser, sends context/history and persists actual model turns", () => {
-  assert.match(controller, /from "\.\/assistant-sse\.js\?v=assistant-results-20261221-1"/);
+  assert.match(controller, /from "\.\/assistant-sse\.js\?v=assistant-16s-blast-results-20261221-1"/);
+  assert.match(controller, /queryLengthsFromFasta/);
+  assert.match(controller, /query_lengths:\\n/);
   assert.match(controller, /parseAssistantSsePayload\(raw, kind\)/);
   assert.match(controller, /history, stream: true/);
   assert.match(controller, /body\.project_context = projectContext/);
@@ -135,9 +167,9 @@ test("SSE reader normalizes CRLF and flushes a final unterminated frame", () => 
 
 
 test("Research Assistant page and module graph use versioned URLs to reject stale browser code", () => {
-  assert.match(researchPage, /js\/research-assistant\.js\?v=assistant-rich-files-20261221-1/);
+  assert.match(researchPage, /js\/research-assistant\.js\?v=assistant-chat-16s-run-20261221-1/);
   assert.match(controller, /from "\.\/provider-status\.js\?v=ra-tools-20261204-1"/);
-  assert.match(controller, /from "\.\/assistant-sse\.js\?v=assistant-results-20261221-1"/);
+  assert.match(controller, /from "\.\/assistant-sse\.js\?v=assistant-16s-blast-results-20261221-1"/);
 });
 
 test("Research Assistant separates local chat tools from public workflow pages", () => {
@@ -166,4 +198,26 @@ test("assistant frontend uses safe Markdown rendering and multiple file attachme
   assert.match(attachments, /"docx", "xlsx", "pptx"/);
   assert.match(attachments, /local_private_data/);
   assert.match(attachments, /application\/pdf/);
+});
+
+
+test("Research Assistant exposes an explicit, disclosure-first 16S workflow action with status and results follow-up", () => {
+  const controller = read("../public/js/research-assistant.js");
+  const page = read("../public/research-assistant.html");
+  const css = read("../public/css/research-assistant.css");
+  const route = read("../functions/api/assistant/workflows/16s/run.js");
+  assert.match(controller, /Send FASTA to NCBI & run BLASTN/);
+  assert.match(controller, /sends the exact FASTA sequence to NCBI BLASTN/);
+  assert.match(controller, /confirm_external_transfer: true/);
+  assert.match(controller, /api\/assistant\/workflows\/16s\/run/);
+  assert.match(controller, /api\/blast\/status/);
+  assert.match(controller, /api\/blast\/results/);
+  assert.match(controller, /microbiome-16s\.taxonomy/);
+  assert.match(controller, /Do not click submit again until you check/);
+  assert.match(page, /assistant-chat-16s-run-20261221-1/);
+  assert.match(css, /ra-direct-workflow/);
+  assert.match(route, /issueBlastConsent/);
+  assert.match(route, /handleSubmit\(submitRequest/);
+  assert.match(route, /confirm_external_transfer !== true/);
+  assert.doesNotMatch(route, /jsonResponse\(\{[^}]*consent_token/);
 });

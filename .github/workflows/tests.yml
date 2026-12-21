@@ -346,6 +346,11 @@ jobs:
         env:
           STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
         run: node tests/staging-smoke.e2e.mjs
+      - name: Verify chat 16S route requires explicit NCBI transfer confirmation
+        working-directory: web-platform
+        env:
+          STAGING_BASE_URL: https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev
+        run: node tests/live-staging-assistant-16s-consent.e2e.mjs
       - name: Upload staging browser evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -4,7 +4,7 @@
 // Their payload bytes must never appear in model-bound message/history strings.
 // The model receives only a bounded summary of a real Worker result.
 
-const SECTION_LABEL = /^\s*(reads(?:_text)?|barcodes(?:_text)?|metadata(?:_text)?|blast_tsv(?:_text)?|tsv(?:_text)?|hits(?:_text)?)\s*[:=]\s*(.*)$/i;
+const SECTION_LABEL = /^\s*(reads(?:_text)?|barcodes(?:_text)?|metadata(?:_text)?|query_lengths(?:_text)?|blast_tsv(?:_text)?|tsv(?:_text)?|hits(?:_text)?)\s*[:=]\s*(.*)$/i;
 const DNA_LINE = /^[ACGTUNRYKMSWBDHV]+$/i;
 const PROTEIN_LINE = /^[ACDEFGHIKLMNPQRSTVWYBXZJUO*.-]+$/i;
 const INLINE_SEQUENCE_LABEL = /^\s*(?:sequence|dna|rna|nucleotide(?: sequence)?|protein sequence|amino[- ]acid sequence)\s*[:=]\s*(.*?)\s*$/i;
@@ -36,7 +36,7 @@ function findInputSections(text) {
       current = {
         key: label === "blast_tsv" || label === "hits" ? "tsv" : label,
         label: label === "reads" ? "Reads" : label === "barcodes" ? "Barcodes"
-          : label === "metadata" ? "Metadata" : "BLAST TSV",
+          : label === "metadata" ? "Metadata" : label === "query_lengths" ? "Query lengths" : "BLAST TSV",
         start: index,
         end: lines.length,
         values: match[2] ? [match[2]] : []
@@ -187,10 +187,28 @@ export function preparePrivateToolInput(value, toolName) {
     const byKey = new Map(sections.map((section) => [section.key, section.text]));
     const tsv = byKey.get("tsv");
     if (tsv) {
-      toolRequest = {
-        name: toolName,
-        args: { tsv_text: tsv, schema: "auto" }
-      };
+      const args = { tsv_text: tsv, schema: "auto" };
+      const queryLengthsText = byKey.get("query_lengths");
+      if (toolName === "microbiome-16s.taxonomy" && queryLengthsText) {
+        try {
+          const parsedLengths = JSON.parse(queryLengthsText);
+          if (parsedLengths && typeof parsedLengths === "object" && !Array.isArray(parsedLengths)) {
+            const safeLengths = Object.create(null);
+            for (const [queryId, length] of Object.entries(parsedLengths).slice(0, 1000)) {
+              if (typeof queryId === "string" && queryId.length > 0 && queryId.length <= 120
+                  && !/[\u0000-\u001f\u007f]/.test(queryId)
+                  && !["__proto__", "constructor", "prototype"].includes(queryId)
+                  && Number.isInteger(length) && length >= 1 && length <= 10000) {
+                safeLengths[queryId] = length;
+              }
+            }
+            if (Object.keys(safeLengths).length) args.query_lengths = safeLengths;
+          }
+        } catch {
+          // Invalid query-length sidecar is ignored; coverage remains unknown.
+        }
+      }
+      toolRequest = { name: toolName, args };
     }
   }
 
@@ -277,7 +295,22 @@ export function summarizePrivateToolResult(toolName, result) {
       const output = result.output ?? {};
       summary.verdict_counts = output.verdict_counts ?? {};
       summary.counts = { ...(output.summary ?? {}) };
-      summary.summary = `Worker derived conservative verdicts from the parsed BLAST evidence: ${Object.entries(output.verdict_counts ?? {}).map(([name, count]) => `${name}: ${count}`).join(", ") || "no verdicts"}. No network taxonomy lookup was performed.`;
+      summary.taxonomy_mapping = {
+        loaded: output.taxonomy_mapping?.loaded === true,
+        note: typeof output.taxonomy_mapping?.note === "string"
+          ? output.taxonomy_mapping.note.slice(0, 300) : "Taxonomy lineage mapping is not available in this chat run."
+      };
+      summary.ncbi_reported_best_hits = (Array.isArray(output.ncbi_reported_best_hits)
+        ? output.ncbi_reported_best_hits : []).slice(0, 20).map((hit) => ({
+        accession: typeof hit?.accession === "string" ? hit.accession.slice(0, 100) : null,
+        ncbi_taxids: typeof hit?.ncbi_taxids === "string" ? hit.ncbi_taxids.slice(0, 160) : null,
+        ncbi_scientific_names: typeof hit?.ncbi_scientific_names === "string" ? hit.ncbi_scientific_names.slice(0, 200) : null,
+        identity_percent: Number.isFinite(hit?.identity_percent) ? hit.identity_percent : null,
+        query_coverage_percent: Number.isFinite(hit?.query_coverage_percent) ? hit.query_coverage_percent : null,
+        evalue: Number.isFinite(hit?.evalue) ? hit.evalue : null,
+        bitscore: Number.isFinite(hit?.bitscore) ? hit.bitscore : null
+      }));
+      summary.summary = `Worker derived conservative verdicts from the parsed BLAST evidence: ${Object.entries(output.verdict_counts ?? {}).map(([name, count]) => `${name}: ${count}`).join(", ") || "no verdicts"}. It also preserved up to 20 NCBI-reported best hits; no network taxonomy lookup or lineage-map resolution was performed.`;
     }
   } else if (toolName === "workflow.16s-handoff" || toolName === "workflow.phylo-handoff"
       || toolName === "workflow.microbiome-handoff" || toolName === "workflow.protein-handoff") {
@@ -292,3 +325,5 @@ export function summarizePrivateToolResult(toolName, result) {
   }
   return summary;
 }
+
+

@@ -156,3 +156,73 @@ test("protein FASTA is privately prepared for a page-owned annotation handoff", 
   assert.match(prepared.message, /payload withheld from 9Router/);
   assert.doesNotMatch(prepared.message, /p53|MEEPQSDPSVEPPLSQETFSDLWKLLPEN/);
 });
+
+
+test("BLAST TSV result blocks are withheld from the model and routed to the Worker taxonomy tool", () => {
+  const tsv = [
+    "qseqid\tsacc\tstaxids\tsscinames\tpident\tlength\tqstart\tqend\tqlen\tevalue\tbitscore\tqcovs",
+    "query_1\tAB123\t1234\tTest species\t99.5\t1400\t1\t1400\t1400\t0\t2500\t100"
+  ].join("\n");
+  const prepared = preparePrivateToolInput(
+    "Parse the real NCBI BLAST TSV and derive conservative 16S taxonomy.\ntsv:\n" + tsv,
+    "microbiome-16s.taxonomy"
+  );
+  assert.equal(prepared.hasPayload, true);
+  assert.equal(prepared.toolRequest.name, "microbiome-16s.taxonomy");
+  assert.equal(prepared.toolRequest.args.tsv_text, tsv);
+  assert.equal(prepared.toolRequest.args.schema, "auto");
+  assert.match(prepared.message, /Parse the real NCBI BLAST TSV/);
+  assert.match(prepared.message, /BLAST TSV: \[biological input withheld/);
+  assert.doesNotMatch(prepared.message, /AB123|Test species|99\.5|2500/);
+});
+
+
+test("private taxonomy summary preserves bounded NCBI-reported best hits without raw TSV or arbitrary fields", () => {
+  const summary = summarizePrivateToolResult("microbiome-16s.taxonomy", {
+    ok: true,
+    tool_id: "microbiome-16s.taxonomy",
+    result_card: { status: "valid", summary: "Taxonomy verdicts derived." },
+    output: {
+      summary: { total_queries: 1, queries_with_hits: 1 },
+      verdict_counts: { insufficient_evidence: 1 },
+      taxonomy_mapping: {
+        loaded: false,
+        note: "No taxonomy lineage map is loaded in public chat."
+      },
+      ncbi_reported_best_hits: [{
+        query: "query_1",
+        accession: "AB123",
+        ncbi_taxids: "1234",
+        ncbi_scientific_names: "Test species",
+        identity_percent: 99.9,
+        query_coverage_percent: 100,
+        evalue: 0,
+        bitscore: 2500,
+        raw_tsv: "PRIVATE_RAW_TSV"
+      }],
+      raw_tsv: "PRIVATE_RAW_TSV"
+    }
+  });
+  assert.equal(summary.taxonomy_mapping.loaded, false);
+  assert.equal(summary.ncbi_reported_best_hits[0].accession, "AB123");
+  assert.equal(summary.ncbi_reported_best_hits[0].ncbi_scientific_names, "Test species");
+  assert.equal(summary.ncbi_reported_best_hits[0].identity_percent, 99.9);
+  assert.doesNotMatch(JSON.stringify(summary), /PRIVATE_RAW_TSV|raw_tsv/);
+});
+
+
+test("query-length sidecars are kept on the Worker while NCBI TSV remains privately routed", () => {
+  const tsv = [
+    ["qseqid", "sseqid", "pident", "length", "mismatch", "gapopen", "qstart", "qend", "sstart", "send", "evalue", "bitscore"].join("\t"),
+    ["query_1", "AB123", "99.9", "900", "1", "0", "1", "900", "1", "900", "0", "2500"].join("\t")
+  ].join("\n");
+  const prepared = preparePrivateToolInput(
+    "Analyze this NCBI BLAST result.\nquery_lengths:\n" + JSON.stringify({ query_1: 1000 }) + "\n\ntsv:\n" + tsv,
+    "microbiome-16s.taxonomy"
+  );
+  assert.equal(prepared.toolRequest.args.query_lengths.query_1, 1000);
+  assert.equal(prepared.toolRequest.args.tsv_text, tsv);
+  assert.match(prepared.message, /Query lengths: \[biological input withheld/);
+  assert.match(prepared.message, /BLAST TSV: \[biological input withheld/);
+  assert.doesNotMatch(prepared.message, /query_1|AB123|2500/);
+});

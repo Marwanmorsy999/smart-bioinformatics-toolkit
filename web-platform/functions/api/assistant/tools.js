@@ -1,11 +1,10 @@
 // S Bio Assistant executable tool surface.
 //
-// Only the two local, read-only sequence-statistics tools may be executed from
-// chat. Definitions and limits come from the authoritative registry; the
-// computations are the exact browser-side pure functions, reused verbatim in
-// the Worker. External/approval-gated capabilities (notably ncbi.blastn) are
-// never executable here and are never called by this module.
-
+// Public chat combines allowlisted Worker-side local analyses, public
+// read-only retrieval tools and browser-local workflow handoffs. The explicit
+// NCBI BLAST submission action is intentionally not a model-selected tool:
+// it lives in /api/assistant/workflows/16s/run and reuses the single-use,
+// FASTA-hash-bound consent and audit path in the existing BLAST submit handler.
 import { getTool, validateParams } from "../ai/registry.js";
 import { getCatalogEntry } from "../../../providers/tools/registry.js";
 import { parseProteinFasta } from "../protein/provider.js";
@@ -47,9 +46,10 @@ export const EXTENDED_ASSISTANT_TOOL_IDS = Object.freeze([
   "phylogenetics.validate"
 ]);
 
-// Handoff tools prepare a browser-local transfer of the researcher's own input
-// to the workflow page that owns the consent flow. Chat never submits a job,
-// never uploads bytes and never grants consent; the result card states this.
+// Handoff tool calls prepare a browser-local transfer of the researcher's
+// own input to the workflow page that owns its consent flow. The handoff itself
+// never submits or uploads; a separate, explicit in-chat 16S action is wired
+// to the same consent-bound BLAST handler used by the dedicated page.
 export const HANDOFF_ASSISTANT_TOOL_IDS = Object.freeze([
   "workflow.16s-handoff",
   "workflow.phylo-handoff",
@@ -376,6 +376,7 @@ function executeBlastParseTool(args, deps = {}) {
         }))
     },
     result_card: {
+      kind: "blast_parse",
       title: "BLAST TSV parsed",
       tool_id: "microbiome-16s.blast-parse",
       status: validRows.length ? "valid" : "invalid",
@@ -404,7 +405,8 @@ function executeTaxonomyTool(args, deps = {}) {
   const verdict = typeof deps.analyzeTaxonomy === "function" ? deps.analyzeTaxonomy : analyzeTaxonomy;
   const analyzed = analyze(parse(args.tsv_text, args.schema ?? "auto"), {
     min_identity: args.min_identity,
-    min_query_coverage: args.min_query_coverage
+    min_query_coverage: args.min_query_coverage,
+    queryLengths: args.query_lengths ?? {}
   });
   const taxonomy = verdict(analyzed, null, {
     top_n: args.top_n,
@@ -415,6 +417,24 @@ function executeTaxonomyTool(args, deps = {}) {
     return { ok: false, tool_id: "microbiome-16s.taxonomy", error: { code: "tool_execution_failed", message: "The taxonomy analyzer returned no report." } };
   }
   const tool = getTool("microbiome-16s.taxonomy");
+  const sourceRows = Array.isArray(analyzed.rows) ? analyzed.rows : [];
+  const bestRows = new Map();
+  for (const row of sourceRows) {
+    if (!row || row.valid !== true || row.pass_all !== true || typeof row.qseqid !== "string") continue;
+    const previous = bestRows.get(row.qseqid);
+    if (!previous || (Number.isFinite(row.rank) && (!Number.isFinite(previous.rank) || row.rank < previous.rank))) {
+      bestRows.set(row.qseqid, row);
+    }
+  }
+  const bestHits = [...bestRows.entries()].slice(0, 20).map(([query, row]) => ({
+    accession: String(row.sacc ?? row.sseqid ?? "").slice(0, 100),
+    ncbi_taxids: typeof row.staxids === "string" ? row.staxids.slice(0, 160) : null,
+    ncbi_scientific_names: typeof row.sscinames === "string" ? row.sscinames.slice(0, 200) : null,
+    identity_percent: Number.isFinite(row.pident) ? row.pident : null,
+    query_coverage_percent: Number.isFinite(row.query_coverage) ? row.query_coverage : null,
+    evalue: Number.isFinite(row.evalue) ? row.evalue : null,
+    bitscore: Number.isFinite(row.bitscore) ? row.bitscore : null
+  }));
   const verdictCounts = taxonomy.verdict_counts ?? {};
   const verdictText = Object.entries(verdictCounts)
     .filter(([, count]) => Number.isFinite(count))
@@ -437,10 +457,18 @@ function executeTaxonomyTool(args, deps = {}) {
     tool_id: "microbiome-16s.taxonomy",
     execution_location: "worker",
     evidence: "actual tool output",
-    limitations: [...(tool?.limitations ?? [])],
+    limitations: [
+      ...(tool?.limitations ?? []),
+      "Public chat does not load a local taxonomy lineage map or perform a network taxonomy lookup; NCBI-reported names remain hit annotations, not verified taxonomic consensus."
+    ],
     source: EXTENDED_TOOL_SOURCE,
     output: {
       summary: taxonomy.summary ?? {},
+      ncbi_reported_best_hits: bestHits,
+      taxonomy_mapping: {
+        loaded: false,
+        note: "No taxonomy lineage map is loaded in public chat. The NCBI-reported accession, taxid and scientific-name fields are preserved as BLAST evidence; a consensus verdict remains unresolved without a lineage map."
+      },
       verdict_counts: verdictCounts,
       flags: (Array.isArray(taxonomy.flags) ? taxonomy.flags : []).slice(0, 8),
       per_query: Object.entries(taxonomy.per_query ?? {}).slice(0, 20).map(([queryId, entry]) => ({
@@ -453,8 +481,18 @@ function executeTaxonomyTool(args, deps = {}) {
       }))
     },
     result_card: {
-      title: "Taxonomy verdicts derived",
+      kind: "taxonomy_verdicts",
+      title: "NCBI 16S BLAST evidence and taxonomy screening",
       tool_id: "microbiome-16s.taxonomy",
+      fields: {
+        "Best NCBI hits": bestHits.slice(0, 5).map((hit) =>
+          [hit.accession, hit.ncbi_scientific_names].filter(Boolean).join(" · ") || hit.query),
+        "Identity percent": bestHits.slice(0, 5).map((hit) => hit.identity_percent).filter(Number.isFinite),
+        "Query coverage percent": bestHits.slice(0, 5).map((hit) => hit.query_coverage_percent).filter(Number.isFinite),
+        "E-value": bestHits.slice(0, 5).map((hit) => hit.evalue).filter(Number.isFinite),
+        "Bit score": bestHits.slice(0, 5).map((hit) => hit.bitscore).filter(Number.isFinite)
+      },
+      note: "No public-chat taxonomy lineage map is loaded. NCBI-reported names and taxids are annotations on BLAST hits, not verified lineage consensus; the taxonomic verdict remains unresolved without that map.",
       status: Object.keys(taxonomy.per_query ?? {}).length ? "valid" : "invalid",
       summary: `${taxonomy.summary?.total_queries ?? 0} query record(s) screened from the parsed BLAST evidence. Verdicts — ${verdictText}.`,
       counts: {
@@ -523,7 +561,7 @@ function executeHandoffTool(name, args, deps = {}) {
       page: "16s.html",
       label: "Open 16S identification with this sequence",
       storage_key: "sbt-assistant-handoff-16s",
-      destination: "NCBI BLASTN — single-use consent flow on the 16S page",
+      destination: "NCBI BLASTN — explicit in-chat transfer action; 16S page remains a fallback",
       minimum_records: 1
     },
     "workflow.phylo-handoff": {
@@ -617,7 +655,10 @@ function executeHandoffTool(name, args, deps = {}) {
     execution_location: "prepared handoff",
     evidence: "prepared handoff; no job was submitted",
     limitations: [
-      ready ? "Execution, approval and consent happen on the workflow page after you press Run."
+      ready
+        ? (name === "workflow.16s-handoff"
+          ? "No sequence has been sent. NCBI BLASTN starts only after the researcher explicitly clicks the in-chat transfer action."
+          : "Execution, approval and consent happen on the workflow page after you press Run.")
         : `The workflow page needs at least ${target.minimum_records} valid records; this input has ${validRecords}.`,
       "The payload stays in this browser's local storage until you run or clear it."
     ],
@@ -627,9 +668,15 @@ function executeHandoffTool(name, args, deps = {}) {
       title: ready ? "Handoff prepared" : "Handoff prepared with warnings",
       tool_id: name,
       status: ready ? "prepared" : "prepared_with_warnings",
-      summary: `${validRecords} valid ${sequenceLabel} record(s) validated and staged for ${target.page}. ${ready ? "Press the handoff button to open the page with this input preloaded." : "The workflow page will check whether the input meets its requirements."} No byte has left the platform; the destination is ${target.destination}.`,
+      summary: `${validRecords} valid ${sequenceLabel} record(s) validated and staged for ${target.page}. ${ready
+        ? (name === "workflow.16s-handoff"
+          ? "No sequence has been sent. Click the explicit in-chat 'Send FASTA to NCBI & run BLASTN' action below only when you intend to transfer it; the 16S page remains a fallback."
+          : "Press the handoff button to open the page with this input preloaded.")
+        : "The workflow page will check whether the input meets its requirements."} No byte has left the platform; the destination is ${target.destination}.`,
       counts: { valid_records: validRecords, invalid_records: invalidRecords, minimum_records: target.minimum_records },
-      limitations: ["Execution, approval and consent happen on the workflow page after you press Run."],
+      limitations: [name === "workflow.16s-handoff"
+        ? "NCBI submission requires the explicit in-chat transfer action; this handoff itself does not submit a job."
+        : "Execution, approval and consent happen on the workflow page after you press Run."],
       evidence: "prepared handoff; no job was submitted",
       execution_location: "prepared handoff"
     },
@@ -686,6 +733,64 @@ function executeSiteRouteTool(args) {
   };
 }
 
+function validateChatBlastTsvInput(name, args) {
+  if (!args || typeof args !== "object" || Array.isArray(args)) {
+    return "BLAST analysis arguments must be an object.";
+  }
+  const allowed = name === "microbiome-16s.blast-parse"
+    ? new Set(["tsv_text", "schema", "filename", "min_identity", "min_query_coverage"])
+    : new Set(["tsv_text", "schema", "min_identity", "min_query_coverage", "top_n", "min_consensus", "species_threshold", "query_lengths"]);
+  if (Object.keys(args).some((key) => !allowed.has(key))) {
+    return "The chat BLAST parser received an unsupported argument.";
+  }
+  if (typeof args.tsv_text !== "string" || !args.tsv_text.trim()) {
+    return "tsv_text is required for chat-side BLAST analysis.";
+  }
+  if (args.tsv_text.length > 65536) {
+    return "The retrieved BLAST TSV exceeds the 65,536-character chat analysis limit.";
+  }
+  const schema = args.schema ?? "auto";
+  if (!["auto", "standard", "extended", "blastn_local_v1"].includes(schema)) {
+    return "schema must be auto, standard, extended or blastn_local_v1.";
+  }
+  const ranges = {
+    min_identity: [0, 100],
+    min_query_coverage: [0, 100],
+    min_consensus: [0, 1],
+    species_threshold: [0, 100]
+  };
+  for (const [key, [minimum, maximum]] of Object.entries(ranges)) {
+    if (args[key] !== undefined
+        && (!Number.isFinite(args[key]) || args[key] < minimum || args[key] > maximum)) {
+      return key + " must be between " + minimum + " and " + maximum + ".";
+    }
+  }
+  if (args.top_n !== undefined && (!Number.isInteger(args.top_n) || args.top_n < 1 || args.top_n > 100)) {
+    return "top_n must be an integer between 1 and 100.";
+  }
+  if (args.filename !== undefined
+      && (typeof args.filename !== "string" || args.filename.length > 120
+        || [...args.filename].some((character) => character.charCodeAt(0) < 32))) {
+    return "filename must be a short plain-text filename.";
+  }
+  if (args.query_lengths !== undefined) {
+    const lengths = args.query_lengths;
+    if (!lengths || typeof lengths !== "object" || Array.isArray(lengths)) {
+      return "query_lengths must be an object mapping query identifiers to lengths.";
+    }
+    const entries = Object.entries(lengths);
+    if (entries.length > 1000) return "query_lengths may contain at most 1,000 records.";
+    for (const [queryId, length] of entries) {
+      if (!queryId || queryId.length > 120 || /[\u0000-\u001f\u007f]/.test(queryId)
+          || ["__proto__", "constructor", "prototype"].includes(queryId)
+          || !Number.isInteger(length) || length < 1 || length > 10000) {
+        return "query_lengths contains an invalid identifier or sequence length.";
+      }
+    }
+  }
+  return "";
+}
+
 export async function executeTool(name, args, deps = {}) {
   if (SITE_ASSISTANT_TOOL_IDS.includes(name)) return executeSiteRouteTool(args);
   // External scientific services run through their own validated adapter
@@ -716,6 +821,19 @@ export async function executeTool(name, args, deps = {}) {
     return executeHandoffTool(name, args, deps);
   }
   if (EXTENDED_ASSISTANT_TOOL_IDS.includes(name)) {
+    // The public chat's BLAST parser is a separate, bounded capability: it
+    // consumes an already retrieved NCBI TSV and runs the existing in-Worker
+    // JavaScript parser. It does not require a stored TSV dataset or a local
+    // BLAST database, and it never submits a search or performs external egress.
+    if (name === "microbiome-16s.blast-parse" || name === "microbiome-16s.taxonomy") {
+      const chatInputError = validateChatBlastTsvInput(name, args);
+      if (chatInputError) {
+        return { ok: false, tool_id: name, error: { code: "invalid_arguments", message: chatInputError } };
+      }
+      return name === "microbiome-16s.blast-parse"
+        ? executeBlastParseTool(args, deps)
+        : executeTaxonomyTool(args, deps);
+    }
     if (!args || typeof args !== "object" || Array.isArray(args)) {
       return { ok: false, tool_id: name, error: { code: "invalid_arguments", message: "Tool arguments must be an object." } };
     }
