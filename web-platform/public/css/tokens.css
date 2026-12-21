@@ -1,15 +1,11 @@
 /* Smart Bioinformatics Toolkit - design foundation.
-   Design system v2 "Forest & mint": the homepage identity carried across the
-   whole platform. Mint-tinted canvas, navy ink, forest shell and primary
-   actions, green for links and state, mint for selection.
+   M7.25 "Precision instrument bench, II": cool porcelain surfaces, deep ink
+   text, richer scientific teal accent, layered soft elevation.
 
    This file is the single source of truth for design decisions. It is loaded
    as the FIRST stylesheet in every HTML page; main.css and components.css
    consume these custom properties. No external fonts, images or CDNs. */
 
-/* Self-hosted product typeface (OFL, fonts/PlusJakartaSans-OFL.txt). One
-   family carries display, UI and data labels; monospace is kept for
-   sequences, identifiers, hashes and code only. */
 @font-face {
   font-family: "Plus Jakarta Sans";
   font-style: normal;
@@ -26,17 +22,17 @@
   /* -----------------------------------------------------------------------
      COLOR - surfaces (cool porcelain, never warm cream)
      ----------------------------------------------------------------------- */
-  --doc-bg: #f3f8f5;          /* page canvas */
+  --doc-bg: #f3f7f5;          /* page canvas */
   --surface: #ffffff;         /* primary work surface */
-  --surface-2: #f7fbf9;       /* inset / zebra surface */
-  --surface-3: #ebf4ef;       /* recessed surface */
-  --surface-inset: #f0f6f3;   /* empty states, help blocks */
+  --surface-2: #f8fbf9;       /* inset / zebra surface */
+  --surface-3: #edf4f1;       /* recessed surface */
+  --surface-inset: #f1f6f3;   /* empty states, help blocks */
 
   /* COLOR - ink and slate text */
-  --ink: #1a2f3d;             /* primary text and headings */
-  --ink-2: #445a66;           /* secondary text */
-  --muted: #4d6370;           /* supporting copy; >=5:1 on every light surface */
-  --faint: #586d78;           /* metadata, placeholders; >=4.5:1 on every light surface */
+  --ink: #18312f;             /* primary text and headings */
+  --ink-2: #435e5a;           /* secondary text */
+  --muted: #556a66;           /* supporting copy; >=5:1 on every light surface */
+  --faint: #5c716d;           /* metadata, placeholders; >=4.5:1 on every light surface */
   --ink-inverse: #f6f8f4;     /* text on dark surfaces */
 
   /* M7.15.1 shared workbench rail width + dark scientific accent. */
@@ -44,27 +40,23 @@
 
   /* Brand (header, footer, display type). Previously redefined in
      research-system.css; this file is now their only definition. */
-  --brand-forest: #0d3d33;
+  --brand-forest: #173e39;
   --brand-sage: #a9c5ad;
   --brand-paper: #f3f5f0;
   --brand-line: #d9e1d8;
-  --dark-accent: #0d3d33;
-  --canvas-dark: #0d3d33;
-  --brand-forest-2: #145446;  /* primary hover */
-  --brand-mint: #e1f5ed;      /* selection, active nav, page band */
-  --brand-mint-2: #ccecdf;
-  --brand-navy: #0f2640;      /* display headings */
+  --dark-accent: #1b3c30;
+  --canvas-dark: #1b3c30;
 
   /* COLOR - hairlines */
-  --line: #d6e5de;
-  --line-soft: #e6f0eb;
-  --line-strong: #b4cdc2;
+  --line: #d9e5e0;
+  --line-soft: #e9f0ed;
+  --line-strong: #b9cec6;
 
   /* COLOR - scientific accent (deep teal-green) */
-  --accent: #0b7454;          /* deep scientific teal */
-  --accent-strong: #0a5a42;
-  --accent-tint: #e1f5ed;
-  --accent-line: #bfe3d3;
+  --accent: #176f67;          /* deep scientific teal */
+  --accent-strong: #10564f;
+  --accent-tint: #e8f4f0;
+  --accent-line: #c7dfd7;
 
   /* COLOR - caution (amber) and status */
   --caution: #8a5a12;
@@ -81,7 +73,7 @@
   --info-line: #c2d8e0;
 
   /* COLOR - focus */
-  --focus: #0b6e50;           /* >= 3:1 on every light surface */
+  --focus: #0e6259;           /* >= 3:1 on every light surface */
   --focus-on-dark: #a9d8d5;   /* dark footer links only */
 
   /* -----------------------------------------------------------------------
@@ -106,10 +98,10 @@
   /* -----------------------------------------------------------------------
      TYPOGRAPHY - local/system stacks only; monospace for data/IDs/parameters
      ----------------------------------------------------------------------- */
-  --font-ui: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-ui: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --font-mono-stack: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
   --font: var(--font-ui);
-  --font-display: var(--font-ui);
+  --font-display: Georgia, "Times New Roman", serif;
   --font-mono: var(--font-mono-stack);
 
   --fs-100: .75rem;     /* 12px - micro labels (12px is the legibility floor) */
@@ -120,7 +112,7 @@
   --fs-600: 1.125rem;   /* 18px - lead */
   --fs-700: 1.375rem;   /* 22px - h3 */
   --fs-800: 1.75rem;    /* 28px - h2 */
-  --fs-900: 2.125rem;  /* 34px - page h1 (fixed; product UI) */
+  --fs-900: clamp(2rem, 3.2vw, 2.75rem); /* hero h1 */
 
   --lh-tight: 1.15;
   --lh-snug: 1.35;
@@ -187,8 +179,7 @@
      ----------------------------------------------------------------------- */
   --elev-0: none;
   --elev-1: 0 1px 2px rgba(15, 28, 23, .05), 0 1px 1px rgba(15, 28, 23, .03);
-  --elev-2: 0 1px 2px rgba(13, 61, 51, .05), 0 8px 24px rgba(13, 61, 51, .07);
-  --elev-3: 0 2px 6px rgba(13, 61, 51, .06), 0 18px 40px rgba(13, 61, 51, .12);
+  --elev-2: 0 1px 2px rgba(15, 28, 23, .05), 0 6px 18px rgba(15, 28, 23, .07);
   --shadow-sm: var(--elev-1);
   --shadow: var(--elev-2);
   --shadow-md: var(--elev-2);
