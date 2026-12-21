@@ -6,7 +6,7 @@
 // Example/Analyze results below are produced by the browser-local code paths
 // already shipped in the pages; they are NOT a fresh scientific execution.
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
@@ -215,6 +215,62 @@ test("(c3) browser refresh and back/forward preserve a direct page route and dee
   await page.goForward({ waitUntil: "load" });
   const forward = await page.evaluate(() => window.location.pathname);
   assert.ok(forward.endsWith("/research-assistant.html"));
+  await page.close();
+});
+
+
+test("(c4) every canonical route preserves query and fragment through reload, back and forward", async () => {
+  const page = await context.newPage();
+  let previous = null;
+
+  for (const def of PAGES) {
+    const html = readFileSync(resolve(PUBLIC, def.file), "utf8");
+    const skipLink = html.match(/<a\\b(?=[^>]*class=["'][^"']*\\bskip-link\\b[^"']*["'])[^>]*\\bhref=["'](#[^"']+)["']/i);
+    assert.ok(skipLink, def.file + ": missing skip-link fragment for route-history audit");
+
+    const expected = {
+      pathname: new URL(urlFor(def.file)).pathname,
+      search: "?route-audit=" + encodeURIComponent(def.key),
+      hash: skipLink[1]
+    };
+    const url = urlFor(def.file) + expected.search + expected.hash;
+
+    await page.goto(url);
+    const direct = await page.evaluate(() => ({
+      pathname: window.location.pathname,
+      search: window.location.search,
+      hash: window.location.hash
+    }));
+    assert.deepEqual(direct, expected, def.key + ": direct deep link");
+
+    await page.reload();
+    const refreshed = await page.evaluate(() => ({
+      pathname: window.location.pathname,
+      search: window.location.search,
+      hash: window.location.hash
+    }));
+    assert.deepEqual(refreshed, expected, def.key + ": reload");
+
+    if (previous) {
+      await page.goBack({ waitUntil: "load" });
+      const back = await page.evaluate(() => ({
+        pathname: window.location.pathname,
+        search: window.location.search,
+        hash: window.location.hash
+      }));
+      assert.deepEqual(back, previous, def.key + ": back");
+
+      await page.goForward({ waitUntil: "load" });
+      const forward = await page.evaluate(() => ({
+        pathname: window.location.pathname,
+        search: window.location.search,
+        hash: window.location.hash
+      }));
+      assert.deepEqual(forward, expected, def.key + ": forward");
+    }
+    previous = expected;
+  }
+
   await page.close();
 });
 
