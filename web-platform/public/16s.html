@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/16s-flow.css">
-<link rel="stylesheet" href="css/research-system.css?v=ui-finish-20261220-2">
+<link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
 </head>
 <body>
   <a class="skip-link" href="#sixteen-main">Skip to main content</a>
@@ -32,7 +32,7 @@
       <a href="research-assistant.html">Assistant</a>
       <a href="tools.html#about">About</a>
     </nav>
-    <a class="nav-start-action" href="tools.html#analyze">All tools</a>
+    <a class="nav-start-action" href="research-assistant.html">Open AI Assistant</a>
     <span class="local-badge">No account required</span>
   </header>
 
@@ -44,41 +44,7 @@
         <h1>16S rRNA identification</h1>
         <p class="section-lede">Paste or upload a 16S FASTA and click Run. The site validates it, sends one BLASTN search to NCBI, checks the result automatically and shows the retrieved taxonomy evidence. No sign-in or manual request ID is needed.</p>
       </div>
-      <aside class="info-card research-strip" aria-label="Research use notice">
-        <strong>Research use only.</strong> Similarity is evidence, not proof of species identity or a clinical diagnosis. Results require independent interpretation. <a href="research-use.html">Research-use terms</a>.
-      </aside>
     </header>
-
-    <div class="storage-notice" role="note" data-testid="data-handling-disclosure">
-      <strong>Data handling.</strong>
-      Browser validation is local. Clicking Run sends this exact FASTA to the platform for a one-time NCBI BLASTN search. The platform stores the request metadata and sequence for result retrieval; no account or project is required.
-      FASTA bytes are stored inline in D1 for this request, not durably in object storage; no retention period or deletion mechanism is documented.
-      Do not submit sequences you are not authorised to transmit.
-      <details class="data-flow-details">
-        <summary>Technical data-flow details</summary>
-        <ul>
-          <li><strong>What is sent to this platform:</strong> your FASTA text plus a short question/objective, sent to <code>POST /api/ai/requests</code>. Validation, statistics and previews before that step run in your browser; nothing else leaves your browser for those local checks.</li>
-          <li><strong>What is stored:</strong> FASTA bytes are stored inline in D1 <code>datasets.fasta_text</code>; a SHA-256 hash, size, filename, provenance/status and any retrieved result table; plus request, plan and job rows, a single-use consent record, and append-only audit events. Audit events contain no sequence. Nothing is stored in durable object storage; no durable R2 byte storage. No retention period and no user-facing deletion mechanism is documented.</li>
-          <li><strong>What goes to NCBI:</strong> only the approved FASTA plus the approved parameters <code>DATABASE=rRNA_typestrains/16S_ribosomal_RNA</code> and <code>PROGRAM=blastn</code> (<code>CMD=Put</code>); nothing unrelated, no project files, no secrets, and no consent token. Status and results polling (<code>CMD=Get</code>) sends only the RID. The outgoing NCBI URL is never logged, and the consent token is never sent to NCBI. Nothing is sent to any other external service.</li>
-          <li><strong>When external transmission occurs:</strong> no sequence is sent to NCBI until you click Run. That one click authorizes exactly one short-lived, single-use BLASTN submission for this FASTA. Nothing else is sent to external services.</li>
-          <li><strong>What consent authorizes:</strong> a short-lived, single-use token bound to this exact input hash, database and program authorizes exactly one external submission; it is not reusable.</li>
-        </ul>
-      </details>
-    </div>
-
-    <section class="tool-guide" aria-labelledby="sixteen-guide-title">
-      <div class="tool-guide-intro">
-        <p class="tool-guide-eyebrow">Before you start · NCBI BLASTN</p>
-        <h2 id="sixteen-guide-title">From 16S sequence to taxonomy evidence</h2>
-        <p>This workflow searches a bacterial 16S rRNA sequence. It is not for a whole genome or a protein sequence.</p>
-        <p class="tool-guide-requirements"><strong>Prepare:</strong> nucleotide FASTA for the 16S rRNA gene. Each header starts with <code>&gt;</code>; sequence lines contain nucleotide symbols.</p>
-      </div>
-      <ol class="tool-guide-steps">
-        <li><span>01</span><div><strong>Provide sequences</strong><p>Paste a 16S FASTA or choose a file. Validation runs automatically.</p></div></li>
-        <li><span>02</span><div><strong>Run identification</strong><p>One click sends the validated FASTA to NCBI BLASTN. No account or project is required.</p></div></li>
-        <li><span>03</span><div><strong>Review results</strong><p>The page checks NCBI automatically and displays retrieved matches, taxonomy evidence and downloads.</p></div></li>
-      </ol>
-    </section>
 
     <ol class="flow-steps" aria-label="Workflow steps">
       <li>
@@ -100,7 +66,27 @@
             <button id="validate-fasta" type="button" class="primary-button small-button" hidden>Validate FASTA</button>
           </div>
           <div id="input-info" class="input-info" role="status" aria-live="polite" hidden></div>
-          <p class="small" role="note">Clicking Run authorizes this exact FASTA to be sent to NCBI BLASTN using the 16S ribosomal RNA database. The search is submitted once and results are retrieved automatically.</p>
+          <p class="small run-notice" role="note"><strong>Research use only.</strong> Clicking Run authorizes this exact FASTA to be sent to NCBI BLASTN using the 16S ribosomal RNA database. The search is submitted once and results are retrieved automatically. The platform keeps the sequence for result retrieval; no retention period is documented.</p>
+          <details class="run-notice-details">
+            <summary>Data handling and research-use details</summary>
+            <p><strong>Research use only.</strong> Similarity is evidence, not proof of species identity or a clinical diagnosis. Results require independent interpretation. <a href="research-use.html">Research-use terms</a>.</p>
+            <div class="storage-notice" role="note" data-testid="data-handling-disclosure">
+          <strong>Data handling.</strong>
+          Browser validation is local. Clicking Run sends this exact FASTA to the platform for a one-time NCBI BLASTN search. The platform stores the request metadata and sequence for result retrieval; no account or project is required.
+          FASTA bytes are stored inline in D1 for this request, not durably in object storage; no retention period or deletion mechanism is documented.
+          Do not submit sequences you are not authorised to transmit.
+          <details class="data-flow-details">
+            <summary>Technical data-flow details</summary>
+            <ul>
+              <li><strong>What is sent to this platform:</strong> your FASTA text plus a short question/objective, sent to <code>POST /api/ai/requests</code>. Validation, statistics and previews before that step run in your browser; nothing else leaves your browser for those local checks.</li>
+              <li><strong>What is stored:</strong> FASTA bytes are stored inline in D1 <code>datasets.fasta_text</code>; a SHA-256 hash, size, filename, provenance/status and any retrieved result table; plus request, plan and job rows, a single-use consent record, and append-only audit events. Audit events contain no sequence. Nothing is stored in durable object storage; no durable R2 byte storage. No retention period and no user-facing deletion mechanism is documented.</li>
+              <li><strong>What goes to NCBI:</strong> only the approved FASTA plus the approved parameters <code>DATABASE=rRNA_typestrains/16S_ribosomal_RNA</code> and <code>PROGRAM=blastn</code> (<code>CMD=Put</code>); nothing unrelated, no project files, no secrets, and no consent token. Status and results polling (<code>CMD=Get</code>) sends only the RID. The outgoing NCBI URL is never logged, and the consent token is never sent to NCBI. Nothing is sent to any other external service.</li>
+              <li><strong>When external transmission occurs:</strong> no sequence is sent to NCBI until you click Run. That one click authorizes exactly one short-lived, single-use BLASTN submission for this FASTA. Nothing else is sent to external services.</li>
+              <li><strong>What consent authorizes:</strong> a short-lived, single-use token bound to this exact input hash, database and program authorizes exactly one external submission; it is not reusable.</li>
+            </ul>
+          </details>
+        </div>
+          </details>
           <button id="run-identification" type="button" class="primary-button" disabled>Run 16S identification</button>
         </section>
       </li>
@@ -217,6 +203,21 @@
 
     <div id="flow-error" class="flow-error" role="alert" aria-live="assertive" hidden></div>
     <button id="clear-error" type="button" class="secondary-button small-button" hidden>Clear error</button>
+
+
+    <section class="tool-guide" aria-labelledby="sixteen-guide-title">
+      <div class="tool-guide-intro">
+        <p class="tool-guide-eyebrow">How it works · NCBI BLASTN</p>
+        <h2 id="sixteen-guide-title">From 16S sequence to taxonomy evidence</h2>
+        <p>This workflow searches a bacterial 16S rRNA sequence. It is not for a whole genome or a protein sequence.</p>
+        <p class="tool-guide-requirements"><strong>Prepare:</strong> nucleotide FASTA for the 16S rRNA gene. Each header starts with <code>&gt;</code>; sequence lines contain nucleotide symbols.</p>
+      </div>
+      <ol class="tool-guide-steps">
+        <li><span>01</span><div><strong>Provide sequences</strong><p>Paste a 16S FASTA or choose a file. Validation runs automatically.</p></div></li>
+        <li><span>02</span><div><strong>Run identification</strong><p>One click sends the validated FASTA to NCBI BLASTN. No account or project is required.</p></div></li>
+        <li><span>03</span><div><strong>Review results</strong><p>The page checks NCBI automatically and displays retrieved matches, taxonomy evidence and downloads.</p></div></li>
+      </ol>
+    </section>
   </main>
 
     <footer class="site-footer app-footer">

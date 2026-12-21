@@ -13,7 +13,7 @@
 .app-main [hidden] { display: none !important; }
 
 .view-head { display: grid; gap: var(--space-2); margin-bottom: var(--space-5); }
-.view-head h1 { font-size: var(--fs-800); }
+.view-head h1 { font-size: var(--fs-900); }
 .view-head .section-kicker { color: var(--muted); font-size: var(--fs-300); }
 .view-head .research-strip { max-width: none; margin: var(--space-3) 0 0; }
 .view-head .research-strip p { font-size: var(--fs-300); line-height: 1.6; }

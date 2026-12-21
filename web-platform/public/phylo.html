@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/app-views.css">
   <link rel="stylesheet" href="css/phylo.css">
-<link rel="stylesheet" href="css/research-system.css?v=ui-finish-20261220-2">
+<link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
 </head>
 <body>
   <a class="skip-link" href="#phylo-main">Skip to main content</a>
@@ -32,7 +32,7 @@
       <a href="research-assistant.html">Assistant</a>
       <a href="tools.html#about">About</a>
     </nav>
-    <a class="nav-start-action" href="tools.html#analyze">Choose a workflow</a>
+    <a class="nav-start-action" href="research-assistant.html">Open AI Assistant</a>
     <span class="local-badge"><span class="status-dot" aria-hidden="true"></span> No account required</span>
   </header>
 
@@ -40,35 +40,11 @@
     <header class="view-head">
       <div>
         <h1>Build a phylogenetic tree</h1>
-        <p class="section-kicker">Upload or paste at least three homologous DNA sequences, then click Run. The site sends the FASTA to Galaxy Europe for MAFFT alignment and IQ-TREE inference, retrieves the outputs and validates the alignment and tree. No sign-in or workspace setup required.</p>
-      </div>
-      <div class="research-strip" role="note">
-        <span class="privacy-icon" aria-hidden="true">i</span>
-        <p><strong>Research use only.</strong> Clicking Run sends the FASTA to Galaxy Europe. A tree is shown only after the provider returns outputs and the independent checks pass. Incomplete runs are not presented as results.</p>
+        <p class="section-lede">Upload or paste at least three homologous DNA sequences, then click Run. The site sends the FASTA to Galaxy Europe for MAFFT alignment and IQ-TREE inference, retrieves the outputs and validates the alignment and tree. No sign-in or workspace setup required.</p>
       </div>
       <p class="ws-status-line" id="phylo-status" role="status" aria-live="polite"></p>
       <p id="project-context" class="info-card" hidden></p>
     </header>
-
-    <ol class="stage-rail" aria-label="Workflow sequence">
-      <li><span class="rail-index">01</span> Input</li>
-      <li><span class="rail-index">02</span> Run</li>
-      <li><span class="rail-index">03</span> Results</li>
-    </ol>
-
-    <section class="tool-guide" aria-labelledby="phylo-guide-title">
-      <div class="tool-guide-intro">
-        <p class="tool-guide-eyebrow">Before you start · MAFFT + IQ-TREE</p>
-        <h2 id="phylo-guide-title">Build a tree from comparable sequences</h2>
-        <p>Phylogenetics compares multiple homologous sequences representing the taxa you want to study. Alignment handles different sequence lengths.</p>
-        <p class="tool-guide-requirements"><strong>Prepare:</strong> multi-FASTA with at least 3 distinct taxa (4 or more recommended). Give every sequence a clear, unique FASTA ID. For one sequence, use 16S identification instead.</p>
-      </div>
-      <ol class="tool-guide-steps">
-        <li><span>01</span><div><strong>Provide sequences</strong><p>Paste a multi-FASTA or choose a file. The site checks record IDs and DNA symbols automatically.</p></div></li>
-        <li><span>02</span><div><strong>Run phylogenetics</strong><p>One click sends the FASTA to Galaxy Europe for MAFFT and IQ-TREE. No account or project is needed.</p></div></li>
-        <li><span>03</span><div><strong>Review the result</strong><p>Inspect the validated tree, alignment metrics and downloadable files. Failed or incomplete runs show no tree.</p></div></li>
-      </ol>
-    </section>
 
     <div class="app-shell">
       <aside class="app-rail" aria-label="Dataset and plan">
@@ -97,7 +73,11 @@
             <label for="phylo-objective">Analysis objective (optional)</label>
             <textarea id="phylo-objective" rows="2" placeholder="Infer relationships among these homologous sequences"></textarea>
           </div>
-          <p class="panel-note">Clicking Run sends this FASTA to Galaxy Europe for MAFFT alignment and IQ-TREE inference.</p>
+          <p class="panel-note run-notice"><strong>Research use only.</strong> Clicking Run sends this FASTA to Galaxy Europe for MAFFT alignment and IQ-TREE inference.</p>
+          <details class="run-notice-details">
+            <summary>Research-use and data details</summary>
+            <p><strong>Research use only.</strong> Clicking Run sends the FASTA to Galaxy Europe. A tree is shown only after the provider returns outputs and the independent checks pass. Incomplete runs are not presented as results.</p>
+          </details>
           <button id="phylo-run" type="button" class="primary-link" disabled>Run phylogenetics</button>
         </section>
 
@@ -156,6 +136,20 @@
         </div>
       </div>
     </div>
+
+    <section class="tool-guide" aria-labelledby="phylo-guide-title">
+      <div class="tool-guide-intro">
+        <p class="tool-guide-eyebrow">How it works · MAFFT + IQ-TREE</p>
+        <h2 id="phylo-guide-title">Build a tree from comparable sequences</h2>
+        <p>Phylogenetics compares multiple homologous sequences representing the taxa you want to study. Alignment handles different sequence lengths.</p>
+        <p class="tool-guide-requirements"><strong>Prepare:</strong> multi-FASTA with at least 3 distinct taxa (4 or more recommended). Give every sequence a clear, unique FASTA ID. For one sequence, use 16S identification instead.</p>
+      </div>
+      <ol class="tool-guide-steps">
+        <li><span>01</span><div><strong>Provide sequences</strong><p>Paste a multi-FASTA or choose a file. The site checks record IDs and DNA symbols automatically.</p></div></li>
+        <li><span>02</span><div><strong>Run phylogenetics</strong><p>One click sends the FASTA to Galaxy Europe for MAFFT and IQ-TREE. No account or project is needed.</p></div></li>
+        <li><span>03</span><div><strong>Review the result</strong><p>Inspect the validated tree, alignment metrics and downloadable files. Failed or incomplete runs show no tree.</p></div></li>
+      </ol>
+    </section>
   </main>
     <footer class="site-footer app-footer">
     <div class="footer-grid">
