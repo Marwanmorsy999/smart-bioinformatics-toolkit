@@ -70,7 +70,7 @@ test("provider status never disables the public composer", () => {
   assert.match(render, /recomputeSendModel\(\)/);
 });
 
-test("public provider status renders only loading, available, or unconfirmed", () => {
+test("public assistant status renders loading, ready, or unavailable", () => {
   assert.match(js, /PROVIDER_STATUS\.LOADING/);
   assert.match(js, /PROVIDER_STATUS\.AVAILABLE/);
   assert.match(providerStatusSrc, /UNAUTHORIZED:/); // reserved for private actions only
