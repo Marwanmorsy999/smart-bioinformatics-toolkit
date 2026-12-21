@@ -40,30 +40,92 @@ assert.equal(status.available, true,
 assert.ok(typeof status.selected_model === "string" && status.selected_model.length > 0,
   "A real selected model must be reported by provider discovery.");
 
-// Exactly one low-cost, non-scientific chat request. No private data is sent.
-const prompt = "In two short sentences, explain the difference between validating a FASTA file and identifying an organism from sequence evidence. Do not provide numerical results.";
-const chatResponse = await fetch(`${baseUrl}/api/assistant/chat`, {
+function parseSseEvents(raw) {
+  const events = [];
+  for (const frame of raw.split(/\r?\n\r?\n/)) {
+    if (!frame.trim()) continue;
+    let event = "message";
+    const data = [];
+    for (const line of frame.split(/\r?\n/)) {
+      if (line.startsWith("event:")) event = line.slice(6).trim() || "message";
+      else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+    }
+    if (!data.length) continue;
+    const text = data.join("\n");
+    if (text === "[DONE]") {
+      events.push({ event, done: true });
+      continue;
+    }
+    let body;
+    try { body = JSON.parse(text); } catch {
+      events.push({ event, malformed: true });
+      continue;
+    }
+    events.push({ event, body });
+  }
+  return events;
+}
+
+// One real anonymous inference that must call the registered Europe PMC tool.
+// Only a public literature query leaves the Worker; no private biological input
+// or account/workspace context is sent.
+const prompt = [
+  "Search Europe PMC for up to two papers about 16S rRNA microbial identification.",
+  "You MUST call the registered literature.search tool; do not answer from memory.",
+  "After retrieving the records, briefly summarize what they cover and cite the returned PMID or DOI identifiers."
+].join(" ");
+const chatResponse = await fetch(baseUrl + "/api/assistant/chat", {
   method: "POST",
   headers: {
     ...commonHeaders,
+    "Accept": "text/event-stream",
     "Content-Type": "application/json"
   },
-  body: JSON.stringify({ message: prompt }),
+  body: JSON.stringify({ message: prompt, stream: true }),
   signal: timeout,
   redirect: "error"
 });
 assert.equal(chatResponse.status, 200,
-  `Anonymous real chat must return HTTP 200 (received ${chatResponse.status}).`);
-const chat = await readJson(chatResponse, "Anonymous assistant chat");
-assert.equal(chat.generated, true, "The response must be marked as genuinely generated.");
-assert.equal(chat.provider, "ninerouter", "The response must come through the configured 9Router adapter.");
-assert.ok(typeof chat.model === "string" && chat.model.length > 0,
-  "The real provider response must identify the model used.");
-assert.ok(typeof chat.reply === "string" && chat.reply.trim().length >= 30,
-  "The real provider must return a non-empty explanation.");
-assert.ok(!/test double|fixture response|mock response/i.test(chat.reply),
-  "A test fixture or mock response is not acceptable as live evidence.");
-assert.ok(Array.isArray(chat.tool_activity), "The assistant must return its tool-activity field.");
+  "Anonymous streamed agent request must return HTTP 200 (received " + chatResponse.status + ").");
+assert.match(chatResponse.headers.get("content-type") || "", /text\/event-stream/i,
+  "The assistant must return its real streaming protocol.");
+
+const rawStream = await chatResponse.text();
+const events = parseSseEvents(rawStream);
+assert.ok(events.some((item) => item.done), "The stream must end with [DONE].");
+const errors = events.filter((item) => item.event === "error");
+assert.equal(errors.length, 0,
+  "The live tool-calling stream must not emit an error (" + (errors[0]?.body?.error ?? "unknown") + ").");
+
+const metadata = events.find((item) => item.event === "meta")?.body;
+assert.equal(metadata?.provider, "ninerouter", "The live stream must identify 9Router.");
+assert.equal(metadata?.generated, true, "The final answer must be a genuine model response.");
+assert.ok(typeof metadata?.model === "string" && metadata.model.length > 0,
+  "The live model must be identified.");
+
+const toolEvents = events.filter((item) => item.event === "tool").map((item) => item.body);
+const literatureEvent = toolEvents.find((item) =>
+  item?.tool_id === "literature.search" && item.status === "ok");
+assert.ok(literatureEvent,
+  "The model must invoke literature.search successfully; a prose-only answer is not agent acceptance.");
+assert.equal(literatureEvent.execution_location, "external");
+assert.equal(literatureEvent.result_card?.kind, "literature");
+const citations = literatureEvent.result_card?.citations;
+assert.ok(Array.isArray(citations) && citations.length > 0,
+  "The external tool event must return actual citation records.");
+const firstCitation = citations.find((item) => item.pmid || item.doi || item.id);
+assert.ok(firstCitation, "At least one retrieved citation must have a real source identifier.");
+assert.match(firstCitation.url || "", /^https:\/\/europepmc\.org\//i,
+  "The citation must link to the retrieved Europe PMC record.");
+
+const finalText = events.flatMap((item) => {
+  const content = item.body?.choices?.[0]?.delta?.content;
+  return typeof content === "string" ? [content] : [];
+}).join("");
+assert.ok(finalText.trim().length >= 20,
+  "The model must explain the actual retrieved tool result, not stop after the function call.");
+assert.ok(!/test double|fixture response|mock response/i.test(finalText),
+  "A fixture or mock response is not acceptable as live evidence.");
 
 console.log(JSON.stringify({
   result: "PASS",
@@ -72,10 +134,14 @@ console.log(JSON.stringify({
   cookie_header_sent: false,
   project_context_sent: false,
   workspace_bootstrap_performed: false,
-  provider: chat.provider,
-  model: chat.model,
-  generated: chat.generated,
-  reply_characters: chat.reply.trim().length,
-  tool_activity_count: chat.tool_activity.length,
-  generated_at: chat.generated_at ?? null
+  provider: metadata.provider,
+  model: metadata.model,
+  generated: metadata.generated,
+  tool_calling: "PASS",
+  tool_id: literatureEvent.tool_id,
+  tool_execution_location: literatureEvent.execution_location,
+  citation_count: citations.length,
+  first_citation_id: firstCitation.pmid || firstCitation.doi || firstCitation.id,
+  final_reply_characters: finalText.trim().length,
+  stream_events: events.length
 }, null, 2));
