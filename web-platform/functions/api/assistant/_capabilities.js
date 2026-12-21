@@ -1,6 +1,7 @@
 // Runtime view of the real site capability registry. Callable ids are derived
 // from the current Worker function definitions, never inferred from descriptions.
 import { listCatalog, TOOL_CATALOG_VERSION } from "../../../providers/tools/registry.js";
+import { createExternalRegistry } from "../../../providers/external/index.js";
 import { getAssistantToolDefinitions } from "./tools.js";
 
 const clean = (value, cap = 200) => typeof value === "string"
@@ -16,11 +17,12 @@ function executionMode(entry, callable) {
   return "tool_page";
 }
 
-export function buildAssistantCatalogPayload({ catalog = listCatalog(), definitions = getAssistantToolDefinitions() } = {}) {
+export function buildAssistantCatalogPayload({ catalog = listCatalog(), definitions = getAssistantToolDefinitions(), env = {} } = {}) {
   const callable = new Set(definitions.map((item) => item?.function?.name).filter((value) => typeof value === "string"));
   return {
     catalog_version: TOOL_CATALOG_VERSION,
     chat_tool_ids: [...callable].sort(),
+    external_services: createExternalRegistry(env ?? {}).manifest(),
     tools: (Array.isArray(catalog) ? catalog : []).map((entry) => ({
       id: clean(entry?.id, 120),
       kind: entry?.kind === "workflow" ? "workflow" : "tool",
@@ -40,11 +42,11 @@ export function buildAssistantCatalogPayload({ catalog = listCatalog(), definiti
   };
 }
 
-export function buildAssistantCapabilityContext() {
-  const payload = buildAssistantCatalogPayload();
+export function buildAssistantCapabilityContext(env = {}) {
+  const payload = buildAssistantCatalogPayload({ env });
   return [
     "LIVE SITE CAPABILITY CATALOG — generated from the current Smart Bioinformatics AI registry.",
-    "Only chat_tool_ids are callable in this request. worker_chat means the exact function is available; approval_handoff means use the existing workflow approval/consent flow; tool_page means use the dedicated page or local-agent flow; partial means not fully verified/production-ready; unavailable means do not offer execution.",
+    "Only chat_tool_ids are callable in this request. worker_chat means the exact function is available; approval_handoff means use the existing workflow approval/consent flow; tool_page means use the dedicated page or local-agent flow; partial means not fully verified/production-ready; unavailable means do not offer execution. external_services lists public external scientific services and their honest availability; an external tool marked available=false must not be claimed to work.",
     "Never claim a workflow handoff, partial feature or external tool was executed in chat. The function definitions in this request, not this catalog, define callable functions.",
     "CATALOG JSON: " + JSON.stringify(payload)
   ].join("\n\n");

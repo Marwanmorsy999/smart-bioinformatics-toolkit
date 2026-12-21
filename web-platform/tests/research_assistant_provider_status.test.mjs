@@ -283,7 +283,7 @@ test("Assistant page offers FASTA upload and no workspace or manual run-id setup
   assert.doesNotMatch(html, /href="workspace\.html"/);
   assert.doesNotMatch(html, /href="workbench\.html"/);
   assert.doesNotMatch(html, /href="history\.html"/);
-  assert.match(html, /id="ra-model-input"[^>]*maxlength="71680"/);
+  assert.match(html, /id="ra-model-input"[^>]*maxlength="262144"/);
   assert.equal((html.match(/id="ra-referenced-id"/g) ?? []).length, 1,
     "the referenced run ID has exactly one DOM target");
 });

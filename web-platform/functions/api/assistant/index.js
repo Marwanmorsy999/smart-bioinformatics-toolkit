@@ -73,8 +73,11 @@ and limitations. The proposal is never executable on its own.`;
 
 export const UNAVAILABLE_REASON = "no_enabled_llm_provider";
 export const UNAVAILABLE_TYPE = "assistant_provider_unavailable";
-export const MAX_MESSAGE_CHARS = 70 * 1024;
-export const MAX_CHAT_BODY_CHARS = 96 * 1024;
+// Transport ceilings, not small product limits: large biological files use the
+// dedicated workflow pages and stored artifacts. A single chat message may be
+// large enough for real pasted sequences and research context.
+export const MAX_MESSAGE_CHARS = 256 * 1024;
+export const MAX_CHAT_BODY_CHARS = 512 * 1024;
 
 export const UNAVAILABLE_NOTICE =
   "AI chat is unavailable: no authorized model provider is configured for this deployment.";
@@ -88,8 +91,24 @@ export const ACTIVITY_STAGES = [
 ];
 
 export const PROVIDER_ID = "ninerouter";
-export const MAX_TOOL_ITERATIONS = 4;
-export const MAX_HISTORY_MESSAGES = 8;
+export const MAX_TOOL_ITERATIONS = 10;
+export const MAX_HISTORY_MESSAGES = 20;
+
+// Server-configurable execution budgets. The defaults above are generous
+// enough for real multi-tool tasks; an operator can raise or lower the round
+// ceiling per deployment. The value is always bounded (1-24) so an infinite
+// tool loop is impossible.
+function boundedToolIterations(env) {
+  const raw = Number.parseInt(env?.ASSISTANT_MAX_TOOL_ROUNDS, 10);
+  if (!Number.isFinite(raw)) return MAX_TOOL_ITERATIONS;
+  return Math.min(Math.max(raw, 1), 24);
+}
+
+function boundedHistoryMessages(env) {
+  const raw = Number.parseInt(env?.ASSISTANT_MAX_HISTORY_MESSAGES, 10);
+  if (!Number.isFinite(raw)) return MAX_HISTORY_MESSAGES;
+  return Math.min(Math.max(raw, 1), 60);
+}
 
 const GENERATED_NOTICE =
   "AI-generated phrasing only. No scientific measurement or citation is asserted.";
@@ -108,6 +127,9 @@ const TOOL_USE_GUIDANCE = `TOOL USE (server-side guidance; the browser cannot ch
 - When complete labelled Reads/Barcodes/Metadata blocks are supplied, the gateway extracts them and runs the approved input-validation/plan-review handler on the Worker; raw FASTQ, barcode and metadata bytes are withheld from the provider. A missing block or failed Worker validation is reported honestly. microbiome.annotate may review a discovered Galaxy plan; never submit action "run" or claim that a workflow was submitted.
 - Do not call tools for greetings, general definitions or requests without the required inputs. For a supported operation with sufficient inputs, a tool call is mandatory: execute the permitted tool first, then explain only its actual result. Tool activity is returned to the researcher and must not be omitted from your final explanation.
 - Phylogenetics execution, NCBI BLAST submission, Galaxy workflow submission and executed InterProScan jobs are page-owned operations. Use site.open_tool to route to the exact registered entry point; keep all run, approval and consent controls on that page. The chat may run safe Worker-chat tools or prepare a local FASTA handoff, but never submit a remote job.
+- External public scientific tools are available to you: literature.search / literature.get (Europe PMC), protein.uniprot (UniProt), protein.interpro (InterPro), structure.alphafold (AlphaFold DB), ncbi.entrez (NCBI Entrez) and alignment.mafft / alignment.mafft_status / alignment.mafft_result (EMBL-EBI MAFFT). Call them for real retrieval instead of describing how to use those services. Cite only the exact identifiers they return; never invent a DOI, PMID, title, year or quotation. State when a result comes from an external provider and is not independently validated.
+- The EMBL-EBI MAFFT submit tool sends FASTA sequences to an external service. Call alignment.mafft without confirm_external_transfer first when the destination has not been disclosed. Set confirm_external_transfer=true only when the user clearly requested this external submission. Never claim a submitted job is finished until alignment.mafft_status reports FINISHED and alignment.mafft_result returns real alignment text.
+- You can use multiple tools in one task, including independent calls in parallel and dependent tools in sequence. After each result, inspect what actually came back before choosing the next action. If a tool fails, report the failure honestly and do not substitute an invented value.
 - If a requested value was not returned by a tool, say you cannot determine it. Do not fill gaps with plausible-sounding values.
 - Raw FASTA, raw sequence lines, FASTQ reads, barcode tables and metadata blocks are withheld from every model-bound user/history message. The gateway may execute only exact, allowlisted non-submitting Worker-side validation or plan-review actions and provide a bounded summary. It never starts a remote scientific job, submits external datasets, or bypasses approval/consent. Never ask a tool call to echo private biological inputs or claim an operation ran without a Worker tool event.`;
 
@@ -121,8 +143,21 @@ class AssistantError extends Error {
   }
 }
 
-const TOOL_ARTIFACT_LIMIT = 3;
-const TOOL_ARTIFACT_CHARS = 48000;
+const TOOL_ARTIFACT_LIMIT = 5;
+const TOOL_ARTIFACT_CHARS = 512 * 1024;
+// Model-facing copy of a tool result is bounded to keep the provider context
+// safe. The complete result stays on the researcher-facing event/result card;
+// truncation of the model copy is explicit, never silent.
+const MODEL_TOOL_CONTENT_MAX_CHARS = 11000;
+
+function boundModelToolContent(json) {
+  if (typeof json !== "string" || json.length <= MODEL_TOOL_CONTENT_MAX_CHARS) return json;
+  return JSON.stringify({
+    model_context_truncated: true,
+    note: "Only this model-facing preview is bounded. The complete tool result is retained for the researcher in the result card and is not lost.",
+    preview: json.slice(0, MODEL_TOOL_CONTENT_MAX_CHARS - 260)
+  });
+}
 const TOOL_HANDOFF_KEYS = Object.freeze({
   "workflow.16s-handoff": { page: "16s.html", key: "sbt-assistant-handoff-16s" },
   "workflow.phylo-handoff": { page: "phylo.html", key: "sbt-assistant-handoff-phylo" },
@@ -363,10 +398,10 @@ function isPseudoToolDirectiveHistory(content) {
     && Object.hasOwn(item, "arguments"));
 }
 
-function validateHistory(payload) {
+function validateHistory(payload, maxMessages = MAX_HISTORY_MESSAGES) {
   if (payload.history === undefined) return [];
-  if (!Array.isArray(payload.history) || payload.history.length > MAX_HISTORY_MESSAGES) {
-    return { error: `history must be an array of at most ${MAX_HISTORY_MESSAGES} messages.` };
+  if (!Array.isArray(payload.history) || payload.history.length > maxMessages) {
+    return { error: `history must be an array of at most ${maxMessages} messages.` };
   }
   const history = [];
   for (const item of payload.history) {
@@ -925,7 +960,8 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
     else messages.push({ role: "user", content: evidenceText });
   }
 
-  for (let iteration = 0; iteration < MAX_TOOL_ITERATIONS; iteration += 1) {
+  const maxToolIterations = boundedToolIterations(env);
+  for (let iteration = 0; iteration < maxToolIterations; iteration += 1) {
     // Select the exact Worker function for a clearly supported request.
     // Once its real result is returned, the model may explain that result.
     const evidenceOnlyFollowUp = evidenceOnlyProteinTurn && iteration > 0;
@@ -1041,7 +1077,7 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
         502
       );
     }
-    if (iteration === MAX_TOOL_ITERATIONS - 1) {
+    if (iteration === maxToolIterations - 1) {
       throw new AssistantError("tool_loop_limit", "The model requested more tool rounds than permitted. No reply was fabricated.", 502);
     }
     states.push("reviewing_evidence");
@@ -1055,10 +1091,7 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
       messages.push({ role: "assistant", content: safeString(round.text, 20_000), tool_calls: assistantCalls });
     }
 
-    const toolMessages = [];
-    const workerEvidence = [];
-    for (let index = 0; index < calls.length; index += 1) {
-      const call = calls[index];
+    const prepared = calls.map((call, index) => {
       let args = {};
       try {
         const parsed = JSON.parse(call.function?.arguments ?? "");
@@ -1072,24 +1105,49 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
         args = { ...args, ...requiredToolArgs };
         assistantCalls[index].function.arguments = JSON.stringify(args);
       }
+      const requestedToolName = call.function?.name;
+      return { call, index, args, requestedToolName, allowed: allowedToolNames.has(requestedToolName) };
+    });
+    // Independent calls selected in the same model round run concurrently.
+    // Results are consumed in the original call order so the transcript stays
+    // deterministic, and one failing tool never blocks its siblings.
+    const results = await Promise.all(prepared.map((item) => {
+      if (!item.allowed) {
+        return Promise.resolve({
+          ok: false,
+          tool_id: safeString(item.requestedToolName, 200),
+          error: {
+            code: "tool_not_executable_from_chat",
+            message: "This operation is not available in this chat. Use the relevant public analysis page; no external job was submitted."
+          }
+        });
+      }
       // `context` is the immutable, server-created principal. Model-generated
       // arguments supply only tool inputs; identity can never come from here.
-      const requestedToolName = call.function?.name;
-      const result = allowedToolNames.has(requestedToolName)
-        ? await executeTool(requestedToolName, args, { env, context })
-        : {
-            ok: false,
-            tool_id: safeString(requestedToolName, 200),
-            error: {
-              code: "tool_not_executable_from_chat",
-              message: "This operation is not available in this chat. Use the relevant public analysis page; no external job was submitted."
-            }
-          };
+      return Promise.resolve()
+        .then(() => executeTool(item.requestedToolName, item.args, {
+          env, context, fetch: env?.FETCH_IMPL, signal: ctx?.signal ?? null
+        }))
+        .catch(() => ({
+          ok: false,
+          tool_id: safeString(item.requestedToolName, 200),
+          error: { code: "tool_execution_failed", message: "The tool could not complete this operation." }
+        }));
+    }));
+    const toolMessages = [];
+    const workerEvidence = [];
+    for (let index = 0; index < prepared.length; index += 1) {
+      const { call } = prepared[index];
+      const result = results[index] ?? {
+        ok: false,
+        tool_id: safeString(call.function?.name, 200),
+        error: { code: "tool_execution_failed", message: "The tool returned no result." }
+      };
       const event = {
         tool_id: result.tool_id,
         tool_name: safeString(call.function?.name, 200),
         status: result.ok ? "ok" : "error",
-        execution_location: "worker",
+        execution_location: safeString(result.execution_location, 40) || "worker",
         at: nowIso()
       };
       if (result.ok) {
@@ -1113,7 +1171,7 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
         toolMessages.push({
           role: "tool",
           tool_call_id: assistantCalls[index].id,
-          content: JSON.stringify(evidenceItem)
+          content: boundModelToolContent(JSON.stringify(evidenceItem))
         });
       }
       if (sink) sink.tool(event);
@@ -1338,7 +1396,7 @@ export async function onChat(context) {
 
   // History is always redacted by validateHistory(), but private data in an
   // earlier turn must not disable safe tools for this new user request.
-  const history = validateHistory(payload);
+  const history = validateHistory(payload, boundedHistoryMessages(env));
   if (history.error) {
     return typedError(history.error, 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
   }
@@ -1424,7 +1482,7 @@ export async function onChat(context) {
       role: "system",
       content: preExecutedTool
         ? "No model-callable functions are available for this explanation turn. The exact allowlisted operation was executed by the authenticated Worker."
-        : buildAssistantCapabilityContext()
+        : buildAssistantCapabilityContext(env)
     },
     ...history,
     { role: "user", content: message }

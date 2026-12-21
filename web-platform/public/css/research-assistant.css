@@ -723,3 +723,47 @@ a:focus-visible {
 @media(max-width:980px){.ra-page .ra-tool-library-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:720px){.ra-page .ra-tool-library-grid,.ra-page .ra-viz-charts{grid-template-columns:1fr}.ra-page .ra-viz-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:420px){.ra-page .ra-visualization{padding:10px}.ra-page .ra-viz-donut-layout{justify-content:flex-start;gap:10px}.ra-page .ra-viz-donut{flex-basis:94px;width:94px;height:94px}.ra-page .ra-viz-donut-hole{width:57px;height:57px}.ra-page .ra-viz-bar-row{grid-template-columns:minmax(45px,68px) minmax(20px,1fr) minmax(50px,75px);gap:5px}}
+
+/* Agent tool activity: external result cards, citations and drop target. */
+.ra-composer.ra-drop-active {
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+  background: var(--accent-tint);
+}
+.ra-result-card {
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  border: var(--border-soft);
+  border-radius: var(--radius-3);
+  background: var(--surface);
+}
+.ra-citation-list {
+  margin: 0;
+  padding-left: var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+}
+.ra-citation-title { color: var(--ink); font-weight: var(--fw-semibold); }
+a.ra-citation-title { color: var(--accent-strong); text-decoration: underline; }
+.ra-citation-meta, .ra-citation-ids {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-200);
+}
+.ra-result-fields {
+  display: grid;
+  grid-template-columns: minmax(90px, max-content) 1fr;
+  gap: 4px var(--space-3);
+  margin: 0;
+  font-size: var(--fs-200);
+}
+.ra-result-fields dt { color: var(--muted); text-transform: capitalize; }
+.ra-result-fields dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.ra-result-entries {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+  font-size: var(--fs-200);
+  line-height: var(--lh-snug);
+  color: var(--ink-2);
+}
+.ra-tool-activity-list li p.ra-tool-error-code { color: var(--danger); font-family: var(--font-mono); }

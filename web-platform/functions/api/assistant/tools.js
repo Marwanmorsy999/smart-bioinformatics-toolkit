@@ -19,6 +19,9 @@ import {
 import {
   MICROBIOME_ASSISTANT_TOOL_IDS, executeMicrobiomeTool, getMicrobiomeToolDefinitions
 } from "./microbiome-tools.js";
+import {
+  EXTERNAL_ASSISTANT_TOOL_IDS, executeExternalTool, getExternalToolDefinitions
+} from "./external-tools.js";
 import { minimizeSequenceStatsValidation, minimizeStatRecords } from "./_model-minimize.js";
 import {
   buildSequenceProfileVisualization,
@@ -58,6 +61,12 @@ export const HANDOFF_ASSISTANT_TOOL_IDS = Object.freeze([
 // without implying that a scientific tool or remote workflow has run.
 export const SITE_ASSISTANT_TOOL_IDS = Object.freeze(["site.open_tool"]);
 
+// Read-only public scientific services (Europe PMC, UniProt, InterPro,
+// AlphaFold DB, NCBI Entrez) plus explicit-consent EMBL-EBI MAFFT. These are
+// public database retrievals that need no account; data-destination details
+// are declared on every result. Re-exported from the external adapter layer.
+export const PUBLIC_EXTERNAL_TOOL_IDS = EXTERNAL_ASSISTANT_TOOL_IDS;
+
 // Public chat also parses a protein FASTA locally, parses BLAST TSV evidence,
 // derives conservative taxonomy verdicts, validates phylogenetics input and
 // prepares workflow handoffs. Accession lookups and stored-result readers
@@ -67,7 +76,8 @@ export const PUBLIC_ASSISTANT_TOOL_IDS = Object.freeze([
   ...EXTENDED_ASSISTANT_TOOL_IDS,
   ...HANDOFF_ASSISTANT_TOOL_IDS,
   "protein.validate",
-  ...SITE_ASSISTANT_TOOL_IDS
+  ...SITE_ASSISTANT_TOOL_IDS,
+  ...PUBLIC_EXTERNAL_TOOL_IDS
 ]);
 
 export const ASSISTANT_TOOL_SOURCE =
@@ -83,11 +93,12 @@ export { MICROBIOME_ASSISTANT_TOOL_IDS, getMicrobiomeToolDefinitions, executeMic
 
 const MAX_FASTA_CHARS = 65536;
 // Client-side artifacts (downloads) are bounded independently of the model
-// evidence path: nothing larger than this may enter a tool event, and each
-// event carries at most three artifacts.
-const MAX_ARTIFACT_CHARS = 48000;
-const MAX_ARTIFACTS_PER_EVENT = 3;
-const ARTIFACT_CSV_ROW_LIMIT = 200;
+// evidence path. The ceiling is a transport guard, not a small product limit:
+// larger scientific outputs are produced by the dedicated workflow pages and
+// stored artifacts. CSV tables carry up to 5,000 rows per downloadable file.
+const MAX_ARTIFACT_CHARS = 512 * 1024;
+const MAX_ARTIFACTS_PER_EVENT = 5;
+const ARTIFACT_CSV_ROW_LIMIT = 5000;
 
 function safeArtifactName(value, fallback) {
   const cleaned = typeof value === "string"
@@ -228,6 +239,7 @@ export function getAssistantToolDefinitions() {
       function: { name: tool.id, description: tool.description, parameters: mergedParameters(tool) }
     });
   }
+  for (const definition of getExternalToolDefinitions()) definitions.push(definition);
   return definitions;
 }
 
@@ -676,6 +688,12 @@ function executeSiteRouteTool(args) {
 
 export async function executeTool(name, args, deps = {}) {
   if (SITE_ASSISTANT_TOOL_IDS.includes(name)) return executeSiteRouteTool(args);
+  // External scientific services run through their own validated adapter
+  // layer. Inputs are checked against the strict tool schema; the model never
+  // supplies a URL or arbitrary request target.
+  if (PUBLIC_EXTERNAL_TOOL_IDS.includes(name)) {
+    return executeExternalTool(name, args, deps);
+  }
   // Protein capabilities are executed by the dedicated Worker-side executor.
   // They share this allowlist and the same function-call protocol; no second
   // chat provider or parallel assistant is introduced.

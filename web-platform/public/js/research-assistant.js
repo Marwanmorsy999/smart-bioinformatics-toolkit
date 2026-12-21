@@ -69,6 +69,7 @@ const dom = {
   modelInput: byId("ra-model-input"),
   chatState: byId("ra-chat-state"),
   sendModel: byId("ra-send-model"),
+  stopModel: byId("ra-stop-model"),
   composerHelp: byId("ra-composer-help"),
   // M7.21 orchestration panel. It never appends to localStorage conversations.
   orch: byId("ra-orch"),
@@ -117,7 +118,9 @@ const state = {
   // previous scope are discarded instead of being rendered.
   scopeGeneration: 0,
   referencedRunId: null,
-  orchestrationAvailable: false
+  orchestrationAvailable: false,
+  // Abort controller for the active streaming chat request (Stop button).
+  abortController: null
 };
 
 // Fixed, code-owned labels. A payload stored in localStorage never gets to
@@ -705,7 +708,7 @@ function safeAssistantPageHref(value) {
 }
 
 function downloadAssistantArtifact(item) {
-  if (!item || typeof item.content !== "string" || !item.content || item.content.length > 48000) return null;
+  if (!item || typeof item.content !== "string" || !item.content || item.content.length > 524288) return null;
   const mime = ["text/csv", "text/tab-separated-values", "text/plain", "application/json"]
     .includes(item.mime_type) ? item.mime_type : "text/plain";
   const filename = String(item.filename ?? "result.txt").replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 100) || "result.txt";
@@ -762,31 +765,122 @@ function renderToolHandoff(parent, handoff) {
   parent.append(row);
 }
 
+function safeExternalHref(value) {
+  return typeof value === "string" && /^https:\/\/[^\s"'<>]+$/i.test(value) ? value : "";
+}
+
+// Rich result cards for external scientific lookups. Every value is rendered
+// from the genuine tool event; nothing is invented on the client.
+function renderExternalResultCard(parent, card) {
+  if (!card || typeof card !== "object") return;
+  const root = el("div", "ra-result-card");
+  if (Array.isArray(card.citations) && card.citations.length) {
+    const list = el("ol", "ra-citation-list");
+    for (const citation of card.citations.slice(0, 20)) {
+      const li = el("li", "ra-citation");
+      const href = safeExternalHref(citation.url);
+      const title = citation.title || citation.id || "Untitled record";
+      if (href) {
+        const link = el("a", "ra-citation-title", title);
+        link.href = href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        li.append(link);
+      } else {
+        li.append(el("span", "ra-citation-title", title));
+      }
+      const meta = [citation.authors, citation.journal, citation.year]
+        .filter((value) => typeof value === "string" && value.trim()).join(" · ");
+      if (meta) li.append(el("p", "ra-citation-meta", meta));
+      const ids = [citation.pmid ? `PMID ${citation.pmid}` : "", citation.doi ? `DOI ${citation.doi}` : "",
+        citation.pmcid || ""].filter(Boolean).join(" · ");
+      if (ids) li.append(el("p", "ra-citation-ids", ids));
+      list.append(li);
+    }
+    root.append(list);
+    if (Number.isFinite(card.total_matches) && card.total_matches > card.citations.length) {
+      root.append(el("p", "ra-card-note", `${card.citations.length} of ${card.total_matches} matches shown. Refine the query or raise the limit for more records.`));
+    }
+  }
+  if (card.fields && typeof card.fields === "object" && !Array.isArray(card.fields)) {
+    const list = el("dl", "ra-result-fields");
+    let count = 0;
+    for (const [key, value] of Object.entries(card.fields)) {
+      if (count >= 10 || value === null || value === undefined) continue;
+      const text = Array.isArray(value) ? value.join(", ") : String(value);
+      if (!text.trim()) continue;
+      list.append(el("dt", "", key.replace(/_/g, " ")));
+      list.append(el("dd", "", text));
+      count += 1;
+    }
+    if (count) root.append(list);
+  }
+  if (Array.isArray(card.entries) && card.entries.length) {
+    const list = el("ul", "ra-result-entries");
+    for (const entry of card.entries.slice(0, 30)) {
+      const label = [entry.accession, entry.name, entry.type].filter((v) => typeof v === "string" && v).join(" · ");
+      if (label) list.append(el("li", "", label));
+    }
+    if (list.childElementCount) root.append(list);
+  }
+  if (Array.isArray(card.summaries) && card.summaries.length) {
+    const list = el("ul", "ra-result-entries");
+    for (const record of card.summaries.slice(0, 20)) {
+      const label = [record.title || record.scientific_name || record.accession || record.uid,
+        record.journal || record.organism || record.rank, record.pubdate || record.year]
+        .filter((v) => typeof v === "string" && v).join(" · ");
+      if (label) list.append(el("li", "", label));
+    }
+    if (list.childElementCount) root.append(list);
+  }
+  if (Array.isArray(card.links) && card.links.length) {
+    const row = el("div", "ra-tool-actions");
+    for (const link of card.links.slice(0, 5)) {
+      if (typeof link === "string" && safeExternalHref(link)) {
+        const anchor = el("a", "ra-tool-action-link", "Open structure file");
+        anchor.href = link;
+        anchor.target = "_blank";
+        anchor.rel = "noopener noreferrer";
+        row.append(anchor);
+      }
+    }
+    if (row.childElementCount) root.append(row);
+  }
+  if (typeof card.note === "string" && card.note) root.append(el("p", "ra-card-note", card.note));
+  if (typeof card.next_step === "string" && card.next_step) root.append(el("p", "ra-card-note", card.next_step));
+  if (root.childElementCount) parent.append(root);
+}
+
 function renderToolActivity(parent, activity) {
   if (!Array.isArray(activity) || activity.length === 0) return;
   const section = el("section", "ra-tool-activity");
-  section.append(el("p", "ra-tool-activity-title", "Worker tool activity"));
+  section.append(el("p", "ra-tool-activity-title", "Agent tool activity"));
   const list = el("ul", "ra-tool-activity-list");
-  for (const item of activity.slice(0, 12)) {
+  for (const item of activity.slice(0, 24)) {
     if (!item || typeof item !== "object") continue;
     const toolId = typeof item.tool_id === "string" ? item.tool_id : "unknown tool";
     const ok = item.status === "ok";
     const li = el("li", ok ? "ra-tool-success" : "ra-tool-error");
     li.append(el("strong", "", toolId));
-    li.append(el("span", "", ok
-      ? `Completed in ${item.execution_location === "worker" ? "Worker" : "reported location"}`
-      : "Not completed"));
+    const location = item.execution_location === "worker" ? "Worker"
+      : item.execution_location === "external" ? "external service"
+      : item.execution_location === "prepared handoff" ? "prepared handoff"
+      : "reported location";
+    li.append(el("span", "", ok ? `Completed · ${location}` : "Not completed"));
     const detail = ok ? item.summary
       : (typeof item.error === "string" ? item.error : item.error?.message);
     if (typeof detail === "string" && detail) li.append(el("p", "", detail));
     if (!ok && typeof item.error?.code === "string") {
       li.append(el("p", "ra-tool-error-code", `Error code: ${item.error.code}`));
     }
+    if (ok && item.result_card && typeof item.result_card === "object") {
+      renderExternalResultCard(li, item.result_card);
+    }
     const visualization = ok ? renderAssistantVisualization(item.visualization) : null;
     if (visualization) li.append(visualization);
     if (ok && Array.isArray(item.artifacts) && item.artifacts.length) {
       const downloads = el("div", "ra-tool-actions");
-      for (const file of item.artifacts.slice(0, 3)) {
+      for (const file of item.artifacts.slice(0, 5)) {
         const action = downloadAssistantArtifact(file);
         if (action) downloads.append(action);
       }
@@ -978,6 +1072,10 @@ function setBusy(busy) {
 // Public chat is account-free. The provider-status probe is informational and
 // must never disable the composer; the chat endpoint reports real failures.
 function recomputeSendModel() {
+  if (dom.stopModel) {
+    dom.stopModel.hidden = state.busy !== true;
+    dom.stopModel.disabled = state.busy !== true;
+  }
   if (!dom.sendModel) return;
   const ready = state.busy !== true
     && Boolean(dom.modelInput)
@@ -1488,10 +1586,10 @@ function chatHistoryForRequest() {
     ))
     .map((entry) => ({
       role: entry.kind === "user" ? "user" : "assistant",
-      content: typeof entry.payload?.text === "string" ? entry.payload.text.slice(0, 4000) : ""
+      content: typeof entry.payload?.text === "string" ? entry.payload.text.slice(0, 12000) : ""
     }))
     .filter((entry) => entry.content)
-    .slice(-8);
+    .slice(-20);
 }
 
 function chatProjectContextForRequest() {
@@ -1528,6 +1626,8 @@ async function sendToModel(message) {
   let providerMeta = null;
   let streamError = "";
   const toolActivity = [];
+  const controller = new AbortController();
+  state.abortController = controller;
   setBusy(true);
   if (dom.chatState) dom.chatState.textContent = "Sending…";
   recomputeSendModel();
@@ -1542,7 +1642,7 @@ async function sendToModel(message) {
     if (conversationId) body.conversation_id = conversationId;
     if (projectContext) body.project_context = projectContext;
     const response = await fetch("/api/assistant/chat", {
-      method: "POST", credentials: "same-origin",
+      method: "POST", credentials: "same-origin", signal: controller.signal,
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
       body: JSON.stringify(body)
     });
@@ -1620,11 +1720,30 @@ async function sendToModel(message) {
       });
     }
   } catch (error) {
-    appendEntry("error", {
-      message: `No response was received. Nothing was generated. (${error.message})`,
-      tool_activity: toolActivity
-    });
+    if (error?.name === "AbortError" || controller.signal.aborted) {
+      if (received) {
+        appendEntry("chat", {
+          text: textNode.textContent,
+          provider_response: true,
+          provider: providerMeta?.provider || "ninerouter",
+          model: providerMeta?.model || null,
+          evidence_status: providerMeta?.evidence_status || "unverified",
+          tool_activity: toolActivity
+        });
+      } else {
+        appendEntry("error", {
+          message: "Request stopped before any response text arrived. No response was generated.",
+          tool_activity: toolActivity
+        });
+      }
+    } else {
+      appendEntry("error", {
+        message: `No response was received. Nothing was generated. (${error.message})`,
+        tool_activity: toolActivity
+      });
+    }
   } finally {
+    if (state.abortController === controller) state.abortController = null;
     typingNode.remove();
     li.setAttribute("aria-busy", "false");
     setBusy(false);
@@ -1731,17 +1850,19 @@ function wireControls() {
     sendToModel(message);
   });
   dom.modelInput.addEventListener("input", () => { recomputeSendModel(); });
-  dom.sequenceFile?.addEventListener("change", async () => {
-    const file = dom.sequenceFile.files?.[0];
+  dom.stopModel?.addEventListener("click", () => {
+    if (state.abortController) state.abortController.abort();
+  });
+  const acceptFastaFile = async (file) => {
     if (!file) return;
     if (file.size > 65536) {
       showError("This in-chat FASTA check is limited to 64 KB. Use the dedicated public analysis page for larger files.");
-      dom.sequenceFile.value = "";
+      if (dom.sequenceFile) dom.sequenceFile.value = "";
       return;
     }
     if (state.busy) {
       showError("Please wait for the current chat request to finish before attaching another file.");
-      dom.sequenceFile.value = "";
+      if (dom.sequenceFile) dom.sequenceFile.value = "";
       return;
     }
     try {
@@ -1753,13 +1874,33 @@ function wireControls() {
         ? "Validate this DNA FASTA and calculate its sequence statistics."
         : "Validate this protein FASTA and summarize the parsed records.";
       clearError();
-      dom.sequenceFile.value = "";
+      if (dom.sequenceFile) dom.sequenceFile.value = "";
       await sendToModel(operation + " File: " + file.name + ".\n\n" + fasta);
     } catch (error) {
       showError(error?.message || "The FASTA file could not be read.");
-      dom.sequenceFile.value = "";
+      if (dom.sequenceFile) dom.sequenceFile.value = "";
     }
+  };
+  dom.sequenceFile?.addEventListener("change", async () => {
+    await acceptFastaFile(dom.sequenceFile.files?.[0]);
   });
+  // Drag-and-drop a FASTA file onto the composer. Uses the same validated
+  // path as the Attach button and never sends bytes outside the existing flow.
+  if (dom.composer) {
+    dom.composer.addEventListener("dragover", (event) => {
+      event.preventDefault();
+      dom.composer.classList.add("ra-drop-active");
+    });
+    dom.composer.addEventListener("dragleave", () => {
+      dom.composer.classList.remove("ra-drop-active");
+    });
+    dom.composer.addEventListener("drop", async (event) => {
+      event.preventDefault();
+      dom.composer.classList.remove("ra-drop-active");
+      const file = event.dataTransfer?.files?.[0];
+      if (file) await acceptFastaFile(file);
+    });
+  }
   dom.orchForm.addEventListener("submit", (event) => {
     event.preventDefault();
     runOrchestration();

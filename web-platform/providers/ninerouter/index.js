@@ -61,9 +61,12 @@ function timeoutMsFrom(env) {
 }
 
 const MESSAGE_ROLES = Object.freeze(["system", "user", "assistant", "tool"]);
-const MAX_MESSAGES = 20;
-const MAX_MESSAGE_CONTENT = 12000;
-const MAX_TOOL_DEFINITIONS = 32;
+// Provider transport ceilings. Multi-round agent transcripts legitimately
+// contain more messages than a small fixed chat window, so these bounds are
+// set to accommodate real multi-tool tasks while still protecting the Worker.
+const MAX_MESSAGES = 80;
+const MAX_MESSAGE_CONTENT = 320000;
+const MAX_TOOL_DEFINITIONS = 64;
 
 // Extract a JSON object from model text that may be wrapped in markdown code
 // fences or preceded by prose. Returns the parsed object or throws. No value

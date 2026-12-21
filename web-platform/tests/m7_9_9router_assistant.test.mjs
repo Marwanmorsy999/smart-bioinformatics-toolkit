@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { onStatus, onChat, MAX_TOOL_ITERATIONS, requiredAssistantTool, requiredAssistantToolArguments, requiresSequenceToolCall, compactProteinToolOutputForModel } from "../functions/api/assistant/index.js";
+import { onStatus, onChat, MAX_TOOL_ITERATIONS, MAX_HISTORY_MESSAGES, requiredAssistantTool, requiredAssistantToolArguments, requiresSequenceToolCall, compactProteinToolOutputForModel } from "../functions/api/assistant/index.js";
 import { executeTool, getAssistantToolDefinitions } from "../functions/api/assistant/tools.js";
 import { createFetch } from "../worker.js";
 import { humanSession, humanHeaders } from "./helpers/human-session.js";
@@ -270,7 +270,9 @@ test("outgoing request uses the exact /v1 URL, env-only bearer key and server to
   "protein.validate", "protein.annotate", "protein.get_result", "protein.get_domain_details",
   "microbiome.validate", "microbiome.annotate", "microbiome.run", "microbiome.get_result",
   "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "workflow.protein-handoff",
-  "site.open_tool"
+  "site.open_tool",
+  "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold", "ncbi.entrez",
+  "alignment.mafft", "alignment.mafft_status", "alignment.mafft_result"
 ]);
   assert.equal(outgoing.tool_choice, "auto");
   assert.equal(Object.hasOwn(outgoing, "api_key"), false);
@@ -296,7 +298,7 @@ test("browser history is accepted and bounded; browser-supplied model/messages a
     const bad = await onChat(post(JSON.stringify({ message: "hi", [field]: field === "messages" ? [] : "x" }), env(fetchImpl)));
     assert.equal(bad.status, 400, field);
   }
-  const tooLong = await onChat(post(JSON.stringify({ message: "hi", history: Array.from({ length: 9 }, () => ({ role: "user", content: "x" })) }), env(fetchImpl)));
+  const tooLong = await onChat(post(JSON.stringify({ message: "hi", history: Array.from({ length: MAX_HISTORY_MESSAGES + 1 }, () => ({ role: "user", content: "x" })) }), env(fetchImpl)));
   assert.equal(tooLong.status, 400);
   const badRole = await onChat(post(JSON.stringify({ message: "hi", history: [{ role: "system", content: "x" }] }), env(fetchImpl)));
   assert.equal(badRole.status, 400);
@@ -670,7 +672,9 @@ test("tool definitions expose the allowlist and permit transient inline FASTA", 
   "protein.validate", "protein.annotate", "protein.get_result", "protein.get_domain_details",
   "microbiome.validate", "microbiome.annotate", "microbiome.run", "microbiome.get_result",
   "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "workflow.protein-handoff",
-  "site.open_tool"
+  "site.open_tool",
+  "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold", "ncbi.entrez",
+  "alignment.mafft", "alignment.mafft_status", "alignment.mafft_result"
 ]);
   for (const id of ["sequence-stats.validate", "sequence-stats.profile"]) {
     const definition = definitions.find((item) => item.function.name === id);

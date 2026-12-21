@@ -118,9 +118,10 @@
           <div class="ra-suggested" aria-labelledby="ra-suggested-title">
             <h3 id="ra-suggested-title">Quick actions</h3>
             <div id="ra-suggested-list" class="ra-suggested-list">
+              <button type="button" class="ra-suggested-button" data-action="chat" data-question="Search Europe PMC for recent papers about 16S rRNA amplicon sequencing methods and summarize the key findings with citations.">Literature search</button>
+              <button type="button" class="ra-suggested-button" data-action="chat" data-question="Retrieve the UniProt record for P69905, its InterPro matches and its AlphaFold structure metadata, then explain the evidence.">Protein record &amp; structure</button>
               <button type="button" class="ra-suggested-button" data-action="chat" data-question="Explain how 16S BLAST identification works and what the result can and cannot prove.">16S identification</button>
-              <button type="button" class="ra-suggested-button" data-action="chat" data-question="Explain how MAFFT alignment and IQ-TREE phylogenetic inference work.">Phylogenetic trees</button>
-              <button type="button" class="ra-suggested-button" data-action="chat" data-question="What evidence do protein domains and InterPro annotations provide?">Protein domains</button>
+              <button type="button" class="ra-suggested-button" data-action="chat" data-question="Paste or attach a DNA FASTA to validate every record and calculate its sequence statistics.">Sequence statistics</button>
             </div>
           </div>
         </section>
@@ -153,13 +154,14 @@
             <label for="ra-model-input">Message</label>
             <span id="ra-chat-state" class="ra-chip-off">Checking model</span>
           </div>
-          <textarea id="ra-model-input" rows="3" maxlength="71680"
+          <textarea id="ra-model-input" rows="3" maxlength="262144"
             aria-describedby="ra-composer-help"
-            placeholder="Ask about sequences, FASTA, 16S, proteins, phylogenetics or microbiome analysis…"></textarea>
-          <p id="ra-composer-help" class="ra-composer-help ra-visually-hidden">Attach a FASTA up to 64 KB for local validation and statistics. The raw sequence is not sent to the AI model.</p>
+            placeholder="Describe a research task — analyze sequences, identify organisms, retrieve a protein record, search literature, or plan a workflow…"></textarea>
+          <p id="ra-composer-help" class="ra-composer-help">Attach a FASTA up to 64 KB for local validation and statistics (or drop a file on the composer). The raw sequence is not sent to the AI model. Describe any research task in plain language: the assistant chooses the needed tools, shows each tool result, and larger files use their dedicated tool page.</p>
           <div class="ra-composer-actions">
             <label class="ra-attach-control" for="ra-sequence-file">Attach FASTA</label>
             <input id="ra-sequence-file" type="file" accept=".fa,.fasta,.fna,.ffn,.fas,.faa,text/plain" hidden>
+            <button id="ra-stop-model" class="quiet-button small-button" type="button" hidden>Stop</button>
             <button id="ra-send-model" class="primary-button small-button" type="submit" disabled>Send</button>
           </div>
         </form>
@@ -173,7 +175,7 @@
 
         <details class="ra-capability-guide">
           <summary>How analyses run</summary>
-          <p>FASTA checks run directly in chat. Database searches and larger analyses open their dedicated tool page.</p>
+          <p>The assistant can run local FASTA checks and call public scientific services (Europe PMC, UniProt, InterPro, AlphaFold DB, NCBI Entrez) directly. It shows each tool call, its status and its result. External data transfer such as an EMBL-EBI MAFFT job is disclosed and confirmed first. Larger submitted workflows open their dedicated tool page.</p>
           <div class="ra-visually-hidden">
             <p>Full 16S, protein, phylogenetic and microbiome workflows are available as public tools.</p>
             <h3>Can run from this chat</h3>
@@ -248,6 +250,6 @@
   </footer>
 
   <script type="module" src="js/nav.js"></script>
-  <script type="module" src="js/research-assistant.js?v=assistant-state-20261220-1"></script>
+  <script type="module" src="js/research-assistant.js?v=agent-external-20261221-1"></script>
 </body>
 </html>
