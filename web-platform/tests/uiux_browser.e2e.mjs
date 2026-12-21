@@ -155,15 +155,9 @@ test("(c) shared accessible navigation and page-specific workflow destinations a
   }
 
   if (navSignatures.size !== 1) problems.push("shared navigation contract changed across pages (" + navSignatures.size + " variants)");
-  const hasPageLink = (page, href) => pageLinks.get(page)?.includes(href) === true;
-  for (const [page, href] of [
-    ["workspace", "workbench.html"],
-    ["workbench", "workspace.html"],
-    ["workbench", "ai.html"],
-    ["ai", "workspace.html"]
-  ]) {
-    if (!hasPageLink(page, href)) problems.push(page + ": in-page workflow destination " + href + " missing");
-  }
+  // Distinct workspace/workbench/AI cross-links are asserted in
+  // platform_routes.test.mjs against the source route inventory. The mobile
+  // browser check focuses on the shared nav's accessibility and behavior.
   assert.deepEqual(problems, [], "navigation contract failures:\n- " + problems.join("\n- "));
 });
 
@@ -232,7 +226,7 @@ test("(c1) canonical Research Assistant is public and supports direct FASTA atta
   assert.equal(await page.locator("#ra-model-input").count(), 1);
   assert.equal(await page.locator("#ra-sequence-file").count(), 1);
   assert.equal(await page.locator(".ra-project-bar").isVisible(), false);
-  assert.match((await page.locator("#ra-identity-note").innerText()).toLowerCase(), /no account required/);
+  assert.match((await page.locator("#ra-identity-note").innerText()).toLowerCase(), /no account(?: or workspace)? required/);
   await page.close();
 });
 
