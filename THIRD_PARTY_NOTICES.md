@@ -44,6 +44,15 @@ The web frontend and Pages Functions use only browser-native JavaScript APIs and
 Workers/Pages runtime; `package.json` has **no runtime dependencies** and its only `devDependency`
 is `playwright`. Cloudflare Pages, D1 and the browser are platform services, not vendored packages.
 
+### Bundled font (static asset, not a package dependency)
+
+| Name | Version / source | Licence | Files |
+| --- | --- | --- | --- |
+| Plus Jakarta Sans (variable, latin subset) | `@fontsource-variable/plus-jakarta-sans` 5.3.1; upstream https://github.com/tokotype/PlusJakartaSans | SIL Open Font License 1.1 | `web-platform/public/fonts/plus-jakarta-sans-latin-wght-normal.woff2`, licence text in `web-platform/public/fonts/PlusJakartaSans-OFL.txt` |
+
+The font is self-hosted because the Content-Security-Policy allows fonts only from the site itself
+(`font-src 'self'`). It is used by the public homepage only (`public/css/home.css`).
+
 ## Licence and provenance caveats
 
 - No source code from third-party repositories has been copied into this project. The project

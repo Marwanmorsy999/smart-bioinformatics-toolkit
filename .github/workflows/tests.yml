@@ -149,7 +149,7 @@ jobs:
           BASE_URL="https://smart-bioinformatics-toolkit-staging.m-2396.workers.dev"
 
           curl --fail --silent --show-error --retry 5 --retry-delay 3 "$BASE_URL/" -o "$RUNNER_TEMP/staging-index.html"
-          if grep -q 'Bioinformatics research, from question to evidence.' "$RUNNER_TEMP/staging-index.html" &&
+          if grep -q 'Explore. Analyze.' "$RUNNER_TEMP/staging-index.html" &&
              grep -q 'href="research-assistant.html"' "$RUNNER_TEMP/staging-index.html" &&
              grep -q 'href="tools.html#tools"' "$RUNNER_TEMP/staging-index.html"; then
             echo "PASS: staging homepage serves the public product landing page with distinct AI Assistant and Tools destinations"
