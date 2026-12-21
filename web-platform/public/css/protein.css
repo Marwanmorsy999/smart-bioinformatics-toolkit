@@ -19,7 +19,10 @@
 .protein-validation .is-warning { color: var(--caution, #8a5a12); }
 .protein-validation ul { margin: 0.25rem 0 0 1.1rem; }
 
-#protein-route-fieldset label { display: block; margin: 0.35rem 0; font-size: 0.92rem; }
+/* Whole label is the touch target (>= 44px tall); the radio itself is 18px. */
+#protein-route-fieldset label { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0.25rem 0; font-size: 0.92rem; cursor: pointer; }
+#protein-route-fieldset input[type="radio"],
+#protein-route-fieldset input[type="checkbox"] { flex: 0 0 auto; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 #protein-route-confirm-group { margin-top: 0.5rem; }
 
 .protein-table-wrap { overflow-x: auto; max-width: 100%; }

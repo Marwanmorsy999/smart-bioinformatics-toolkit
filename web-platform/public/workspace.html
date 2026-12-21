@@ -6,7 +6,7 @@
   <title>Research workspace — Smart Bioinformatics AI</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="css/tokens.css"><link rel="stylesheet" href="css/main.css"><link rel="stylesheet" href="css/components.css"><link rel="stylesheet" href="css/app-views.css">
-<link rel="stylesheet" href="css/research-system.css?v=ui-finish-20261220-2">
+<link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
 </head>
 <body>
   <a class="skip-link" href="#ws-main">Skip to main content</a>
@@ -29,7 +29,7 @@
       <a href="history.html">Research history</a>
       <a href="tools.html#about">About</a>
     </nav>
-    <a class="nav-start-action" href="tools.html#analyze">Choose a workflow</a>
+    <a class="nav-start-action" href="research-assistant.html">Open AI Assistant</a>
     <span class="local-badge"><span class="status-dot" aria-hidden="true"></span> Research workspace</span>
   </header>
 
@@ -37,7 +37,7 @@
     <header class="view-head">
       <div>
         <h1>Research workspace</h1>
-        <p class="section-kicker">Projects, dataset metadata, workflow catalog and run history in one place.</p>
+        <p class="section-lede">Projects, dataset metadata, workflow catalog and run history in one place.</p>
       </div>
       <div class="research-strip info-card" role="note">
         <span class="privacy-icon" aria-hidden="true">i</span>
@@ -53,7 +53,11 @@
       <aside class="app-rail" aria-label="Projects and session">
         <section class="panel" aria-labelledby="ws-researcher-title">
           <div class="panel-head"><h2 id="ws-researcher-title">Researcher access</h2></div>
-          <p class="panel-note">Server-verified email/password session in an HttpOnly cookie. No email is sent and no third-party login is used. A verified session takes precedence over the operator token.</p>
+          <p class="panel-note">Create an account or sign in with an email and password. No email is sent and no third-party login is used.</p>
+          <details class="run-notice-details">
+            <summary>Technical details</summary>
+            <p>Server-verified email/password session in an HttpOnly cookie. A verified session takes precedence over the operator token.</p>
+          </details>
           <p id="ws-session-identity" class="session-identity" role="status" aria-live="polite">Checking for a server session…</p>
           <p id="ws-auth-note" hidden>Authentication is not configured for this deployment. The local browser session remains available.</p>
           <form id="ws-auth-form" class="ws-form">

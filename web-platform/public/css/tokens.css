@@ -12,34 +12,41 @@
   /* -----------------------------------------------------------------------
      COLOR - surfaces (cool porcelain, never warm cream)
      ----------------------------------------------------------------------- */
-  --doc-bg: #eef2ed;          /* page canvas */
+  --doc-bg: #f3f7f5;          /* page canvas */
   --surface: #ffffff;         /* primary work surface */
-  --surface-2: #f7faf6;       /* inset / zebra surface */
-  --surface-3: #edf1eb;       /* recessed surface */
-  --surface-inset: #f2f5f0;   /* empty states, help blocks */
+  --surface-2: #f8fbf9;       /* inset / zebra surface */
+  --surface-3: #edf4f1;       /* recessed surface */
+  --surface-inset: #f1f6f3;   /* empty states, help blocks */
 
   /* COLOR - ink and slate text */
-  --ink: #17251d;             /* primary text and headings */
-  --ink-2: #3a4f43;           /* secondary text */
-  --muted: #5d6f64;           /* supporting copy */
-  --faint: #6a7b70;           /* metadata, disabled-ish labels; >=4.5:1 on light surfaces */
+  --ink: #18312f;             /* primary text and headings */
+  --ink-2: #435e5a;           /* secondary text */
+  --muted: #556a66;           /* supporting copy; >=5:1 on every light surface */
+  --faint: #5c716d;           /* metadata, placeholders; >=4.5:1 on every light surface */
   --ink-inverse: #f6f8f4;     /* text on dark surfaces */
 
   /* M7.15.1 shared workbench rail width + dark scientific accent. */
   --rail: 392px;
+
+  /* Brand (header, footer, display type). Previously redefined in
+     research-system.css; this file is now their only definition. */
+  --brand-forest: #173e39;
+  --brand-sage: #a9c5ad;
+  --brand-paper: #f3f5f0;
+  --brand-line: #d9e1d8;
   --dark-accent: #1b3c30;
   --canvas-dark: #1b3c30;
 
   /* COLOR - hairlines */
-  --line: #d5ded4;
-  --line-soft: #e4ebe4;
-  --line-strong: #b7c6b7;
+  --line: #d9e5e0;
+  --line-soft: #e9f0ed;
+  --line-strong: #b9cec6;
 
   /* COLOR - scientific accent (deep teal-green) */
-  --accent: #2e6e5b;          /* teal / cyan-grey */
-  --accent-strong: #1e5340;
-  --accent-tint: #e7f0ea;
-  --accent-line: #c4d7c9;
+  --accent: #176f67;          /* deep scientific teal */
+  --accent-strong: #10564f;
+  --accent-tint: #e8f4f0;
+  --accent-line: #c7dfd7;
 
   /* COLOR - caution (amber) and status */
   --caution: #8a5a12;
@@ -56,7 +63,7 @@
   --info-line: #c2d8e0;
 
   /* COLOR - focus */
-  --focus: #1e5340;           /* >= 3:1 on every light surface */
+  --focus: #0e6259;           /* >= 3:1 on every light surface */
   --focus-on-dark: #a9d8d5;   /* dark footer links only */
 
   /* -----------------------------------------------------------------------
@@ -87,7 +94,7 @@
   --font-display: Georgia, "Times New Roman", serif;
   --font-mono: var(--font-mono-stack);
 
-  --fs-100: .6875rem;   /* 11px - micro labels */
+  --fs-100: .75rem;     /* 12px - micro labels (12px is the legibility floor) */
   --fs-200: .75rem;     /* 12px - metadata */
   --fs-300: .8125rem;   /* 13px - dense table / help */
   --fs-400: .875rem;    /* 14px - UI body */
@@ -191,4 +198,28 @@
   --bp-lg: 980px;
   --bp-xl: 1180px;
   --maxw: 1180px;
+
+  /* -----------------------------------------------------------------------
+     PAGE SHELL - one content edge on every page, aligned with the header.
+     Header and content are both inset by --page-inline.
+     ----------------------------------------------------------------------- */
+  --page-max: 1320px;
+  --page-gutter: clamp(16px, 4vw, 58px);
+  --page-inline: max(var(--page-gutter), (100% - var(--page-max)) / 2);
+
+  /* research-system.css layer tokens (moved here; defined once). */
+  --rs-measure: 70ch;
+  --rs-page-max: var(--maxw);
+  --rs-gutter: clamp(var(--space-4), 4vw, var(--space-8));
+  --rs-section-y: clamp(var(--space-8), 5vw, var(--space-16));
+  --rs-shadow-raised: 0 1px 2px rgba(16, 37, 46, .04), 0 8px 24px rgba(16, 37, 46, .05);
+  --rs-fs-xs: var(--fs-200);
+  --rs-fs-sm: var(--fs-300);
+  --rs-fs-md: var(--fs-400);
+  --rs-fs-base: var(--fs-500);
+  --rs-fs-lg: var(--fs-600);
+  --rs-numeric: tabular-nums;
+  --rs-ease: var(--ease-standard);
+  --rs-dur: var(--dur-fast);
+  --rs-display: var(--font-display);
 }

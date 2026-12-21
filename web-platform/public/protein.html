@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="css/app-views.css">
   <link rel="stylesheet" href="css/phylo.css">
   <link rel="stylesheet" href="css/protein.css">
-<link rel="stylesheet" href="css/research-system.css?v=ui-finish-20261220-2">
+<link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
 </head>
 <body>
   <a class="skip-link" href="#protein-main">Skip to main content</a>
@@ -33,7 +33,7 @@
       <a href="research-assistant.html">Assistant</a>
       <a href="tools.html#about">About</a>
     </nav>
-    <a class="nav-start-action" href="tools.html#analyze">Choose a workflow</a>
+    <a class="nav-start-action" href="research-assistant.html">Open AI Assistant</a>
     <span class="local-badge"><span class="status-dot" aria-hidden="true"></span> EBI / UniProt evidence</span>
   </header>
 
@@ -41,34 +41,10 @@
     <header class="view-head">
       <div>
         <h1>Protein functional annotation</h1>
-        <p class="section-kicker">Enter a UniProt accession or protein FASTA and click Run. The site validates the input, retrieves genuine UniProt/InterPro evidence and prepares a downloadable report. No sign-in or workspace is required.</p>
-      </div>
-      <div class="research-strip" role="note">
-        <span class="privacy-icon" aria-hidden="true">i</span>
-        <p><strong>Research use only.</strong> Clicking Run sends the accession or protein sequence to UniProt/InterPro for matching evidence. Route B, when available, sends one protein sequence to EBI InterProScan 6. Sign-in is not required.</p>
+        <p class="section-lede">Enter a UniProt accession or protein FASTA and click Run. The site validates the input, retrieves genuine UniProt/InterPro evidence and prepares a downloadable report. No sign-in or workspace is required.</p>
       </div>
       <p id="protein-status" class="ws-status-line" role="status" aria-live="polite"></p>
     </header>
-
-    <ol class="stage-rail" aria-label="Workflow sequence (not status)">
-      <li><span class="rail-index">01</span> Input</li>
-      <li><span class="rail-index">02</span> Run</li>
-      <li><span class="rail-index">03</span> Results</li>
-    </ol>
-
-    <section class="tool-guide" aria-labelledby="protein-guide-title">
-      <div class="tool-guide-intro">
-        <p class="tool-guide-eyebrow">Before you start · UniProt + InterPro</p>
-        <h2 id="protein-guide-title">How to annotate a protein</h2>
-        <p>Start with a UniProt accession or amino-acid sequence. Validation and route checks run automatically when you click Run.</p>
-        <p class="tool-guide-requirements"><strong>Prepare:</strong> a UniProt accession such as <code>P04637</code>, or protein FASTA / raw amino-acid sequence. Nucleotide sequences are rejected; no translation is performed.</p>
-      </div>
-      <ol class="tool-guide-steps">
-        <li><span>01</span><div><strong>Choose your input</strong><p>Select accession, single protein or small multi-FASTA (up to 20), then enter or upload it.</p></div></li>
-        <li><span>02</span><div><strong>Run annotation</strong><p>One click validates the input and retrieves precomputed reference evidence. Optional Route B runs InterProScan when configured.</p></div></li>
-        <li><span>03</span><div><strong>Review results</strong><p>Explore domain architecture, coordinates, evidence, interpretation and downloads.</p></div></li>
-      </ol>
-    </section>
 
     <div class="app-shell">
       <aside class="app-rail" aria-label="Protein input and route">
@@ -109,7 +85,11 @@
             <p id="protein-route-note" class="panel-note"></p>
             <label id="protein-route-confirm-group" hidden><input id="protein-route-confirm" type="checkbox"> This control is managed by the one-click Run action.</label>
           </fieldset>
-          <p class="panel-note">Clicking Run sends the selected accession/sequence to the relevant external annotation provider. Route B submits one sequence to EBI InterProScan 6.</p>
+          <p class="panel-note run-notice"><strong>Research use only.</strong> Clicking Run sends the selected accession/sequence to the relevant external annotation provider. Route B submits one sequence to EBI InterProScan 6.</p>
+          <details class="run-notice-details">
+            <summary>Research-use and data details</summary>
+            <p><strong>Research use only.</strong> Clicking Run sends the accession or protein sequence to UniProt/InterPro for matching evidence. Route B, when available, sends one protein sequence to EBI InterProScan 6. Sign-in is not required.</p>
+          </details>
           <button id="protein-annotate" type="button" class="primary-link" disabled>Run protein annotation</button>
         </section>
 
@@ -178,6 +158,20 @@
         </div>
       </div>
     </div>
+
+    <section class="tool-guide" aria-labelledby="protein-guide-title">
+      <div class="tool-guide-intro">
+        <p class="tool-guide-eyebrow">How it works · UniProt + InterPro</p>
+        <h2 id="protein-guide-title">How to annotate a protein</h2>
+        <p>Start with a UniProt accession or amino-acid sequence. Validation and route checks run automatically when you click Run.</p>
+        <p class="tool-guide-requirements"><strong>Prepare:</strong> a UniProt accession such as <code>P04637</code>, or protein FASTA / raw amino-acid sequence. Nucleotide sequences are rejected; no translation is performed.</p>
+      </div>
+      <ol class="tool-guide-steps">
+        <li><span>01</span><div><strong>Choose your input</strong><p>Select accession, single protein or small multi-FASTA (up to 20), then enter or upload it.</p></div></li>
+        <li><span>02</span><div><strong>Run annotation</strong><p>One click validates the input and retrieves precomputed reference evidence. Optional Route B runs InterProScan when configured.</p></div></li>
+        <li><span>03</span><div><strong>Review results</strong><p>Explore domain architecture, coordinates, evidence, interpretation and downloads.</p></div></li>
+      </ol>
+    </section>
   </main>
 
     <footer class="site-footer app-footer">
