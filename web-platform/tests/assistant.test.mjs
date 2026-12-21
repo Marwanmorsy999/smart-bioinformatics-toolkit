@@ -148,7 +148,7 @@ test("anonymous visitors can use ordinary text chat without a sign-in", async ()
   );
 });
 
-test("anonymous chat exposes deterministic tools and safe handoffs, never private-result or remote-run tools", async () => {
+test("anonymous chat exposes public scientific tools and safe handoffs, not private-result tools", async () => {
   let providerRequest = null;
   const ctx = anonymousPost(JSON.stringify({ message: "What can you do with FASTA files?" }));
   ctx.deps = {
@@ -175,6 +175,13 @@ test("anonymous chat exposes deterministic tools and safe handoffs, never privat
     "microbiome.validate", "microbiome.annotate", "microbiome.run", "microbiome.get_result", "ncbi.blastn"]) {
     assert.equal(names.includes(forbidden), false, forbidden);
   }
+  const instructions = providerRequest.messages
+    .filter((item) => item.role === "system" && typeof item.content === "string")
+    .map((item) => item.content).join("\n");
+  assert.match(instructions, /only the researcher's click on that button invokes/i);
+  assert.match(instructions, /confirm in a later user\s+message after seeing the disclosure/i);
+  assert.doesNotMatch(instructions, /every external or approval-gated capability are not submitted from this chat/i);
+  assert.doesNotMatch(instructions, /you never grant consent, approve a step, submit a job/i);
 });
 
 test("anonymous DNA FASTA is processed by the Worker and raw sequence is withheld from the model", async () => {
@@ -396,7 +403,8 @@ test("same-origin CORS behaviour is preserved on assistant responses", async () 
 
 test("the server-side system instruction is present and keeps the scientific guardrails", async () => {
   for (const fragment of [
-    "NOT an autonomous", "Never invent, estimate or compute results",
+    "the bioinformatics research agent and tool-using assistant",
+    "chain dependent calls when needed", "Never invent, estimate or compute results",
     "Keep consent and approval separate from conversation",
     "AI-generated phrasing only", "LIVE SITE CAPABILITIES", "Only exact function definitions",
     "never grant consent", "The proposal is never executable on its own"
