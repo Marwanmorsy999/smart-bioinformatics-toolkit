@@ -239,3 +239,36 @@ test("chat taxonomy parser rejects invalid query length sidecars", async () => {
   assert.equal(result.error.code, "invalid_arguments");
   assert.match(result.error.message, /query_lengths contains an invalid/);
 });
+
+
+test("phylogenetics chat handoff offers the explicit Galaxy run action without submitting a job", async () => {
+  const fasta = [
+    ">taxon_a", "ACGTACGTACGTACGT",
+    ">taxon_b", "ACGTACGTTCGTACGT",
+    ">taxon_c", "ACGTTCGTACGTACGT"
+  ].join("\n");
+  const result = await executeTool("workflow.phylo-handoff", {
+    fasta_text: fasta,
+    filename: "chat-phylo.fasta"
+  }, { env: {} });
+  assert.equal(result.ok, true);
+  assert.equal(result.execution_location, "prepared handoff");
+  assert.equal(result.handoff.page, "phylo.html");
+  assert.equal(result.handoff.records, 3);
+  assert.match(result.handoff.destination, /Galaxy Europe MAFFT alignment and IQ-TREE/);
+  assert.match(result.result_card.summary, /No sequence has been sent/);
+  assert.match(result.result_card.summary, /Send FASTA to Galaxy & run MAFFT \+ IQ-TREE/);
+  assert.match(result.result_card.summary, /phylogenetics page remains a fallback/);
+  assert.match(result.evidence, /no job was submitted/);
+  assert.equal(Object.hasOwn(result, "plan_id"), false);
+  assert.equal(Object.hasOwn(result, "provider_job_id"), false);
+});
+
+test("phylogenetics chat handoff refuses fewer than three valid distinct sequences", async () => {
+  const fasta = ">taxon_a\nACGTACGT\n>taxon_b\nACGTACGA\n";
+  const result = await executeTool("workflow.phylo-handoff", {
+    fasta_text: fasta
+  }, { env: {} });
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "invalid_arguments");
+});

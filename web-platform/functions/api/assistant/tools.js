@@ -47,9 +47,9 @@ export const EXTENDED_ASSISTANT_TOOL_IDS = Object.freeze([
 ]);
 
 // Handoff tool calls prepare a browser-local transfer of the researcher's
-// own input to the workflow page that owns its consent flow. The handoff itself
-// never submits or uploads; a separate, explicit in-chat 16S action is wired
-// to the same consent-bound BLAST handler used by the dedicated page.
+// own input. The handoff itself never submits or uploads; explicit in-chat
+// 16S and phylogenetics actions start their existing consent-bound Worker
+// workflows only after a researcher click. Dedicated pages remain available.
 export const HANDOFF_ASSISTANT_TOOL_IDS = Object.freeze([
   "workflow.16s-handoff",
   "workflow.phylo-handoff",
@@ -568,7 +568,7 @@ function executeHandoffTool(name, args, deps = {}) {
       page: "phylo.html",
       label: "Open phylogenetics with this alignment input",
       storage_key: "sbt-assistant-handoff-phylo",
-      destination: "Galaxy Europe MAFFT alignment and IQ-TREE inference — one-click run with explicit consent",
+      destination: "Galaxy Europe MAFFT alignment and IQ-TREE inference — explicit in-chat transfer consent; the phylogenetics page remains available as a fallback",
       minimum_records: 3
     },
     "workflow.microbiome-handoff": {
@@ -658,7 +658,9 @@ function executeHandoffTool(name, args, deps = {}) {
       ready
         ? (name === "workflow.16s-handoff"
           ? "No sequence has been sent. NCBI BLASTN starts only after the researcher explicitly clicks the in-chat transfer action."
-          : "Execution, approval and consent happen on the workflow page after you press Run.")
+          : name === "workflow.phylo-handoff"
+            ? "No sequence has been sent. Galaxy MAFFT and IQ-TREE start only after the researcher explicitly clicks the in-chat transfer action."
+            : "Execution, approval and consent happen on the workflow page after you press Run.")
         : `The workflow page needs at least ${target.minimum_records} valid records; this input has ${validRecords}.`,
       "The payload stays in this browser's local storage until you run or clear it."
     ],
@@ -671,12 +673,16 @@ function executeHandoffTool(name, args, deps = {}) {
       summary: `${validRecords} valid ${sequenceLabel} record(s) validated and staged for ${target.page}. ${ready
         ? (name === "workflow.16s-handoff"
           ? "No sequence has been sent. Click the explicit in-chat 'Send FASTA to NCBI & run BLASTN' action below only when you intend to transfer it; the 16S page remains a fallback."
-          : "Press the handoff button to open the page with this input preloaded.")
+          : name === "workflow.phylo-handoff"
+            ? "No sequence has been sent. Click the in-chat 'Send FASTA to Galaxy & run MAFFT + IQ-TREE' action below only when you intend to transfer it. The phylogenetics page remains a fallback."
+            : "Press the handoff button to open the page with this input preloaded.")
         : "The workflow page will check whether the input meets its requirements."} No byte has left the platform; the destination is ${target.destination}.`,
       counts: { valid_records: validRecords, invalid_records: invalidRecords, minimum_records: target.minimum_records },
       limitations: [name === "workflow.16s-handoff"
         ? "NCBI submission requires the explicit in-chat transfer action; this handoff itself does not submit a job."
-        : "Execution, approval and consent happen on the workflow page after you press Run."],
+        : name === "workflow.phylo-handoff"
+          ? "Galaxy submission requires the explicit in-chat Run action; this handoff itself does not submit a job."
+          : "Execution, approval and consent happen on the workflow page after you press Run."],
       evidence: "prepared handoff; no job was submitted",
       execution_location: "prepared handoff"
     },

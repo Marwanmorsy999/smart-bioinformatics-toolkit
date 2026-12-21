@@ -28,6 +28,11 @@ import { renderAssistantMarkdown } from "./assistant-markdown.js?v=assistant-md-
 import { prepareAssistantAttachments } from "./assistant-attachments.js?v=ra-attachments-20261221-1";
 import { renderAssistantVisualization } from "./assistant-visualizations.js?v=ra-visuals-20261204-1";
 import { queryLengthsFromFasta } from "./blast.js";
+import {
+  submitPhyloChatWorkflow,
+  compactPhyloChatResult,
+  advancePhyloChatWorkflow
+} from "./assistant-phylo-workflow.js?v=assistant-chat-phylo-run-20261221-1";
 
 const byId = (id) => document.getElementById(id);
 const dom = {
@@ -1116,11 +1121,201 @@ async function retrieveChat16sResults(handoff) {
   }
 }
 
+
+function renderChatPhyloWorkflow(parent, handoff) {
+  const fasta = handoff?.payload?.fasta_text;
+  if (typeof fasta !== "string" || !fasta.trim()) return;
+  const card = el("section", "ra-direct-workflow");
+  card.append(el("p", "ra-direct-workflow-title", "Run phylogenetics directly from chat"));
+  card.append(el("p", "ra-card-note",
+    "Nothing leaves this browser until you click the action below. Clicking sends this exact FASTA to Galaxy Europe for MAFFT multiple-sequence alignment and IQ-TREE inference. This is an external workflow; the Worker will recheck the reviewed sequence fingerprint, provider availability and usage policy."));
+  const run = handoff.run && typeof handoff.run === "object" ? handoff.run : {};
+  const records = Number(handoff.records ?? handoff.payload?.records ?? 0);
+  if (fasta.length > 65536) {
+    card.append(el("p", "ra-tool-error-code",
+      "This FASTA exceeds the 65,536-character in-chat limit. Use the phylogenetics page to handle a larger dataset."));
+    parent.append(card);
+    return;
+  }
+  if (records < 3) {
+    card.append(el("p", "ra-tool-error-code",
+      "Galaxy phylogenetics needs at least three distinct, non-empty DNA sequences. Add sequences before running the workflow."));
+    parent.append(card);
+    return;
+  }
+  if (run.state === "submission_unknown") {
+    card.append(chip("Submission status unknown", "no"));
+    card.append(el("p", "ra-tool-error-code",
+      run.message || "The Galaxy submission response was not confirmed. The request may have reached Galaxy. Do not submit again; open the phylogenetics page to inspect the existing run."));
+    parent.append(card);
+    return;
+  }
+  if (!run.state || run.state === "rejected") {
+    const label = "Send FASTA to Galaxy & run MAFFT + IQ-TREE";
+    const button = chatWorkflowButton(label, () => startChatPhyloWorkflow(handoff), "primary-button small-button");
+    card.append(button);
+    if (run.message) card.append(el("p", "ra-tool-error-code", run.message));
+    parent.append(card);
+    return;
+  }
+  if (run.state === "submitting" || run.state === "checking") {
+    const label = run.state === "submitting" ? "Submitting approved workflow…" : "Checking Galaxy jobs…";
+    const button = chatWorkflowButton(label, () => {}, "primary-button small-button");
+    button.disabled = true;
+    card.append(button);
+    parent.append(card);
+    return;
+  }
+  if (run.state === "pending") {
+    card.append(chip("Galaxy workflow running", "yes"));
+    const steps = Array.isArray(run.provenance) ? run.provenance
+      .filter((step) => ["galaxy_mafft", "galaxy_iqtree"].includes(step.step_id)) : [];
+    for (const step of steps) {
+      const label = step.step_id === "galaxy_mafft" ? "MAFFT alignment" : "IQ-TREE inference";
+      card.append(el("p", "ra-card-note", label + ": " + (step.status || "waiting")));
+    }
+    const check = chatWorkflowButton("Check Galaxy progress", () => checkChatPhyloWorkflow(handoff));
+    card.append(check);
+    if (run.message) card.append(el("p", "ra-card-note", run.message));
+    parent.append(card);
+    return;
+  }
+  if (run.state === "completed") {
+    card.append(chip("Workflow completed", "yes"));
+    const validation = run.validation ?? {};
+    const fields = {
+      "Validation": validation.status || "not reported",
+      "Aligned sequences": Number.isFinite(validation.alignment_records) ? validation.alignment_records : null,
+      "Tree taxa": Array.isArray(validation.tree_taxa) ? validation.tree_taxa.length : null,
+      "Tree source": run.tree_source || "verified output not reported",
+      "MAFFT version": run.tool_versions?.mafft || null,
+      "IQ-TREE version": run.tool_versions?.iqtree || null
+    };
+    const warnings = Array.isArray(validation.warnings) ? validation.warnings : [];
+    if (warnings.length) fields["Warnings"] = warnings.slice(0, 5);
+    renderExternalResultCard(card, {
+      title: "Verified Galaxy phylogenetics result",
+      fields,
+      note: "The alignment and tree were retrieved from Galaxy and passed the Worker validation checks shown above. This is research-use output, not publication-grade validation or proof of evolutionary history."
+    });
+    const downloads = el("div", "ra-tool-actions");
+    if (typeof run.tree_newick === "string" && run.tree_newick) {
+      const action = downloadAssistantArtifact({
+        filename: "phylogenetic-tree.newick",
+        name: "Newick tree",
+        mime_type: "text/plain",
+        encoding: "utf8",
+        content: run.tree_newick
+      }, card);
+      if (action) downloads.append(action);
+    }
+    if (typeof run.alignment_text === "string" && run.alignment_text) {
+      const action = downloadAssistantArtifact({
+        filename: "mafft-alignment.fasta",
+        name: "MAFFT alignment",
+        mime_type: "text/plain",
+        encoding: "utf8",
+        content: run.alignment_text
+      }, card);
+      if (action) downloads.append(action);
+    }
+    if (downloads.childElementCount) card.append(downloads);
+    if (!run.tree_download_available || !run.alignment_download_available) {
+      card.append(el("p", "ra-card-note",
+        "One or more result files exceeded the browser-local chat history limit. Open the phylogenetics page to inspect the stored run."));
+    }
+    parent.append(card);
+    return;
+  }
+  card.append(chip("Workflow not completed", "no"));
+  card.append(el("p", "ra-tool-error-code",
+    run.message || run.error || "The Galaxy workflow did not complete. No result was fabricated and no automatic resubmission will occur."));
+  parent.append(card);
+}
+
+async function startChatPhyloWorkflow(handoff) {
+  const fasta = handoff?.payload?.fasta_text;
+  if (typeof fasta !== "string" || !fasta.trim() || fasta.length > 65536 || state.busy) return;
+  const filename = String(handoff?.payload?.filename || "phylo.fasta").slice(0, 100);
+  const objective = "Align homologous DNA sequences with MAFFT and infer a phylogenetic tree with IQ-TREE";
+  handoff.run = { state: "submitting", filename, objective };
+  persistChatHandoff();
+  renderTimeline();
+  try {
+    const result = await submitPhyloChatWorkflow({ fasta, filename, objective });
+    const run = compactPhyloChatResult(result.body, {
+      filename, objective, reviewed_input_sha256: result.reviewed_input_sha256
+    });
+    if (!result.ok && run.state !== "pending" && run.state !== "completed") {
+      const hasJob = Boolean(run.provider_jobs?.mafft || run.provider_jobs?.iqtree);
+      run.state = result.status >= 500 && !hasJob ? "submission_unknown" : "rejected";
+      run.message = run.error || "The workflow was refused before a completed result was confirmed.";
+    }
+    handoff.run = run;
+    persistChatHandoff();
+    renderTimeline();
+  } catch (error) {
+    handoff.run = {
+      state: "submission_unknown",
+      filename,
+      objective,
+      message: "The Galaxy submission response was not confirmed (" + (error?.message || "network error")
+        + "). Galaxy may already have accepted the job. Do not click Run again; open the phylogenetics page to inspect the existing run."
+    };
+    persistChatHandoff();
+    renderTimeline();
+  }
+}
+
+async function checkChatPhyloWorkflow(handoff) {
+  if (state.busy || !handoff?.run || handoff.run.state !== "pending") return;
+  const fasta = handoff?.payload?.fasta_text;
+  if (typeof fasta !== "string" || !fasta) return;
+  const run = handoff.run;
+  run.state = "checking";
+  persistChatHandoff();
+  renderTimeline();
+  try {
+    const result = await advancePhyloChatWorkflow(run, {
+      fasta,
+      filename: String(handoff?.payload?.filename || run.filename || "phylo.fasta").slice(0, 100),
+      objective: String(run.objective || "Align homologous DNA sequences and infer a phylogenetic tree").slice(0, 500)
+    });
+    handoff.run = {
+      ...result.run,
+      message: result.message || (result.kind === "pending"
+        ? "Galaxy is still processing this workflow. Check again after the next provider update."
+        : result.kind === "completed" ? "" : result.run?.error || "")
+    };
+    persistChatHandoff();
+    renderTimeline();
+  } catch (error) {
+    if (error?.code === "resume_submission_unknown") {
+      handoff.run = {
+        ...run,
+        state: "submission_unknown",
+        message: "The Galaxy recovery request response was not confirmed. A continuation job may have been accepted. Do not retry automatically; inspect the existing run on the phylogenetics page."
+      };
+    } else {
+      handoff.run = {
+        ...run,
+        state: "pending",
+        message: error?.message || "Galaxy job status could not be read. The existing job was not resubmitted."
+      };
+    }
+    persistChatHandoff();
+    renderTimeline();
+  }
+}
+
 function renderToolHandoff(parent, handoff, toolId) {
   const href = safeAssistantPageHref(handoff?.page);
   if (!href) return;
   if (toolId === "workflow.16s-handoff" && handoff.page === "16s.html") {
     renderChat16sWorkflow(parent, handoff);
+  }
+  if (toolId === "workflow.phylo-handoff" && handoff.page === "phylo.html") {
+    renderChatPhyloWorkflow(parent, handoff);
   }
   const row = el("div", "ra-tool-actions");
   const link = el("a", "ra-tool-action-link ra-tool-handoff-link", handoff.label || "Continue in workflow");
