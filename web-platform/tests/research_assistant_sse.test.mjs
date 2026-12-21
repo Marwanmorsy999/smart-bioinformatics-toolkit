@@ -105,8 +105,8 @@ test("SSE retains safe NCBI 16S BLAST hits and taxonomy limitations in the resul
       summary: "1 query screened; no lineage-based taxonomy verdict.",
       fields: {
         "Best NCBI hits": ["AB123 · Test species"],
-        "Identity (%)": [99.9],
-        "Query coverage (%)": [100]
+        "Identity percent": [99.9],
+        "Query coverage percent": [100]
       },
       note: "No taxonomy lineage map loaded.",
       raw_tsv: "PRIVATE_RAW_TSV",

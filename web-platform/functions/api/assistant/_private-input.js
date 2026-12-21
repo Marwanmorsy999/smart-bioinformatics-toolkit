@@ -327,18 +327,3 @@ export function summarizePrivateToolResult(toolName, result) {
 }
 
 
-test("query-length sidecars are kept on the Worker while NCBI TSV remains privately routed", () => {
-  const tsv = [
-    ["qseqid", "sseqid", "pident", "length", "mismatch", "gapopen", "qstart", "qend", "sstart", "send", "evalue", "bitscore"].join("\t"),
-    ["query_1", "AB123", "99.9", "900", "1", "0", "1", "900", "1", "900", "0", "2500"].join("\t")
-  ].join("\n");
-  const prepared = preparePrivateToolInput(
-    "Analyze this NCBI BLAST result.\nquery_lengths:\n" + JSON.stringify({ query_1: 1000 }) + "\n\ntsv:\n" + tsv,
-    "microbiome-16s.taxonomy"
-  );
-  assert.equal(prepared.toolRequest.args.query_lengths.query_1, 1000);
-  assert.equal(prepared.toolRequest.args.tsv_text, tsv);
-  assert.match(prepared.message, /Query lengths: \[biological input withheld/);
-  assert.match(prepared.message, /BLAST TSV: \[biological input withheld/);
-  assert.doesNotMatch(prepared.message, /query_1|AB123|2500/);
-});
