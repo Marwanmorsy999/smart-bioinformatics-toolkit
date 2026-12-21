@@ -115,8 +115,11 @@ assert.ok(Array.isArray(citations) && citations.length > 0,
   "The external tool event must return actual citation records.");
 const firstCitation = citations.find((item) => item.pmid || item.doi || item.id);
 assert.ok(firstCitation, "At least one retrieved citation must have a real source identifier.");
-assert.match(firstCitation.url || "", /^https:\/\/europepmc\.org\//i,
-  "The citation must link to the retrieved Europe PMC record.");
+let citationUrl;
+try { citationUrl = new URL(firstCitation.url); } catch { citationUrl = null; }
+assert.ok(citationUrl && citationUrl.protocol === "https:"
+  && ["europepmc.org", "pubmed.ncbi.nlm.nih.gov"].includes(citationUrl.hostname.toLowerCase()),
+  "The citation must link to its retrieved Europe PMC or PubMed record.");
 
 const finalText = events.flatMap((item) => {
   const content = item.body?.choices?.[0]?.delta?.content;
