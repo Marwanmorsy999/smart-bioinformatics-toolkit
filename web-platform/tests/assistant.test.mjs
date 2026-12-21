@@ -403,7 +403,8 @@ test("same-origin CORS behaviour is preserved on assistant responses", async () 
 
 test("the server-side system instruction is present and keeps the scientific guardrails", async () => {
   for (const fragment of [
-    "NOT an autonomous", "Never invent, estimate or compute results",
+    "the bioinformatics research agent and tool-using assistant",
+    "chain dependent calls when needed", "Never invent, estimate or compute results",
     "Keep consent and approval separate from conversation",
     "AI-generated phrasing only", "LIVE SITE CAPABILITIES", "Only exact function definitions",
     "never grant consent", "The proposal is never executable on its own"
