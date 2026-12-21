@@ -16,6 +16,12 @@ Pages load styles in this order. Later files win.
 `platform.css` is the page layer. It is loaded last, and only by non-Assistant pages. Change the look
 of a public page there, not in the shared files above it: the Assistant loads those too.
 
+The homepage is the one exception. Its page file, `home.css`, scopes every rule to `body.home-page` and
+gives the landing page a blue accent (`#1A56DB`), rounded cards with soft shadows and a muted, looping
+background video (`media/home-hero.mp4`, controlled by `js/home-hero.js`) in the hero. The video has
+no controls. It plays only while on screen, and not at all under reduced motion or Save-Data. The rules below
+still apply to every other page.
+
 ### Rules
 
 - Background `#F5F7F6`, white working surfaces, one accent `#176B67`. Amber, red and blue are for status only.
