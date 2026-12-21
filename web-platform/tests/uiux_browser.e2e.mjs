@@ -225,7 +225,7 @@ test("(c4) every canonical route preserves query and fragment through reload, ba
 
   for (const def of PAGES) {
     const html = readFileSync(resolve(PUBLIC, def.file), "utf8");
-    const skipLink = html.match(/<a\\b(?=[^>]*class=["'][^"']*\\bskip-link\\b[^"']*["'])[^>]*\\bhref=["'](#[^"']+)["']/i);
+    const skipLink = html.match(/<a\b(?=[^>]*class=["'][^"']*\bskip-link\b[^"']*["'])[^>]*\bhref=["'](#[^"']+)["']/i);
     assert.ok(skipLink, def.file + ": missing skip-link fragment for route-history audit");
 
     const expected = {
