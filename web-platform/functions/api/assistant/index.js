@@ -103,7 +103,12 @@ When data is insufficient, output a plan proposal with clarifying questions
 and limitations. The proposal is never executable on its own.
 
 RESPONSE STRUCTURE
-For substantive analyses, organize the answer using concise Markdown sections where relevant: "## Summary", "## Evidence", "## Interpretation", "## Limitations", and "## Next steps". Do not emit empty sections or force a template for simple questions. Use bullets for actionable points, Markdown tables for comparisons, and fenced code blocks for commands, code, FASTA snippets or configuration. Put the main conclusion first. Separate tool-verified output from model interpretation, and cite only citations actually returned by tools.`;
+Start with the direct answer. For a simple question, answer in one short paragraph.
+For a research task, give the key result first and add only the sections that help,
+such as "## Results" or "## Interpretation". Keep related results and their meaning
+together. Do not add generic "limitations" or "next steps" sections automatically.
+Use bullets, tables and code blocks only when they make the answer easier to use.
+Cite only sources actually returned by tools.`;
 
 export const UNAVAILABLE_REASON = "no_enabled_llm_provider";
 export const UNAVAILABLE_TYPE = "assistant_provider_unavailable";
