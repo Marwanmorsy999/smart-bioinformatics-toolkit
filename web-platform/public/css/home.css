@@ -7,7 +7,7 @@
    The homepage is the one deliberate exception to the platform look: a blue
    accent, rounded cards and soft shadows (see docs/PLATFORM_DESIGN_SYSTEM.md).
 
-   Contents: 1 tokens  2 hero  3 viewer panel  4 tools  5 evidence
+   Contents: 1 tokens  2 hero  3 hero controls  4 tools  5 evidence
              6 footer  7 responsive  8 motion and input
    ========================================================================== */
 
@@ -62,121 +62,74 @@ body.home-page {
 }
 .home-page ::selection { background: #cfe0ff; color: var(--hp-ink); }
 
-/* 2. Hero ----------------------------------------------------------------- */
+/* 2. Hero: one rounded frame. A muted background video fills it, a dark wash
+   on the copy side keeps the text readable, and the copy sits on top. */
 .home-page .hp-hero {
+  --focus: #9cc0ff;
+  position: relative;
+  isolation: isolate;
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   align-items: center;
-  gap: clamp(32px, 4.5vw, 72px);
-  padding: clamp(40px, 5.5vw, 80px) var(--page-inline) clamp(56px, 7vw, 104px);
+  min-height: clamp(560px, 78vh, 740px);
+  margin: clamp(12px, 1.8vw, 24px) var(--page-inline) clamp(56px, 7vw, 96px);
+  overflow: hidden;
+  border-radius: 28px;
+  background: #071530;
+  box-shadow: var(--hp-shadow-lg);
 }
-/* Inline lines and a width in em: the words wrap to three lines beside the
-   viewer and to two when the hero stacks, without breaking the heading text. */
+.home-page .hp-hero-media { position: absolute; inset: 0; z-index: -1; }
+/* When the frame is narrower than the video, keep its right side, away from the copy. */
+.home-page .hp-hero-media video { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 72% 50%; }
+.home-page .hp-hero-media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgb(5 14 32 / .94) 0%, rgb(5 14 32 / .84) 30%, rgb(5 14 32 / .4) 56%, rgb(5 14 32 / 0) 76%),
+    linear-gradient(0deg, rgb(5 14 32 / .5) 0%, rgb(5 14 32 / 0) 28%);
+}
+.home-page .hp-hero-copy {
+  max-width: 720px;
+  padding: clamp(48px, 6vw, 88px) clamp(24px, 5.5vw, 80px);
+}
+/* Inline lines and a width in em: "Explore. Analyze." stays on one line and
+   "Discover." wraps under it, without breaking the heading text. */
 .home-page .hp-hero h1 {
   max-width: 9em;
   margin: 0;
-  color: var(--hp-ink);
-  font: 750 clamp(2.5rem, 1.3rem + 3.3vw, 4.5rem) / 1.02 var(--font-display);
+  color: #fff;
+  font: 750 clamp(2.5rem, 1.4rem + 2.7vw, 4.125rem) / 1.04 var(--font-display);
   letter-spacing: -.04em;
 }
 .home-page .hp-nowrap { white-space: nowrap; }
-.home-page .hp-accent { color: var(--hp-blue); }
+.home-page .hp-accent { color: #8fb6ff; }
 .home-page .hp-lede {
   max-width: 46ch;
-  margin: 24px 0 0;
-  color: var(--hp-ink-2);
+  margin: 22px 0 0;
+  color: #d3dff3;
   font-size: clamp(1.0625rem, .98rem + .3vw, 1.1875rem);
   line-height: 1.6;
 }
 .home-page .hp-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
 .home-page .hp-actions .hp-btn {
-  min-height: 48px;
-  padding: 12px 22px;
-  border-radius: 10px;
+  min-height: 50px;
+  padding: 12px 24px;
+  border-radius: 999px;
   font-size: 15px;
   transition: background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease;
 }
-.home-page .hp-actions .hp-btn.primary-link { box-shadow: 0 1px 2px rgb(15 23 42 / .18), 0 8px 18px -10px rgb(15 23 42 / .35); }
-.home-page .hp-actions .hp-btn.primary-link:hover { box-shadow: 0 1px 2px rgb(15 23 42 / .18), 0 12px 24px -12px rgb(15 23 42 / .4); }
+.home-page .hp-actions .hp-btn.primary-link { border-color: #2563eb; background: #2563eb; box-shadow: 0 1px 2px rgb(0 0 0 / .3), 0 10px 22px -12px rgb(0 0 0 / .6); }
+.home-page .hp-actions .hp-btn.primary-link:hover { border-color: #1d4ed8; background: #1d4ed8; }
 .home-page .hp-actions .hp-btn svg {
   width: 16px; height: 16px; flex: none;
   fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
   transition: transform .25s var(--hp-ease);
 }
 .home-page .hp-actions .hp-btn:hover svg { transform: translateX(3px); }
-.home-page .hp-actions .hp-btn.secondary-link { border-color: var(--hp-line-strong); background: var(--hp-surface); color: var(--hp-ink); }
-.home-page .hp-actions .hp-btn.secondary-link:hover { border-color: var(--hp-blue); color: var(--hp-blue-strong); }
-.home-page .hp-services {
-  max-width: 46ch;
-  margin: 32px 0 0;
-  padding-top: 20px;
-  border-top: 1px solid var(--hp-line);
-  color: var(--hp-muted);
-  font-size: 14px;
-  line-height: 1.55;
-}
+.home-page .hp-actions .hp-btn.secondary-link { border-color: rgb(255 255 255 / .4); background: rgb(255 255 255 / .06); color: #fff; }
+.home-page .hp-actions .hp-btn.secondary-link:hover { border-color: #fff; background: rgb(255 255 255 / .14); color: #fff; }
 
-/* 3. Viewer panel: the hero's animated illustration ------------------------ */
-.home-page .hp-viewer {
-  min-width: 0;
-  margin: 0;
-  padding: 8px;
-  border: 1px solid var(--hp-line);
-  border-radius: 22px;
-  background: var(--hp-surface);
-  box-shadow: var(--hp-shadow-lg);
-}
-.home-page .hp-viewer-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  min-height: 46px;
-  padding: 4px 6px 10px 12px;
-}
-.home-page .hp-viewer-title { max-width: none; margin: 0; color: var(--hp-muted); font-size: 14px; line-height: 1.4; }
-.home-page .hp-viewer-title strong { margin-right: 6px; color: var(--hp-ink); font-weight: 650; }
-.home-page .hp-viewer-toggle {
-  display: inline-flex; align-items: center; gap: 6px; flex: none;
-  min-height: 34px;
-  padding: 6px 14px 6px 12px;
-  border: 1px solid var(--hp-line);
-  border-radius: 999px;
-  background: var(--hp-surface);
-  color: var(--hp-ink-2);
-  font: 600 13px/1 var(--font-ui);
-  cursor: pointer;
-  transition: border-color .2s ease, color .2s ease, background-color .2s ease;
-}
-.home-page .hp-viewer-toggle[hidden] { display: none; }
-.home-page .hp-viewer-toggle:hover { border-color: var(--hp-blue-line); background: var(--hp-blue-tint); color: var(--hp-blue-strong); }
-.home-page .hp-viewer-toggle:focus-visible { outline: 2px solid var(--hp-blue-strong); outline-offset: 2px; }
-.home-page .hp-viewer-toggle svg {
-  width: 14px; height: 14px;
-  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
-}
-.home-page .hp-viewer-toggle .hp-icon-play,
-.home-page .hp-viewer-toggle[data-state="paused"] .hp-icon-pause { display: none; }
-.home-page .hp-viewer-toggle[data-state="paused"] .hp-icon-play { display: inline; }
-.home-page .hp-viewer-screen {
-  position: relative;
-  aspect-ratio: 16 / 11;
-  overflow: hidden;
-  border-radius: 15px;
-  background: #081834;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06);
-}
-.home-page .hp-viewer-screen canvas { display: block; width: 100%; height: 100%; }
-.home-page .hp-viewer-foot {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px;
-  padding: 12px 12px 6px;
-  color: var(--hp-muted);
-  font-size: 13px;
-}
-.home-page .hp-key { display: inline-flex; align-items: center; gap: 8px; color: var(--hp-ink-2); font-weight: 600; }
-.home-page .hp-key::before { content: ""; width: 18px; height: 10px; border-radius: 3px; }
-.home-page .hp-key-at::before { background: linear-gradient(90deg, #3d8bfd 50%, #8fc2ff 50%); }
-.home-page .hp-key-gc::before { background: linear-gradient(90deg, #1bb5a2 50%, #8ee3d6 50%); }
-.home-page .hp-viewer-note { margin-left: auto; }
-
-/* 4. Tools ---------------------------------------------------------------- */
+/* 3. Tools ---------------------------------------------------------------- */
 .home-page .hp-tools { padding: 0 var(--page-inline) clamp(48px, 5vw, 72px); }
 .home-page .hp-section-head {
   display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
@@ -246,7 +199,7 @@ body.home-page {
 .home-page .hp-tool-runs.is-stored { color: var(--hp-ink-2); }
 .home-page .hp-more { max-width: none; margin: 24px 0 0; color: var(--hp-ink-2); font-size: 14px; }
 
-/* 5. Evidence: one compact panel ------------------------------------------- */
+/* 4. Evidence: one compact panel ------------------------------------------- */
 .home-page .hp-evidence {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2.3fr);
@@ -281,7 +234,7 @@ body.home-page {
 }
 .home-page .hp-evidence-note strong { color: var(--hp-ink-2); }
 
-/* 6. Header and footer ------------------------------------------------------ */
+/* 5. Header and footer ------------------------------------------------------ */
 .home-page .topbar .nav-toggle { border-color: var(--hp-line-strong); border-radius: 10px; background: var(--hp-surface); color: var(--hp-ink); }
 .home-page .topbar .nav-toggle:hover,
 .home-page .topbar .nav-toggle[aria-expanded="true"] { border-color: var(--hp-blue-line); background: var(--hp-blue-tint); color: var(--hp-blue-strong); }
@@ -293,17 +246,35 @@ body.home-page {
 .home-page .site-footer .footer-disclaimer a { color: #fff; }
 .home-page .site-footer .footer-disclaimer { color: #b4c3dc; }
 
-/* 7. Responsive ------------------------------------------------------------ */
+/* 6. Responsive ------------------------------------------------------------ */
 @media (max-width: 1180px) {
   .home-page .hp-tool-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* The copy covers more of a narrower frame, so the wash reaches further. */
+  .home-page .hp-hero-media::after {
+    background:
+      linear-gradient(90deg, rgb(5 14 32 / .94) 0%, rgb(5 14 32 / .9) 44%, rgb(5 14 32 / .62) 70%, rgb(5 14 32 / .12) 92%),
+      linear-gradient(0deg, rgb(5 14 32 / .5) 0%, rgb(5 14 32 / 0) 28%);
+  }
 }
 @media (max-width: 1080px) {
-  .home-page .hp-hero { gap: 32px; }
   .home-page .hp-evidence { grid-template-columns: minmax(0, 1fr); }
+  .home-page .hp-hero-copy { max-width: 600px; }
 }
 @media (max-width: 900px) {
-  .home-page .hp-hero { grid-template-columns: minmax(0, 1fr); gap: 40px; }
-  .home-page .hp-hero-copy { max-width: 680px; }
+  .home-page .hp-hero { min-height: 600px; }
+  .home-page .hp-hero-copy { max-width: 540px; }
+}
+/* Narrow screens: the video sits at the top of the frame and fades into it,
+   and the copy follows, starting over the fade. Cropping the video to a tall
+   frame would show only a sliver of it. */
+@media (max-width: 719px) {
+  .home-page .hp-hero { display: block; min-height: 0; border-radius: 22px; }
+  .home-page .hp-hero-media { position: relative; inset: auto; z-index: 0; aspect-ratio: 4 / 3; }
+  .home-page .hp-hero-media video { object-position: 50% 50%; }
+  .home-page .hp-hero-media::after {
+    background: linear-gradient(180deg, rgb(7 21 48 / 0) 45%, rgb(7 21 48 / .7) 78%, #071530 100%);
+  }
+  .home-page .hp-hero-copy { position: relative; margin-top: -56px; padding: 0 22px 28px; }
 }
 @media (max-width: 1024px) {
   .home-page .topbar .top-nav { border-top-color: var(--hp-line); }
@@ -313,23 +284,14 @@ body.home-page {
   .home-page .hp-evidence { padding: 20px; }
 }
 @media (max-width: 600px) {
-  .home-page .hp-hero { padding-top: 32px; }
   .home-page .hp-tool-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .home-page .hp-tool-visual { height: 112px; }
-  .home-page .hp-viewer { padding: 6px; border-radius: 18px; }
-  .home-page .hp-viewer-screen { aspect-ratio: 4 / 3.4; border-radius: 13px; }
-  .home-page .hp-viewer-title span { display: block; }
-  .home-page .hp-viewer-note { flex-basis: 100%; margin-left: 0; }
   .home-page .hp-actions .hp-btn { flex: 1 1 100%; }
-  .home-page .hp-services { margin-top: 28px; }
 }
 
-/* 8. Motion and input ------------------------------------------------------ */
+/* 7. Motion ---------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
-  .home-page :is(.hp-tool, .hp-btn, .hp-btn svg, .hp-tool h3 a, .hp-viewer-toggle) { transition: none; }
+  .home-page :is(.hp-tool, .hp-btn, .hp-btn svg, .hp-tool h3 a) { transition: none; }
   .home-page .hp-tool:hover { transform: none; }
   .home-page .hp-actions .hp-btn:hover svg { transform: none; }
-}
-@media (pointer: coarse) {
-  .home-page .hp-viewer-toggle { min-height: 44px; padding-inline: 16px; }
 }
