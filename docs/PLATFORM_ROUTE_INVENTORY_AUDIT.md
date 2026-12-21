@@ -38,4 +38,6 @@ Audit scope: all top-level HTML files under `web-platform/public/` in the update
 
 ## Scope and limitations
 
-This is a source-level static route and fragment audit. It does **not** claim that every route was opened in a real browser, that browser back/forward and refresh were exercised, or that every API endpoint or external provider URL was tested. Those require the browser/staging checks listed in the PR validation report. No blanket homepage redirect was added, and no route was removed to make the audit pass.
+The automated offline browser audit direct-loads all 16 canonical content pages at five desktop/tablet/mobile viewport sizes, captures screenshots, and exercises a representative Tools → Assistant route through refresh, back and forward navigation. A separate browser check verifies the legacy Assistant redirect preserves query and fragment context.
+
+This is not a claim that browser history was tested on every route, that every API endpoint works against staging, or that external providers were contacted. The route inventory is static; scientific and provider capabilities are covered only to the extent stated in the dedicated test reports. No blanket homepage redirect was added, and no route was removed to make the audit pass.

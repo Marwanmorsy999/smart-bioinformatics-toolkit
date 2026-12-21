@@ -181,6 +181,46 @@ test("(c2) legacy assistant deep links redirect to the canonical Assistant witho
   await page.close();
 });
 
+test("(c3) browser refresh and back/forward preserve a direct page route and deep-link state", async () => {
+  const page = await context.newPage();
+  const start = urlFor("tools.html") + "?entry=direct&scope=tool-directory#tools";
+  await page.goto(start);
+  await page.waitForLoadState("load");
+  const initial = await page.evaluate(() => ({
+    pathname: window.location.pathname,
+    search: window.location.search,
+    hash: window.location.hash
+  }));
+  assert.ok(initial.pathname.endsWith("/tools.html"));
+  assert.equal(initial.search, "?entry=direct&scope=tool-directory");
+  assert.equal(initial.hash, "#tools");
+
+  await page.reload();
+  const refreshed = await page.evaluate(() => ({
+    pathname: window.location.pathname,
+    search: window.location.search,
+    hash: window.location.hash
+  }));
+  assert.deepEqual(refreshed, initial);
+
+  await page.locator('#primary-nav a[href="research-assistant.html"]').first().click();
+  await page.waitForFunction(() => window.location.pathname.endsWith("/research-assistant.html"), null, { timeout: 5000 });
+  assert.ok((await page.evaluate(() => window.location.pathname)).endsWith("/research-assistant.html"));
+
+  await page.goBack({ waitUntil: "load" });
+  const back = await page.evaluate(() => ({
+    pathname: window.location.pathname,
+    search: window.location.search,
+    hash: window.location.hash
+  }));
+  assert.deepEqual(back, initial);
+
+  await page.goForward({ waitUntil: "load" });
+  const forward = await page.evaluate(() => window.location.pathname);
+  assert.ok(forward.endsWith("/research-assistant.html"));
+  await page.close();
+});
+
 test("(c1) canonical Research Assistant is public and supports direct FASTA attachment", async () => {
   const page = await open("assistant");
   await page.waitForSelector("#ra-message-list");
