@@ -56,18 +56,17 @@ function unicodePdfFixture() {
     "<02> <03B2>",
     "endbfchar",
     "endcmap"
-  ].join("\\n");
+  ].join("\n");
   const objects = [
     "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
     "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
     "3 0 obj << /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj",
     "4 0 obj << /Type /Font /Subtype /Type0 /BaseFont /Test /ToUnicode 6 0 R >> endobj",
-    "5 0 obj << /Length " + stream.length + " >> stream\\n" + stream + "\\nendstream\\nendobj",
-    "6 0 obj << /Length " + cmap.length + " >> stream\\n" + cmap + "\\nendstream\\nendobj"
+    "5 0 obj << /Length " + stream.length + " >> stream\n" + stream + "\nendstream\nendobj",
+    "6 0 obj << /Length " + cmap.length + " >> stream\n" + cmap + "\nendstream\nendobj"
   ];
-  return new TextEncoder().encode("%PDF-1.4\\n" + objects.join("\\n") + "\\ntrailer << /Root 1 0 R >>\\n%%EOF");
+  return new TextEncoder().encode("%PDF-1.4\n" + objects.join("\n") + "\ntrailer << /Root 1 0 R >>\n%%EOF");
 }
-
 async function compressedTextPdfFixture() {
   const content = new TextEncoder().encode("BT /F1 12 Tf (Compressed PDF text works.) Tj ET");
   const compressedStream = new Blob([content]).stream().pipeThrough(new CompressionStream("deflate"));
