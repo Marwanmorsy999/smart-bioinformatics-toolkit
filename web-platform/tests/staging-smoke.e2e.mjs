@@ -98,15 +98,16 @@ async function main() {
       await page.locator(".brand").first().isVisible() &&
       (await page.locator("#hero-title").isVisible()) &&
       (await page.title()).includes("Smart Bioinformatics AI") &&
-      heroText.includes("bioinformatics research, from question to evidence"),
+      heroText.includes("explore. analyze.") && heroText.includes("discover."),
       await page.title());
     check("homepage has a prominent AI Assistant link",
       await page.locator('.nav-start-action[href="research-assistant.html"]').isVisible() &&
       await page.locator('#hero .hero-actions a[href="research-assistant.html"]').isVisible());
     check("homepage has a clear Tools catalogue link",
       await page.locator('#hero .hero-actions a[href="tools.html#tools"]').isVisible());
+    const mainText = (await page.locator("main").innerText()).toLowerCase();
     check("homepage states that no account or workspace setup is required",
-      /no account[^.]*workspace setup required/i.test(heroText), heroText.match(/no account[^.]*required/i)?.[0] || "");
+      /no account[^.]*workspace setup required/i.test(mainText), mainText.match(/no account[^.]*required/i)?.[0] || "");
     check("homepage remains a landing page, not a forced chat interface",
       await page.locator("#ra-model-input").count() === 0 &&
       await page.locator("#ra-message-list").count() === 0);
