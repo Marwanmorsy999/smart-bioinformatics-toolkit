@@ -136,12 +136,13 @@ function summarizeSam(text) {
   let totalLength = 0;
   let minLength = Infinity;
   let maxLength = 0;
-  const references = new Set();
+  let referenceCount = 0;
+  let readLengthCount = 0;
   const cigarCounts = Object.create(null);
   for (const line of lines) {
     if (!line) continue;
     if (line.startsWith("@SQ")) {
-      if (references.size < 10000) references.add("reference");
+      referenceCount += 1;
       continue;
     }
     if (line.startsWith("@")) continue;
@@ -168,6 +169,7 @@ function summarizeSam(text) {
       totalLength += sequence.length;
       minLength = Math.min(minLength, sequence.length);
       maxLength = Math.max(maxLength, sequence.length);
+      readLengthCount += 1;
     }
     for (const match of fields[5].matchAll(/(\d+)([MIDNSHP=X])/g)) {
       const operation = match[2];
@@ -182,9 +184,9 @@ function summarizeSam(text) {
     "Mapped: " + mapped + ", unmapped: " + unmapped,
     "Secondary: " + secondary + ", supplementary: " + supplementary,
     "Duplicate-flagged: " + duplicate + ", QC-fail-flagged: " + qcFail,
-    "Reference sequences declared: " + references.size,
+    "Reference sequences declared: " + referenceCount,
     "Mapped mean MAPQ: " + (mapqCount ? (mapqTotal / mapqCount).toFixed(2) : "not reported"),
-    "Read length: " + (minLength === Infinity ? "not reported" : "min " + minLength + ", mean " + (totalLength / alignments).toFixed(2) + ", max " + maxLength),
+    "Read length: " + (minLength === Infinity ? "not reported" : "min " + minLength + ", mean " + (readLengthCount ? totalLength / readLengthCount : 0).toFixed(2) + ", max " + maxLength),
     "CIGAR operation lengths aggregated across records: " + cigarSummary,
     "Scope: alignment-file profile only; no realignment, variant calling or biological interpretation was run."
   ].join("\n");
@@ -202,7 +204,7 @@ function summarizeGenbank(text) {
     const locus = /^LOCUS\s+\S+\s+(\d+)\s+(\S+)\s+(\S+)/m.exec(record);
     if (locus) {
       totalBases += Number(locus[1]);
-      molecules.add(locus[2] + " " + locus[3]);
+      molecules.add(locus[3] + (locus[4] ? " " + locus[4] : ""));
     }
     const featureBlock = /FEATURES\s+Location\/Qualifiers([\s\S]*?)(?:\nORIGIN\b|$)/.exec(record)?.[1] ?? "";
     for (const match of featureBlock.matchAll(/^ {5}([A-Za-z][A-Za-z0-9_-]*)\s+/gm)) {
