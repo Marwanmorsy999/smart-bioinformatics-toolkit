@@ -52,6 +52,14 @@ jobs:
       - name: Run genuine-snapshot Results Studio browser hardening
         working-directory: web-platform
         run: node tests/m7_17_1_studio_hardening.e2e.mjs
+      - name: Upload genuine Results Studio browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: genuine-results-studio-browser-evidence
+          path: web-platform/evidence-m7-17-1/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Run local phylogenetics browser journey
         working-directory: web-platform
         run: node tests/phylo_page.e2e.mjs
