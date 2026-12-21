@@ -438,7 +438,7 @@ test("anonymous DNA FASTA still returns the real Worker result when model infere
   assert.equal(body.generated, false);
   assert.equal(body.model, null);
   assert.equal(body.finish_reason, "local_tool_only");
-  assert.match(body.reply, /local analysis is complete/i);
+  assert.match(body.reply, /local Worker operation completed/i);
   assert.equal(body.tool_activity.length, 1);
   assert.equal(body.tool_activity[0].tool_name, "sequence-stats.profile");
   assert.equal(body.tool_activity[0].status, "ok");
@@ -470,7 +470,36 @@ test("streaming private-input requests emit the genuine local tool result withou
   const metaFrame = /event: meta\ndata: ([^\n]+)/.exec(wire);
   assert.ok(metaFrame, "A stream metadata event should be emitted.");
   assert.equal(JSON.parse(metaFrame[1]).generated, false);
-  assert.match(wire, /local analysis is complete/i);
+  assert.match(wire, /local Worker operation completed/i);
+  assert.match(wire, /data: \[DONE\]/);
+  assert.equal(wire.includes("ACGTACGTACGTACGTACGT"), false);
+});
+
+
+test("streaming private-input keeps the real Worker result when the AI explanation fails", async () => {
+  const fasta = ">sample_dna\nACGTACGTACGTACGTACGT\n";
+  const ctx = anonymousPost(JSON.stringify({
+    message: "Please validate this DNA FASTA and calculate its sequence statistics:\n" + fasta,
+    stream: true
+  }));
+  ctx.deps = {
+    adapterFactory: () => ({
+      config: () => ({ enabled: true, configured: true, selected_model: "test-model" }),
+      openChatStream: async () => { throw new Error("AI provider unavailable after local analysis"); },
+      chat: async () => { throw new Error("must not be called"); }
+    })
+  };
+
+  const response = await onChat(ctx);
+  assert.equal(response.status, 200);
+  const wire = await response.text();
+  assert.equal((wire.match(/event: tool/g) ?? []).length, 1, "The actual Worker result should be emitted exactly once.");
+  assert.match(wire, /sequence-stats\.profile/);
+  const metaFrame = /event: meta\ndata: ([^\n]+)/.exec(wire);
+  assert.ok(metaFrame);
+  assert.equal(JSON.parse(metaFrame[1]).generated, false);
+  assert.doesNotMatch(wire, /event: error/);
+  assert.match(wire, /local Worker operation completed/i);
   assert.match(wire, /data: \[DONE\]/);
   assert.equal(wire.includes("ACGTACGTACGTACGTACGT"), false);
 });

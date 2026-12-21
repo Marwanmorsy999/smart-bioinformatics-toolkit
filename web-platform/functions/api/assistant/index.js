@@ -1417,8 +1417,8 @@ function localToolOnlyPayload(result, toolName, conversationId) {
   const completed = result?.ok === true;
   return {
     reply: completed
-      ? "The local analysis is complete. Its real Worker result is shown below; no AI-generated interpretation was produced because the AI service is unavailable."
-      : "The local analysis could not be completed. The tool error is shown below; no AI-generated interpretation was produced because the AI service is unavailable.",
+      ? "The local Worker operation completed. Its actual result is shown below; no AI-generated interpretation was produced because the AI service is unavailable."
+      : "The local Worker operation failed. Its actual tool error is shown below; no AI-generated interpretation was produced because the AI service is unavailable.",
     conversation_id: conversationId ?? null,
     model: null,
     usage: null,
@@ -1431,10 +1431,24 @@ function localToolOnlyPayload(result, toolName, conversationId) {
     notice: LOCAL_TOOL_ONLY_NOTICE,
     result_card: event.result_card ?? null,
     tool_activity: [event],
-    stages: stagesFor(["reviewing_evidence", "validating"]),
+    stages: stagesFor(completed ? ["reviewing_evidence", "validating"] : []),
     iterations: 0,
     generated_at: nowIso()
   };
+}
+
+function emitLocalToolOnlyStream(sink, payload) {
+  sink.meta({ model: null, generated: false, notice: payload.notice });
+  sink.delta(JSON.stringify({
+    object: "chat.completion.chunk",
+    model: null,
+    choices: [{
+      index: 0,
+      delta: { content: payload.reply },
+      finish_reason: "stop"
+    }]
+  }));
+  sink.send("data: [DONE]\n\n");
 }
 
 function localToolOnlyResponse(request, result, toolName, conversationId, useStream) {
@@ -1442,17 +1456,7 @@ function localToolOnlyResponse(request, result, toolName, conversationId, useStr
   if (!useStream) return jsonResponse(payload, 200, request);
   return streamResponse(request, async (sink) => {
     sink.tool(payload.tool_activity[0]);
-    sink.meta({ model: null, generated: false, notice: payload.notice });
-    sink.delta(JSON.stringify({
-      object: "chat.completion.chunk",
-      model: null,
-      choices: [{
-        index: 0,
-        delta: { content: payload.reply },
-        finish_reason: "stop"
-      }]
-    }));
-    sink.send("data: [DONE]\n\n");
+    emitLocalToolOnlyStream(sink, payload);
   });
 }
 
@@ -1764,13 +1768,27 @@ export async function onChat(context) {
 
   if (useStream) {
     return streamResponse(request, async (sink) => {
-      const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, toolMode: anonymous ? "public" : "full", requiredToolName: anonymous && !PUBLIC_ASSISTANT_TOOL_IDS.includes(requiredToolName) ? null : requiredToolName,
-        requiredToolArgs: anonymous && !PUBLIC_ASSISTANT_TOOL_IDS.includes(requiredToolName) ? {} : requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
-      if (!out.meta_sent) sink.meta({ model: out.model });
-      // Exactly one terminator for the whole loop. If upstream sent [DONE]
-      // this relays it; otherwise it is a protocol terminator only — no text
-      // or token count is ever simulated.
-      sink.send("data: [DONE]\n\n");
+      try {
+        const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, toolMode: anonymous ? "public" : "full", requiredToolName: anonymous && !PUBLIC_ASSISTANT_TOOL_IDS.includes(requiredToolName) ? null : requiredToolName,
+          requiredToolArgs: anonymous && !PUBLIC_ASSISTANT_TOOL_IDS.includes(requiredToolName) ? {} : requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
+        if (!out.meta_sent) sink.meta({ model: out.model });
+        // Exactly one terminator for the whole loop. If upstream sent [DONE]
+        // this relays it; otherwise it is a protocol terminator only — no text
+        // or token count is ever simulated.
+        sink.send("data: [DONE]\n\n");
+      } catch (error) {
+        // runToolLoop has already emitted the real private-input tool event
+        // before requesting an AI explanation. If that explanation fails,
+        // finish with the preserved Worker result rather than a blank/error turn.
+        if (privateInput.toolRequest && privateToolResult) {
+          emitLocalToolOnlyStream(
+            sink,
+            localToolOnlyPayload(privateToolResult, privateInput.toolRequest.name, conversationId)
+          );
+          return;
+        }
+        throw error;
+      }
     });
   }
 
