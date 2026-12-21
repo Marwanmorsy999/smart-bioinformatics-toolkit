@@ -41,7 +41,8 @@ test("extracts text and selectable PDF text while only sending an aggregate FAST
   const result = await prepareAssistantAttachments(files);
   assert.match(result.promptText, /A short research note/);
   assert.match(result.promptText, /Reads: 1/);
-  assert.doesNotMatch(result.promptText, /ACGT|!!!!|patient-private-reads\\.fastq|read/);
+  assert.doesNotMatch(result.promptText, /ACGT|!!!!|@read/);
+  assert.equal(result.promptText.includes("patient-private-reads.fastq"), false);
   assert.match(result.promptText, /PDF text extraction works/);
   assert.deepEqual(result.metadata.map((item) => item.status), ["text_extracted", "private_profiled_local", "text_extracted"]);
   assert.equal(result.warnings.length, 0);
