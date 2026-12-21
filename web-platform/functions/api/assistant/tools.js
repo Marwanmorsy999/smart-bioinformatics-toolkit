@@ -1,11 +1,10 @@
 // S Bio Assistant executable tool surface.
 //
-// Only the two local, read-only sequence-statistics tools may be executed from
-// chat. Definitions and limits come from the authoritative registry; the
-// computations are the exact browser-side pure functions, reused verbatim in
-// the Worker. External/approval-gated capabilities (notably ncbi.blastn) are
-// never executable here and are never called by this module.
-
+// Public chat combines allowlisted Worker-side local analyses, public
+// read-only retrieval tools and browser-local workflow handoffs. The explicit
+// NCBI BLAST submission action is intentionally not a model-selected tool:
+// it lives in /api/assistant/workflows/16s/run and reuses the single-use,
+// FASTA-hash-bound consent and audit path in the existing BLAST submit handler.
 import { getTool, validateParams } from "../ai/registry.js";
 import { getCatalogEntry } from "../../../providers/tools/registry.js";
 import { parseProteinFasta } from "../protein/provider.js";
@@ -47,9 +46,10 @@ export const EXTENDED_ASSISTANT_TOOL_IDS = Object.freeze([
   "phylogenetics.validate"
 ]);
 
-// Handoff tools prepare a browser-local transfer of the researcher's own input
-// to the workflow page that owns the consent flow. Chat never submits a job,
-// never uploads bytes and never grants consent; the result card states this.
+// Handoff tool calls prepare a browser-local transfer of the researcher's
+// own input to the workflow page that owns its consent flow. The handoff itself
+// never submits or uploads; a separate, explicit in-chat 16S action is wired
+// to the same consent-bound BLAST handler used by the dedicated page.
 export const HANDOFF_ASSISTANT_TOOL_IDS = Object.freeze([
   "workflow.16s-handoff",
   "workflow.phylo-handoff",
@@ -550,7 +550,7 @@ function executeHandoffTool(name, args, deps = {}) {
       page: "16s.html",
       label: "Open 16S identification with this sequence",
       storage_key: "sbt-assistant-handoff-16s",
-      destination: "NCBI BLASTN — single-use consent flow on the 16S page",
+      destination: "NCBI BLASTN — explicit in-chat transfer action; 16S page remains a fallback",
       minimum_records: 1
     },
     "workflow.phylo-handoff": {
@@ -644,7 +644,10 @@ function executeHandoffTool(name, args, deps = {}) {
     execution_location: "prepared handoff",
     evidence: "prepared handoff; no job was submitted",
     limitations: [
-      ready ? "Execution, approval and consent happen on the workflow page after you press Run."
+      ready
+        ? (name === "workflow.16s-handoff"
+          ? "No sequence has been sent. NCBI BLASTN starts only after the researcher explicitly clicks the in-chat transfer action."
+          : "Execution, approval and consent happen on the workflow page after you press Run.")
         : `The workflow page needs at least ${target.minimum_records} valid records; this input has ${validRecords}.`,
       "The payload stays in this browser's local storage until you run or clear it."
     ],
@@ -654,9 +657,15 @@ function executeHandoffTool(name, args, deps = {}) {
       title: ready ? "Handoff prepared" : "Handoff prepared with warnings",
       tool_id: name,
       status: ready ? "prepared" : "prepared_with_warnings",
-      summary: `${validRecords} valid ${sequenceLabel} record(s) validated and staged for ${target.page}. ${ready ? "Press the handoff button to open the page with this input preloaded." : "The workflow page will check whether the input meets its requirements."} No byte has left the platform; the destination is ${target.destination}.`,
+      summary: `${validRecords} valid ${sequenceLabel} record(s) validated and staged for ${target.page}. ${ready
+        ? (name === "workflow.16s-handoff"
+          ? "No sequence has been sent. Click the explicit in-chat 'Send FASTA to NCBI & run BLASTN' action below only when you intend to transfer it; the 16S page remains a fallback."
+          : "Press the handoff button to open the page with this input preloaded.")
+        : "The workflow page will check whether the input meets its requirements."} No byte has left the platform; the destination is ${target.destination}.`,
       counts: { valid_records: validRecords, invalid_records: invalidRecords, minimum_records: target.minimum_records },
-      limitations: ["Execution, approval and consent happen on the workflow page after you press Run."],
+      limitations: [name === "workflow.16s-handoff"
+        ? "NCBI submission requires the explicit in-chat transfer action; this handoff itself does not submit a job."
+        : "Execution, approval and consent happen on the workflow page after you press Run."],
       evidence: "prepared handoff; no job was submitted",
       execution_location: "prepared handoff"
     },

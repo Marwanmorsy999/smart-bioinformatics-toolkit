@@ -186,3 +186,23 @@ test("chat-only BLAST parser rejects oversized TSV and unsupported fields before
   assert.equal(extra.error.code, "invalid_arguments");
   assert.match(extra.error.message, /unsupported argument/);
 });
+
+
+test("16S chat handoff prepares browser-local FASTA and describes the explicit in-chat transfer action", async () => {
+  const fasta = ">query_16s\nACGTACGTACGTACGTACGT\n";
+  const result = await executeTool("workflow.16s-handoff", {
+    fasta_text: fasta,
+    filename: "query-16s.fasta"
+  }, { env: {} });
+  assert.equal(result.ok, true);
+  assert.equal(result.execution_location, "prepared handoff");
+  assert.equal(result.handoff.page, "16s.html");
+  assert.equal(result.handoff.payload.fasta_text, fasta);
+  assert.match(result.result_card.summary, /No sequence has been sent/);
+  assert.match(result.result_card.summary, /Send FASTA to NCBI & run BLASTN/);
+  assert.equal(result.result_card.execution_location, "prepared handoff");
+  assert.equal(result.output.valid_records, 1);
+  assert.equal(Object.hasOwn(result, "rid"), false);
+  assert.equal(Object.hasOwn(result, "consent_token"), false);
+  assert.match(result.evidence, /no job was submitted/);
+});
