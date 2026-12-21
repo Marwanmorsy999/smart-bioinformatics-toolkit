@@ -148,7 +148,7 @@ test("anonymous visitors can use ordinary text chat without a sign-in", async ()
   );
 });
 
-test("anonymous chat exposes deterministic tools and safe handoffs, never private-result or remote-run tools", async () => {
+test("anonymous chat exposes public scientific tools and safe handoffs, not private-result tools", async () => {
   let providerRequest = null;
   const ctx = anonymousPost(JSON.stringify({ message: "What can you do with FASTA files?" }));
   ctx.deps = {
@@ -175,6 +175,13 @@ test("anonymous chat exposes deterministic tools and safe handoffs, never privat
     "microbiome.validate", "microbiome.annotate", "microbiome.run", "microbiome.get_result", "ncbi.blastn"]) {
     assert.equal(names.includes(forbidden), false, forbidden);
   }
+  const instructions = providerRequest.messages
+    .filter((item) => item.role === "system" && typeof item.content === "string")
+    .map((item) => item.content).join("\\n");
+  assert.match(instructions, /only the researcher's click on that button invokes/i);
+  assert.match(instructions, /confirm in a later user message after seeing the disclosure/i);
+  assert.doesNotMatch(instructions, /every external or approval-gated capability are not submitted from this chat/i);
+  assert.doesNotMatch(instructions, /you never grant consent, approve a step, submit a job/i);
 });
 
 test("anonymous DNA FASTA is processed by the Worker and raw sequence is withheld from the model", async () => {
