@@ -44,6 +44,7 @@ try {
 
   // The Research Assistant must load the direct Galaxy workflow controller
   // from its versioned module graph. Opening chat itself must not start a job.
+  const assistantRequestStart = apiPaths.length;
   await page.goto(BASE + "/research-assistant.html", { waitUntil: "domcontentloaded" });
   const assistantScript = await page.locator('script[type="module"][src*="research-assistant.js"]').getAttribute("src");
   assert.match(assistantScript ?? "", /assistant-chat-phylo-run-20261221-1/);
@@ -58,9 +59,10 @@ try {
   assert.match(helperModule.text, /approved: true/);
   assert.match(helperModule.text, /consent_granted: true/);
   assert.match(helperModule.text, /resume_provider_job_id/);
-  assert.equal(apiPaths.some((path) => path.includes("/api/ai/workflows/phylo/run")), false,
+  const assistantApiPaths = apiPaths.slice(assistantRequestStart);
+  assert.equal(assistantApiPaths.some((path) => path.includes("/api/ai/workflows/phylo/run")), false,
     "opening public assistant chat must never start a Galaxy workflow");
-  assert.equal(apiPaths.some((path) => path.includes("/api/providers/galaxy")), false);
+  assert.equal(assistantApiPaths.some((path) => path.includes("/api/providers/galaxy")), false);
 
   console.log("LIVE_STAGING_PHYLO_PUBLIC_RUN_GATE " + JSON.stringify({
     sign_in_required: false,
