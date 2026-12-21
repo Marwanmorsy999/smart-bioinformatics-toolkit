@@ -157,7 +157,7 @@
           <textarea id="ra-model-input" rows="3" maxlength="262144"
             aria-describedby="ra-composer-help"
             placeholder="Describe a research task — analyze sequences, identify organisms, retrieve a protein record, search literature, or plan a workflow…"></textarea>
-          <p id="ra-composer-help" class="ra-composer-help">Attach up to eight files or drop them here. Images (PNG, JPEG, WebP, GIF), text and scientific formats, plus Word, Excel and PowerPoint documents are supported. Text is extracted in your browser and sent as model context; images are sent to the configured model, which must support vision. FASTA files up to 64 KB use the private Worker path; raw sequence is not sent to the AI model. Larger FASTA stays local. FASTQ (including gzip), VCF, SAM and GenBank files are profiled in your browser; only aggregate counts and quality metrics are sent to the assistant, never raw reads, genotypes, sample names or sequences. BAM, CRAM and BCF remain local until a dedicated parser is available. Selectable PDF text is extracted locally; scanned PDFs without embedded text remain local because OCR is not enabled.</p>
+          <p id="ra-composer-help" class="ra-composer-help">Attach up to eight files. The assistant can inspect text, Office documents and selectable PDF text; images can be reviewed when visual support is available. FASTA, FASTQ, VCF, SAM and GenBank have dedicated local parsing. BAM, CRAM, BCF and scanned PDFs are not yet analyzed.</p>
           <div id="ra-attachment-list" class="ra-attachment-list" aria-live="polite"></div>
           <div class="ra-composer-actions">
             <label class="ra-attach-control" for="ra-sequence-file">Attach files</label>
@@ -181,7 +181,7 @@
             <p>Full 16S, protein, phylogenetic and microbiome workflows are available as public tools.</p>
             <h3>Can run from this chat</h3>
             <ul>
-              <li><strong>DNA FASTA validation and statistics.</strong> Paste or attach a DNA FASTA. The Worker validates it and calculates statistics locally; raw sequence is withheld from the AI model.</li>
+              <li><strong>DNA FASTA validation and statistics.</strong> Paste or attach a DNA FASTA. The Worker validates it and calculates statistics locally; raw sequence is kept private.</li>
               <li><strong>Protein FASTA validation.</strong> Attach or paste a protein FASTA. The Worker checks the records locally; accession lookups and annotation use the public Protein page.</li>
             </ul>
             <h3>Requires its workflow page</h3>
