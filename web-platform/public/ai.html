@@ -5,36 +5,37 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Ask for a sequence analysis, review the exact plan, approve it, and inspect validation findings when a run completes. Research use only.">
   <meta name="theme-color" content="#F5F7F6">
-  <title>AI Research Workspace · Smart Bioinformatics AI</title>
+  <title>AI research workspace — Smart Bioinformatics AI</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/app-views.css">
-<link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
-  <link rel="stylesheet" href="css/system.css?v=ds-v2-20261221-1">
+  <link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
+  <link rel="stylesheet" href="css/platform.css?v=platform-20261221-1">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
 
-    <header class="topbar app-header">
-    <a class="brand brand-lockup" href="index.html" aria-label="Smart Bioinformatics AI home">
-      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2c0 5 8 5 8 10s-8 5-8 10M16 2c0 5-8 5-8 10s8 5 8 10M9.5 4.5h5M9.5 9.5h5M9.5 14.5h5M9.5 19.5h5"/></svg></span>
-      <span class="brand-name">Smart Bioinformatics <span>AI</span></span>
+  <header class="topbar app-header">
+    <a class="brand" href="index.html" aria-label="Smart Bioinformatics AI home">
+      <img class="brand-logo" src="brand/sbio-logo-dark.svg" alt="Smart Bioinformatics AI" width="245" height="28">
     </a>
     <button class="nav-toggle" type="button" aria-label="Open navigation" aria-controls="primary-nav" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
     <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
-      <a href="tools.html#tools">Tools</a>
-      <a href="workspace.html">Research workspace</a>
+      <a href="index.html">Home</a>
+      <a href="tools.html">All tools</a>
+      <a href="tools.html#tools">Sequence tools</a>
+      <a href="16s.html">16S identification</a>
       <a href="phylo.html">Phylogenetics</a>
       <a href="protein.html">Protein annotation</a>
-      <a href="16s.html">16S</a>
       <a href="microbiome.html">Microbiome</a>
-      <a href="research-assistant.html">Assistant</a>
-      <a href="history.html">Research history</a>
-      <a href="tools.html#about">About</a>
+      <a href="blast.html">BLAST results</a>
+      <a href="taxonomy.html">Taxonomy</a>
+      <a href="research-assistant.html">AI Assistant</a>
+      <a href="research-use.html">Evidence &amp; limitations</a>
     </nav>
     <a class="nav-start-action" href="research-assistant.html">Open AI Assistant</a>
     <span id="backend-badge" class="local-badge">Backend status: checking…</span>
@@ -44,9 +45,10 @@
     <p id="project-context" class="info-card" hidden></p>
     <header class="view-head">
       <div>
-        <p class="eyebrow section-kicker">Plan → approve → execute → validate → explain</p>
-        <h1>AI Research Workspace</h1>
-        <p class="section-lede">Two labelled routes: <strong>Browser (local)</strong> validates FASTA and computes statistics in this page with no terminal; <strong>Local agent</strong> uses the Worker to plan and a local Python agent to run heavy tools. FASTA is capped at <strong>10,000 characters</strong> on the local-agent route and at <strong>64 KiB (65,536 bytes)</strong> for browser-local analysis; the applicable limit is checked before submission. No backend means a blocked request, never a simulated result.</p>
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="history.html">Run history</a></li><li aria-current="page">AI research workspace</li></ol></nav>
+        <h1>AI research workspace</h1>
+        <p class="section-lede">Plan an analysis, approve it, then follow it. <strong>Browser (local)</strong> validates FASTA and computes statistics on this page. <strong>Local agent</strong> uses the Worker to plan and a local Python agent to run heavy tools. No backend means a blocked request, never a simulated result.</p>
+        <nav class="subnav" aria-label="Project tools"><a href="workbench.html">Research workbench</a><a href="workspace.html">Research workspace</a><a class="active" href="ai.html" aria-current="location">AI research workspace</a></nav>
       </div>
 
       <div class="research-strip" role="note">
@@ -58,22 +60,22 @@
     <h2 class="sr-only" id="workflow-stages-title">Four-stage research workflow</h2>
     <div class="workflow-strip" aria-labelledby="workflow-stages-title">
       <article class="workflow-stage" data-state="current">
-        <span class="stage-label">Stage 01</span><h3>Plan</h3>
+        <h3>Plan</h3>
         <p>Your question becomes an exact list of tools, parameters and possible data egress.</p>
         <span class="stage-state">You start here</span>
       </article>
       <article class="workflow-stage" data-state="gated">
-        <span class="stage-label">Stage 02</span><h3>Approve</h3>
+        <h3>Approve</h3>
         <p>Review the plan and grant consent only for the external steps you accept.</p>
         <span class="stage-state">Consent required</span>
       </article>
       <article class="workflow-stage" data-state="queued">
-        <span class="stage-label">Stage 03</span><h3>Execute</h3>
+        <h3>Execute</h3>
         <p>Approved jobs are queued and run locally; status is reported at each step.</p>
         <span class="stage-state">After approval</span>
       </article>
       <article class="workflow-stage" data-state="verified">
-        <span class="stage-label">Stage 04</span><h3>Validate</h3>
+        <h3>Validate</h3>
         <p>Inspect validation, findings, limitations and artifacts before using any output.</p>
         <span class="stage-state">Evidence retained</span>
       </article>
@@ -89,7 +91,6 @@
     <section id="workbench-handoff" class="workspace" aria-labelledby="workbench-handoff-title" hidden>
       <div class="workspace-header">
         <div>
-          <p class="eyebrow">FROM RESEARCH WORKBENCH · REVIEW ONLY</p>
           <h2 id="workbench-handoff-title">Transferred research recommendation</h2>
           <p id="workbench-handoff-provenance" class="results-note"></p>
         </div>
@@ -102,7 +103,6 @@
     <section class="workspace provider-workspace" aria-labelledby="cloud-title">
       <div class="workspace-header">
         <div>
-          <p class="eyebrow">CLOUD SERVICES · TRANSPARENCY</p>
           <h2 id="cloud-title">Remote scientific services</h2>
           <p>Each service is shown with its real availability. Nothing is sent to a remote service without a separate, dataset-scoped consent. Disabled or unavailable tools are never offered as executable. This check runs only when you ask for it.</p>
         </div>
@@ -119,14 +119,14 @@
     <div class="ai-flow">
       <section class="workspace" aria-labelledby="intake-title">
         <div class="workspace-header">
-          <div><p class="eyebrow">STEP 1 · REQUEST</p><h2 id="intake-title">Describe your question</h2><p>Ask for FASTA validation/statistics, or describe a taxonomic question. The local-agent route accepts at most 10,000 characters of FASTA; browser-local analysis accepts at most 64 KiB (65,536 bytes). The applicable limit is checked before submission.</p></div>
+          <div><h2 id="intake-title">Describe your question</h2><p>Ask for FASTA validation/statistics, or describe a taxonomic question. The local-agent route accepts at most 10,000 characters of FASTA; browser-local analysis accepts at most 64 KiB (65,536 bytes). The applicable limit is checked before submission.</p></div>
           <span class="stage-tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.7 4.6L18 9l-4.3 1.4L12 15l-1.7-4.6L6 9l4.3-1.4L12 3z"/></svg> Plan</span>
           <span id="execution-mode" class="badge-mode">Execution: checking…</span>
         </div>
 
         <form id="request-form" novalidate>
           <div class="field-set field-set-first">
-            <p class="field-set-label"><span class="field-set-index">01</span> Question and route</p>
+            <p class="field-set-label">Question and route</p>
             <div class="field-group">
               <label for="question">What would you like to do?</label>
               <textarea id="question" rows="3" required aria-describedby="question-help" placeholder="e.g. Validate my FASTA and calculate GC content"></textarea>
@@ -151,7 +151,7 @@
           </div>
 
           <div class="field-set">
-            <p class="field-set-label"><span class="field-set-index">02</span> Input data</p>
+            <p class="field-set-label">Input data</p>
             <div class="input-grid">
               <div class="field-group">
                 <label for="fasta-file">Upload FASTA file</label>
@@ -182,7 +182,7 @@
           </div>
 
           <div class="field-set">
-            <p class="field-set-label"><span class="field-set-index">03</span> Submit</p>
+            <p class="field-set-label">Submit</p>
             <div class="action-row">
               <button id="build-plan" class="primary-button" type="submit"><span id="build-plan-label">Analyze locally</span> <span aria-hidden="true">→</span></button>
             </div>
@@ -200,7 +200,7 @@
       <div class="ai-output">
         <section id="plan-panel" class="workspace plan-card" aria-labelledby="plan-title" hidden>
           <div class="workspace-header">
-            <div><p class="eyebrow">STEP 2 · REVIEW</p><h3 id="plan-title">Proposed plan</h3><p id="plan-human"></p></div>
+            <div><h3 id="plan-title">Proposed plan</h3><p id="plan-human"></p></div>
             <span class="stage-tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.3-7 10-4-1.7-7-5.4-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg> Approve</span>
             <span id="plan-confidence" class="badge-mode"></span>
           </div>
@@ -219,7 +219,7 @@
 
         <section id="results-panel" class="workspace results-panel" aria-live="polite" aria-labelledby="results-title" hidden>
           <div class="results-header">
-            <div><p class="eyebrow">STEP 3 · RESULT</p><h3 id="results-title">Analysis output</h3></div>
+            <div><h3 id="results-title">Analysis output</h3></div>
             <span class="stage-tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-5"/></svg> Validate</span>
             <span id="result-mode" class="badge-mode"></span>
           </div>
@@ -248,7 +248,6 @@
     <section class="info-section" aria-labelledby="output-guide-title">
       <div class="section-heading">
         <div>
-          <p class="eyebrow section-kicker">Read the output</p>
           <h2 id="output-guide-title">What gets reported, and why</h2>
           <p class="section-lede">These states are shown before you run anything so that a result can be judged against its evidence, not its presentation.</p>
         </div>
@@ -282,46 +281,45 @@
     </section>
   </main>
 
-    <footer class="site-footer app-footer">
+  <footer class="site-footer app-footer">
     <div class="footer-grid">
       <div>
         <div class="footer-brand">
           <img class="footer-logo" src="brand/sbio-logo-primary.svg" alt="Smart Bioinformatics AI" width="245" height="28">
         </div>
-        <p>A precise, research-grade workspace for scientific analysis. Inspect the inputs, keep the outputs, and read the caveats.</p>
+        <p>Free public tools for sequence, phylogenetic, protein and microbiome analysis. No account or workspace setup required.</p>
       </div>
       <div>
-        <h2 class="footer-heading">Analyze</h2>
+        <h2 class="footer-heading">Tools</h2>
         <ul class="footer-links">
+          <li><a href="tools.html#tools">FASTA check &amp; statistics</a></li>
           <li><a href="16s.html">16S identification</a></li>
           <li><a href="phylo.html">Phylogenetics</a></li>
           <li><a href="protein.html">Protein annotation</a></li>
-          <li><a href="microbiome.html">Microbiome</a></li>
-          <li><a href="tools.html#tools">Sequence analysis &amp; statistics</a></li>
-        </ul>
-      </div>
-      <div>
-        <h2 class="footer-heading">Research</h2>
-        <ul class="footer-links">
-          <li><a href="research-assistant.html">AI assistant</a></li>
-          <li><a href="workspace.html">Research workspace</a></li>
-          <li><a href="history.html">Research history</a></li>
-          <li><a href="ai.html">AI research workspace</a></li>
-        </ul>
-      </div>
-      <div>
-        <h2 class="footer-heading">About</h2>
-        <ul class="footer-links">
-          <li><a href="tools.html#about">About</a></li>
-          <li><a href="benchmark.html#bench-limits-title">Known limitations</a></li>
-          <li><a href="research-use.html">Research-use policy</a></li>
+          <li><a href="microbiome.html">Microbiome analysis</a></li>
           <li><a href="blast.html">BLAST results</a></li>
           <li><a href="taxonomy.html">Taxonomy</a></li>
         </ul>
       </div>
+      <div>
+        <h2 class="footer-heading">Results</h2>
+        <ul class="footer-links">
+          <li><a href="history.html">Run history</a></li>
+          <li><a href="microbiome-studio.html">Microbiome Results Studio</a></li>
+          <li><a href="benchmark.html">Risk-coverage demonstration</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2 class="footer-heading">Help</h2>
+        <ul class="footer-links">
+          <li><a href="research-assistant.html">AI Assistant</a></li>
+          <li><a href="research-use.html">Evidence &amp; limitations</a></li>
+          <li><a href="research-use.html#data-title">Where your data goes</a></li>
+          <li><a href="tools.html#about">About</a></li>
+        </ul>
+      </div>
     </div>
     <p class="footer-disclaimer">Research and educational use only. Results require independent scientific interpretation. <a href="research-use.html">Full research-use statement</a>.</p>
-    <div class="footer-bottom"><span>Smart Bioinformatics AI</span></div>
   </footer>
   <script src="js/nav.js"></script>
   <script type="module" src="js/project-context.js"></script>

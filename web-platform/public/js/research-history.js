@@ -769,6 +769,16 @@ export function initResearchHistory() {
   if (initial.error) setError(initial.error);
   renderList();
 
+  // history.html?run=<id> opens one stored reference directly. Only ids already
+  // in this browser's index are accepted; anything else is reported, not fetched.
+  const requested = typeof window === "undefined" ? null
+    : new URLSearchParams(window.location?.search ?? "").get("run");
+  if (requested) {
+    const match = entries.find((entry) => entry.run_id === requested);
+    if (match) openEntry(match);
+    else setError("That run is not in this browser's history. It may have been started in another browser or removed.");
+  }
+
   return { renderList, openEntry, listEntries, getEntries: () => entries };
 }
 

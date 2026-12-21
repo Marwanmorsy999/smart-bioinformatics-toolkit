@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#F5F7F6">
   <meta name="description" content="Browser-local index of analysis references with recovery of genuine outputs from the server-side AI-run record. Research use only.">
-  <title>Research history — Smart Bioinformatics AI</title>
+  <title>Run history — Smart Bioinformatics AI</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/main.css">
@@ -14,43 +14,44 @@
   <link rel="stylesheet" href="css/phylo.css">
   <link rel="stylesheet" href="css/microbiome.css">
   <link rel="stylesheet" href="css/history.css">
-<link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
-  <link rel="stylesheet" href="css/system.css?v=ds-v2-20261221-1">
+  <link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
+  <link rel="stylesheet" href="css/platform.css?v=platform-20261221-1">
 </head>
 <body>
   <a class="skip-link" href="#history-main">Skip to main content</a>
-    <header class="topbar app-header">
-    <a class="brand brand-lockup" href="index.html" aria-label="Smart Bioinformatics AI home">
-      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2c0 5 8 5 8 10s-8 5-8 10M16 2c0 5-8 5-8 10s8 5 8 10M9.5 4.5h5M9.5 9.5h5M9.5 14.5h5M9.5 19.5h5"/></svg></span>
-      <span class="brand-name">Smart Bioinformatics <span>AI</span></span>
+  <header class="topbar app-header">
+    <a class="brand" href="index.html" aria-label="Smart Bioinformatics AI home">
+      <img class="brand-logo" src="brand/sbio-logo-dark.svg" alt="Smart Bioinformatics AI" width="245" height="28">
     </a>
     <button class="nav-toggle" type="button" aria-label="Open navigation" aria-controls="primary-nav" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
     <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
-      <a href="tools.html#tools">Tools</a>
+      <a href="index.html">Home</a>
+      <a href="tools.html">All tools</a>
+      <a href="tools.html#tools">Sequence tools</a>
+      <a href="16s.html">16S identification</a>
       <a href="phylo.html">Phylogenetics</a>
       <a href="protein.html">Protein annotation</a>
-      <a href="16s.html">16S</a>
       <a href="microbiome.html">Microbiome</a>
+      <a href="blast.html">BLAST results</a>
+      <a href="taxonomy.html">Taxonomy</a>
       <a href="research-assistant.html">AI Assistant</a>
-      <a href="history.html" aria-current="location">Research history</a>
-      <a href="tools.html#about">About</a>
+      <a href="research-use.html">Evidence &amp; limitations</a>
     </nav>
     <a class="nav-start-action" href="research-assistant.html">Open AI Assistant</a>
-    <span class="local-badge"><span class="status-dot" aria-hidden="true"></span> Browser-local index</span>
   </header>
 
   <main id="history-main" class="app-main history-view" tabindex="-1">
     <header class="view-head">
       <div>
-        <h1>Research history</h1>
-        <p class="section-lede">Reopen an earlier analysis from its genuine server-side run record. This page never submits a job.</p>
+        <h1>Run history</h1>
+        <p class="section-lede">Reopen an analysis you started in this browser. This page never submits a job.</p>
       </div>
       <aside id="history-honest-label" class="info-card" role="note">
         <p>Browser-local research history — this index lives in this browser and is not cross-device owner-account sync. The actual analysis and original files remain retrievable from the server-side AI-run record.</p>
       </aside>
-      <p class="ws-status-line"><a href="tools.html#tools">New analysis</a> · <a href="phylo.html">Open phylo workflow</a></p>
+      <p class="view-actions"><a class="text-link" href="tools.html">Start a new analysis</a></p>
     </header>
 
     <p id="history-error" class="info-card is-validation" role="alert" hidden></p>
@@ -161,48 +162,56 @@
         </section>
       </div>
     </div>
+    <section class="link-list" aria-labelledby="project-tools-title">
+      <h2 id="project-tools-title">Project tools</h2>
+      <p>Optional pages for organising runs into projects. The analysis tools work without them.</p>
+      <ul>
+        <li><a href="workbench.html">Research workbench</a><span>Projects, datasets, plans and guidance</span></li>
+        <li><a href="workspace.html">Research workspace</a><span>Create, edit and archive project metadata</span></li>
+        <li><a href="ai.html">AI research workspace</a><span>Review a tool plan before it runs</span></li>
+      </ul>
+    </section>
   </main>
 
-    <footer class="site-footer app-footer">
+  <footer class="site-footer app-footer">
     <div class="footer-grid">
       <div>
         <div class="footer-brand">
           <img class="footer-logo" src="brand/sbio-logo-primary.svg" alt="Smart Bioinformatics AI" width="245" height="28">
         </div>
-        <p>A precise, research-grade workspace for scientific analysis. Inspect the inputs, keep the outputs, and read the caveats.</p>
+        <p>Free public tools for sequence, phylogenetic, protein and microbiome analysis. No account or workspace setup required.</p>
       </div>
       <div>
-        <h2 class="footer-heading">Analyze</h2>
+        <h2 class="footer-heading">Tools</h2>
         <ul class="footer-links">
+          <li><a href="tools.html#tools">FASTA check &amp; statistics</a></li>
           <li><a href="16s.html">16S identification</a></li>
           <li><a href="phylo.html">Phylogenetics</a></li>
           <li><a href="protein.html">Protein annotation</a></li>
-          <li><a href="microbiome.html">Microbiome</a></li>
-          <li><a href="tools.html#tools">Sequence analysis &amp; statistics</a></li>
-        </ul>
-      </div>
-      <div>
-        <h2 class="footer-heading">Research</h2>
-        <ul class="footer-links">
-          <li><a href="research-assistant.html">AI assistant</a></li>
-          <li><a href="workspace.html">Research workspace</a></li>
-          <li><a href="history.html">Research history</a></li>
-          <li><a href="ai.html">AI research workspace</a></li>
-        </ul>
-      </div>
-      <div>
-        <h2 class="footer-heading">About</h2>
-        <ul class="footer-links">
-          <li><a href="tools.html#about">About</a></li>
-          <li><a href="benchmark.html#bench-limits-title">Known limitations</a></li>
-          <li><a href="research-use.html">Research-use policy</a></li>
+          <li><a href="microbiome.html">Microbiome analysis</a></li>
           <li><a href="blast.html">BLAST results</a></li>
           <li><a href="taxonomy.html">Taxonomy</a></li>
         </ul>
       </div>
+      <div>
+        <h2 class="footer-heading">Results</h2>
+        <ul class="footer-links">
+          <li><a href="history.html">Run history</a></li>
+          <li><a href="microbiome-studio.html">Microbiome Results Studio</a></li>
+          <li><a href="benchmark.html">Risk-coverage demonstration</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2 class="footer-heading">Help</h2>
+        <ul class="footer-links">
+          <li><a href="research-assistant.html">AI Assistant</a></li>
+          <li><a href="research-use.html">Evidence &amp; limitations</a></li>
+          <li><a href="research-use.html#data-title">Where your data goes</a></li>
+          <li><a href="tools.html#about">About</a></li>
+        </ul>
+      </div>
     </div>
     <p class="footer-disclaimer">Research and educational use only. Results require independent scientific interpretation. <a href="research-use.html">Full research-use statement</a>.</p>
-    <div class="footer-bottom"><span>Smart Bioinformatics AI</span></div>
   </footer>
   <script src="js/nav.js"></script>
   <script type="module" src="js/research-history.js"></script>

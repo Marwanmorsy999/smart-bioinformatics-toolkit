@@ -5,68 +5,65 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Taxonomic consensus analysis of BLAST results, locally in your browser. Research use only.">
   <meta name="theme-color" content="#F5F7F6">
-  <title>Taxonomy Analyzer · Smart Bioinformatics AI</title>
+  <title>Taxonomy analyzer — Smart Bioinformatics AI</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/tool-views.css">
-<link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
-  <link rel="stylesheet" href="css/system.css?v=ds-v2-20261221-1">
+  <link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
+  <link rel="stylesheet" href="css/platform.css?v=platform-20261221-1">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
 
-    <header class="topbar app-header">
-    <a class="brand brand-lockup" href="index.html" aria-label="Smart Bioinformatics AI home">
-      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2c0 5 8 5 8 10s-8 5-8 10M16 2c0 5-8 5-8 10s8 5 8 10M9.5 4.5h5M9.5 9.5h5M9.5 14.5h5M9.5 19.5h5"/></svg></span>
-      <span class="brand-name">Smart Bioinformatics <span>AI</span></span>
+  <header class="topbar app-header">
+    <a class="brand" href="index.html" aria-label="Smart Bioinformatics AI home">
+      <img class="brand-logo" src="brand/sbio-logo-dark.svg" alt="Smart Bioinformatics AI" width="245" height="28">
     </a>
     <button class="nav-toggle" type="button" aria-label="Open navigation" aria-controls="primary-nav" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
     <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
-      <a href="tools.html#tools">Tools</a>
-      <a href="workspace.html">Research workspace</a>
+      <a href="index.html">Home</a>
+      <a href="tools.html">All tools</a>
+      <a href="tools.html#tools">Sequence tools</a>
+      <a href="16s.html">16S identification</a>
       <a href="phylo.html">Phylogenetics</a>
       <a href="protein.html">Protein annotation</a>
-      <a href="16s.html">16S</a>
       <a href="microbiome.html">Microbiome</a>
-      <a href="research-assistant.html">Assistant</a>
-      <a href="history.html">Research history</a>
-      <a href="tools.html#about">About</a>
+      <a href="blast.html">BLAST results</a>
+      <a href="taxonomy.html" aria-current="location">Taxonomy</a>
+      <a href="research-assistant.html">AI Assistant</a>
+      <a href="research-use.html">Evidence &amp; limitations</a>
     </nav>
     <a class="nav-start-action" href="research-assistant.html">Open AI Assistant</a>
-    <span class="local-badge"><span class="status-dot" aria-hidden="true"></span> Browser processing</span>
   </header>
 
   <main id="main-content" class="tool-view tool-taxonomy" tabindex="-1">
     <section class="section-block">
-      <div class="section-heading">
-        <div><p class="eyebrow">Independent tool</p><h1>Taxonomy Analyzer</h1></div>
-        <p class="section-note">Build a transparent taxonomic consensus from BLAST results. No new BLAST request is made.</p>
-      </div>
+      <header class="view-head">
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="tools.html">Tools</a></li><li aria-current="page">Taxonomy</li></ol></nav>
+        <h1>Taxonomy analyzer</h1>
+        <p class="section-lede">Build a taxonomic consensus from BLAST results you already have. No new BLAST request is made.</p>
+        <dl class="tool-spec"><div><dt>Input</dt><dd>BLAST tabular output (outfmt 6), optionally with a lineage TSV</dd></div><div><dt>Method</dt><dd>Per-query consensus over the top-ranked candidates</dd></div><div><dt>Output</dt><dd>Verdict, support and caveats per query as JSON, CSV or PDF</dd></div><div><dt>Runs on</dt><dd>This browser. Nothing is uploaded</dd></div></dl>
+      </header>
 
       <div class="research-strip" role="note">
         <span class="privacy-icon" aria-hidden="true">i</span>
-        <p><strong>Research-use tool.</strong> Consensus support is an evidence fraction, not a probability of correct identification and not a clinical diagnosis. Difficult-group literature notes are references for review, not validated identification rules. <a href="research-use.html">Full statement</a>.</p>
+        <p><strong>Research-use tool.</strong> Consensus support is an evidence fraction, not a probability of correct identification and not a clinical diagnosis. Difficult-group literature notes are references for review, not validated identification rules. <a href="benchmark.html">See how the identity threshold trades calls against errors</a>, or read the <a href="research-use.html">full statement</a>.</p>
       </div>
 
       <div class="tool-workspace">
-        <div class="workspace-header">
-          <div><p class="eyebrow">TOOL 04</p><h2>Taxonomic consensus</h2><p>Compare competing BLAST candidates, resolve lineages, and report consensus with uncertainty.</p></div>
-          <span class="standalone-tag">Independent tool</span>
-        </div>
 
         <div class="tool-columns">
           <section class="input-panel" aria-labelledby="taxonomy-input-title">
             <div class="panel-head">
-              <p class="eyebrow">Step 01 / Input</p>
               <h2 id="taxonomy-input-title">Input and filters</h2>
               <p class="panel-hint">All parsing and consensus analysis happens in this browser. Nothing is uploaded.</p>
             </div>
 
             <fieldset class="input-group source-group">
-              <legend><span class="group-index">01</span> Source and schema</legend>
+              <legend>Source and schema</legend>
               <div class="input-grid">
                 <div class="field-group">
                   <label for="taxonomy-schema">BLAST schema</label>
@@ -87,7 +84,7 @@
             </fieldset>
 
             <fieldset class="input-group">
-              <legend><span class="group-index">02</span> Tabular input</legend>
+              <legend>Tabular input</legend>
               <div class="field-group sequence-input-group">
                 <div class="label-row"><label for="taxonomy-blast-text">Or paste your BLAST tabular output</label><button id="load-taxonomy-example" class="text-button" type="button">Load example (synthetic)</button></div>
                 <textarea id="taxonomy-blast-text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="qseqid&#9;sacc&#9;staxids&#9;sscinames&#9;..." aria-describedby="taxonomy-blast-text-help"></textarea>
@@ -101,7 +98,7 @@
             </fieldset>
 
             <fieldset class="input-group">
-              <legend><span class="group-index">03</span> Lineage mapping (optional)</legend>
+              <legend>Lineage mapping (optional)</legend>
               <div class="field-group">
                 <label for="taxonomy-map-file">Optional taxonomy mapping TSV</label>
                 <input id="taxonomy-map-file" type="file" accept=".tsv,.txt,text/plain" aria-describedby="taxonomy-map-file-help">
@@ -112,7 +109,7 @@
             <details class="advanced">
               <summary>Thresholds and options</summary>
               <fieldset class="input-group">
-                <legend><span class="group-index">04</span> Consensus settings</legend>
+                <legend>Consensus settings</legend>
                 <div class="input-grid">
                   <div class="field-group"><label for="taxonomy-top-n">Top-N candidates per query</label><input id="taxonomy-top-n" type="number" min="1" step="1" value="10"></div>
                   <div class="field-group"><label for="taxonomy-min-consensus">Minimum consensus (0&ndash;1)</label><input id="taxonomy-min-consensus" type="number" min="0" max="1" step="0.05" value="0.8"></div>
@@ -121,7 +118,7 @@
                 </div>
               </fieldset>
               <fieldset class="input-group">
-                <legend><span class="group-index">05</span> Hit thresholds</legend>
+                <legend>Hit thresholds</legend>
                 <div class="input-grid">
                   <div class="field-group"><label for="taxonomy-min-identity">Minimum identity (%)</label><input id="taxonomy-min-identity" type="number" min="0" max="100" step="0.1" value="0"></div>
                   <div class="field-group"><label for="taxonomy-min-coverage">Minimum query coverage (%)</label><input id="taxonomy-min-coverage" type="number" min="0" max="100" step="0.1" value="0"></div>
@@ -139,13 +136,12 @@
 
           <section class="output-panel" aria-labelledby="taxonomy-output-title">
             <div class="panel-head">
-              <p class="eyebrow">Step 02 / Output</p>
               <h2 id="taxonomy-output-title">Consensus output</h2>
               <p class="panel-hint">Per-query verdicts, evidence support and caveats are reported together. Exports use the last completed analysis.</p>
             </div>
 
             <section id="taxonomy-results" class="results-panel" aria-live="polite" aria-labelledby="taxonomy-results-title" hidden>
-              <div class="results-header"><div><p class="eyebrow">ANALYSIS OUTPUT</p><h3 id="taxonomy-results-title">Taxonomic consensus</h3></div><span id="taxonomy-result-status" class="result-status" aria-live="polite"></span></div>
+              <div class="results-header"><div><h3 id="taxonomy-results-title">Taxonomic consensus</h3></div><span id="taxonomy-result-status" class="result-status" aria-live="polite"></span></div>
               <div class="export-row" id="taxonomy-export-actions">
                 <button id="taxonomy-download-json" class="secondary-button small-button" type="button">Download JSON</button>
                 <button id="taxonomy-download-csv" class="secondary-button small-button" type="button">Download summary CSV</button>
@@ -178,46 +174,45 @@
     </section>
   </main>
 
-    <footer class="site-footer app-footer">
+  <footer class="site-footer app-footer">
     <div class="footer-grid">
       <div>
         <div class="footer-brand">
           <img class="footer-logo" src="brand/sbio-logo-primary.svg" alt="Smart Bioinformatics AI" width="245" height="28">
         </div>
-        <p>A precise, research-grade workspace for scientific analysis. Inspect the inputs, keep the outputs, and read the caveats.</p>
+        <p>Free public tools for sequence, phylogenetic, protein and microbiome analysis. No account or workspace setup required.</p>
       </div>
       <div>
-        <h2 class="footer-heading">Analyze</h2>
+        <h2 class="footer-heading">Tools</h2>
         <ul class="footer-links">
+          <li><a href="tools.html#tools">FASTA check &amp; statistics</a></li>
           <li><a href="16s.html">16S identification</a></li>
           <li><a href="phylo.html">Phylogenetics</a></li>
           <li><a href="protein.html">Protein annotation</a></li>
-          <li><a href="microbiome.html">Microbiome</a></li>
-          <li><a href="tools.html#tools">Sequence analysis &amp; statistics</a></li>
-        </ul>
-      </div>
-      <div>
-        <h2 class="footer-heading">Research</h2>
-        <ul class="footer-links">
-          <li><a href="research-assistant.html">AI assistant</a></li>
-          <li><a href="workspace.html">Research workspace</a></li>
-          <li><a href="history.html">Research history</a></li>
-          <li><a href="ai.html">AI research workspace</a></li>
-        </ul>
-      </div>
-      <div>
-        <h2 class="footer-heading">About</h2>
-        <ul class="footer-links">
-          <li><a href="tools.html#about">About</a></li>
-          <li><a href="benchmark.html#bench-limits-title">Known limitations</a></li>
-          <li><a href="research-use.html">Research-use policy</a></li>
+          <li><a href="microbiome.html">Microbiome analysis</a></li>
           <li><a href="blast.html">BLAST results</a></li>
           <li><a href="taxonomy.html">Taxonomy</a></li>
         </ul>
       </div>
+      <div>
+        <h2 class="footer-heading">Results</h2>
+        <ul class="footer-links">
+          <li><a href="history.html">Run history</a></li>
+          <li><a href="microbiome-studio.html">Microbiome Results Studio</a></li>
+          <li><a href="benchmark.html">Risk-coverage demonstration</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2 class="footer-heading">Help</h2>
+        <ul class="footer-links">
+          <li><a href="research-assistant.html">AI Assistant</a></li>
+          <li><a href="research-use.html">Evidence &amp; limitations</a></li>
+          <li><a href="research-use.html#data-title">Where your data goes</a></li>
+          <li><a href="tools.html#about">About</a></li>
+        </ul>
+      </div>
     </div>
     <p class="footer-disclaimer">Research and educational use only. Results require independent scientific interpretation. <a href="research-use.html">Full research-use statement</a>.</p>
-    <div class="footer-bottom"><span>Smart Bioinformatics AI</span></div>
   </footer>
   <script src="js/nav.js"></script>
   <script type="module" src="js/taxonomy-app.js"></script>

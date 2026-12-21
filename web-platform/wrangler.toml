@@ -38,7 +38,7 @@ database_id = "d277fe22-f99d-46d8-9ae9-6de17942a6a9"
 # with `wrangler secret put <NAME> --env staging` and are never committed.
 [env.staging]
 name = "smart-bioinformatics-toolkit-staging"
-assets = { directory = "./public", binding = "ASSETS", run_worker_first = true }
+assets = { directory = "./public", binding = "ASSETS", run_worker_first = true, not_found_handling = "404-page" }
 
 [env.staging.vars]
 # Private trusted reconciliation remains staging-only; no trigger is configured

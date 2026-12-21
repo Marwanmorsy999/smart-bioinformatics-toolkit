@@ -6,40 +6,41 @@
   <title>Research workspace — Smart Bioinformatics AI</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="css/tokens.css"><link rel="stylesheet" href="css/main.css"><link rel="stylesheet" href="css/components.css"><link rel="stylesheet" href="css/app-views.css">
-<link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
-  <link rel="stylesheet" href="css/system.css?v=ds-v2-20261221-1">
+  <link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
+  <link rel="stylesheet" href="css/platform.css?v=platform-20261221-1">
 </head>
 <body>
   <a class="skip-link" href="#ws-main">Skip to main content</a>
-    <header class="topbar app-header">
-    <a class="brand brand-lockup" href="index.html" aria-label="Smart Bioinformatics AI home">
-      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2c0 5 8 5 8 10s-8 5-8 10M16 2c0 5-8 5-8 10s8 5 8 10M9.5 4.5h5M9.5 9.5h5M9.5 14.5h5M9.5 19.5h5"/></svg></span>
-      <span class="brand-name">Smart Bioinformatics <span>AI</span></span>
+  <header class="topbar app-header">
+    <a class="brand" href="index.html" aria-label="Smart Bioinformatics AI home">
+      <img class="brand-logo" src="brand/sbio-logo-dark.svg" alt="Smart Bioinformatics AI" width="245" height="28">
     </a>
     <button class="nav-toggle" type="button" aria-label="Open navigation" aria-controls="primary-nav" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
     <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
-      <a href="tools.html#tools">Tools</a>
-      <a class="active" href="workspace.html" aria-current="location">Research workspace</a>
-      <a href="workbench.html">Research workbench</a>
+      <a href="index.html">Home</a>
+      <a href="tools.html">All tools</a>
+      <a href="tools.html#tools">Sequence tools</a>
+      <a href="16s.html">16S identification</a>
       <a href="phylo.html">Phylogenetics</a>
       <a href="protein.html">Protein annotation</a>
-      <a href="16s.html">16S</a>
       <a href="microbiome.html">Microbiome</a>
-      <a href="research-assistant.html">Assistant</a>
-      <a href="history.html">Research history</a>
-      <a href="tools.html#about">About</a>
+      <a href="blast.html">BLAST results</a>
+      <a href="taxonomy.html">Taxonomy</a>
+      <a href="research-assistant.html">AI Assistant</a>
+      <a href="research-use.html">Evidence &amp; limitations</a>
     </nav>
     <a class="nav-start-action" href="research-assistant.html">Open AI Assistant</a>
-    <span class="local-badge"><span class="status-dot" aria-hidden="true"></span> Research workspace</span>
   </header>
 
   <main id="ws-main" class="app-main ws-view" tabindex="-1">
     <header class="view-head">
       <div>
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="history.html">Run history</a></li><li aria-current="page">Research workspace</li></ol></nav>
         <h1>Research workspace</h1>
-        <p class="section-lede">Projects, dataset metadata, workflow catalog and run history in one place.</p>
+        <p class="section-lede">Create and edit project metadata, register datasets and look up recorded runs. This page stores metadata only and runs no analysis; you do not need it to use the tools.</p>
+        <nav class="subnav" aria-label="Project tools"><a href="workbench.html">Research workbench</a><a class="active" href="workspace.html" aria-current="location">Research workspace</a><a href="ai.html">AI research workspace</a></nav>
       </div>
       <div class="research-strip info-card" role="note">
         <span class="privacy-icon" aria-hidden="true">i</span>
@@ -53,6 +54,42 @@
 
     <div class="app-shell">
       <aside class="app-rail" aria-label="Projects and session">
+        <section class="panel" aria-labelledby="ws-projects-title">
+          <div class="panel-head"><h2 id="ws-projects-title">Projects</h2></div>
+          <form id="ws-project-form" class="ws-form">
+            <h3>Create a project</h3>
+            <div class="field-group">
+              <label for="ws-project-name">Project name</label>
+              <input id="ws-project-name" type="text" required maxlength="200">
+            </div>
+            <div class="field-group">
+              <label for="ws-project-description">Description</label>
+              <textarea id="ws-project-description" rows="2" maxlength="2000"></textarea>
+            </div>
+            <div class="field-group">
+              <label for="ws-project-objective">Scientific objective</label>
+              <textarea id="ws-project-objective" rows="2" maxlength="2000"></textarea>
+            </div>
+            <div class="field-group">
+              <label for="ws-project-status">Status</label>
+              <select id="ws-project-status">
+                <option value="active" selected>active</option>
+                <option value="archived">archived</option>
+              </select>
+            </div>
+            <button id="ws-project-create" type="submit">Create project</button>
+          </form>
+          <p><button id="ws-local-clear" type="button">Clear local sample/session</button></p>
+          <h3>Project list</h3>
+          <ul id="ws-project-list"></ul>
+        </section>
+
+        <section id="ws-demo" aria-labelledby="ws-demo-title" class="panel">
+          <div class="panel-head"><h2 id="ws-demo-title">Sample project (precomputed — not executed)</h2></div>
+          <p class="panel-note">Fixed sample data for interface development only. Opening it never starts an analysis.</p>
+          <button id="ws-demo-load" type="button">Open sample project</button>
+        </section>
+
         <section class="panel" aria-labelledby="ws-researcher-title">
           <div class="panel-head"><h2 id="ws-researcher-title">Researcher access</h2></div>
           <p class="panel-note">Create an account or sign in with an email and password. No email is sent and no third-party login is used.</p>
@@ -94,49 +131,6 @@
             <button id="ws-operator-enable" type="button">Use operator API</button>
             <button id="ws-operator-disable" type="button">Return to local session</button>
           </details>
-        </section>
-
-        <section class="panel" aria-labelledby="ws-projects-title">
-          <div class="panel-head"><h2 id="ws-projects-title">Projects</h2></div>
-          <form id="ws-project-form" class="ws-form">
-            <h3>Create a project</h3>
-            <div class="field-group">
-              <label for="ws-project-name">Project name</label>
-              <input id="ws-project-name" type="text" required maxlength="200">
-            </div>
-            <div class="field-group">
-              <label for="ws-project-description">Description</label>
-              <textarea id="ws-project-description" rows="2" maxlength="2000"></textarea>
-            </div>
-            <div class="field-group">
-              <label for="ws-project-objective">Scientific objective</label>
-              <textarea id="ws-project-objective" rows="2" maxlength="2000"></textarea>
-            </div>
-            <div class="field-group">
-              <label for="ws-project-status">Status</label>
-              <select id="ws-project-status">
-                <option value="active" selected>active</option>
-                <option value="archived">archived</option>
-              </select>
-            </div>
-            <button id="ws-project-create" type="submit">Create project</button>
-          </form>
-          <p><button id="ws-local-clear" type="button">Clear local sample/session</button></p>
-          <h3>Project list</h3>
-          <ul id="ws-project-list"></ul>
-        </section>
-
-        <nav class="related-tools panel" aria-label="Related tools">
-          <p class="panel-note">Related tools</p>
-          <a href="ai.html">AI research workspace</a>
-          <a href="blast.html">BLAST results analyzer</a>
-          <a href="phylo.html">Phylogenetics workflow</a>
-        </nav>
-
-        <section id="ws-demo" aria-labelledby="ws-demo-title" class="panel">
-          <div class="panel-head"><h2 id="ws-demo-title">Sample project (precomputed — not executed)</h2></div>
-          <p class="panel-note">Fixed sample data for interface development only. Opening it never starts an analysis.</p>
-          <button id="ws-demo-load" type="button">Open sample project</button>
         </section>
       </aside>
 
@@ -307,46 +301,45 @@
     </div>
   </main>
 
-    <footer class="site-footer app-footer">
+  <footer class="site-footer app-footer">
     <div class="footer-grid">
       <div>
         <div class="footer-brand">
           <img class="footer-logo" src="brand/sbio-logo-primary.svg" alt="Smart Bioinformatics AI" width="245" height="28">
         </div>
-        <p>A precise, research-grade workspace for scientific analysis. Inspect the inputs, keep the outputs, and read the caveats.</p>
+        <p>Free public tools for sequence, phylogenetic, protein and microbiome analysis. No account or workspace setup required.</p>
       </div>
       <div>
-        <h2 class="footer-heading">Analyze</h2>
+        <h2 class="footer-heading">Tools</h2>
         <ul class="footer-links">
+          <li><a href="tools.html#tools">FASTA check &amp; statistics</a></li>
           <li><a href="16s.html">16S identification</a></li>
           <li><a href="phylo.html">Phylogenetics</a></li>
           <li><a href="protein.html">Protein annotation</a></li>
-          <li><a href="microbiome.html">Microbiome</a></li>
-          <li><a href="tools.html#tools">Sequence analysis &amp; statistics</a></li>
-        </ul>
-      </div>
-      <div>
-        <h2 class="footer-heading">Research</h2>
-        <ul class="footer-links">
-          <li><a href="research-assistant.html">AI assistant</a></li>
-          <li><a href="workspace.html">Research workspace</a></li>
-          <li><a href="history.html">Research history</a></li>
-          <li><a href="ai.html">AI research workspace</a></li>
-        </ul>
-      </div>
-      <div>
-        <h2 class="footer-heading">About</h2>
-        <ul class="footer-links">
-          <li><a href="tools.html#about">About</a></li>
-          <li><a href="benchmark.html#bench-limits-title">Known limitations</a></li>
-          <li><a href="research-use.html">Research-use policy</a></li>
+          <li><a href="microbiome.html">Microbiome analysis</a></li>
           <li><a href="blast.html">BLAST results</a></li>
           <li><a href="taxonomy.html">Taxonomy</a></li>
         </ul>
       </div>
+      <div>
+        <h2 class="footer-heading">Results</h2>
+        <ul class="footer-links">
+          <li><a href="history.html">Run history</a></li>
+          <li><a href="microbiome-studio.html">Microbiome Results Studio</a></li>
+          <li><a href="benchmark.html">Risk-coverage demonstration</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2 class="footer-heading">Help</h2>
+        <ul class="footer-links">
+          <li><a href="research-assistant.html">AI Assistant</a></li>
+          <li><a href="research-use.html">Evidence &amp; limitations</a></li>
+          <li><a href="research-use.html#data-title">Where your data goes</a></li>
+          <li><a href="tools.html#about">About</a></li>
+        </ul>
+      </div>
     </div>
     <p class="footer-disclaimer">Research and educational use only. Results require independent scientific interpretation. <a href="research-use.html">Full research-use statement</a>.</p>
-    <div class="footer-bottom"><span>Smart Bioinformatics AI</span></div>
   </footer>
 
   <script src="js/nav.js"></script>

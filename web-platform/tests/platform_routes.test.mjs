@@ -16,7 +16,7 @@ const ids = new Map([...pages].map(([name, html]) => [
 
 test("all discoverable top-level public HTML routes are accounted for", () => {
   assert.deepEqual(routeFiles, [
-    "16s.html", "ai.html", "assistant.html", "benchmark.html", "blast.html",
+    "16s.html", "404.html", "ai.html", "assistant.html", "benchmark.html", "blast.html",
     "history.html", "index.html", "microbiome-studio.html", "microbiome.html",
     "phylo.html", "protein.html", "research-assistant.html", "research-use.html",
     "taxonomy.html", "tools.html", "workbench.html", "workspace.html"
@@ -46,7 +46,7 @@ test("all internal HTML links and their deep-link fragments resolve", () => {
 test("Assistant entry points stay distinct and legacy links preserve deep-link context", () => {
   for (const [name, html] of pages) {
     if (name === "assistant.html") continue;
-    assert.match(html, /href=["']research-assistant\.html(?:[?#][^"']*)?["']/,
+    assert.match(html, /href=["']\/?research-assistant\.html(?:[?#][^"']*)?["']/,
       name + " should keep a direct link to the canonical public Assistant");
   }
   const legacy = pages.get("assistant.html");

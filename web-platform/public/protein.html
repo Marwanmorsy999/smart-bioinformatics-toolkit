@@ -13,46 +13,50 @@
   <link rel="stylesheet" href="css/app-views.css">
   <link rel="stylesheet" href="css/phylo.css">
   <link rel="stylesheet" href="css/protein.css">
-<link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
-  <link rel="stylesheet" href="css/system.css?v=ds-v2-20261221-1">
+  <link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
+  <link rel="stylesheet" href="css/platform.css?v=platform-20261221-1">
 </head>
 <body>
   <a class="skip-link" href="#protein-main">Skip to main content</a>
-    <header class="topbar app-header">
-    <a class="brand brand-lockup" href="index.html" aria-label="Smart Bioinformatics AI home">
-      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2c0 5 8 5 8 10s-8 5-8 10M16 2c0 5-8 5-8 10s8 5 8 10M9.5 4.5h5M9.5 9.5h5M9.5 14.5h5M9.5 19.5h5"/></svg></span>
-      <span class="brand-name">Smart Bioinformatics <span>AI</span></span>
+  <header class="topbar app-header">
+    <a class="brand" href="index.html" aria-label="Smart Bioinformatics AI home">
+      <img class="brand-logo" src="brand/sbio-logo-dark.svg" alt="Smart Bioinformatics AI" width="245" height="28">
     </a>
     <button class="nav-toggle" type="button" aria-label="Open navigation" aria-controls="primary-nav" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
     <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
-      <a href="tools.html#tools">Tools</a>
+      <a href="index.html">Home</a>
+      <a href="tools.html">All tools</a>
+      <a href="tools.html#tools">Sequence tools</a>
+      <a href="16s.html">16S identification</a>
       <a href="phylo.html">Phylogenetics</a>
       <a href="protein.html" aria-current="location">Protein annotation</a>
-      <a href="16s.html">16S</a>
       <a href="microbiome.html">Microbiome</a>
-      <a href="research-assistant.html">Assistant</a>
-      <a href="tools.html#about">About</a>
+      <a href="blast.html">BLAST results</a>
+      <a href="taxonomy.html">Taxonomy</a>
+      <a href="research-assistant.html">AI Assistant</a>
+      <a href="research-use.html">Evidence &amp; limitations</a>
     </nav>
     <a class="nav-start-action" href="research-assistant.html">Open AI Assistant</a>
-    <span class="local-badge"><span class="status-dot" aria-hidden="true"></span> EBI / UniProt evidence</span>
   </header>
 
   <main id="protein-main" class="app-main protein-view" tabindex="-1">
     <header class="view-head">
       <div>
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="tools.html">Tools</a></li><li aria-current="page">Protein annotation</li></ol></nav>
         <h1>Protein functional annotation</h1>
-        <p class="section-lede">Enter a UniProt accession or protein FASTA and click Run. The site validates the input, retrieves genuine UniProt/InterPro evidence and prepares a downloadable report. No sign-in or workspace is required.</p>
+        <p class="section-lede">Find the domains, families and GO terms recorded for a protein. Every feature shown keeps the coordinates and source its provider reported. No sign-in or workspace is required.</p>
       </div>
       <p id="protein-status" class="ws-status-line" role="status" aria-live="polite"></p>
+      <dl class="tool-spec"><div><dt>Input</dt><dd>UniProt accession, or protein FASTA with up to 20 records</dd></div><div><dt>Method</dt><dd>UniProt and InterPro lookup; InterProScan 6 when available</dd></div><div><dt>Output</dt><dd>Domain architecture, annotation table, GO evidence and a report</dd></div><div><dt>Runs on</dt><dd>EMBL-EBI and UniProt. The input is sent when you press Run</dd></div></dl>
     </header>
 
     <div class="app-shell">
       <aside class="app-rail" aria-label="Protein input and route">
         <section id="protein-input" class="panel" aria-labelledby="protein-input-title">
-          <div class="panel-head"><h2 id="protein-input-title">1. Provide a protein</h2></div>
-          <p class="panel-note">Accepted alphabet: the 20 standard amino acids plus documented ambiguous residues B, J, Z, X, U and O. Nucleotide input is rejected; no translation is performed.</p>
+          <div class="panel-head"><h2 id="protein-input-title">Protein</h2></div>
+          <p class="panel-note">Accepts the 20 standard amino acids plus B, J, Z, X, U and O. Nucleotide input is rejected; no translation is performed.</p>
           <div class="field-group">
             <label for="protein-mode">Input mode</label>
             <select id="protein-mode">
@@ -96,7 +100,7 @@
         </section>
 
         <section id="protein-progress" class="panel" aria-live="polite" hidden>
-          <div class="panel-head"><h2>2. Execution state</h2></div>
+          <div class="panel-head"><h2>Progress</h2></div>
           <ul id="protein-job-list" class="data-list"></ul>
           <p id="protein-poll-note" class="panel-note"></p>
         </section>
@@ -104,7 +108,7 @@
 
       <div class="app-detail protein-detail-host">
         <section id="protein-evidence" class="panel" aria-live="polite" hidden>
-          <div class="panel-head"><h2>3. Genuine annotation evidence</h2></div>
+          <div class="panel-head"><h2>Annotation evidence</h2></div>
           <p id="protein-evidence-status" class="info-card" role="status" aria-live="polite"></p>
 
           <h3>Validated input</h3>
@@ -155,7 +159,7 @@
           </span>
           <div>
             <h3>No annotation has been run</h3>
-            <p>Provide a validated protein input, inspect the plan, then choose a route. Results, viewer coordinates and exports appear here only after a genuine provider response.</p>
+            <p>Enter an accession or sequence and press Run. The domain map, annotation table and downloads appear here when the provider responds.</p>
           </div>
         </div>
       </div>
@@ -163,58 +167,59 @@
 
     <section class="tool-guide" aria-labelledby="protein-guide-title">
       <div class="tool-guide-intro">
-        <p class="tool-guide-eyebrow">How it works · UniProt + InterPro</p>
         <h2 id="protein-guide-title">How to annotate a protein</h2>
         <p>Start with a UniProt accession or amino-acid sequence. Validation and route checks run automatically when you click Run.</p>
         <p class="tool-guide-requirements"><strong>Prepare:</strong> a UniProt accession such as <code>P04637</code>, or protein FASTA / raw amino-acid sequence. Nucleotide sequences are rejected; no translation is performed.</p>
       </div>
       <ol class="tool-guide-steps">
-        <li><span>01</span><div><strong>Choose your input</strong><p>Select accession, single protein or small multi-FASTA (up to 20), then enter or upload it.</p></div></li>
-        <li><span>02</span><div><strong>Run annotation</strong><p>One click validates the input and retrieves precomputed reference evidence. Optional Route B runs InterProScan when configured.</p></div></li>
-        <li><span>03</span><div><strong>Review results</strong><p>Explore domain architecture, coordinates, evidence, interpretation and downloads.</p></div></li>
+        <li><span>1</span><div><strong>Choose your input</strong><p>Select accession, single protein or small multi-FASTA (up to 20), then enter or upload it.</p></div></li>
+        <li><span>2</span><div><strong>Run annotation</strong><p>One click validates the input and retrieves precomputed reference evidence. Optional Route B runs InterProScan when configured.</p></div></li>
+        <li><span>3</span><div><strong>Review results</strong><p>Explore domain architecture, coordinates, evidence, interpretation and downloads.</p></div></li>
       </ol>
     </section>
   </main>
 
-    <footer class="site-footer app-footer">
+  <footer class="site-footer app-footer">
     <div class="footer-grid">
       <div>
         <div class="footer-brand">
           <img class="footer-logo" src="brand/sbio-logo-primary.svg" alt="Smart Bioinformatics AI" width="245" height="28">
         </div>
-        <p>Free public protein annotation tools. No account or workspace setup required.</p>
+        <p>Free public tools for sequence, phylogenetic, protein and microbiome analysis. No account or workspace setup required.</p>
       </div>
       <div>
-        <h2 class="footer-heading">Analyze</h2>
+        <h2 class="footer-heading">Tools</h2>
         <ul class="footer-links">
+          <li><a href="tools.html#tools">FASTA check &amp; statistics</a></li>
           <li><a href="16s.html">16S identification</a></li>
           <li><a href="phylo.html">Phylogenetics</a></li>
           <li><a href="protein.html">Protein annotation</a></li>
-          <li><a href="microbiome.html">Microbiome</a></li>
-          <li><a href="tools.html#tools">Sequence analysis &amp; statistics</a></li>
-        </ul>
-      </div>
-      <div>
-        <h2 class="footer-heading">Research</h2>
-        <ul class="footer-links">
-          <li><a href="research-assistant.html">AI assistant</a></li>
-        </ul>
-      </div>
-      <div>
-        <h2 class="footer-heading">About</h2>
-        <ul class="footer-links">
-          <li><a href="tools.html#about">About</a></li>
-          <li><a href="benchmark.html#bench-limits-title">Known limitations</a></li>
-          <li><a href="research-use.html">Research-use policy</a></li>
+          <li><a href="microbiome.html">Microbiome analysis</a></li>
           <li><a href="blast.html">BLAST results</a></li>
           <li><a href="taxonomy.html">Taxonomy</a></li>
         </ul>
       </div>
+      <div>
+        <h2 class="footer-heading">Results</h2>
+        <ul class="footer-links">
+          <li><a href="history.html">Run history</a></li>
+          <li><a href="microbiome-studio.html">Microbiome Results Studio</a></li>
+          <li><a href="benchmark.html">Risk-coverage demonstration</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2 class="footer-heading">Help</h2>
+        <ul class="footer-links">
+          <li><a href="research-assistant.html">AI Assistant</a></li>
+          <li><a href="research-use.html">Evidence &amp; limitations</a></li>
+          <li><a href="research-use.html#data-title">Where your data goes</a></li>
+          <li><a href="tools.html#about">About</a></li>
+        </ul>
+      </div>
     </div>
     <p class="footer-disclaimer">Research and educational use only. Results require independent scientific interpretation. <a href="research-use.html">Full research-use statement</a>.</p>
-    <div class="footer-bottom"><span>Smart Bioinformatics AI</span></div>
   </footer>
   <script src="js/nav.js"></script>
-  <script type="module" src="js/protein.js?v=assistant-protein-handoff-20261219-2"></script>
+  <script type="module" src="js/protein.js?v=platform-20261221-1"></script>
 </body>
 </html>

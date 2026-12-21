@@ -2,6 +2,9 @@
 
 Audit scope: all top-level HTML files under `web-platform/public/` in the updated PR branch.
 
+Since this audit, `404.html` was added for unknown addresses. The maintained route list, with how each page is
+reached, is in `web-platform/docs/PLATFORM_DESIGN_SYSTEM.md`.
+
 ## Public page inventory
 
 | Route | Purpose / destination |
