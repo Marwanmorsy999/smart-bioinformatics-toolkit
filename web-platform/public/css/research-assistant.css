@@ -499,6 +499,12 @@ a:focus-visible {
   font-weight: var(--fw-semibold);
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
+  cursor: pointer;
+}
+.ra-tool-activity:not([open]) > .ra-tool-activity-title { margin-bottom: 0; }
+.ra-tool-activity > .ra-tool-activity-title:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
 }
 .ra-tool-activity-list {
   display: grid;
