@@ -217,3 +217,25 @@ test("16S FASTA handoff tells the researcher to use the direct, disclosed in-cha
   assert.match(result.result_card.summary, /Send FASTA to NCBI & run BLASTN/);
   assert.match(result.result_card.summary, /Nothing has been sent to NCBI yet/);
 });
+
+
+test("chat taxonomy parser uses private FASTA query lengths to calculate BLAST coverage", async () => {
+  const tsv = [
+    ["query_1", "AB123", "99.9", "900", "1", "0", "1", "900", "1", "900", "0", "2500"].join("\t")
+  ].join("\n");
+  const result = await executeTool("microbiome-16s.taxonomy", {
+    tsv_text: tsv, schema: "standard", query_lengths: { query_1: 1000 }
+  }, { env: {} });
+  assert.equal(result.ok, true);
+  assert.equal(result.output.ncbi_reported_best_hits[0].query_coverage_percent, 90);
+  assert.equal(result.result_card.fields["Query coverage (%)"][0], 90);
+});
+
+test("chat taxonomy parser rejects invalid query length sidecars", async () => {
+  const result = await executeTool("microbiome-16s.taxonomy", {
+    tsv_text: "x", schema: "auto", query_lengths: { query_1: 10001 }
+  }, { env: {} });
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "invalid_arguments");
+  assert.match(result.error.message, /query_lengths contains an invalid/);
+});

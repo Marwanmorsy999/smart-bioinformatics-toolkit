@@ -4,7 +4,7 @@
 // Their payload bytes must never appear in model-bound message/history strings.
 // The model receives only a bounded summary of a real Worker result.
 
-const SECTION_LABEL = /^\s*(reads(?:_text)?|barcodes(?:_text)?|metadata(?:_text)?|blast_tsv(?:_text)?|tsv(?:_text)?|hits(?:_text)?)\s*[:=]\s*(.*)$/i;
+const SECTION_LABEL = /^\s*(reads(?:_text)?|barcodes(?:_text)?|metadata(?:_text)?|query_lengths(?:_text)?|blast_tsv(?:_text)?|tsv(?:_text)?|hits(?:_text)?)\s*[:=]\s*(.*)$/i;
 const DNA_LINE = /^[ACGTUNRYKMSWBDHV]+$/i;
 const PROTEIN_LINE = /^[ACDEFGHIKLMNPQRSTVWYBXZJUO*.-]+$/i;
 const INLINE_SEQUENCE_LABEL = /^\s*(?:sequence|dna|rna|nucleotide(?: sequence)?|protein sequence|amino[- ]acid sequence)\s*[:=]\s*(.*?)\s*$/i;
@@ -36,7 +36,7 @@ function findInputSections(text) {
       current = {
         key: label === "blast_tsv" || label === "hits" ? "tsv" : label,
         label: label === "reads" ? "Reads" : label === "barcodes" ? "Barcodes"
-          : label === "metadata" ? "Metadata" : "BLAST TSV",
+          : label === "metadata" ? "Metadata" : label === "query_lengths" ? "Query lengths" : "BLAST TSV",
         start: index,
         end: lines.length,
         values: match[2] ? [match[2]] : []
@@ -187,10 +187,28 @@ export function preparePrivateToolInput(value, toolName) {
     const byKey = new Map(sections.map((section) => [section.key, section.text]));
     const tsv = byKey.get("tsv");
     if (tsv) {
-      toolRequest = {
-        name: toolName,
-        args: { tsv_text: tsv, schema: "auto" }
-      };
+      const args = { tsv_text: tsv, schema: "auto" };
+      const queryLengthsText = byKey.get("query_lengths");
+      if (toolName === "microbiome-16s.taxonomy" && queryLengthsText) {
+        try {
+          const parsedLengths = JSON.parse(queryLengthsText);
+          if (parsedLengths && typeof parsedLengths === "object" && !Array.isArray(parsedLengths)) {
+            const safeLengths = Object.create(null);
+            for (const [queryId, length] of Object.entries(parsedLengths).slice(0, 1000)) {
+              if (typeof queryId === "string" && queryId.length > 0 && queryId.length <= 120
+                  && !/[\u0000-\u001f\u007f]/.test(queryId)
+                  && !["__proto__", "constructor", "prototype"].includes(queryId)
+                  && Number.isInteger(length) && length >= 1 && length <= 10000) {
+                safeLengths[queryId] = length;
+              }
+            }
+            if (Object.keys(safeLengths).length) args.query_lengths = safeLengths;
+          }
+        } catch {
+          // Invalid query-length sidecar is ignored; coverage remains unknown.
+        }
+      }
+      toolRequest = { name: toolName, args };
     }
   }
 
@@ -284,7 +302,6 @@ export function summarizePrivateToolResult(toolName, result) {
       };
       summary.ncbi_reported_best_hits = (Array.isArray(output.ncbi_reported_best_hits)
         ? output.ncbi_reported_best_hits : []).slice(0, 20).map((hit) => ({
-        query: typeof hit?.query === "string" ? hit.query.slice(0, 80) : null,
         accession: typeof hit?.accession === "string" ? hit.accession.slice(0, 100) : null,
         ncbi_taxids: typeof hit?.ncbi_taxids === "string" ? hit.ncbi_taxids.slice(0, 160) : null,
         ncbi_scientific_names: typeof hit?.ncbi_scientific_names === "string" ? hit.ncbi_scientific_names.slice(0, 200) : null,
@@ -308,3 +325,20 @@ export function summarizePrivateToolResult(toolName, result) {
   }
   return summary;
 }
+
+
+test("query-length sidecars are kept on the Worker while NCBI TSV remains privately routed", () => {
+  const tsv = [
+    ["qseqid", "sseqid", "pident", "length", "mismatch", "gapopen", "qstart", "qend", "sstart", "send", "evalue", "bitscore"].join("\t"),
+    ["query_1", "AB123", "99.9", "900", "1", "0", "1", "900", "1", "900", "0", "2500"].join("\t")
+  ].join("\n");
+  const prepared = preparePrivateToolInput(
+    "Analyze this NCBI BLAST result.\nquery_lengths:\n" + JSON.stringify({ query_1: 1000 }) + "\n\ntsv:\n" + tsv,
+    "microbiome-16s.taxonomy"
+  );
+  assert.equal(prepared.toolRequest.args.query_lengths.query_1, 1000);
+  assert.equal(prepared.toolRequest.args.tsv_text, tsv);
+  assert.match(prepared.message, /Query lengths: \[biological input withheld/);
+  assert.match(prepared.message, /BLAST TSV: \[biological input withheld/);
+  assert.doesNotMatch(prepared.message, /query_1|AB123|2500/);
+});

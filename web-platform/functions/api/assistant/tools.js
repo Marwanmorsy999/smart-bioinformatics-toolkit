@@ -405,7 +405,8 @@ function executeTaxonomyTool(args, deps = {}) {
   const verdict = typeof deps.analyzeTaxonomy === "function" ? deps.analyzeTaxonomy : analyzeTaxonomy;
   const analyzed = analyze(parse(args.tsv_text, args.schema ?? "auto"), {
     min_identity: args.min_identity,
-    min_query_coverage: args.min_query_coverage
+    min_query_coverage: args.min_query_coverage,
+    queryLengths: args.query_lengths ?? {}
   });
   const taxonomy = verdict(analyzed, null, {
     top_n: args.top_n,
@@ -426,7 +427,6 @@ function executeTaxonomyTool(args, deps = {}) {
     }
   }
   const bestHits = [...bestRows.entries()].slice(0, 20).map(([query, row]) => ({
-    query: query.slice(0, 80),
     accession: String(row.sacc ?? row.sseqid ?? "").slice(0, 100),
     ncbi_taxids: typeof row.staxids === "string" ? row.staxids.slice(0, 160) : null,
     ncbi_scientific_names: typeof row.sscinames === "string" ? row.sscinames.slice(0, 200) : null,
@@ -739,7 +739,7 @@ function validateChatBlastTsvInput(name, args) {
   }
   const allowed = name === "microbiome-16s.blast-parse"
     ? new Set(["tsv_text", "schema", "filename", "min_identity", "min_query_coverage"])
-    : new Set(["tsv_text", "schema", "min_identity", "min_query_coverage", "top_n", "min_consensus", "species_threshold"]);
+    : new Set(["tsv_text", "schema", "min_identity", "min_query_coverage", "top_n", "min_consensus", "species_threshold", "query_lengths"]);
   if (Object.keys(args).some((key) => !allowed.has(key))) {
     return "The chat BLAST parser received an unsupported argument.";
   }
@@ -772,6 +772,21 @@ function validateChatBlastTsvInput(name, args) {
       && (typeof args.filename !== "string" || args.filename.length > 120
         || [...args.filename].some((character) => character.charCodeAt(0) < 32))) {
     return "filename must be a short plain-text filename.";
+  }
+  if (args.query_lengths !== undefined) {
+    const lengths = args.query_lengths;
+    if (!lengths || typeof lengths !== "object" || Array.isArray(lengths)) {
+      return "query_lengths must be an object mapping query identifiers to lengths.";
+    }
+    const entries = Object.entries(lengths);
+    if (entries.length > 1000) return "query_lengths may contain at most 1,000 records.";
+    for (const [queryId, length] of entries) {
+      if (!queryId || queryId.length > 120 || /[\u0000-\u001f\u007f]/.test(queryId)
+          || ["__proto__", "constructor", "prototype"].includes(queryId)
+          || !Number.isInteger(length) || length < 1 || length > 10000) {
+        return "query_lengths contains an invalid identifier or sequence length.";
+      }
+    }
   }
   return "";
 }

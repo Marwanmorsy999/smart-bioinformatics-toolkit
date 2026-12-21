@@ -23,10 +23,11 @@ const PROJECT_ID_PATTERN = /^proj_[0-9a-f]{16}$/;
 
 import { PROVIDER_STATUS, classifyProviderStatus, providerHelpText } from "./provider-status.js?v=ra-tools-20261204-1";
 import { buildAutomaticPlanQuestion, chooseDefaultDataset, chooseDefaultProject } from "./autopilot-context.js?v=ra-autopilot-20261210-1";
-import { parseAssistantSsePayload } from "./assistant-sse.js?v=assistant-results-20261221-1";
+import { parseAssistantSsePayload } from "./assistant-sse.js?v=assistant-16s-blast-results-20261221-1";
 import { renderAssistantMarkdown } from "./assistant-markdown.js?v=assistant-md-20261221-1";
 import { prepareAssistantAttachments } from "./assistant-attachments.js?v=ra-attachments-20261221-1";
 import { renderAssistantVisualization } from "./assistant-visualizations.js?v=ra-visuals-20261204-1";
+import { queryLengthsFromFasta } from "./blast.js";
 
 const byId = (id) => document.getElementById(id);
 const dom = {
@@ -1074,6 +1075,18 @@ async function retrieveChat16sResults(handoff) {
     handoff.run.taxonomy_requested = true;
     handoff.run.taxonomy_requested_at = new Date().toISOString();
     const provenance = result?.provenance && typeof result.provenance === "object" ? result.provenance : {};
+    // Derive only query identifiers and sequence lengths locally. Raw FASTA
+    // never enters the next model request; the Worker uses this sidecar to
+    // compute coverage when NCBI's standard TSV omits qlen.
+    const queryLengths = queryLengthsFromFasta(handoff?.payload?.fasta_text ?? "");
+    const boundedQueryLengths = Object.fromEntries(Object.entries(queryLengths)
+      .filter(([queryId, length]) => typeof queryId === "string" && queryId.length > 0
+        && queryId.length <= 120 && !/[\u0000-\u001f\u007f]/.test(queryId)
+        && !["__proto__", "constructor", "prototype"].includes(queryId)
+        && Number.isInteger(length) && length >= 1 && length <= 10000)
+      .slice(0, 1000));
+    const queryLengthsBlock = Object.keys(boundedQueryLengths).length
+      ? "query_lengths:\n" + JSON.stringify(boundedQueryLengths) + "\n\n" : "";
     const provenanceLines = [
       "NCBI request ID: " + rid,
       typeof provenance.database === "string" ? "Database: " + provenance.database.slice(0, 120) : "",
@@ -1090,7 +1103,7 @@ async function retrieveChat16sResults(handoff) {
     persistChatHandoff();
     renderTimeline();
     await sendToModel(
-      "Analyze this retrieved NCBI BLASTN result for 16S identification. Separate measured hit values from taxonomic interpretation. Treat NCBI scientific names and taxids as hit annotations, not proof of identity. The Worker has no taxonomy lineage map in public chat, so explicitly report when the conservative taxonomy verdict remains unresolved.\n\nNCBI RESULT PROVENANCE\n" + provenanceLines + "\n\nTSV:\n" + tsv,
+      "Analyze this retrieved NCBI BLASTN result for 16S identification. Separate measured hit values from taxonomic interpretation. Treat NCBI scientific names and taxids as hit annotations, not proof of identity. The Worker has no taxonomy lineage map in public chat, so explicitly report when the conservative taxonomy verdict remains unresolved.\n\nNCBI RESULT PROVENANCE\n" + provenanceLines + "\n\n" + queryLengthsBlock + "TSV:\n" + tsv,
       { displayText: "Analyze the retrieved NCBI BLASTN results for request " + rid + " using the Worker-side hit parser and taxonomy tool." }
     );
   } catch (error) {
