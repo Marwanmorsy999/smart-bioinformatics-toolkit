@@ -67,7 +67,7 @@ test("provider status never disables the public composer", () => {
   assert.match(render, /dom\.bannerTitle\.textContent/);
   assert.match(render, /dom\.bannerDetail\.textContent/);
   assert.doesNotMatch(render, /dom\.modelInput\.disabled\s*=\s*true/);
-  assert.match(render, /Chat is ready/);
+  assert.match(render, /Getting the assistant ready/);
   assert.match(render, /recomputeSendModel\(\)/);
 });
 
@@ -76,9 +76,22 @@ test("public provider status renders only loading, available, or unconfirmed", (
   assert.match(js, /PROVIDER_STATUS\.AVAILABLE/);
   assert.match(providerStatusSrc, /UNAUTHORIZED:/); // reserved for private actions only
   assert.match(js, /PROVIDER_STATUS\.UNAVAILABLE/);
-  assert.match(js, /dom\.bannerTitle\.textContent = "Model available"/);
-  assert.match(js, /dom\.bannerTitle\.textContent = "Provider status unconfirmed"/);
-  assert.match(js, /dom\.chatState\.textContent = "Status unconfirmed"/);
+  assert.match(js, /dom\.bannerTitle\.textContent = "Assistant ready"/);
+  assert.match(js, /dom\.bannerTitle\.textContent = "Assistant temporarily unavailable"/);
+  assert.match(js, /dom\.chatState\.textContent = "Unavailable"/);
+});
+
+test("chat presentation hides model identity and keeps technical details collapsed", () => {
+  assert.match(js, /chat: "Assistant"/);
+  assert.doesNotMatch(js, /Model response · real provider/);
+  assert.doesNotMatch(js, /chip\("Model · "/);
+  assert.doesNotMatch(js, /chip\("AI phrasing · unverified"/);
+  assert.match(js, /el\("details", "ra-tool-activity"\)/);
+  assert.match(js, /section\.open = hasFailure/);
+  assert.match(assistantBackend, /USER-FACING STYLE/);
+  assert.match(assistantBackend, /Never mention the underlying model, model name/);
+  assert.doesNotMatch(assistantBackend, /Say "AI-generated phrasing only/);
+  assert.match(assistantBackend, /do not repeat a verbose tool log/);
 });
 
 // ------------------------------------------------------------------ state
@@ -199,8 +212,8 @@ test("sendToModel: refresh after chat success AND typed stream error AND network
 
 test("sendToModel: fail-closed No response... + nothing generated", () => {
   const fn = js.slice(js.indexOf("async function sendToModel"), js.indexOf("// ------------------------------------------------- URL-referenced result panel"));
-  assert.match(fn, /No response/);
-  assert.match(fn, /Nothing was generated\./);
+  assert.match(fn, /The assistant could not complete that response/);
+  assert.match(fn, /The assistant did not return a response/);
   // The dedicated SSE parser classifies event:error; the controller
   // turns that typed result into a fail-closed, non-generated response.
   assert.match(fn, /parseAssistantSsePayload\(raw, kind\)/);
