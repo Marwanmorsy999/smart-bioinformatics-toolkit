@@ -136,10 +136,8 @@ function parseToUnicodeMap(cmap) {
     for (const pair of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) add(pair[1], pair[2]);
   }
   for (const block of cmap.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) {
-    const rows = block[1].split(/\r?\n/);
-    for (const row of rows) {
-      const range = /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(<([0-9A-Fa-f]+)>|\[([^\]]*)\])/.exec(row);
-      if (!range) continue;
+    const ranges = /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(<([0-9A-Fa-f]+)>|\[([^\]]*)\])/g;
+    for (const range of block[1].matchAll(ranges)) {
       const first = Number.parseInt(range[1], 16);
       const last = Number.parseInt(range[2], 16);
       if (!Number.isFinite(first) || !Number.isFinite(last) || last < first || last - first > 4096) continue;
