@@ -21,13 +21,13 @@ function readReferences(value) {
 function readPdfObjects(bytes) {
   const source = latin1(bytes);
   const objects = new Map();
-  const objectStart = /(\\d+)\\s+(\\d+)\\s+obj\\b/g;
+  const objectStart = /(\d+)\s+(\d+)\s+obj\b/g;
   let match;
   while ((match = objectStart.exec(source))) {
     if (objects.size >= MAX_PDF_OBJECTS) throw new Error("This PDF contains too many indirect objects to inspect safely.");
     const objectNumber = Number(match[1]);
     const bodyStart = objectStart.lastIndex;
-    const streamMatch = /\\bstream\\r?\\n/.exec(source.slice(bodyStart));
+    const streamMatch = /\bstream\r?\n/.exec(source.slice(bodyStart));
     let dictionary;
     let stream = null;
     let next;
@@ -40,7 +40,7 @@ function readPdfObjects(bytes) {
       } else {
         dictionary = source.slice(bodyStart, streamToken);
         const dataStart = streamToken + streamMatch[0].length;
-        const directLength = /\\/Length\\s+(\\d+)\\b/.exec(dictionary);
+        const directLength = /\/Length\s+(\d+)\b/.exec(dictionary);
         let dataEnd;
         if (directLength) {
           dataEnd = dataStart + Number(directLength[1]);
