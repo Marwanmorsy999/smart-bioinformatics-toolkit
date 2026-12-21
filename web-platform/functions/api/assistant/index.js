@@ -1390,6 +1390,72 @@ function chatPayload(out, conversationId) {
   };
 }
 
+const LOCAL_TOOL_ONLY_NOTICE =
+  "The displayed result is actual Worker output. No AI-generated interpretation was produced.";
+
+function localPrivateToolEvent(toolName, result) {
+  const event = {
+    tool_id: result?.tool_id ?? toolName,
+    tool_name: toolName,
+    status: result?.ok === true ? "ok" : "error",
+    execution_location: safeString(result?.execution_location, 40) || "worker",
+    at: nowIso()
+  };
+  if (result?.ok === true) {
+    attachToolResult(event, result);
+  } else {
+    event.error = {
+      code: result?.error?.code ?? "tool_execution_failed",
+      message: "Worker-side processing did not complete. Raw biological input was withheld from 9Router."
+    };
+  }
+  return event;
+}
+
+function localToolOnlyPayload(result, toolName, conversationId) {
+  const event = localPrivateToolEvent(toolName, result);
+  const completed = result?.ok === true;
+  return {
+    reply: completed
+      ? "The local analysis is complete. Its real Worker result is shown below; no AI-generated interpretation was produced because the AI service is unavailable."
+      : "The local analysis could not be completed. The tool error is shown below; no AI-generated interpretation was produced because the AI service is unavailable.",
+    conversation_id: conversationId ?? null,
+    model: null,
+    usage: null,
+    usage_source: "not_reported",
+    finish_reason: "local_tool_only",
+    evidence_status: "unverified",
+    validated: false,
+    generated: false,
+    execution_mode: "real",
+    notice: LOCAL_TOOL_ONLY_NOTICE,
+    result_card: event.result_card ?? null,
+    tool_activity: [event],
+    stages: stagesFor(["reviewing_evidence", "validating"]),
+    iterations: 0,
+    generated_at: nowIso()
+  };
+}
+
+function localToolOnlyResponse(request, result, toolName, conversationId, useStream) {
+  const payload = localToolOnlyPayload(result, toolName, conversationId);
+  if (!useStream) return jsonResponse(payload, 200, request);
+  return streamResponse(request, async (sink) => {
+    sink.tool(payload.tool_activity[0]);
+    sink.meta({ model: null, generated: false, notice: payload.notice });
+    sink.delta(JSON.stringify({
+      object: "chat.completion.chunk",
+      model: null,
+      choices: [{
+        index: 0,
+        delta: { content: payload.reply },
+        finish_reason: "stop"
+      }]
+    }));
+    sink.send("data: [DONE]\n\n");
+  });
+}
+
 function sseHeaders(request) {
   // Reuse jsonResponse so security and same-origin CORS headers stay identical.
   return jsonResponse({}, 200, request, {
@@ -1427,12 +1493,14 @@ function streamResponse(request, runner) {
         meta(data) {
           if (metaEmitted) return;
           metaEmitted = true;
+          const generated = data?.generated !== false;
           sink.send(`event: meta\ndata: ${JSON.stringify({
-            provider: PROVIDER_ID,
+            provider: generated ? PROVIDER_ID : null,
             model: data?.model ?? null,
             evidence_status: "unverified",
-            generated: true,
-            notice: GENERATED_NOTICE
+            generated,
+            notice: typeof data?.notice === "string"
+              ? data.notice : (generated ? GENERATED_NOTICE : LOCAL_TOOL_ONLY_NOTICE)
           })}\n\n`);
         },
         tool(event) { sink.send(`event: tool\ndata: ${JSON.stringify(event)}\n\n`); },
@@ -1561,37 +1629,15 @@ export async function onChat(context) {
     return typedError("conversation_id is invalid.", 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
   }
 
+  const useStream = payload.stream === true
+    || String(request.headers.get("Accept") ?? "").includes("text/event-stream");
+  const conversationId = payload.conversation_id ?? null;
+
   // History is always redacted by validateHistory(), but private data in an
   // earlier turn must not disable safe tools for this new user request.
   const history = validateHistory(payload, boundedHistoryMessages(env));
   if (history.error) {
     return typedError(history.error, 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
-  }
-
-  // Offline tests may inject a labelled test double; production uses the
-  // existing ninerouter adapter exactly as before.
-  const makeAdapter = typeof context.deps?.adapterFactory === "function"
-    ? context.deps.adapterFactory : createAdapter;
-  const adapter = makeAdapter(env ?? {});
-  const config = adapter.config();
-  if (!config.enabled || !config.configured) {
-    return typedError(UNAVAILABLE_NOTICE, 503, request, {}, {
-      detail: config.enabled ? "Provider credentials or base URL are not configured." : "The provider feature flag is disabled."
-    });
-  }
-  // Keep inference authorization consistent with the shared 9Router adapter:
-  // verified zero-cost routing OR explicit paid-authorized mode. This is
-  // server-only; request fields can never satisfy the gate.
-  if (!inferenceAllowed(env ?? {}).satisfied) {
-    return typedError(INFERENCE_NOT_AUTHORIZED_MESSAGE, 503, request, {
-      "X-Assistant-Error": UNAVAILABLE_TYPE
-    }, {
-      type: UNAVAILABLE_TYPE,
-      reason: ZERO_COST_REASON,
-      notice: UNAVAILABLE_NOTICE,
-      detail: INFERENCE_NOT_AUTHORIZED_MESSAGE,
-      extra: { provider: PROVIDER_ID, inference_not_authorized: true }
-    });
   }
 
   let privateToolResult = null;
@@ -1607,6 +1653,42 @@ export async function onChat(context) {
         error: { code: "tool_execution_failed", message: "Worker-side processing did not complete." }
       };
     }
+  }
+
+  // Offline tests may inject a labelled test double; production uses the
+  // existing ninerouter adapter exactly as before.
+  const makeAdapter = typeof context.deps?.adapterFactory === "function"
+    ? context.deps.adapterFactory : createAdapter;
+  const adapter = makeAdapter(env ?? {});
+  const config = adapter.config();
+  if (!config.enabled || !config.configured) {
+    if (privateInput.toolRequest && privateToolResult) {
+      return localToolOnlyResponse(
+        request, privateToolResult, privateInput.toolRequest.name, conversationId, useStream
+      );
+    }
+    return typedError(UNAVAILABLE_NOTICE, 503, request, {}, {
+      detail: config.enabled ? "Provider credentials or base URL are not configured." : "The provider feature flag is disabled."
+    });
+  }
+  // Keep inference authorization consistent with the shared 9Router adapter:
+  // verified zero-cost routing OR explicit paid-authorized mode. This is
+  // server-only; request fields can never satisfy the gate.
+  if (!inferenceAllowed(env ?? {}).satisfied) {
+    if (privateInput.toolRequest && privateToolResult) {
+      return localToolOnlyResponse(
+        request, privateToolResult, privateInput.toolRequest.name, conversationId, useStream
+      );
+    }
+    return typedError(INFERENCE_NOT_AUTHORIZED_MESSAGE, 503, request, {
+      "X-Assistant-Error": UNAVAILABLE_TYPE
+    }, {
+      type: UNAVAILABLE_TYPE,
+      reason: ZERO_COST_REASON,
+      notice: UNAVAILABLE_NOTICE,
+      detail: INFERENCE_NOT_AUTHORIZED_MESSAGE,
+      extra: { provider: PROVIDER_ID, inference_not_authorized: true }
+    });
   }
 
   // These protein requests already have exact, server-derived arguments.
@@ -1679,8 +1761,6 @@ export async function onChat(context) {
     }
   }
   const ctx = providerContext(env, request);
-  const useStream = payload.stream === true || String(request.headers.get("Accept") ?? "").includes("text/event-stream");
-  const conversationId = payload.conversation_id ?? null;
 
   if (useStream) {
     return streamResponse(request, async (sink) => {
@@ -1699,6 +1779,11 @@ export async function onChat(context) {
       requiredToolArgs: anonymous && !PUBLIC_ASSISTANT_TOOL_IDS.includes(requiredToolName) ? {} : requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
     return jsonResponse(chatPayload(out, conversationId), 200, request);
   } catch (caught) {
+    if (privateInput.toolRequest && privateToolResult) {
+      return localToolOnlyResponse(
+        request, privateToolResult, privateInput.toolRequest.name, conversationId, false
+      );
+    }
     const classified = classifyError(caught);
     return typedError(classified.message, classified.status, request, {
       "X-Assistant-Error": classified.type

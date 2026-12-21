@@ -417,3 +417,83 @@ test("the server-side system instruction is present and keeps the scientific gua
   assert.equal(ASSISTANT_SYSTEM_INSTRUCTION.includes("sk-"), false);
   assert.equal(onChat.length, 1);
 });
+
+
+test("anonymous DNA FASTA still returns the real Worker result when model inference is disabled", async () => {
+  const fasta = ">sample_dna\nACGTACGTACGTACGTACGT\n";
+  let providerCalls = 0;
+  const ctx = anonymousPost(JSON.stringify({
+    message: "Please validate this DNA FASTA and calculate its sequence statistics:\n" + fasta
+  }));
+  ctx.deps = {
+    adapterFactory: () => ({
+      config: () => ({ enabled: false, configured: false }),
+      chat: async () => { providerCalls += 1; throw new Error("must not be called"); }
+    })
+  };
+
+  const response = await onChat(ctx);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.generated, false);
+  assert.equal(body.model, null);
+  assert.equal(body.finish_reason, "local_tool_only");
+  assert.match(body.reply, /local analysis is complete/i);
+  assert.equal(body.tool_activity.length, 1);
+  assert.equal(body.tool_activity[0].tool_name, "sequence-stats.profile");
+  assert.equal(body.tool_activity[0].status, "ok");
+  assert.equal(body.tool_activity[0].execution_location, "worker");
+  assert.ok(body.tool_activity[0].result_card);
+  assert.ok(body.result_card);
+  assert.equal(providerCalls, 0);
+});
+
+test("streaming private-input requests emit the genuine local tool result without requiring a model", async () => {
+  const fasta = ">sample_dna\nACGTACGTACGTACGTACGT\n";
+  const ctx = anonymousPost(JSON.stringify({
+    message: "Please validate this DNA FASTA and calculate its sequence statistics:\n" + fasta,
+    stream: true
+  }));
+  ctx.deps = {
+    adapterFactory: () => ({
+      config: () => ({ enabled: false, configured: false }),
+      chat: async () => { throw new Error("must not be called"); }
+    })
+  };
+
+  const response = await onChat(ctx);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /text\/event-stream/i);
+  const wire = await response.text();
+  assert.match(wire, /event: tool/);
+  assert.match(wire, /sequence-stats\.profile/);
+  const metaFrame = /event: meta\ndata: ([^\n]+)/.exec(wire);
+  assert.ok(metaFrame, "A stream metadata event should be emitted.");
+  assert.equal(JSON.parse(metaFrame[1]).generated, false);
+  assert.match(wire, /local analysis is complete/i);
+  assert.match(wire, /data: \[DONE\]/);
+  assert.equal(wire.includes("ACGTACGTACGTACGTACGT"), false);
+});
+
+test("a genuine private-input result is retained when the provider fails after Worker execution", async () => {
+  const fasta = ">sample_dna\nACGTACGTACGTACGTACGT\n";
+  const ctx = anonymousPost(JSON.stringify({
+    message: "Please validate this DNA FASTA and calculate its sequence statistics:\n" + fasta
+  }));
+  ctx.deps = {
+    adapterFactory: () => ({
+      config: () => ({ enabled: true, configured: true, selected_model: "test-model" }),
+      chat: async () => { throw new Error("provider unavailable after the Worker analysis"); }
+    })
+  };
+
+  const response = await onChat(ctx);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.generated, false);
+  assert.equal(body.finish_reason, "local_tool_only");
+  assert.equal(body.tool_activity[0].tool_name, "sequence-stats.profile");
+  assert.equal(body.tool_activity[0].status, "ok");
+  assert.ok(body.result_card);
+  assert.match(body.reply, /no AI-generated interpretation/i);
+});
