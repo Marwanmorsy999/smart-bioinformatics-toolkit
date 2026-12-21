@@ -999,6 +999,10 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
   let resultCard = null;
   let sawDone = false;
   let metaSent = false;
+  // A transfer disclosure ends tool execution for this model turn. The model
+  // receives one no-tools follow-up to explain the disclosure, but cannot
+  // immediately turn that disclosure into consent or submit the same FASTA.
+  let consentDisclosureSeen = false;
 
   if (privateInput?.hasPayload) {
     if (privateToolResult && privateInput.toolRequest) {
@@ -1079,7 +1083,7 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
     // Select the exact Worker function for a clearly supported request.
     // Once its real result is returned, the model may explain that result.
     const evidenceOnlyFollowUp = evidenceOnlyProteinTurn && iteration > 0;
-    const requestTools = evidenceOnlyFollowUp ? [] : definitions;
+    const requestTools = evidenceOnlyFollowUp || consentDisclosureSeen ? [] : definitions;
     const toolChoice = requestTools.length
       ? (requiredToolName && iteration === 0
         ? { type: "function", function: { name: requiredToolName } }
@@ -1159,6 +1163,13 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
       );
     }
     const calls = round.tool_calls ?? [];
+    if (consentDisclosureSeen && calls.length) {
+      throw new AssistantError(
+        "external_transfer_confirmation_boundary",
+        "The model attempted another tool call after an external-transfer disclosure. No follow-up tool was executed; review the destination disclosure and confirm in a separate user message before continuing.",
+        502
+      );
+    }
     if (evidenceOnlyFollowUp && calls.length) {
       throw new AssistantError(
         "unexpected_follow_up_tool_call",
@@ -1248,6 +1259,13 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
           error: { code: "tool_execution_failed", message: "The tool could not complete this operation." }
         }));
     }));
+    const transferDisclosureInRound = results.some((result) =>
+      result?.ok === true
+      && result.execution_state === "consent_required"
+      && result.result_card?.kind === "consent_disclosure"
+    );
+    if (transferDisclosureInRound) consentDisclosureSeen = true;
+
     const toolMessages = [];
     const workerEvidence = [];
     for (let index = 0; index < prepared.length; index += 1) {
@@ -1307,6 +1325,12 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
       messages.splice(currentUserIndex >= 0 ? currentUserIndex : messages.length, 0, evidenceMessage);
     } else {
       messages.push(...toolMessages);
+    }
+    if (transferDisclosureInRound) {
+      messages.push({
+        role: "system",
+        content: "EXTERNAL TRANSFER DISCLOSURE: An external tool has just disclosed its destination and requested confirmation. The disclosure is not consent. Do not call any tool again in this assistant turn. Explain the exact destination and transfer, then ask the researcher to confirm in a separate later message. No FASTA data was transferred by this disclosure."
+      });
     }
     states.push("validating");
   }
