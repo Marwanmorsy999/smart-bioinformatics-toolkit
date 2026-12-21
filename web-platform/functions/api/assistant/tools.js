@@ -376,6 +376,7 @@ function executeBlastParseTool(args, deps = {}) {
         }))
     },
     result_card: {
+      kind: "blast_parse",
       title: "BLAST TSV parsed",
       tool_id: "microbiome-16s.blast-parse",
       status: validRows.length ? "valid" : "invalid",
@@ -480,8 +481,18 @@ function executeTaxonomyTool(args, deps = {}) {
       }))
     },
     result_card: {
-      title: "Taxonomy verdicts derived",
+      kind: "taxonomy_verdicts",
+      title: "NCBI 16S BLAST evidence and taxonomy screening",
       tool_id: "microbiome-16s.taxonomy",
+      fields: {
+        "Best NCBI hits": bestHits.slice(0, 5).map((hit) =>
+          [hit.accession, hit.ncbi_scientific_names].filter(Boolean).join(" · ") || hit.query),
+        "Identity (%)": bestHits.slice(0, 5).map((hit) => hit.identity_percent).filter(Number.isFinite),
+        "Query coverage (%)": bestHits.slice(0, 5).map((hit) => hit.query_coverage_percent).filter(Number.isFinite),
+        "E-value": bestHits.slice(0, 5).map((hit) => hit.evalue).filter(Number.isFinite),
+        "Bit score": bestHits.slice(0, 5).map((hit) => hit.bitscore).filter(Number.isFinite)
+      },
+      note: "No public-chat taxonomy lineage map is loaded. NCBI-reported names and taxids are annotations on BLAST hits, not verified lineage consensus; the taxonomic verdict remains unresolved without that map.",
       status: Object.keys(taxonomy.per_query ?? {}).length ? "valid" : "invalid",
       summary: `${taxonomy.summary?.total_queries ?? 0} query record(s) screened from the parsed BLAST evidence. Verdicts — ${verdictText}.`,
       counts: {

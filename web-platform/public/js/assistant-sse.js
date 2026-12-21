@@ -75,7 +75,8 @@ function safeExternalHref(value) {
 function sanitizeExternalResultCard(input, eventToolId) {
   const kinds = new Set([
     "literature", "protein_record", "interpro_entries", "structure", "entrez",
-    "consent_disclosure", "alignment_job", "alignment_status", "alignment_result", "external"
+    "consent_disclosure", "alignment_job", "alignment_status", "alignment_result", "external",
+    "blast_parse", "taxonomy_verdicts"
   ]);
   if (!input || typeof input !== "object" || Array.isArray(input) || !kinds.has(input.kind)) return null;
   const toolId = safeText(input.tool_id, 120);

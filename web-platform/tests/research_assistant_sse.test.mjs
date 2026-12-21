@@ -93,6 +93,36 @@ test("SSE tool events retain safe scientific chart values and discard untrusted 
   assert.equal(rejected.tool.visualization, undefined);
 });
 
+test("SSE retains safe NCBI 16S BLAST hits and taxonomy limitations in the result card", () => {
+  const parsed = parseAssistantSsePayload(JSON.stringify({
+    tool_id: "microbiome-16s.taxonomy",
+    status: "ok",
+    execution_location: "worker",
+    result_card: {
+      kind: "taxonomy_verdicts",
+      title: "NCBI 16S BLAST evidence and taxonomy screening",
+      tool_id: "microbiome-16s.taxonomy",
+      summary: "1 query screened; no lineage-based taxonomy verdict.",
+      fields: {
+        "Best NCBI hits": ["AB123 · Test species"],
+        "Identity (%)": [99.9],
+        "Query coverage (%)": [100]
+      },
+      note: "No taxonomy lineage map loaded.",
+      raw_tsv: "PRIVATE_RAW_TSV",
+      sequence: "PRIVATE_SEQUENCE"
+    },
+    raw_sequence: "PRIVATE_SEQUENCE"
+  }), "tool");
+  assert.equal(parsed.type, "tool");
+  assert.equal(parsed.tool.result_card.kind, "taxonomy_verdicts");
+  assert.deepEqual(parsed.tool.result_card.fields["Best NCBI hits"], ["AB123 · Test species"]);
+  assert.deepEqual(parsed.tool.result_card.fields["Identity (%)"], [99.9]);
+  assert.equal(parsed.tool.result_card.note, "No taxonomy lineage map loaded.");
+  assert.equal(JSON.stringify(parsed).includes("PRIVATE_RAW_TSV"), false);
+  assert.equal(JSON.stringify(parsed).includes("PRIVATE_SEQUENCE"), false);
+});
+
 test("keeps [DONE] and malformed JSON out of the conversation", () => {
   assert.deepEqual(parseAssistantSsePayload("[DONE]"), { type: "done" });
   assert.deepEqual(parseAssistantSsePayload("{not valid json"), { type: "ignore" });
