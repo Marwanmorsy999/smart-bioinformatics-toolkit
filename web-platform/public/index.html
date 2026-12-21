@@ -4,165 +4,94 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Smart Bioinformatics AI is a public bioinformatics platform for sequence statistics, 16S identification, phylogenetics, protein annotation and microbiome analysis. Ask the AI assistant or open a tool directly - no account or workspace setup required.">
-  <meta name="theme-color" content="#EEF8F4">
+  <meta name="theme-color" content="#F5F7F6">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <title>Smart Bioinformatics AI · Bioinformatics research platform</title>
+  <title>Smart Bioinformatics AI — Bioinformatics tools and assistant</title>
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
-  <link rel="stylesheet" href="css/home.css?v=home-reference-20261221-1">
+  <link rel="stylesheet" href="css/platform.css?v=platform-20261221-1">
 </head>
 <body class="home-page">
   <a class="skip-link" href="#main-content">Skip to main content</a>
 
   <header class="topbar app-header">
-    <a class="brand hp-brand" href="index.html" aria-label="Smart Bioinformatics AI home">
-      <span class="hp-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2c0 5 8 5 8 10s-8 5-8 10M16 2c0 5-8 5-8 10s8 5 8 10M9.5 4.5h5M9.5 9.5h5M9.5 14.5h5M9.5 19.5h5"/></svg></span>
-      <span class="hp-brand-name">Smart bioinformatics <span>Ai</span></span>
+    <a class="brand" href="index.html" aria-label="Smart Bioinformatics AI home">
+      <img class="brand-logo" src="brand/sbio-logo-dark.svg" alt="Smart Bioinformatics AI" width="245" height="28">
     </a>
     <button class="nav-toggle" type="button" aria-label="Open navigation" aria-controls="primary-nav" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
     <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
-      <a href="index.html" aria-current="page">Home</a>
-      <a href="tools.html#tools">Tools</a>
-      <a href="16s.html">16S</a>
+      <a href="index.html" aria-current="location">Home</a>
+      <a href="tools.html">All tools</a>
+      <a href="tools.html#tools">Sequence tools</a>
+      <a href="16s.html">16S identification</a>
       <a href="phylo.html">Phylogenetics</a>
-      <a href="protein.html">Protein</a>
+      <a href="protein.html">Protein annotation</a>
       <a href="microbiome.html">Microbiome</a>
+      <a href="blast.html">BLAST results</a>
+      <a href="taxonomy.html">Taxonomy</a>
       <a href="research-assistant.html">AI Assistant</a>
       <a href="research-use.html">Evidence &amp; limitations</a>
     </nav>
-    <a class="nav-start-action" href="research-assistant.html">Open AI Assistant <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    <a class="nav-start-action" href="research-assistant.html">Open AI Assistant</a>
   </header>
 
   <main id="main-content" tabindex="-1">
-
-    <!-- ===================================================== HERO ===================================================== -->
-    <section id="hero" class="hp-hero" aria-labelledby="hero-title">
-      <div class="hp-hero-grid">
-        <div class="hp-hero-copy">
-          <p class="hp-chip"><span class="hp-chip-dot" aria-hidden="true"></span>Bioinformatics Made Simple</p>
-          <h1 id="hero-title"><span>Explore. Analyze.</span> <span class="hp-accent">Discover.</span></h1>
-          <p class="hp-hero-sub">Your AI-powered bioinformatics assistant.</p>
-          <div class="hero-actions hp-actions">
-            <a class="hp-btn hp-btn-solid" href="research-assistant.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z"/><path d="M18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg><span>Open AI Assistant</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-            <a class="hp-btn hp-btn-outline" href="tools.html#tools"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg><span>Explore Tools</span></a>
-          </div>
+    <section id="hero" class="home-head" aria-labelledby="hero-title">
+      <h1 id="hero-title">Explore. Analyze. Discover.</h1>
+      <div class="home-head-copy">
+        <p>Check sequences, identify 16S rRNA, build phylogenetic trees, annotate proteins and profile microbiomes. Free to use, with no account or workspace setup required.</p>
+        <div class="hero-actions">
+          <a class="primary-link" href="research-assistant.html">Open AI Assistant</a>
+          <a class="secondary-link" href="tools.html#tools">Check a FASTA file</a>
         </div>
-        <div class="hp-hero-visual" aria-hidden="true">
-          <canvas id="hp-helix" class="hp-helix"></canvas>
-        </div>
-      </div>
-      <ul class="hp-features" aria-label="Platform highlights">
-          <li>
-            <a class="hp-feature" href="tools.html#tools">
-              <span class="hp-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5.2 9.1A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.7-2.9L14 9V3M7.4 15h9.2"/></svg></span>
-              <span class="hp-feature-text"><strong>Powerful Tools</strong><span>Run advanced analysis</span></span>
-              <span class="hp-feature-go" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
-            </a>
-          </li>
-          <li>
-            <a class="hp-feature" href="#evidence">
-              <span class="hp-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7" ry="2.8"/><path d="M5 5.5v13c0 1.6 3.1 2.8 7 2.8s7-1.2 7-2.8v-13M5 12c0 1.6 3.1 2.8 7 2.8s7-1.2 7-2.8"/></svg></span>
-              <span class="hp-feature-text"><strong>Real Data</strong><span>Work with real datasets</span></span>
-              <span class="hp-feature-go" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
-            </a>
-          </li>
-          <li>
-            <a class="hp-feature" href="research-assistant.html">
-              <span class="hp-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.2"/><path d="M9.5 2.5V6M14.5 2.5V6M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5M9.4 14.6l1.3-5.2h.6l1.3 5.2M9.8 13h2.4M14.6 9.4v5.2"/></svg></span>
-              <span class="hp-feature-text"><strong>AI Insights</strong><span>Get smart results</span></span>
-              <span class="hp-feature-go" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
-            </a>
-          </li>
-          <li>
-            <a class="hp-feature" href="research-use.html">
-              <span class="hp-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.3-7 10-4-1.7-7-5.4-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></span>
-              <span class="hp-feature-text"><strong>Open &amp; Accessible</strong><span>Free for everyone</span></span>
-              <span class="hp-feature-go" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
-            </a>
-          </li>
-      </ul>
-    </section>
-
-    <!-- ================================================== OUR TOOLS ================================================== -->
-    <section id="capabilities" class="hp-tools" aria-labelledby="capabilities-title">
-      <div class="hp-section-head">
-        <div class="hp-divider" aria-hidden="true"><span></span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2c0 5 8 5 8 10s-8 5-8 10M16 2c0 5-8 5-8 10s8 5 8 10M9.5 4.5h5M9.5 9.5h5M9.5 14.5h5M9.5 19.5h5"/></svg></i><span></span></div>
-        <h2 id="capabilities-title">Our Tools</h2>
-        <p>A complete suite of bioinformatics tools</p>
-      </div>
-      <div class="capability-grid">
-        <article class="capability-card">
-          <span class="capability-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10m5 10V4m5 16v-7m5 7V8"/></svg></span>
-          <h3>Sequence analysis &amp; statistics</h3>
-          <p>Validate FASTA structure, compute length, GC content, composition and N50, and analyze BLAST results locally.</p>
-          <span class="status-badge is-success">Available · in-browser</span>
-          <a class="card-link" href="tools.html#tools">Open sequence tools</a>
-        </article>
-        <article class="capability-card">
-          <span class="capability-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.3-7 10-4-1.7-7-5.4-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></span>
-          <h3>16S identification</h3>
-          <p>Paste or upload a 16S FASTA and run one NCBI BLASTN search. Results and taxonomy evidence are retrieved automatically.</p>
-          <span class="status-badge is-success">Public · one-click run</span>
-          <a class="card-link" href="16s.html">Open 16S identification</a>
-        </article>
-        <article class="capability-card">
-          <span class="capability-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="7" r="2"/><circle cx="12" cy="19" r="2"/><path d="M7.7 6.4L11 17m5.4-9.1L13 17M8 5h8"/></svg></span>
-          <h3>Phylogenetics</h3>
-          <p>Send multi-FASTA to Galaxy for MAFFT alignment and IQ-TREE inference. Outputs are retrieved and the tree is validated.</p>
-          <span class="status-badge is-info">Public · one-click run</span>
-          <a class="card-link" href="phylo.html">Open phylogenetics</a>
-        </article>
-        <article class="capability-card">
-          <span class="capability-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.7 4.6L18 9l-4.3 1.4L12 15l-1.7-4.6L6 9l4.3-1.4L12 3z"/><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8L18 15z"/></svg></span>
-          <h3>Protein functional annotation</h3>
-          <p>Use precomputed InterPro evidence or choose an executed InterProScan 6 job when the live route is configured and confirmed.</p>
-          <span class="status-badge is-info">Precomputed route available · live scan gated</span>
-          <a class="card-link" href="protein.html">Open protein annotation</a>
-        </article>
-        <article class="capability-card">
-          <span class="capability-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M4 20V8m4 12V4m4 16v-9m4 9V10"/></svg></span>
-          <h3>Microbiome analysis</h3>
-          <p>Analyze multi-sample FASTQ data with taxonomy, diversity and ordination when the configured pipeline is available.</p>
-          <span class="status-badge is-warning">Approval-gated · completeness not independently verified</span>
-          <a class="card-link" href="microbiome.html">Open microbiome</a>
-        </article>
       </div>
     </section>
 
-    <p class="research-notice" role="note">
-      <strong>Research use only.</strong> Outputs are computational evidence, not clinical diagnosis or proof of identity; independent scientific interpretation stays with you. <a href="research-use.html">Evidence &amp; limitations</a>.
-    </p>
+    <section id="capabilities" class="tool-index-section" aria-labelledby="capabilities-title">
+      <div class="section-intro">
+        <h2 id="capabilities-title">Choose a tool by the data you have</h2>
+        <p>Not sure which one fits? <a href="research-assistant.html">Describe your data to the AI Assistant</a>, or <a href="tools.html">compare all tools</a>.</p>
+      </div>
+      <div class="table-scroll">
+        <table class="tool-index">
+          <caption><strong>In your browser.</strong> Files stay on this device.</caption>
+          <thead><tr><th scope="col">Tool</th><th scope="col">You provide</th><th scope="col">You get</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><a href="tools.html#tools">Sequence check &amp; statistics</a></th><td data-label="You provide">DNA or protein FASTA</td><td data-label="You get">Validity report, length, GC content, composition and N50</td></tr>
+            <tr><th scope="row"><a href="blast.html">BLAST results</a></th><td data-label="You provide">BLAST tabular output (outfmt 6)</td><td data-label="You get">Filtered, ranked hit table</td></tr>
+            <tr><th scope="row"><a href="taxonomy.html">Taxonomy</a></th><td data-label="You provide">BLAST tabular output (outfmt 6)</td><td data-label="You get">Consensus taxon and support for each query</td></tr>
+          </tbody>
+        </table>
+        <table class="tool-index">
+          <caption><strong>On an external service.</strong> Your input is sent there when you press Run.</caption>
+          <thead><tr><th scope="col">Tool</th><th scope="col">You provide</th><th scope="col">You get</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><a href="16s.html">16S identification</a><small>NCBI</small></th><td data-label="You provide">16S rRNA gene FASTA</td><td data-label="You get">Closest reference organisms from NCBI BLASTN</td></tr>
+            <tr><th scope="row"><a href="phylo.html">Phylogenetics</a><small>Galaxy Europe</small></th><td data-label="You provide">Three or more homologous DNA sequences</td><td data-label="You get">MAFFT alignment and IQ-TREE tree; incomplete runs are not shown as results</td></tr>
+            <tr><th scope="row"><a href="protein.html">Protein annotation</a><small>EMBL-EBI, UniProt</small></th><td data-label="You provide">UniProt accession or protein FASTA</td><td data-label="You get">Domains, families and GO terms from InterPro</td></tr>
+            <tr><th scope="row"><a href="microbiome.html">Microbiome analysis</a><small>Galaxy Europe</small></th><td data-label="You provide">Multiplexed FASTQ, barcodes and metadata, or the included example</td><td data-label="You get">ASVs, taxonomy, diversity and ordination</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
 
-    <!-- ================================================= EVIDENCE ================================================= -->
-    <section id="evidence" class="about-section evidence-section" aria-labelledby="evidence-title">
-      <div>
+    <section id="evidence" class="evidence" aria-labelledby="evidence-title">
+      <div class="section-intro">
         <h2 id="evidence-title">Evidence you can inspect</h2>
-        <p>Scientific values come from executed tools or validated stored artifacts - never from a language model. The assistant may phrase an explanation, but every measurement, sequence count and coordinate shown is retrieved, checksummed where possible and kept with its provenance. When a provider is unreachable or an artifact is missing, the page says so instead of filling the gap.</p>
+        <p>Scientific values come from executed tools or stored results, never from a language model. <a href="research-use.html">Evidence &amp; limitations</a> explains how to read them.</p>
       </div>
-      <div class="about-points">
-        <p><span aria-hidden="true">✓</span> Retrieved measurements only, never model-invented numbers</p>
-        <p><span aria-hidden="true">✓</span> Provenance, checksums and run identifiers kept with results</p>
-        <p><span aria-hidden="true">✓</span> Honest unavailable and in-progress states</p>
-        <p><span aria-hidden="true">✓</span> Downloadable reports, tables and coordinates</p>
-        <p><span aria-hidden="true">✓</span> Research-use caveats visible on every analysis</p>
-      </div>
+      <dl>
+        <div><dt>Provenance stays attached</dt><dd>Run identifiers, tool versions, parameters and checksums are kept with each result.</dd></div>
+        <div><dt>Gaps are shown as gaps</dt><dd>If a provider is unreachable or a file is missing, the page says so and shows no substitute value.</dd></div>
+        <div><dt>Everything can leave with you</dt><dd>Download tables, alignments, trees and reports in standard formats.</dd></div>
+      </dl>
     </section>
 
-    <!-- ================================================= START HERE ================================================= -->
-    <section class="home-cta" aria-labelledby="cta-title">
-      <div>
-        <h2 id="cta-title">Ask a question, or open a tool.</h2>
-        <p>The assistant helps you choose a workflow and explains results. The tools run the analysis. No account or workspace setup required.</p>
-      </div>
-      <div class="home-cta-actions">
-        <a class="primary-link" href="research-assistant.html">Open AI Assistant</a>
-        <a class="text-link" href="tools.html#tools">Explore Tools</a>
-      </div>
-    </section>
+    <p class="research-notice" role="note"><strong>Research use only.</strong> Outputs are computational evidence, not clinical diagnosis or proof of identity. Independent scientific interpretation stays with you.</p>
   </main>
 
   <footer class="site-footer app-footer">
@@ -171,39 +100,40 @@
         <div class="footer-brand">
           <img class="footer-logo" src="brand/sbio-logo-primary.svg" alt="Smart Bioinformatics AI" width="245" height="28">
         </div>
-        <p>Free public bioinformatics tools for sequence, phylogenetic, protein and microbiome analysis.</p>
+        <p>Free public tools for sequence, phylogenetic, protein and microbiome analysis. No account or workspace setup required.</p>
       </div>
       <div>
-        <h2 class="footer-heading">Analyze</h2>
+        <h2 class="footer-heading">Tools</h2>
         <ul class="footer-links">
+          <li><a href="tools.html#tools">FASTA check &amp; statistics</a></li>
           <li><a href="16s.html">16S identification</a></li>
           <li><a href="phylo.html">Phylogenetics</a></li>
           <li><a href="protein.html">Protein annotation</a></li>
-          <li><a href="microbiome.html">Microbiome</a></li>
-          <li><a href="tools.html#tools">Sequence analysis &amp; statistics</a></li>
-        </ul>
-      </div>
-      <div>
-        <h2 class="footer-heading">Research</h2>
-        <ul class="footer-links">
-          <li><a href="research-assistant.html">AI assistant</a></li>
-        </ul>
-      </div>
-      <div>
-        <h2 class="footer-heading">About</h2>
-        <ul class="footer-links">
-          <li><a href="tools.html#about">About</a></li>
-          <li><a href="benchmark.html#bench-limits-title">Known limitations</a></li>
-          <li><a href="research-use.html">Research-use policy</a></li>
+          <li><a href="microbiome.html">Microbiome analysis</a></li>
           <li><a href="blast.html">BLAST results</a></li>
           <li><a href="taxonomy.html">Taxonomy</a></li>
         </ul>
       </div>
+      <div>
+        <h2 class="footer-heading">Results</h2>
+        <ul class="footer-links">
+          <li><a href="history.html">Run history</a></li>
+          <li><a href="microbiome-studio.html">Microbiome Results Studio</a></li>
+          <li><a href="benchmark.html">Risk-coverage demonstration</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2 class="footer-heading">Help</h2>
+        <ul class="footer-links">
+          <li><a href="research-assistant.html">AI Assistant</a></li>
+          <li><a href="research-use.html">Evidence &amp; limitations</a></li>
+          <li><a href="research-use.html#data-title">Where your data goes</a></li>
+          <li><a href="tools.html#about">About</a></li>
+        </ul>
+      </div>
     </div>
     <p class="footer-disclaimer">Research and educational use only. Results require independent scientific interpretation. <a href="research-use.html">Full research-use statement</a>.</p>
-    <div class="footer-bottom"><span>Smart Bioinformatics AI</span></div>
   </footer>
   <script src="js/nav.js"></script>
-  <script src="js/home-helix.js"></script>
 </body>
 </html>

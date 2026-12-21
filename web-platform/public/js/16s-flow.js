@@ -170,7 +170,9 @@ async function refreshInput() {
     if (ui.run) ui.run.textContent = "Run 16S identification";
   }
   ui.inputInfo.replaceChildren();
-  ui.inputInfo.hidden = false;
+  // Nothing to report until the user provides something: an untouched form is
+  // not a validation failure.
+  ui.inputInfo.hidden = !state.fasta.trim();
   ui.inputInfo.append(element("h3", "", "Detected input"));
   field(ui.inputInfo, "Format", state.fasta.trim()
     ? (state.inputCheck.file_valid ? "FASTA · nucleotide (IUPAC)" : "FASTA · validation failed")

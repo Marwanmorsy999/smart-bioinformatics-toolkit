@@ -345,6 +345,10 @@ function renderDownloads(result) {
     });
     ui.downloads.append(button);
   }
+  const studio = document.createElement("a");
+  studio.href = `microbiome-studio.html?run_id=${encodeURIComponent(result.run_id)}`;
+  studio.textContent = "Explore this result in the Results Studio";
+  ui.downloads.append(studio);
   const recovery = document.createElement("a");
   recovery.href = `/api/ai/runs/${encodeURIComponent(result.run_id)}/recovery`;
   recovery.textContent = "Original tool artifacts and recomputed checksums (server recovery)";

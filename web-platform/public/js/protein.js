@@ -108,9 +108,11 @@ function appendLine(list, text, className = "") {
 function renderValidation(validation) {
   const box = $("protein-validation");
   box.replaceChildren();
-  if (!validation) {
+  // An untouched form is not a validation failure.
+  if (!validation || !String(state.fasta ?? "").trim()) {
     box.textContent = "No input loaded yet.";
     $("protein-plan").disabled = true;
+    $("protein-annotate").disabled = true;
     return;
   }
   const summary = document.createElement("p");

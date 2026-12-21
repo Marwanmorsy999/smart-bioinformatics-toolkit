@@ -12,7 +12,8 @@
   <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/app-views.css">
   <link rel="stylesheet" href="css/microbiome-studio.css">
-<link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
+  <link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
+  <link rel="stylesheet" href="css/platform.css?v=platform-20261221-1">
 </head>
 <body class="studio-page">
   <a class="skip-link" href="#studio-main">Skip to main content</a>
@@ -25,28 +26,28 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
     <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
-      <a href="tools.html#tools">Tools</a>
-      <a href="workspace.html">Research workspace</a>
+      <a href="index.html">Home</a>
+      <a href="tools.html">All tools</a>
+      <a href="tools.html#tools">Sequence tools</a>
+      <a href="16s.html">16S identification</a>
       <a href="phylo.html">Phylogenetics</a>
       <a href="protein.html">Protein annotation</a>
-      <a href="16s.html">16S</a>
       <a href="microbiome.html">Microbiome</a>
-      <a href="microbiome-studio.html" aria-current="location">Results Studio</a>
-      <a href="research-assistant.html">Assistant</a>
-      <a href="history.html">Research history</a>
-      <a href="tools.html#about">About</a>
+      <a href="blast.html">BLAST results</a>
+      <a href="taxonomy.html">Taxonomy</a>
+      <a href="research-assistant.html">AI Assistant</a>
+      <a href="research-use.html">Evidence &amp; limitations</a>
     </nav>
     <a class="nav-start-action" href="research-assistant.html">Open AI Assistant</a>
-    <span class="local-badge"><span class="status-dot" aria-hidden="true"></span> Local research view</span>
   </header>
 
   <main id="studio-main" class="app-main microbiome-studio-view" tabindex="-1">
 
     <header class="view-head studio-head">
       <div>
-        <p class="section-kicker">Results Studio · genuine moving pictures 16S analysis</p>
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="tools.html">Tools</a></li><li><a href="microbiome.html">Microbiome analysis</a></li><li aria-current="page">Results Studio</li></ol></nav>
         <h1>Microbiome Results Studio</h1>
-        <p class="studio-lead">An interactive view of a completed, verified analysis. Every sample, measurement, taxon and coordinate below is read from the stored result artifact — nothing on this page is synthesised.</p>
+        <p class="studio-lead">Explore a completed microbiome analysis. Every sample, measurement, taxon and coordinate is read from the stored result.</p>
         <p class="studio-runline" id="ov-runline">Loading the stored result…</p>
       </div>
       <div class="research-strip" role="note">
@@ -81,7 +82,7 @@
 
         <!-- A. Research overview -->
         <section id="overview" class="panel studio-section" aria-labelledby="overview-title">
-          <div class="panel-head"><h2 id="overview-title">Research overview</h2><span class="section-index">A</span></div>
+          <div class="panel-head"><h2 id="overview-title">Research overview</h2></div>
           <p class="panel-note">What was analysed, what is available, and how it was produced.</p>
           <div class="ov-grid">
             <div class="ov-block">
@@ -109,7 +110,7 @@
 
         <!-- B. Sample explorer -->
         <section id="samples" class="panel studio-section" aria-labelledby="samples-title">
-          <div class="panel-head"><h2 id="samples-title">Sample explorer</h2><span class="section-index">B</span></div>
+          <div class="panel-head"><h2 id="samples-title">Sample explorer</h2></div>
           <p class="panel-note">Browse, search and select individual samples. Measurements shown are sample-level; they do not represent the whole dataset. Select up to four samples to compare.</p>
           <div class="controls-row">
             <div class="field-group">
@@ -137,7 +138,7 @@
 
         <!-- C. Diversity analysis -->
         <section id="diversity" class="panel studio-section" aria-labelledby="diversity-title">
-          <div class="panel-head"><h2 id="diversity-title">Alpha diversity</h2><span class="section-index">C</span></div>
+          <div class="panel-head"><h2 id="diversity-title">Alpha diversity</h2></div>
           <p class="panel-note">Observed within-sample values from the retrieved feature table. Select a metric and a sample; hover bars for exact values.</p>
           <div class="controls-row">
             <div class="field-group">
@@ -157,7 +158,7 @@
 
         <!-- D. Taxonomy explorer -->
         <section id="taxonomy" class="panel studio-section" aria-labelledby="taxonomy-title">
-          <div class="panel-head"><h2 id="taxonomy-title">Taxonomy explorer</h2><span class="section-index">D</span></div>
+          <div class="panel-head"><h2 id="taxonomy-title">Taxonomy explorer</h2></div>
           <p class="panel-note">Genuine classification assignments. Search by taxon name or feature ID; select a row to inspect its full lineage and reported confidence.</p>
           <div class="controls-row">
             <div class="field-group">
@@ -172,7 +173,7 @@
 
         <!-- E. Community composition -->
         <section id="composition" class="panel studio-section" aria-labelledby="composition-title">
-          <div class="panel-head"><h2 id="composition-title">Community composition</h2><span class="section-index">E</span></div>
+          <div class="panel-head"><h2 id="composition-title">Community composition</h2></div>
           <p class="panel-note">Per-sample relative abundance computed from real feature-table counts and exported taxonomy. These are sample-level profiles, not a dataset-wide aggregate.</p>
           <div class="controls-row">
             <div class="field-group">
@@ -190,7 +191,7 @@
 
         <!-- F. Beta diversity and ordination -->
         <section id="ordination" class="panel studio-section" aria-labelledby="ordination-title">
-          <div class="panel-head"><h2 id="ordination-title">Beta diversity &amp; ordination</h2><span class="section-index">F</span></div>
+          <div class="panel-head"><h2 id="ordination-title">Beta diversity &amp; ordination</h2></div>
           <p class="panel-note">Bray–Curtis distances between samples and a principal coordinates (PCoA) view of the same real distance matrix.</p>
 
           <h3>Inspect a sample pair</h3>
@@ -227,7 +228,7 @@
 
         <!-- G. Methods and provenance -->
         <section id="methods" class="panel studio-section" aria-labelledby="methods-title">
-          <div class="panel-head"><h2 id="methods-title">Methods &amp; provenance</h2><span class="section-index">G</span></div>
+          <div class="panel-head"><h2 id="methods-title">Methods &amp; provenance</h2></div>
           <p class="panel-note">How this result was produced and what it does not support.</p>
           <h3>Input dataset</h3>
           <div id="mp-input"></div>
@@ -247,7 +248,7 @@
 
         <!-- H. Exports -->
         <section id="exports" class="panel studio-section" aria-labelledby="exports-title">
-          <div class="panel-head"><h2 id="exports-title">Exports</h2><span class="section-index">H</span></div>
+          <div class="panel-head"><h2 id="exports-title">Exports</h2></div>
           <p class="panel-note">Download the genuine result files. SHA-256 can be <strong>computed locally in your browser</strong> over the exact bytes downloaded. When a checksum is recorded in the result payload, it is shown for comparison; agreement is a <strong>local checksum calculation compared with a checksum supplied alongside this same response</strong>, which is <strong>not</strong> independent upstream source-artifact integrity verification. <strong>No independently stored expected checksum is available to this page</strong>, so no independent comparison is performed here. Actual source-artifact integrity verification is reported separately (see Methods &amp; provenance; a provider-reported MD5 fallback such as SILVA MD5 is not source-file integrity verification). If your browser lacks Web Crypto, the file still downloads and the checksum step is skipped with a clear notice. Export bytes are preserved exactly; no line-ending conversion, normalization, or regeneration is applied by this page, and any unavoidable server-side transformation is disclosed. See each export's source and filename; untouched original artifacts remain available through the server recovery view.</p>
           <div id="ex-list" class="export-list"></div>
           <p id="ex-status" class="export-status" role="status" aria-live="polite"></p>
@@ -265,37 +266,39 @@
         <div class="footer-brand">
           <img class="footer-logo" src="brand/sbio-logo-primary.svg" alt="Smart Bioinformatics AI" width="245" height="28">
         </div>
-        <p>A precise, research-grade workspace for scientific analysis. Inspect the inputs, keep the outputs, and read the caveats.</p>
+        <p>Free public tools for sequence, phylogenetic, protein and microbiome analysis. No account or workspace setup required.</p>
       </div>
       <div>
-        <h2 class="footer-heading">Analyze</h2>
+        <h2 class="footer-heading">Tools</h2>
         <ul class="footer-links">
+          <li><a href="tools.html#tools">FASTA check &amp; statistics</a></li>
           <li><a href="16s.html">16S identification</a></li>
           <li><a href="phylo.html">Phylogenetics</a></li>
           <li><a href="protein.html">Protein annotation</a></li>
-          <li><a href="microbiome.html">Microbiome workflow</a></li>
+          <li><a href="microbiome.html">Microbiome analysis</a></li>
+          <li><a href="blast.html">BLAST results</a></li>
+          <li><a href="taxonomy.html">Taxonomy</a></li>
         </ul>
       </div>
       <div>
-        <h2 class="footer-heading">Research</h2>
+        <h2 class="footer-heading">Results</h2>
         <ul class="footer-links">
-          <li><a href="microbiome-studio.html">Results Studio</a></li>
-          <li><a href="workspace.html">Research workspace</a></li>
-          <li><a href="history.html">Research history</a></li>
-          <li><a href="research-assistant.html">AI assistant</a></li>
+          <li><a href="history.html">Run history</a></li>
+          <li><a href="microbiome-studio.html">Microbiome Results Studio</a></li>
+          <li><a href="benchmark.html">Risk-coverage demonstration</a></li>
         </ul>
       </div>
       <div>
-        <h2 class="footer-heading">About</h2>
+        <h2 class="footer-heading">Help</h2>
         <ul class="footer-links">
+          <li><a href="research-assistant.html">AI Assistant</a></li>
+          <li><a href="research-use.html">Evidence &amp; limitations</a></li>
+          <li><a href="research-use.html#data-title">Where your data goes</a></li>
           <li><a href="tools.html#about">About</a></li>
-          <li><a href="benchmark.html#bench-limits-title">Known limitations</a></li>
-          <li><a href="research-use.html">Research-use policy</a></li>
         </ul>
       </div>
     </div>
     <p class="footer-disclaimer">Research and educational use only. Results require independent scientific interpretation. <a href="research-use.html">Full research-use statement</a>.</p>
-    <div class="footer-bottom"><span>Smart Bioinformatics AI</span></div>
   </footer>
 
   <script src="js/nav.js"></script>

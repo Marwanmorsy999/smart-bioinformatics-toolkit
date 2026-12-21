@@ -5,17 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Analyze a BLAST tabular result file locally in your browser. Research use only.">
   <meta name="theme-color" content="#F5F7F6">
-  <title>BLAST Results Analyzer · Smart Bioinformatics AI</title>
+  <title>BLAST results analyzer — Smart Bioinformatics AI</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/tool-views.css">
-<link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
+  <link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
+  <link rel="stylesheet" href="css/platform.css?v=platform-20261221-1">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
 
-    <header class="topbar app-header">
+  <header class="topbar app-header">
     <a class="brand" href="index.html" aria-label="Smart Bioinformatics AI home">
       <img class="brand-logo" src="brand/sbio-logo-dark.svg" alt="Smart Bioinformatics AI" width="245" height="28">
     </a>
@@ -23,27 +24,30 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
     <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
-      <a href="tools.html#tools">Tools</a>
-      <a href="workspace.html">Research workspace</a>
+      <a href="index.html">Home</a>
+      <a href="tools.html">All tools</a>
+      <a href="tools.html#tools">Sequence tools</a>
+      <a href="16s.html">16S identification</a>
       <a href="phylo.html">Phylogenetics</a>
       <a href="protein.html">Protein annotation</a>
-      <a href="16s.html">16S</a>
       <a href="microbiome.html">Microbiome</a>
-      <a href="research-assistant.html">Assistant</a>
-      <a href="history.html">Research history</a>
-      <a href="tools.html#about">About</a>
+      <a href="blast.html" aria-current="location">BLAST results</a>
+      <a href="taxonomy.html">Taxonomy</a>
+      <a href="research-assistant.html">AI Assistant</a>
+      <a href="research-use.html">Evidence &amp; limitations</a>
     </nav>
     <a class="nav-start-action" href="research-assistant.html">Open AI Assistant</a>
-    <span class="local-badge"><span class="status-dot" aria-hidden="true"></span> Browser processing</span>
   </header>
 
   <main id="main-content" class="tool-view tool-blast" tabindex="-1">
     <p id="project-context" class="info-card" hidden></p>
     <section class="section-block">
-      <div class="section-heading">
-        <div><p class="eyebrow">Independent tool</p><h1>BLAST Results Analyzer</h1></div>
-        <p class="section-note">Import a BLAST tabular file produced elsewhere. No new BLAST request is made.</p>
-      </div>
+      <header class="view-head">
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="tools.html">Tools</a></li><li aria-current="page">BLAST results</li></ol></nav>
+        <h1>BLAST results analyzer</h1>
+        <p class="section-lede">Import a BLAST tabular file produced elsewhere, then filter, rank and export its hits. No new BLAST request is made.</p>
+        <dl class="tool-spec"><div><dt>Input</dt><dd>BLAST tabular output (outfmt 6), up to 5 MB</dd></div><div><dt>Method</dt><dd>Schema check, threshold filters and ranking with ties kept</dd></div><div><dt>Output</dt><dd>Filtered hit table as CSV or JSON</dd></div><div><dt>Runs on</dt><dd>This browser. Nothing is uploaded</dd></div></dl>
+      </header>
 
       <div class="research-strip" role="note">
         <span class="privacy-icon" aria-hidden="true">i</span>
@@ -51,21 +55,16 @@
       </div>
 
       <div class="tool-workspace">
-        <div class="workspace-header">
-          <div><p class="eyebrow">TOOL 03</p><h2>BLAST TSV import and analysis</h2><p>Validate schema, filter and rank hits, preserve ties, and export CSV/JSON.</p></div>
-          <span class="standalone-tag">Independent tool</span>
-        </div>
 
         <div class="tool-columns">
           <section class="input-panel" aria-labelledby="blast-input-title">
             <div class="panel-head">
-              <p class="eyebrow">Step 01 / Input</p>
               <h2 id="blast-input-title">Input and filters</h2>
               <p class="panel-hint">All parsing and filtering happens in this browser. Nothing is uploaded.</p>
             </div>
 
             <fieldset class="input-group source-group">
-              <legend><span class="group-index">01</span> Source and schema</legend>
+              <legend>Source and schema</legend>
               <div class="input-grid">
                 <div class="field-group">
                   <label for="blast-schema">BLAST schema</label>
@@ -85,7 +84,7 @@
             </fieldset>
 
             <fieldset class="input-group">
-              <legend><span class="group-index">02</span> Tabular input</legend>
+              <legend>Tabular input</legend>
               <div class="field-group sequence-input-group">
                 <div class="label-row"><label for="blast-text">Or paste your BLAST tabular output</label><button id="load-blast-example" class="text-button" type="button">Load example (synthetic)</button></div>
                 <textarea id="blast-text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="qseqid&#9;sseqid&#9;pident&#9;length&#9;..." aria-describedby="blast-text-help"></textarea>
@@ -96,7 +95,7 @@
             <details class="advanced">
               <summary>Thresholds and options</summary>
               <fieldset class="input-group">
-                <legend><span class="group-index">03</span> Hit thresholds</legend>
+                <legend>Hit thresholds</legend>
                 <div class="input-grid">
                   <div class="field-group"><label for="min-identity">Minimum identity (%)</label><input id="min-identity" type="number" min="0" max="100" step="0.1" value="0"></div>
                   <div class="field-group"><label for="min-coverage">Minimum query coverage (%)</label><input id="min-coverage" type="number" min="0" max="100" step="0.1" value="0"></div>
@@ -105,7 +104,7 @@
                 </div>
               </fieldset>
               <fieldset class="input-group">
-                <legend><span class="group-index">04</span> Query context (optional)</legend>
+                <legend>Query context (optional)</legend>
                 <div class="field-group sequence-input-group">
                   <label for="query-lengths">Query lengths (optional, one per line: id length)</label>
                   <textarea id="query-lengths" spellcheck="false" placeholder="q1 100" aria-describedby="query-lengths-help"></textarea>
@@ -131,13 +130,12 @@
 
           <section class="output-panel" aria-labelledby="blast-output-title">
             <div class="panel-head">
-              <p class="eyebrow">Step 02 / Output</p>
               <h2 id="blast-output-title">Analysis output</h2>
               <p class="panel-hint">Rows are filtered and ranked locally. Exports use the currently displayed result.</p>
             </div>
 
             <section id="blast-results" class="results-panel" aria-live="polite" aria-labelledby="blast-results-title" hidden>
-              <div class="results-header"><div><p class="eyebrow">ANALYSIS OUTPUT</p><h3 id="blast-results-title">BLAST analysis</h3></div><span id="blast-result-status" class="result-status" aria-live="polite"></span></div>
+              <div class="results-header"><div><h3 id="blast-results-title">BLAST analysis</h3></div><span id="blast-result-status" class="result-status" aria-live="polite"></span></div>
               <div class="export-row" id="blast-export-actions">
                 <button id="blast-download-json" class="secondary-button small-button" type="button">Download JSON</button>
                 <button id="blast-download-csv" class="secondary-button small-button" type="button">Download filtered CSV</button>
@@ -166,46 +164,45 @@
     </section>
   </main>
 
-    <footer class="site-footer app-footer">
+  <footer class="site-footer app-footer">
     <div class="footer-grid">
       <div>
         <div class="footer-brand">
           <img class="footer-logo" src="brand/sbio-logo-primary.svg" alt="Smart Bioinformatics AI" width="245" height="28">
         </div>
-        <p>A precise, research-grade workspace for scientific analysis. Inspect the inputs, keep the outputs, and read the caveats.</p>
+        <p>Free public tools for sequence, phylogenetic, protein and microbiome analysis. No account or workspace setup required.</p>
       </div>
       <div>
-        <h2 class="footer-heading">Analyze</h2>
+        <h2 class="footer-heading">Tools</h2>
         <ul class="footer-links">
+          <li><a href="tools.html#tools">FASTA check &amp; statistics</a></li>
           <li><a href="16s.html">16S identification</a></li>
           <li><a href="phylo.html">Phylogenetics</a></li>
           <li><a href="protein.html">Protein annotation</a></li>
-          <li><a href="microbiome.html">Microbiome</a></li>
-          <li><a href="tools.html#tools">Sequence analysis &amp; statistics</a></li>
-        </ul>
-      </div>
-      <div>
-        <h2 class="footer-heading">Research</h2>
-        <ul class="footer-links">
-          <li><a href="research-assistant.html">AI assistant</a></li>
-          <li><a href="workspace.html">Research workspace</a></li>
-          <li><a href="history.html">Research history</a></li>
-          <li><a href="ai.html">AI research workspace</a></li>
-        </ul>
-      </div>
-      <div>
-        <h2 class="footer-heading">About</h2>
-        <ul class="footer-links">
-          <li><a href="tools.html#about">About</a></li>
-          <li><a href="benchmark.html#bench-limits-title">Known limitations</a></li>
-          <li><a href="research-use.html">Research-use policy</a></li>
+          <li><a href="microbiome.html">Microbiome analysis</a></li>
           <li><a href="blast.html">BLAST results</a></li>
           <li><a href="taxonomy.html">Taxonomy</a></li>
         </ul>
       </div>
+      <div>
+        <h2 class="footer-heading">Results</h2>
+        <ul class="footer-links">
+          <li><a href="history.html">Run history</a></li>
+          <li><a href="microbiome-studio.html">Microbiome Results Studio</a></li>
+          <li><a href="benchmark.html">Risk-coverage demonstration</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2 class="footer-heading">Help</h2>
+        <ul class="footer-links">
+          <li><a href="research-assistant.html">AI Assistant</a></li>
+          <li><a href="research-use.html">Evidence &amp; limitations</a></li>
+          <li><a href="research-use.html#data-title">Where your data goes</a></li>
+          <li><a href="tools.html#about">About</a></li>
+        </ul>
+      </div>
     </div>
     <p class="footer-disclaimer">Research and educational use only. Results require independent scientific interpretation. <a href="research-use.html">Full research-use statement</a>.</p>
-    <div class="footer-bottom"><span>Smart Bioinformatics AI</span></div>
   </footer>
   <script src="js/nav.js"></script>
   <script type="module" src="js/project-context.js"></script>

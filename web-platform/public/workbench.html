@@ -10,26 +10,31 @@
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/workbench.css">
-<link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
+  <link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
+  <link rel="stylesheet" href="css/platform.css?v=platform-20261221-1">
 </head>
 <body class="wb-app">
   <a class="skip-link" href="#wb-main">Skip to main content</a>
 
   <header class="topbar app-header">
     <a class="brand" href="index.html" aria-label="Smart Bioinformatics AI home">
-      <img class="brand-logo" src="brand/sbio-logo-dark.svg" alt="Smart Bioinformatics AI" width="245" height="40">
+      <img class="brand-logo" src="brand/sbio-logo-dark.svg" alt="Smart Bioinformatics AI" width="245" height="28">
     </a>
     <button class="nav-toggle" type="button" aria-label="Open navigation" aria-controls="primary-nav" aria-expanded="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
     <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
-      <a href="tools.html#tools">Tools</a>
-      <a class="active" href="workbench.html" aria-current="location">Research workbench</a>
-      <a href="workspace.html" data-wb-project-link="workspace.html">Research workspace</a>
-      <a href="research-assistant.html" data-wb-project-link="research-assistant.html">Research assistant</a>
-      <a href="ai.html" data-wb-project-link="ai.html">AI workspace</a>
-      <a href="microbiome-studio.html" data-wb-project-link="microbiome-studio.html">Results studio</a>
-      <a href="history.html" data-wb-project-link="history.html">Research history</a>
+      <a href="index.html">Home</a>
+      <a href="tools.html">All tools</a>
+      <a href="tools.html#tools">Sequence tools</a>
+      <a href="16s.html">16S identification</a>
+      <a href="phylo.html">Phylogenetics</a>
+      <a href="protein.html">Protein annotation</a>
+      <a href="microbiome.html">Microbiome</a>
+      <a href="blast.html">BLAST results</a>
+      <a href="taxonomy.html">Taxonomy</a>
+      <a href="research-assistant.html">AI Assistant</a>
+      <a href="research-use.html">Evidence &amp; limitations</a>
     </nav>
     <button id="wb-access-badge" class="local-badge unavailable" type="button"
       aria-controls="wb-access" aria-expanded="false" aria-label="Open access and sign-in options">
@@ -84,9 +89,10 @@
     <section id="wb-home" class="wb-section" aria-labelledby="wb-home-title">
       <header class="wb-page-head">
         <div>
-          <p class="wb-eyebrow">Project-centric research environment</p>
+          <nav class="breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="history.html">Run history</a></li><li aria-current="page">Research workbench</li></ol></nav>
           <h1 id="wb-home-title">Research workbench</h1>
-          <p class="wb-lede">One place to inspect a project's question, registered datasets, real run history, plans, guidance and stored results. This page records metadata only — it never executes a scientific tool.</p>
+          <p class="wb-lede">Follow one research question across its datasets, runs, plans and stored results. This page records metadata only and never executes a tool; you do not need it to use the tools.</p>
+          <nav class="subnav" aria-label="Project tools"><a class="active" href="workbench.html" aria-current="location">Research workbench</a><a href="workspace.html" data-wb-project-link="workspace.html">Research workspace</a><a href="research-assistant.html" data-wb-project-link="research-assistant.html">AI Assistant</a><a href="ai.html" data-wb-project-link="ai.html">AI research workspace</a><a href="microbiome-studio.html" data-wb-project-link="microbiome-studio.html">Results Studio</a><a href="history.html" data-wb-project-link="history.html">Run history</a></nav>
         </div>
         <div class="wb-button-row">
           <button id="wb-new-project" class="wb-btn primary" type="button">New research project</button>
@@ -343,7 +349,7 @@
               <div class="wb-button-row">
                 <a id="wb-recovery-link" class="wb-btn" href="#">Recovery record (authenticated JSON)</a>
                 <button id="wb-recovery-load" class="wb-btn" type="button">Load recovery response</button>
-                <a class="wb-btn" href="history.html" data-wb-project-link="history.html">Research history</a>
+                <a class="wb-btn" href="history.html" data-wb-project-link="history.html">Run history</a>
               </div>
               <pre id="wb-recovery-output" class="wb-json" hidden></pre>
             </section>
@@ -440,8 +446,45 @@
     </div>
   </main>
 
-  <footer class="site-footer app-footer wb-footer">
-    <p>Smart Bioinformatics AI — research-use software. Metadata and deterministic guidance only; no tool is executed by this page. Results require independent scientific interpretation. <a href="research-use.html">Research-use statement</a>.</p>
+  <footer class="site-footer app-footer">
+    <div class="footer-grid">
+      <div>
+        <div class="footer-brand">
+          <img class="footer-logo" src="brand/sbio-logo-primary.svg" alt="Smart Bioinformatics AI" width="245" height="28">
+        </div>
+        <p>Free public tools for sequence, phylogenetic, protein and microbiome analysis. No account or workspace setup required.</p>
+      </div>
+      <div>
+        <h2 class="footer-heading">Tools</h2>
+        <ul class="footer-links">
+          <li><a href="tools.html#tools">FASTA check &amp; statistics</a></li>
+          <li><a href="16s.html">16S identification</a></li>
+          <li><a href="phylo.html">Phylogenetics</a></li>
+          <li><a href="protein.html">Protein annotation</a></li>
+          <li><a href="microbiome.html">Microbiome analysis</a></li>
+          <li><a href="blast.html">BLAST results</a></li>
+          <li><a href="taxonomy.html">Taxonomy</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2 class="footer-heading">Results</h2>
+        <ul class="footer-links">
+          <li><a href="history.html">Run history</a></li>
+          <li><a href="microbiome-studio.html">Microbiome Results Studio</a></li>
+          <li><a href="benchmark.html">Risk-coverage demonstration</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2 class="footer-heading">Help</h2>
+        <ul class="footer-links">
+          <li><a href="research-assistant.html">AI Assistant</a></li>
+          <li><a href="research-use.html">Evidence &amp; limitations</a></li>
+          <li><a href="research-use.html#data-title">Where your data goes</a></li>
+          <li><a href="tools.html#about">About</a></li>
+        </ul>
+      </div>
+    </div>
+    <p class="footer-disclaimer">Research and educational use only. Results require independent scientific interpretation. <a href="research-use.html">Full research-use statement</a>.</p>
   </footer>
 
   <script src="js/nav.js"></script>

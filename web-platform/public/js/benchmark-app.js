@@ -30,7 +30,7 @@ export function renderChart(rows, host) {
     svg += `<rect class="bar-wrong" x="${x + bw + 4}" y="${h - pad - wrongH}" width="${bw}" height="${wrongH}"><title>Threshold ${esc(r.species_threshold)}%: overall wrong rate ${esc(r.wrong_rate_overall)}</title></rect>`;
     svg += `<text class="axis-label" x="${x + bw}" y="${h - 10}" text-anchor="middle">${esc(r.species_threshold)}</text>`;
   });
-  svg += `</svg><p class="legend"><span class="legend-call">Blue</span> = species call rate; <span class="legend-wrong">red</span> = overall wrong rate. Synthetic demonstration data only - not performance measurement.</p>`;
+  svg += `</svg><p class="axis-x" aria-hidden="true">Species screening identity threshold (%)</p><p class="legend"><span class="legend-call">Blue</span> = species call rate; <span class="legend-wrong">red</span> = overall wrong rate. Synthetic demonstration data only - not performance measurement.</p>`;
   host.innerHTML = svg;
 }
 

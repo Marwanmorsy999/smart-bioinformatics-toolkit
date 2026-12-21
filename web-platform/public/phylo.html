@@ -12,11 +12,12 @@
   <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/app-views.css">
   <link rel="stylesheet" href="css/phylo.css">
-<link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
+  <link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
+  <link rel="stylesheet" href="css/platform.css?v=platform-20261221-1">
 </head>
 <body>
   <a class="skip-link" href="#phylo-main">Skip to main content</a>
-    <header class="topbar app-header">
+  <header class="topbar app-header">
     <a class="brand" href="index.html" aria-label="Smart Bioinformatics AI home">
       <img class="brand-logo" src="brand/sbio-logo-dark.svg" alt="Smart Bioinformatics AI" width="245" height="28">
     </a>
@@ -24,33 +25,38 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
     <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
-      <a href="tools.html#tools">Tools</a>
+      <a href="index.html">Home</a>
+      <a href="tools.html">All tools</a>
+      <a href="tools.html#tools">Sequence tools</a>
+      <a href="16s.html">16S identification</a>
       <a href="phylo.html" aria-current="location">Phylogenetics</a>
       <a href="protein.html">Protein annotation</a>
-      <a href="16s.html">16S</a>
       <a href="microbiome.html">Microbiome</a>
-      <a href="research-assistant.html">Assistant</a>
-      <a href="tools.html#about">About</a>
+      <a href="blast.html">BLAST results</a>
+      <a href="taxonomy.html">Taxonomy</a>
+      <a href="research-assistant.html">AI Assistant</a>
+      <a href="research-use.html">Evidence &amp; limitations</a>
     </nav>
     <a class="nav-start-action" href="research-assistant.html">Open AI Assistant</a>
-    <span class="local-badge"><span class="status-dot" aria-hidden="true"></span> No account required</span>
   </header>
 
   <main id="phylo-main" class="app-main phylo-view" tabindex="-1">
     <header class="view-head">
       <div>
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="tools.html">Tools</a></li><li aria-current="page">Phylogenetics</li></ol></nav>
         <h1>Build a phylogenetic tree</h1>
-        <p class="section-lede">Upload or paste at least three homologous DNA sequences, then click Run. The site sends the FASTA to Galaxy Europe for MAFFT alignment and IQ-TREE inference, retrieves the outputs and validates the alignment and tree. No sign-in or workspace setup required.</p>
+        <p class="section-lede">Align homologous DNA sequences and infer a maximum-likelihood tree. The alignment and tree are checked before anything is shown as a result. No sign-in or workspace setup required.</p>
       </div>
       <p class="ws-status-line" id="phylo-status" role="status" aria-live="polite"></p>
       <p id="project-context" class="info-card" hidden></p>
+      <dl class="tool-spec"><div><dt>Input</dt><dd>Multi-FASTA with at least 3 homologous DNA sequences</dd></div><div><dt>Method</dt><dd>MAFFT alignment, then IQ-TREE inference</dd></div><div><dt>Output</dt><dd>Alignment, Newick tree, metrics and a job report</dd></div><div><dt>Runs on</dt><dd>Galaxy Europe. The FASTA is sent when you press Run</dd></div></dl>
     </header>
 
     <div class="app-shell">
       <aside class="app-rail" aria-label="Dataset and plan">
         <section id="phylo-input" class="panel" aria-labelledby="phylo-input-title">
-          <div class="panel-head"><h2 id="phylo-input-title">1. Provide a multi-FASTA dataset</h2></div>
-          <p class="panel-note">Paste FASTA or choose a file. A single sequence is an identification task, not phylogenetics. Unequal sequence lengths are expected before alignment — MAFFT aligns them. No account or workspace is needed.</p>
+          <div class="panel-head"><h2 id="phylo-input-title">Sequences</h2></div>
+          <p class="panel-note">Paste FASTA or choose a file. Sequences may differ in length; MAFFT aligns them.</p>
           <div class="field-group">
             <label for="phylo-file">FASTA file (.fasta / .fa / .fna / .txt)</label>
             <input id="phylo-file" type="file" accept=".fasta,.fa,.fna,.fas,.txt">
@@ -85,12 +91,12 @@
 
       <div class="app-detail phylo-detail-host">
         <section id="phylo-progress" class="panel" aria-live="polite" hidden>
-          <div class="panel-head"><h2>3. Galaxy job progress</h2></div>
+          <div class="panel-head"><h2>Galaxy job progress</h2></div>
           <ul id="phylo-job-list" class="data-list"></ul>
         </section>
 
         <section id="phylo-results" class="panel" aria-live="polite" hidden>
-          <div class="panel-head"><h2>4. Results</h2></div>
+          <div class="panel-head"><h2>Results</h2></div>
           <p id="phylo-validation"></p>
 
           <h3>Deterministic metrics</h3>
@@ -139,55 +145,56 @@
 
     <section class="tool-guide" aria-labelledby="phylo-guide-title">
       <div class="tool-guide-intro">
-        <p class="tool-guide-eyebrow">How it works · MAFFT + IQ-TREE</p>
         <h2 id="phylo-guide-title">Build a tree from comparable sequences</h2>
         <p>Phylogenetics compares multiple homologous sequences representing the taxa you want to study. Alignment handles different sequence lengths.</p>
         <p class="tool-guide-requirements"><strong>Prepare:</strong> multi-FASTA with at least 3 distinct taxa (4 or more recommended). Give every sequence a clear, unique FASTA ID. For one sequence, use 16S identification instead.</p>
       </div>
       <ol class="tool-guide-steps">
-        <li><span>01</span><div><strong>Provide sequences</strong><p>Paste a multi-FASTA or choose a file. The site checks record IDs and DNA symbols automatically.</p></div></li>
-        <li><span>02</span><div><strong>Run phylogenetics</strong><p>One click sends the FASTA to Galaxy Europe for MAFFT and IQ-TREE. No account or project is needed.</p></div></li>
-        <li><span>03</span><div><strong>Review the result</strong><p>Inspect the validated tree, alignment metrics and downloadable files. Failed or incomplete runs show no tree.</p></div></li>
+        <li><span>1</span><div><strong>Provide sequences</strong><p>Paste a multi-FASTA or choose a file. The site checks record IDs and DNA symbols automatically.</p></div></li>
+        <li><span>2</span><div><strong>Run phylogenetics</strong><p>One click sends the FASTA to Galaxy Europe for MAFFT and IQ-TREE. No account or project is needed.</p></div></li>
+        <li><span>3</span><div><strong>Review the result</strong><p>Inspect the validated tree, alignment metrics and downloadable files. Failed or incomplete runs show no tree.</p></div></li>
       </ol>
     </section>
   </main>
-    <footer class="site-footer app-footer">
+  <footer class="site-footer app-footer">
     <div class="footer-grid">
       <div>
         <div class="footer-brand">
           <img class="footer-logo" src="brand/sbio-logo-primary.svg" alt="Smart Bioinformatics AI" width="245" height="28">
         </div>
-        <p>Free public bioinformatics tools for sequence and microbiome research. No account or project setup required.</p>
+        <p>Free public tools for sequence, phylogenetic, protein and microbiome analysis. No account or workspace setup required.</p>
       </div>
       <div>
-        <h2 class="footer-heading">Analyze</h2>
+        <h2 class="footer-heading">Tools</h2>
         <ul class="footer-links">
+          <li><a href="tools.html#tools">FASTA check &amp; statistics</a></li>
           <li><a href="16s.html">16S identification</a></li>
           <li><a href="phylo.html">Phylogenetics</a></li>
           <li><a href="protein.html">Protein annotation</a></li>
-          <li><a href="microbiome.html">Microbiome</a></li>
-          <li><a href="tools.html#tools">Sequence analysis &amp; statistics</a></li>
-        </ul>
-      </div>
-      <div>
-        <h2 class="footer-heading">Research</h2>
-        <ul class="footer-links">
-          <li><a href="research-assistant.html">AI assistant</a></li>
-        </ul>
-      </div>
-      <div>
-        <h2 class="footer-heading">About</h2>
-        <ul class="footer-links">
-          <li><a href="tools.html#about">About</a></li>
-          <li><a href="benchmark.html#bench-limits-title">Known limitations</a></li>
-          <li><a href="research-use.html">Research-use policy</a></li>
+          <li><a href="microbiome.html">Microbiome analysis</a></li>
           <li><a href="blast.html">BLAST results</a></li>
           <li><a href="taxonomy.html">Taxonomy</a></li>
         </ul>
       </div>
+      <div>
+        <h2 class="footer-heading">Results</h2>
+        <ul class="footer-links">
+          <li><a href="history.html">Run history</a></li>
+          <li><a href="microbiome-studio.html">Microbiome Results Studio</a></li>
+          <li><a href="benchmark.html">Risk-coverage demonstration</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2 class="footer-heading">Help</h2>
+        <ul class="footer-links">
+          <li><a href="research-assistant.html">AI Assistant</a></li>
+          <li><a href="research-use.html">Evidence &amp; limitations</a></li>
+          <li><a href="research-use.html#data-title">Where your data goes</a></li>
+          <li><a href="tools.html#about">About</a></li>
+        </ul>
+      </div>
     </div>
     <p class="footer-disclaimer">Research and educational use only. Results require independent scientific interpretation. <a href="research-use.html">Full research-use statement</a>.</p>
-    <div class="footer-bottom"><span>Smart Bioinformatics AI</span></div>
   </footer>
   <script src="js/nav.js"></script>
   <script type="module" src="js/phylo.js?v=assistant-handoff-20261219-2"></script>

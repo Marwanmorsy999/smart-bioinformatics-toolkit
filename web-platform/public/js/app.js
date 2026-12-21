@@ -5,7 +5,6 @@ const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const elements = {
   toolButtons: [...document.querySelectorAll("[data-tool]")],
   title: document.querySelector("#workspace-title"),
-  eyebrow: document.querySelector("#workspace-eyebrow"),
   description: document.querySelector("#workspace-description"),
   sequenceType: document.querySelector("#sequence-type"),
   file: document.querySelector("#fasta-file"),
@@ -46,7 +45,6 @@ function setTool(tool) {
     button.setAttribute("aria-pressed", String(selected));
   }
   const isValidator = tool === "validator";
-  elements.eyebrow.textContent = isValidator ? "TOOL 01" : "TOOL 02";
   elements.title.textContent = isValidator ? "FASTA Validator" : "Sequence Statistics";
   elements.description.textContent = isValidator
     ? "Check whether your FASTA records follow the selected DNA or protein alphabet."

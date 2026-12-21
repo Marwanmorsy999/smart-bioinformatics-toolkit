@@ -6,17 +6,18 @@
   <meta name="description" content="Free public 16S rRNA identification: paste or upload FASTA, run NCBI BLASTN and review retrieved taxonomy evidence without an account.">
   <meta name="theme-color" content="#F5F7F6">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <title>16S identification · Smart Bioinformatics AI</title>
+  <title>16S identification — Smart Bioinformatics AI</title>
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/16s-flow.css">
-<link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
+  <link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
+  <link rel="stylesheet" href="css/platform.css?v=platform-20261221-1">
 </head>
 <body>
   <a class="skip-link" href="#sixteen-main">Skip to main content</a>
 
-    <header class="topbar app-header">
+  <header class="topbar app-header">
     <a class="brand" href="index.html" aria-label="Smart Bioinformatics AI home">
       <img class="brand-logo" src="brand/sbio-logo-dark.svg" alt="Smart Bioinformatics AI" width="245" height="28">
     </a>
@@ -24,26 +25,30 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
     <nav id="primary-nav" class="top-nav" aria-label="Main navigation">
-      <a href="tools.html#tools">Tools</a>
+      <a href="index.html">Home</a>
+      <a href="tools.html">All tools</a>
+      <a href="tools.html#tools">Sequence tools</a>
+      <a href="16s.html" aria-current="location">16S identification</a>
       <a href="phylo.html">Phylogenetics</a>
       <a href="protein.html">Protein annotation</a>
-      <a href="16s.html" aria-current="location">16S</a>
       <a href="microbiome.html">Microbiome</a>
-      <a href="research-assistant.html">Assistant</a>
-      <a href="tools.html#about">About</a>
+      <a href="blast.html">BLAST results</a>
+      <a href="taxonomy.html">Taxonomy</a>
+      <a href="research-assistant.html">AI Assistant</a>
+      <a href="research-use.html">Evidence &amp; limitations</a>
     </nav>
     <a class="nav-start-action" href="research-assistant.html">Open AI Assistant</a>
-    <span class="local-badge">No account required</span>
   </header>
 
   <main id="sixteen-main" class="app-main sixteen-main" tabindex="-1">
     <p id="project-context" class="info-card" hidden></p>
     <header class="view-head">
       <div>
-        <p class="section-kicker">Real NCBI BLASTN · browser-only control flow</p>
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="tools.html">Tools</a></li><li aria-current="page">16S identification</li></ol></nav>
         <h1>16S rRNA identification</h1>
-        <p class="section-lede">Paste or upload a 16S FASTA and click Run. The site validates it, sends one BLASTN search to NCBI, checks the result automatically and shows the retrieved taxonomy evidence. No sign-in or manual request ID is needed.</p>
+        <p class="section-lede">Find the closest reference organisms for a bacterial or archaeal 16S sequence. One press of Run submits a single BLASTN search and collects the result for you. No account required.</p>
       </div>
+      <dl class="tool-spec"><div><dt>Input</dt><dd>16S rRNA gene sequences as nucleotide FASTA, up to 10,000 characters</dd></div><div><dt>Method</dt><dd>BLASTN against the NCBI 16S ribosomal RNA database</dd></div><div><dt>Output</dt><dd>Ranked matches, taxonomy evidence, alignment data and a text report</dd></div><div><dt>Runs on</dt><dd>NCBI. The FASTA is sent when you press Run</dd></div></dl>
     </header>
 
     <ol class="flow-steps" aria-label="Workflow steps">
@@ -93,7 +98,7 @@
 
       <li hidden>
         <section id="step-plan" class="flow-panel" aria-labelledby="step-plan-title">
-          <div class="step-head"><span class="step-number">2</span><h2 id="step-plan-title">Create the request and review the generated plan</h2></div>
+          <div class="step-head"><h2 id="step-plan-title">Create the request and review the generated plan</h2></div>
           <div class="field-group">
             <label for="objective">Objective</label>
             <input id="objective" type="text" maxlength="200" value="Identify taxa for these 16S rRNA sequences using BLASTN">
@@ -120,7 +125,7 @@
 
       <li>
         <section id="step-submit" class="flow-panel" aria-labelledby="step-submit-title">
-          <div class="step-head"><span class="step-number">3</span><h2 id="step-submit-title">Search progress</h2></div>
+          <div class="step-head"><span class="step-number">2</span><h2 id="step-submit-title">Search progress</h2></div>
           <div class="button-row">
             <button id="submit-blast" type="button" class="primary-button small-button" disabled hidden>Submit to NCBI</button>
             <span id="submit-note" class="small" role="status" aria-live="polite">One submission per 10 seconds is permitted by NCBI usage rules.</span>
@@ -155,7 +160,7 @@
 
       <li>
         <section id="step-results" class="flow-panel" aria-labelledby="step-results-title">
-          <div class="step-head"><span class="step-number">4</span><h2 id="step-results-title">Identification results</h2></div>
+          <div class="step-head"><span class="step-number">3</span><h2 id="step-results-title">Identification results</h2></div>
           <div id="results-banner" class="results-banner" role="status" aria-live="polite" hidden></div>
           <div id="results" hidden>
             <div id="summary" class="summary-grid" aria-label="Result summary"></div>
@@ -196,7 +201,7 @@
               <button id="download-alignment" type="button" class="secondary-button small-button" disabled>Download alignment data (TSV)</button>
             </div>
           </div>
-          <p id="results-empty" class="results-empty">No results yet. Results appear only after a real RID is retrieved and its tabular report is parsed.</p>
+          <p id="results-empty" class="results-empty">No results yet. Matches appear here once NCBI returns the report for your search.</p>
         </section>
       </li>
     </ol>
@@ -207,60 +212,61 @@
 
     <section class="tool-guide" aria-labelledby="sixteen-guide-title">
       <div class="tool-guide-intro">
-        <p class="tool-guide-eyebrow">How it works · NCBI BLASTN</p>
         <h2 id="sixteen-guide-title">From 16S sequence to taxonomy evidence</h2>
         <p>This workflow searches a bacterial 16S rRNA sequence. It is not for a whole genome or a protein sequence.</p>
         <p class="tool-guide-requirements"><strong>Prepare:</strong> nucleotide FASTA for the 16S rRNA gene. Each header starts with <code>&gt;</code>; sequence lines contain nucleotide symbols.</p>
       </div>
       <ol class="tool-guide-steps">
-        <li><span>01</span><div><strong>Provide sequences</strong><p>Paste a 16S FASTA or choose a file. Validation runs automatically.</p></div></li>
-        <li><span>02</span><div><strong>Run identification</strong><p>One click sends the validated FASTA to NCBI BLASTN. No account or project is required.</p></div></li>
-        <li><span>03</span><div><strong>Review results</strong><p>The page checks NCBI automatically and displays retrieved matches, taxonomy evidence and downloads.</p></div></li>
+        <li><span>1</span><div><strong>Provide sequences</strong><p>Paste a 16S FASTA or choose a file. Validation runs automatically.</p></div></li>
+        <li><span>2</span><div><strong>Run identification</strong><p>One click sends the validated FASTA to NCBI BLASTN. No account or project is required.</p></div></li>
+        <li><span>3</span><div><strong>Review results</strong><p>The page checks NCBI automatically and displays retrieved matches, taxonomy evidence and downloads.</p></div></li>
       </ol>
     </section>
   </main>
 
-    <footer class="site-footer app-footer">
+  <footer class="site-footer app-footer">
     <div class="footer-grid">
       <div>
         <div class="footer-brand">
           <img class="footer-logo" src="brand/sbio-logo-primary.svg" alt="Smart Bioinformatics AI" width="245" height="28">
         </div>
-        <p>Free public bioinformatics tools for sequence identification and analysis.</p>
+        <p>Free public tools for sequence, phylogenetic, protein and microbiome analysis. No account or workspace setup required.</p>
       </div>
       <div>
-        <h2 class="footer-heading">Analyze</h2>
+        <h2 class="footer-heading">Tools</h2>
         <ul class="footer-links">
+          <li><a href="tools.html#tools">FASTA check &amp; statistics</a></li>
           <li><a href="16s.html">16S identification</a></li>
           <li><a href="phylo.html">Phylogenetics</a></li>
           <li><a href="protein.html">Protein annotation</a></li>
-          <li><a href="microbiome.html">Microbiome</a></li>
-          <li><a href="tools.html#tools">Sequence analysis &amp; statistics</a></li>
-        </ul>
-      </div>
-      <div>
-        <h2 class="footer-heading">Research</h2>
-        <ul class="footer-links">
-          <li><a href="research-assistant.html">AI assistant</a></li>
-        </ul>
-      </div>
-      <div>
-        <h2 class="footer-heading">About</h2>
-        <ul class="footer-links">
-          <li><a href="tools.html#about">About</a></li>
-          <li><a href="benchmark.html#bench-limits-title">Known limitations</a></li>
-          <li><a href="research-use.html">Research-use policy</a></li>
+          <li><a href="microbiome.html">Microbiome analysis</a></li>
           <li><a href="blast.html">BLAST results</a></li>
           <li><a href="taxonomy.html">Taxonomy</a></li>
         </ul>
       </div>
+      <div>
+        <h2 class="footer-heading">Results</h2>
+        <ul class="footer-links">
+          <li><a href="history.html">Run history</a></li>
+          <li><a href="microbiome-studio.html">Microbiome Results Studio</a></li>
+          <li><a href="benchmark.html">Risk-coverage demonstration</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2 class="footer-heading">Help</h2>
+        <ul class="footer-links">
+          <li><a href="research-assistant.html">AI Assistant</a></li>
+          <li><a href="research-use.html">Evidence &amp; limitations</a></li>
+          <li><a href="research-use.html#data-title">Where your data goes</a></li>
+          <li><a href="tools.html#about">About</a></li>
+        </ul>
+      </div>
     </div>
     <p class="footer-disclaimer">Research and educational use only. Results require independent scientific interpretation. <a href="research-use.html">Full research-use statement</a>.</p>
-    <div class="footer-bottom"><span>Smart Bioinformatics AI</span></div>
   </footer>
 
   <script src="js/nav.js" defer></script>
-  <script type="module" src="js/16s-flow.js?v=history-autoload-20261220-2"></script>
+  <script type="module" src="js/16s-flow.js?v=platform-20261221-1"></script>
   <script type="module" src="js/local-dataset-page-handoff.js?v=local-dataset-handoff-20261210-1"></script>
 </body>
 </html>
