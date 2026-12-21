@@ -1,6 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { classifyAssistantFile, prepareAssistantAttachments, ASSISTANT_ATTACHMENT_LIMITS } from "../public/js/assistant-attachments.js";
+import { extractPdfTextFromBuffer } from "../public/js/assistant-pdf.js";
+
+function textPdfFixture(body = "PDF text extraction works.") {
+  const stream = "BT /F1 12 Tf 72 720 Td (" + body + ") Tj ET";
+  const objects = [
+    "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
+    "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
+    "3 0 obj << /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj",
+    "4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> endobj",
+    "5 0 obj << /Length " + stream.length + " >> stream\n" + stream + "\nendstream\nendobj"
+  ];
+  return new TextEncoder().encode("%PDF-1.4\n" + objects.join("\n") + "\ntrailer << /Root 1 0 R >>\n%%EOF");
+}
 
 test("classifies supported scientific text, office, image and local-only file formats", () => {
   assert.equal(classifyAssistantFile({ name: "reads.fasta", type: "text/plain" }), "text");
@@ -16,19 +29,35 @@ test("classifies supported scientific text, office, image and local-only file fo
   assert.equal(ASSISTANT_ATTACHMENT_LIMITS.maxImageFiles, 4);
 });
 
-test("extracts ordinary text but keeps FASTQ and PDFs local with visible explanations", async () => {
+test("extracts ordinary text and selectable PDF text while keeping raw FASTQ local", async () => {
   const files = [
     { name: "notes.txt", type: "text/plain", size: 22, text: async () => "A short research note." },
     { name: "reads.fastq", type: "application/octet-stream", size: 40, text: async () => "@read\nACGT\n+\n!!!!" },
-    { name: "paper.pdf", type: "application/pdf", size: 100, text: async () => "binary" }
+    { name: "paper.pdf", type: "application/pdf", size: 100, arrayBuffer: async () => textPdfFixture().buffer }
   ];
   const result = await prepareAssistantAttachments(files);
   assert.match(result.promptText, /A short research note/);
   assert.doesNotMatch(result.promptText, /ACGT/);
-  assert.deepEqual(result.metadata.map((item) => item.status), ["text_extracted", "local_private_data", "local_only"]);
-  assert.equal(result.warnings.length, 2);
+  assert.match(result.promptText, /PDF text extraction works/);
+  assert.deepEqual(result.metadata.map((item) => item.status), ["text_extracted", "local_private_data", "text_extracted"]);
+  assert.equal(result.warnings.length, 1);
 });
 
+
+test("extracts selectable PDF text from the local file buffer", async () => {
+  const text = await extractPdfTextFromBuffer(textPdfFixture());
+  assert.equal(text, "PDF text extraction works.");
+});
+
+test("keeps scanned or unsupported PDFs local and explains why extraction was unavailable", async () => {
+  const result = await prepareAssistantAttachments([{
+    name: "scanned.pdf", type: "application/pdf", size: 20,
+    arrayBuffer: async () => new TextEncoder().encode("%PDF-1.4\ntrailer << /Root 1 0 R >>\n%%EOF").buffer
+  }]);
+  assert.equal(result.metadata[0].status, "pdf_no_text");
+  assert.match(result.warnings.join(" "), /No selectable text was found/);
+  assert.match(result.promptText, /ATTACHMENT CONTENT NOT PROVIDED/);
+});
 
 test("FASTA attachments are sent as private Worker input without a trailing attachment marker", async () => {
   const fasta = ">sample_1\nACGTACGTACGT\n";
