@@ -27,14 +27,14 @@ import {
   describeLiveParameters, findImportFormatCase
 } from "./schema.js";
 import {
-  aggregateByRank, chooseRarefactionDepth, chooseTruncation, computeAlphaFromTable,
+  aggregateByRank, chooseRarefactionDepth, rarefyTable, chooseTruncation, computeAlphaFromTable,
   computeBrayCurtis, computePcoa, ordinationEvidence, parseAlphaDiversity,
   parseDenoisingStats, parseDistanceMatrix, parseFastq, parseFeatureTable,
   parseMetadataTsv, parsePcoa, parseQcSummary, parseRepSeqsFasta, parseTaxonomyTsv,
   rawQcSummary, validateFeatureTableIntegrity, validateSampleCorrespondence
 } from "./parsers.js";
 import { PUBLIC_DATASETS } from "../../../../../public/js/microbiome-zip.js";
-import { diversityCountsNote } from "../../../../../public/js/diversity-note.js";
+import { diversityCountsNote, RAREFIED_COUNTS_BASIS } from "../../../../../public/js/diversity-note.js";
 import { resolvePublicDataset } from "./public-data.js";
 // sha256-stream.js is intentionally NOT imported here. The 218 MB classifier
 // must never be streamed or hashed in a Worker request (CPU limit). Provider
@@ -3093,6 +3093,22 @@ async function pollPendingExports(adapter, state, stepId, ctx, options = {}) {
 // Diversity values are either parsed from retrieved Galaxy/QIIME 2 artifacts
 // or deterministically computed from the REAL retrieved feature table. Both
 // paths are labelled here; no value comes from a fixture or a model guess.
+// Alpha diversity and Bray–Curtis share one rarefied table. The draw is
+// deterministic, so separate polls see the same counts. When rarefaction is
+// impossible the original table is used and the result's basis says so.
+function diversityTable(state) {
+  const table = state._parsed?.table;
+  if (!table?.available) return table;
+  const rarefaction = state.results.rarefaction
+    ?? chooseRarefactionDepth(table, { metadata: { sample_ids: state.input?.sample_ids ?? [] } });
+  const rarefied = rarefyTable(table, rarefaction);
+  state.results.rarefaction = { ...rarefaction, applied: rarefied.available
+    ? { method: "single_random_draw_without_replacement", depth: rarefied.depth, seed: rarefied.seed,
+      reads_kept: rarefied.reads_kept, reads_total: rarefied.reads_total }
+    : null, not_applied_reason: rarefied.available ? null : rarefied.reason };
+  return rarefied.available ? rarefied : table;
+}
+
 function labelDiversity(result, state, sourceKind) {
   if (!result?.available) return result;
   const table = state._parsed?.table;
@@ -3150,22 +3166,32 @@ function applyStageArtifacts(state, stepId, downloaded, collected) {
   } else if (stepId === "alpha_diversity") {
     const alpha = bestParsed(downloaded.artifacts, "alpha");
     recordParseLimits(state, alpha.limits);
-    if (!state.results.alpha?.available || alpha.parsed.available) {
+    // Galaxy's diversity jobs receive the full table, so their values are only
+    // a fallback for when the counts cannot be rarefied here.
+    const table = diversityTable(state);
+    if (table?.rarefied) state.results.alpha = labelDiversity(computeAlphaFromTable(table), state, "alpha");
+    else if (!state.results.alpha?.available || alpha.parsed.available) {
       state.results.alpha = labelDiversity(
-        alpha.parsed.available ? alpha.parsed : computeAlphaFromTable(state._parsed?.table), state, "alpha");
+        alpha.parsed.available ? alpha.parsed : computeAlphaFromTable(table), state, "alpha");
     }
   } else if (stepId === "beta_diversity") {
     const distance = bestParsed(downloaded.artifacts, "distance_matrix");
     recordParseLimits(state, distance.limits);
-    if (!state.results.beta?.available || distance.parsed.available) {
+    const table = diversityTable(state);
+    if (table?.rarefied) state.results.beta = labelDiversity(computeBrayCurtis(table), state, "beta");
+    else if (!state.results.beta?.available || distance.parsed.available) {
       state.results.beta = labelDiversity(
-        distance.parsed.available ? distance.parsed : computeBrayCurtis(state._parsed?.table), state, "beta");
+        distance.parsed.available ? distance.parsed : computeBrayCurtis(table), state, "beta");
     }
     if (distance.artifact) state.frontier.distanceMatrixId = distance.artifact.id;
   } else if (stepId === "pcoa") {
     const pcoa = bestParsed(downloaded.artifacts, "pcoa");
     recordParseLimits(state, pcoa.limits);
-    if (!state.results.pcoa?.available || pcoa.parsed.available) {
+    // A Galaxy PCoA describes Galaxy's unrarefied distances, so it must not be
+    // shown next to rarefied ones.
+    if (state.results.beta?.basis === RAREFIED_COUNTS_BASIS) {
+      state.results.pcoa = labelDiversity(computePcoa(state.results.beta), state, "pcoa");
+    } else if (!state.results.pcoa?.available || pcoa.parsed.available) {
       state.results.pcoa = labelDiversity(
         pcoa.parsed.available ? pcoa.parsed : computePcoa(state.results.beta), state, "pcoa");
     }
@@ -3382,7 +3408,7 @@ function localStage(state, stepId) {
   }
   if (stepId === "alpha_diversity") {
     if (!state.results.alpha?.available) {
-      state.results.alpha = labelDiversity(computeAlphaFromTable(state._parsed?.table), state, "alpha");
+      state.results.alpha = labelDiversity(computeAlphaFromTable(diversityTable(state)), state, "alpha");
     }
     return state.results.alpha;
   }
@@ -3500,7 +3526,7 @@ export async function buildResult(state) {
       `dataset ${prep.dataset_id ?? "none"}; history ${prep.history_id ?? "none"}; job ${prep.job_id ?? "none"}.`
     : `Classifier preparation: not recorded; classifier: ${state.discovery.classifier?.available
       ? state.discovery.classifier.option_label : state.discovery.classifier?.reason}`;
-  const countsNote = [diversityCountsNote(state.results.alpha?.basis, state.results.beta?.basis)].filter(Boolean);
+  const countsNote = [diversityCountsNote(state.results.alpha?.basis, state.results.beta?.basis, rarefaction)].filter(Boolean);
   const excludedText = (rarefaction?.excluded ?? []).map((entry) =>
     `${entry.sample_id} (${entry.reason})`).join(", ") || "none";
   const result = {

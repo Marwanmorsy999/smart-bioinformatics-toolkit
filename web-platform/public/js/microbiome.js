@@ -282,7 +282,7 @@ function renderResult(result) {
   ui.ordinationNote.textContent = `${result.ordination?.note ?? "No ordination artifact note."} ` +
     `Visualization tool: ${result.ordination?.visualization_tool ?? "not reported"}.`;
   renderNotes(ui.integrity, [
-    ...[diversityCountsNote(result.alpha?.basis, result.beta?.basis)].filter(Boolean),
+    ...[diversityCountsNote(result.alpha?.basis, result.beta?.basis, result.rarefaction)].filter(Boolean),
     `Integrity: ${result.integrity?.valid ? "passed" : "failed"}.`,
     ...(result.integrity?.warnings ?? []),
     ...(result.integrity?.errors ?? []),

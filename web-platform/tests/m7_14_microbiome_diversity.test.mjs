@@ -10,7 +10,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
-  aggregateByRank, chooseRarefactionDepth, computeAlphaFromTable, computeBrayCurtis,
+  aggregateByRank, chooseRarefactionDepth, computeAlphaFromTable, computeBrayCurtis, rarefyTable,
   computePcoa, parseFeatureTable, parseRepSeqsFasta, parseTaxonomyTsv,
   validateFeatureTableIntegrity
 } from "../functions/api/ai/workflows/microbiome/parsers.js";
@@ -143,13 +143,72 @@ test("REPORT / classifier provenance, caveats, real diversity basis and no signi
   assert.doesNotMatch(alphaExport.content, /sampleA\t3\t1\.02/, "fixture alpha must not be reused as a result");
 });
 
-test("REPORT / the unrarefied-counts note covers only values computed from the feature table", () => {
+test("REPORT / the unrarefied-counts note names what each value was computed from", () => {
   const computed = "worker_computed_from_real_feature_table_counts";
-  assert.equal(diversityCountsNote("parsed_from_tool_output", "parsed_from_tool_output"), null,
-    "whether a tool rarefied its own input is unknown, so nothing is claimed");
+  assert.match(diversityCountsNote("parsed_from_tool_output", "parsed_from_tool_output"), /Galaxy's own job on the unrarefied/);
   assert.equal(diversityCountsNote(undefined, null), null);
   const beta = diversityCountsNote("parsed_from_tool_output", computed);
   assert.match(beta, /^Bray–Curtis distances use unrarefied/);
-  assert.doesNotMatch(beta, /Shannon/);
+  assert.match(beta, /Shannon\) come from Galaxy/);
+  assert.doesNotMatch(beta, /natural logarithm/, "Galaxy's logarithm base is not ours to state");
   assert.match(diversityCountsNote(computed, computed), /Shannon\) and Bray–Curtis distances use unrarefied/);
+});
+
+const wide = (order) => {
+  const totals = { deep: 5000, shallow: 50, empty: 0 };
+  const feature_ids = order.map((n) => `f${n}`);
+  const counts = Object.fromEntries(order.map((n) => [`f${n}`, { deep: 50, shallow: n < 50 ? 1 : 0, empty: 0 }]));
+  return { available: true, sample_ids: ["deep", "shallow", "empty"], feature_ids, counts, totals };
+};
+const upTo = (n) => Array.from({ length: n }, (_, i) => i);
+
+test("RAREFY / every included sample ends at the chosen depth, drawn only from its own reads", () => {
+  const table = wide(upTo(100));
+  const before = JSON.stringify(table);
+  const choice = chooseRarefactionDepth(table);
+  const rarefied = rarefyTable(table, choice);
+  assert.equal(rarefied.depth, 50);
+  assert.deepEqual(rarefied.sample_ids, ["deep", "shallow"], "the empty sample is left out");
+  for (const sample of rarefied.sample_ids) {
+    const kept = rarefied.feature_ids.map((id) => rarefied.counts[id][sample] ?? 0);
+    assert.equal(kept.reduce((a, b) => a + b, 0), 50);
+    rarefied.feature_ids.forEach((id, i) => assert.ok(kept[i] <= table.counts[id][sample]));
+  }
+  assert.deepEqual(upTo(100).map((n) => rarefied.counts[`f${n}`].shallow ?? 0), upTo(100).map((n) => (n < 50 ? 1 : 0)),
+    "a sample already at the depth is unchanged");
+  assert.equal(JSON.stringify(table), before, "the source table is not modified");
+  assert.deepEqual([rarefied.reads_kept, rarefied.reads_total], [100, 5050]);
+  assert.match(computeBrayCurtis(rarefied).basis, /rarefied_feature_table_counts/);
+});
+
+test("RAREFY / repeatable, independent of row order, and statistically unbiased", () => {
+  const choice = chooseRarefactionDepth(wide(upTo(100)));
+  const a = computeAlphaFromTable(rarefyTable(wide(upTo(100)), choice));
+  const b = computeAlphaFromTable(rarefyTable(wide(upTo(100).reverse()), choice));
+  const observed = (alpha) => alpha.samples.map((s) => s.observed_features);
+  assert.deepEqual(observed(a), observed(b));
+  assert.deepEqual(a, computeAlphaFromTable(rarefyTable(wide(upTo(100)), choice)));
+
+  // 30 % of reads are feature x: the mean over many seeds must match.
+  const table = { available: true, sample_ids: ["s"], feature_ids: ["x", "y"], counts: { x: { s: 300 }, y: { s: 700 } }, totals: { s: 1000 } };
+  const draws = upTo(2000).map((seed) => rarefyTable(table, { depth: 100, included: [{ sample_id: "s" }] }, { seed }).counts.x.s ?? 0);
+  const mean = draws.reduce((x, y) => x + y, 0) / draws.length;
+  const variance = draws.reduce((x, y) => x + (y - mean) ** 2, 0) / draws.length;
+  assert.ok(Math.abs(mean - 30) < 0.5, `mean ${mean}`);
+  assert.ok(Math.abs(variance - 18.92) < 2.5, `hypergeometric variance, got ${variance}`);
+});
+
+test("RAREFY / impossible cases are refused, not approximated", () => {
+  const table = { available: true, sample_ids: ["s"], feature_ids: ["x"], counts: { x: { s: 5.5 } }, totals: { s: 5.5 } };
+  assert.match(rarefyTable(table, { depth: 5, included: [{ sample_id: "s" }] }).reason, /whole-number/);
+  assert.equal(rarefyTable(null, { depth: 5 }).available, false);
+  assert.equal(rarefyTable(wide([1]), { depth: null, included: [] }).available, false);
+});
+
+test("REPORT / rarefied values are described as rarefied, with depth, seed and reads kept", () => {
+  const basis = "worker_computed_from_rarefied_feature_table_counts";
+  const note = diversityCountsNote(basis, basis, { depth: 748, excluded: [], applied: { seed: 7, reads_kept: 25432, reads_total: 134820 } });
+  assert.match(note, /rarefied to 748 reads per sample, keeping 25,432 of 134,820 reads/);
+  assert.match(note, /fixed seed 7/);
+  assert.doesNotMatch(note, /unrarefied|not applied/);
 });

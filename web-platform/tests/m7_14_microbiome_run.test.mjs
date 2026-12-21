@@ -1,6 +1,9 @@
 ﻿// M7.14 OFFLINE WORKFLOW TESTS — fixture-based, labelled, ZERO live calls.
 // Every Galaxy route is answered by an in-memory stub fetch. No job is ever
 // submitted to a real provider, no IPS6 job is touched and no NCBI route is hit.
+import {
+  computeAlphaFromTable, computeBrayCurtis, computePcoa, parseFeatureTable, rarefyTable
+} from "../functions/api/ai/workflows/microbiome/parsers.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -288,9 +291,16 @@ test("RUN+STATUS+RESULT: one dependent workflow, real parsed artifacts, no dupli
     assert.equal(sampleA.totals ?? sampleA.total, 12);
     assert.ok(sampleA.taxa.some((entry) => entry.taxon === "Firmicutes" && entry.count === 10));
     assert.equal(result.taxonomy.available, true);
-    assert.equal(result.alpha.samples[0].observed_features, 3);
-    assert.equal(result.beta.matrix[0][1], 0.42);
-    assert.equal(result.pcoa.coordinates[0].values.PC1, -0.42);
+    // Galaxy's own diversity files describe the unrarefied table (this fixture
+    // reports 3 features and a 0.42 distance). They stay as artifacts; the
+    // reported values come from the counts rarefied to the stated depth.
+    const rarefied = rarefyTable(parseFeatureTable(fixture("feature-table.tsv")), result.rarefaction);
+    assert.equal(result.params.rarefaction_depth, 9);
+    assert.equal(result.rarefaction.applied.reads_kept, 27);
+    assert.deepEqual(result.alpha.samples, computeAlphaFromTable(rarefied).samples);
+    assert.deepEqual(result.beta.matrix, computeBrayCurtis(rarefied).matrix);
+    assert.deepEqual(result.pcoa.coordinates, computePcoa(computeBrayCurtis(rarefied)).coordinates);
+    assert.match(result.report, /rarefied to 9 reads per sample, keeping 27 of 34 reads/);
     assert.equal(result.faith_pd ?? result.alpha.samples[0].faith_pd, null);
     assert.equal(result.integrity.valid, true, JSON.stringify(result.integrity));
     assert.equal(result.ordination.visualization_artifacts.length, 1);
@@ -321,7 +331,9 @@ test("RUN+STATUS+RESULT: one dependent workflow, real parsed artifacts, no dupli
     assert.match(recovered.microbiome.input.metadata_text, /sampleA/);
     assert.equal(recovered.microbiome.asv.feature_count, 3);
     assert.equal(recovered.microbiome.composition.samples.length, 3);
-    assert.equal(recovered.microbiome.beta.samples.length, 3);
+    assert.deepEqual(recovered.microbiome.alpha.samples, result.alpha.samples, "a reopened run keeps its method");
+    assert.deepEqual(recovered.microbiome.beta.matrix, result.beta.matrix);
+    assert.deepEqual(recovered.microbiome.pcoa.coordinates, result.pcoa.coordinates);
     assert.equal(recovered.microbiome.pcoa.coordinates.length, 3);
     assert.ok(recovered.microbiome.original_execution_state.provider_job_ids.length > 0);
     assert.ok(recovered.artifacts.every((artifact) => artifact.checksum_match === true));

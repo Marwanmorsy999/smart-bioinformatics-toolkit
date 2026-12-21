@@ -7,6 +7,7 @@
 // content with the same honest validators the run workflow uses; they are not
 // represented as a stored validation record.
 
+import { RAREFIED_COUNTS_BASIS } from "../../../../../public/js/diversity-note.js";
 import {
   SQL,
   errorResponse,
@@ -387,7 +388,15 @@ function buildMicrobiomeEvidence(artifacts, jobs, plan, reasons, storedResult = 
     : (byKind("report")?.content ?? null);
   if (!report) reasons.push(MICROBIOME_REASONS.noReport);
   const composition = aggregateByRank(table, taxonomy, { rank: storedResult?.composition?.rank ?? "phylum" });
-  const effectiveDistance = distance?.available ? distance : computeBrayCurtis(table);
+  // A rarefied run shows its own stored values: Galaxy's diversity files and a
+  // recomputation both use the full table and would silently switch method.
+  // Older runs are rebuilt exactly as before.
+  const isRarefied = (value) => value?.available && value.basis === RAREFIED_COUNTS_BASIS;
+  const storedAlpha = isRarefied(result?.alpha) ? result.alpha : null;
+  const storedBeta = isRarefied(result?.beta) ? result.beta : null;
+  const storedPcoa = storedBeta && result.pcoa?.available ? result.pcoa : null;
+  const effectiveDistance = storedBeta ?? (distance?.available ? distance : computeBrayCurtis(table));
+  const effectivePcoa = storedPcoa ?? (pcoa?.available ? pcoa : (result?.pcoa ?? null));
   const providerJobIds = jobs.map((job) => job.provider_job_id).filter(Boolean);
   return {
     input: {
@@ -412,10 +421,10 @@ function buildMicrobiomeEvidence(artifacts, jobs, plan, reasons, storedResult = 
     } : (result?.asv ?? null),
     taxonomy: taxonomy?.available ? taxonomy : (result?.taxonomy ?? null),
     composition: composition.available ? composition : (result?.composition ?? null),
-    alpha: alpha?.available ? alpha : (result?.alpha ?? null),
+    alpha: storedAlpha ?? (alpha?.available ? alpha : (result?.alpha ?? null)),
     beta: effectiveDistance,
-    pcoa: pcoa?.available ? pcoa : (result?.pcoa ?? null),
-    ordination: ordinationEvidence(artifacts, pcoa?.available ? pcoa : (result?.pcoa ?? null),
+    pcoa: effectivePcoa,
+    ordination: ordinationEvidence(artifacts, effectivePcoa,
       { visualizationTool: result?.tools?.pcoa?.id ?? null }),
     integrity: validateFeatureTableIntegrity({ table, repSeqs, taxonomy,
       metadata: { sample_ids: storedInput?.sample_ids ?? [] } }),
