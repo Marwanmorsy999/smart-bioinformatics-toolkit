@@ -206,3 +206,14 @@ test("16S chat handoff prepares browser-local FASTA and describes the explicit i
   assert.equal(Object.hasOwn(result, "consent_token"), false);
   assert.match(result.evidence, /no job was submitted/);
 });
+
+
+test("16S FASTA handoff tells the researcher to use the direct, disclosed in-chat NCBI action", async () => {
+  const result = await executeTool("workflow.16s-handoff", {
+    fasta_text: ">sample_16s\nACGTACGTACGTACGTACGT\n"
+  }, { env: {} });
+  assert.equal(result.ok, true);
+  assert.equal(result.handoff.page, "16s.html");
+  assert.match(result.result_card.summary, /Send FASTA to NCBI & run BLASTN/);
+  assert.match(result.result_card.summary, /Nothing has been sent to NCBI yet/);
+});
