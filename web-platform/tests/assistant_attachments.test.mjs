@@ -68,9 +68,36 @@ function unicodePdfFixture() {
   return new TextEncoder().encode("%PDF-1.4\\n" + objects.join("\\n") + "\\ntrailer << /Root 1 0 R >>\\n%%EOF");
 }
 
+async function compressedTextPdfFixture() {
+  const content = new TextEncoder().encode("BT /F1 12 Tf (Compressed PDF text works.) Tj ET");
+  const compressedStream = new Blob([content]).stream().pipeThrough(new CompressionStream("deflate"));
+  const compressed = new Uint8Array(await new Response(compressedStream).arrayBuffer());
+  const prefix = [
+    "%PDF-1.4",
+    "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
+    "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
+    "3 0 obj << /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj",
+    "4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj",
+    "5 0 obj << /Length " + compressed.length + " /Filter /FlateDecode >> stream"
+  ].join("\n") + "\n";
+  const suffix = "\nendstream\nendobj\ntrailer << /Root 1 0 R >>\n%%EOF";
+  const before = new TextEncoder().encode(prefix);
+  const after = new TextEncoder().encode(suffix);
+  const pdf = new Uint8Array(before.length + compressed.length + after.length);
+  pdf.set(before, 0);
+  pdf.set(compressed, before.length);
+  pdf.set(after, before.length + compressed.length);
+  return pdf;
+}
+
 test("extracts selectable PDF text from the local file buffer", async () => {
   const text = await extractPdfTextFromBuffer(textPdfFixture());
   assert.equal(text, "PDF text extraction works.");
+});
+
+test("inflates Flate-compressed PDF content streams before extracting text", async () => {
+  const text = await extractPdfTextFromBuffer(await compressedTextPdfFixture());
+  assert.equal(text, "Compressed PDF text works.");
 });
 
 test("decodes PDF Type0 font text through its ToUnicode character map", async () => {
