@@ -40,17 +40,17 @@ export function parseTaxonomyMap(text) {
     return { valid: false, errors: ["Taxonomy mapping file is empty."], map: {} };
   }
   const header = nonEmpty[0].split("\t").map((c) => c.trim());
-  const colIndex = {};
+  const colIndex = Object.create(null);
   header.forEach((name, idx) => { colIndex[name] = idx; });
   const required = ["taxid", "scientific_name", "rank", "parent_taxid", "full_lineage"];
   const missing = required.filter((c) => !(c in colIndex));
   if (missing.length) {
     return { valid: false, errors: ["Mapping file missing columns: " + missing.join(", ")], map: {} };
   }
-  const map = {};
+  const map = Object.create(null);
   const errors = [];
   const seen = new Set();
-  const taxidLines = {};
+  const taxidLines = Object.create(null);
   for (let i = 1; i < nonEmpty.length; i += 1) {
     const lineNo = i + 1;
     const fields = nonEmpty[i].split("\t");
@@ -72,13 +72,13 @@ export function parseTaxonomyMap(text) {
     };
   }
   // Detect cyclic parent links.
-  const parentOf = {};
+  const parentOf = Object.create(null);
   for (const tid of Object.keys(map)) {
     const rec = map[tid];
     const p = rec.parent_taxid;
     parentOf[tid] = (p == null || p === "") ? null : String(p);
   }
-  const state = {};
+  const state = Object.create(null);
   const reported = new Set();
   for (const start of Object.keys(parentOf)) {
     if (state[start]) continue;
@@ -236,7 +236,7 @@ function taxonAtRank(lineage, rank) {
 }
 
 function rankSupport(candidates, rank) {
-  const speciesReps = {};
+  const speciesReps = Object.create(null);
   for (const c of candidates) {
     const key = speciesKey(c.lineage);
     if (key == null) continue;
@@ -244,8 +244,8 @@ function rankSupport(candidates, rank) {
       speciesReps[key] = c;
     }
   }
-  const counts = {};
-  const names = {};
+  const counts = Object.create(null);
+  const names = Object.create(null);
   let total = 0;
   for (const c of Object.values(speciesReps)) {
     const t = taxonAtRank(c.lineage, rank);
@@ -295,7 +295,7 @@ export function computeConsensus(candidates, minConsensus = DEFAULT_MIN_CONSENSU
   const lineages = candidates.map((c) => c.lineage).filter(Boolean);
   const lcaResult = lca(lineages);
 
-  const speciesKeys = {};
+  const speciesKeys = Object.create(null);
   for (const c of candidates) {
     const key = speciesKey(c.lineage);
     if (key) speciesKeys[key] = null;
@@ -452,7 +452,7 @@ function hitToCandidate(hit) {
 
 function hasConflictingTaxonomies(hits, map) {
   if (!map) return false;
-  const seen = {};
+  const seen = Object.create(null);
   for (const hit of hits) {
     const acc = hit.sacc || hit.sseqid;
     if (!acc) continue;
@@ -494,7 +494,7 @@ export function analyzeTaxonomy(blastReport, map, options = {}) {
   const grouped = blastReport.grouped || {};
   const noHitQueries = blastReport.no_hit_queries || [];
 
-  const perQuery = {};
+  const perQuery = Object.create(null);
   let queriesWithHits = 0;
   let totalCandidates = 0;
   let totalTruncated = 0;
@@ -550,7 +550,7 @@ export function analyzeTaxonomy(blastReport, map, options = {}) {
     };
   }
 
-  const noHitResults = {};
+  const noHitResults = Object.create(null);
   if (noHitQueries.length) flags.add("no_hit_queries");
   for (const qid of noHitQueries) {
     const consensus = computeConsensus([], minConsensus);
@@ -565,7 +565,7 @@ export function analyzeTaxonomy(blastReport, map, options = {}) {
     };
   }
 
-  const verdictCounts = {};
+  const verdictCounts = Object.create(null);
   for (const entry of [...Object.values(perQuery), ...Object.values(noHitResults)]) {
     verdictCounts[entry.verdict.status] = (verdictCounts[entry.verdict.status] || 0) + 1;
   }

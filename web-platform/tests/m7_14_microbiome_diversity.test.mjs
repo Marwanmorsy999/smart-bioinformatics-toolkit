@@ -124,6 +124,12 @@ test("REPORT / classifier provenance, caveats, real diversity basis and no signi
     assert.ok(result.report.includes(String(fragment)), `report is missing ${fragment}`);
   }
   assert.match(result.report, /Rarefaction depth: 9/);
+  assert.match(result.report, /unrarefied feature-table counts/i);
+  assert.match(result.report, /rarefaction depth was not applied/i);
+  assert.match(result.report, /natural logarithm \(ln\)/i);
+  assert.match(result.report, /rarefy to a common depth.*discards reads/i);
+  assert.match(result.report, /use relative abundance.*normalizes library sizes/i);
+  assert.match(result.report, /keep unrarefied counts.*unequal sequencing depth/i);
   assert.equal(result.rarefaction.depth, 9);
   assert.equal(result.diversity_basis.alpha, alpha.basis);
   assert.equal(result.diversity_basis.beta, beta.basis);

@@ -616,6 +616,7 @@ function renderOverview(result) {
     h("li", {}, `${step}: ${info?.name ?? info?.id ?? "—"}${info?.version ? ` (${info.version})` : ""}`));
   const params = result.params ?? {};
   methodItems.push(h("li", {}, `Parameters: trim-left ${params.trim_left ?? "—"}, trunc-len ${params.trunc_len ?? "—"}, rarefaction depth ${params.rarefaction_depth ?? "—"}.`));
+  methodItems.push(h("li", {}, "Alpha-diversity metrics (including Shannon) and Bray–Curtis distances use unrarefied feature-table counts. The reported rarefaction depth was not applied to these metrics; Shannon uses the natural logarithm (ln)."));
   setNode("ov-methods", h("ul", { class: "method-list" }, ...methodItems));
 
   const succeeded = (result.provenance ?? []).filter((step) => step.status === "succeeded").length;
@@ -804,6 +805,7 @@ function renderDiversity(result) {
   const note = $("dv-note");
   if (note) {
     note.textContent = `These are observed values from ${result.alpha?.samples?.length ?? 0} samples (basis: ${result.alpha?.basis ?? "retrieved feature table"}). ` +
+      "Alpha-diversity metrics (including Shannon) and Bray–Curtis distances use unrarefied feature-table counts. The reported rarefaction depth was not applied to these metrics; Shannon uses the natural logarithm (ln). " +
       "No statistical significance, grouping or conclusion is inferred. " +
       (result.alpha?.reason ? ` ${result.alpha.reason}` : "");
   }

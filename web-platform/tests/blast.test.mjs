@@ -94,3 +94,47 @@ test("export CSV", () => {
   const csv = toBlastCsv(report.filtered_rows);
   assert.ok(csv.includes("qseqid"));
 });
+test("small-file analysis preserves legacy row order, ranking, ties and cutoff display", () => {
+  const fixture = [
+    "q1\thitA\t99.0\t100\t1\t0\t1\t100\t1\t100\t1e-50\t200",
+    "q1\thitB\t99.0\t100\t1\t0\t1\t100\t1\t100\t1e-50\t200",
+    "q1\thitC\t90.0\t100\t1\t0\t1\t100\t1\t100\t1e-50\t150",
+    "q2\thitD\t100.0\t50\t0\t0\t1\t50\t1\t50\t1e-10\t90"
+  ].join("\n");
+  const report = analyzeBlast(parseBlastTsv(fixture), { minIdentity: 99, maxEvalue: 1e-10, maxHits: 1 });
+  assert.deepEqual(report.rows.map((row) => [row.qseqid, row.rank, row.tied, row.displayed]), [
+    ["q1", 1, true, true], ["q1", 1, true, true], ["q1", 2, false, false], ["q2", 1, false, true]
+  ]);
+  assert.deepEqual(report.filtered_rows.map((row) => row.sseqid), ["hitA", "hitB", "hitD"]);
+  assert.equal(report.summary.displayed_rows, 3);
+});
+
+test("reserved query IDs and query lengths are safe dictionary keys", async () => {
+  const names = ["constructor", "toString", "__proto__"];
+  const tsv = names.map((id, index) =>
+    [id, "hit" + index, "99", "100", "0", "0", "1", "100", "1", "100", "1e-20", "180"].join("\t")
+  ).join("\n");
+  const mod = await import("../public/js/blast.js");
+  const lengths = mod.parseQueryLengthsText(names.map((id) => id + " 100").join("\n"));
+  assert.equal(Object.getPrototypeOf(lengths), null);
+  const report = analyzeBlast(parseBlastTsv(tsv), { queryLengths: lengths, queryIds: names });
+  assert.deepEqual([...report.queries].sort(), [...names].sort());
+  assert.deepEqual(Object.keys(report.grouped).sort(), [...names].sort());
+  for (const id of names) assert.equal(report.grouped[id].length, 1);
+  assert.deepEqual(report.no_hit_queries, []);
+});
+
+test("40,000 BLAST rows parse and analyse within the generous performance budget", () => {
+  const rows = Array.from({ length: 40000 }, (_, index) => {
+    const query = "q" + (index % 10);
+    return [query, "hit" + index, "99.0", "100", "1", "0", "1", "100", "1", "100", "1e-20", String(200 - (index % 7))].join("\t");
+  });
+  const started = performance.now();
+  const parsed = parseBlastTsv(rows.join("\n"), "standard");
+  const report = analyzeBlast(parsed, { minIdentity: 0, minQueryCoverage: 0, maxEvalue: null, maxHits: 0 });
+  const elapsedMs = performance.now() - started;
+  assert.equal(parsed.parsed_rows, 40000);
+  assert.equal(report.rows.length, 40000);
+  assert.equal(report.summary.unique_queries, 10);
+  assert.ok(elapsedMs < 5000, "parse + analysis took " + elapsedMs.toFixed(1) + " ms (limit 5000 ms)");
+});

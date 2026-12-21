@@ -49,8 +49,12 @@ function recordList(text) {
   return { records, errors };
 }
 
+const MAX_FASTA_BYTES = 65536;
+
 function validateMultiFasta(text) {
   const { records, errors } = recordList(text);
+  const byteSize = new TextEncoder().encode(String(text ?? "")).byteLength;
+  if (byteSize > MAX_FASTA_BYTES) errors.push(`FASTA is ${byteSize.toLocaleString()} bytes; the server limit is ${MAX_FASTA_BYTES.toLocaleString()} bytes.`);
   const dna = /^[ACGTURYSWKMBDHVN-]+$/i;
   const names = records.map((record) => record.name);
   const duplicates = names.filter((name, index) => name && names.indexOf(name) !== index);
@@ -67,11 +71,16 @@ function validateMultiFasta(text) {
   const info = uniqueLengths.length > 1
     ? [`Unequal sequence lengths (${uniqueLengths.join(", ")}): expected before alignment; MAFFT will align them.`]
     : [];
+  if (records.length > 1 && new Set(records.map((record) => record.sequence)).size === 1) {
+    info.push("All sequences are identical; the alignment may contain no informative differences.");
+  }
   if (records.length === 1) errors.push("Single sequence: use 16S identification, not phylogenetics.");
   else if (records.length === 2) errors.push("At least three taxa are required; four or more are recommended.");
   else if (records.length === 0) errors.push("No FASTA records were found.");
   return {
     valid: errors.length === 0,
+    byte_size: byteSize,
+    byte_limit: MAX_FASTA_BYTES,
     single_sequence: records.length === 1,
     record_count: records.length,
     unique_ids: new Set(names).size,
@@ -101,7 +110,7 @@ function renderFastaStats(validation) {
     return;
   }
   const summary = document.createElement("p");
-  summary.textContent = `Records: ${validation.record_count}; unique IDs: ${validation.unique_ids}; lengths: ${validation.lengths.join(", ") || "n/a"}${validation.min_length !== null ? ` (min ${validation.min_length}, max ${validation.max_length})` : ""}.`;
+  summary.textContent = `Input size: ${validation.byte_size.toLocaleString()} / ${validation.byte_limit.toLocaleString()} bytes. Records: ${validation.record_count}; unique IDs: ${validation.unique_ids}; lengths: ${validation.lengths.join(", ") || "n/a"}${validation.min_length !== null ? ` (min ${validation.min_length}, max ${validation.max_length})` : ""}.`;
   box.append(summary);
   // Informational statistics (e.g. unequal raw lengths) are neutral notes,
   // never validation errors — MAFFT aligns the sequences before tree inference.

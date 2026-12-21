@@ -91,7 +91,8 @@ test("client-side NCBI throttles are explicit and status is never tight-polled",
   const js = readFileSync(new URL("../public/js/16s-flow.js", import.meta.url), "utf8");
   assert.match(js, /SUBMIT_THROTTLE_MS = 10 \* 1000/);
   assert.match(js, /STATUS_INTERVAL_MS = 60 \* 1000/);
-  assert.match(js, /setTimeout\(\(\) => checkStatus\(false\), STATUS_INTERVAL_MS\)/);
+  assert.match(js, /state\.pollTimer = setTimeout\(\(\) => \{\s*state\.pollTimer = null;\s*void checkStatus\(false\);\s*\}, Math\.max\(0, state\.nextStatusAt - Date\.now\(\)\)\);/);
+  assert.match(js, /Math\.max\(minimumAt, state\.nextStatusAt \|\| 0, requestedAt\)/);
   assert.match(js, /Retry-After/);
   assert.doesNotMatch(js, /setInterval\(\(\) => checkStatus/);
   // The mock fixture marker is checked before results are labelled real.

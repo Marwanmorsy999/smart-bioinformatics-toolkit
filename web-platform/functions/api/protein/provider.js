@@ -262,7 +262,7 @@ export function createProviderCache() {
 // ---------------------------------------------------- accession resolution
 export async function resolveAccession(rawAccession, { ctx = {}, cache = createProviderCache() } = {}) {
   const accession = normalizeAccession(rawAccession);
-  if (!accession) throw new ProteinProviderError("invalid_accession", "Provide a valid UniProt accession (e.g. P04637).");
+  if (!accession) throw new ProteinProviderError("invalid_accession", "Provide a valid UniProt accession (e.g. P04637).", 400);
   if (cache.proteins.has(accession)) return cache.proteins.get(accession);
   const response = await providerRequest(ENDPOINTS.uniprotJson(accession), { ctx, timeoutMs: LIMITS.requestTimeoutMs });
   if (response.status === 404) {
@@ -274,6 +274,10 @@ export async function resolveAccession(rawAccession, { ctx = {}, cache = createP
   const body = await readJson(response, "uniprot_invalid_json");
   const sequence = String(body?.sequence?.value ?? "").replace(/\s+/g, "").toUpperCase();
   if (!sequence) throw new ProteinProviderError("uniprot_sequence_missing", "UniProt did not report a sequence for this accession.");
+  if (sequence.length > LIMITS.maxSequenceLength) {
+    throw new ProteinProviderError("protein_sequence_too_long",
+      `Protein sequence exceeds the ${LIMITS.maxSequenceLength.toLocaleString()} residue limit.`, 413);
+  }
   const check = validateProteinSequence(sequence, { header: accession });
   if (!check.valid) {
     throw new ProteinProviderError("uniprot_sequence_invalid", `UniProt sequence failed protein validation: ${check.errors.join(" ")}`);
