@@ -1458,9 +1458,7 @@ function renderToolActivity(parent, activity) {
   // Technical execution logs stay available but out of the main conversation.
   // Failures open automatically so important problems are never hidden.
   section.open = hasFailure;
-  const label = hasFailure
-    ? "Analysis details · attention needed"
-    : "Tool activity (" + entries.length + ")";
+  const label = hasFailure ? "Details · attention needed" : "Details";
   section.append(el("summary", "ra-tool-activity-title", label));
   const list = el("ul", "ra-tool-activity-list");
   const results = el("div", "ra-tool-results-list");
