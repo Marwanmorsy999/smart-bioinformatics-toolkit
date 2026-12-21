@@ -117,7 +117,7 @@ test("SSE retains safe NCBI 16S BLAST hits and taxonomy limitations in the resul
   assert.equal(parsed.type, "tool");
   assert.equal(parsed.tool.result_card.kind, "taxonomy_verdicts");
   assert.deepEqual(parsed.tool.result_card.fields["Best NCBI hits"], ["AB123 · Test species"]);
-  assert.deepEqual(parsed.tool.result_card.fields["Identity (%)"], [99.9]);
+  assert.deepEqual(parsed.tool.result_card.fields["Identity percent"], [99.9]);
   assert.equal(parsed.tool.result_card.note, "No taxonomy lineage map loaded.");
   assert.equal(JSON.stringify(parsed).includes("PRIVATE_RAW_TSV"), false);
   assert.equal(JSON.stringify(parsed).includes("PRIVATE_SEQUENCE"), false);

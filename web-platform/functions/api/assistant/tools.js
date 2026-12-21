@@ -487,8 +487,8 @@ function executeTaxonomyTool(args, deps = {}) {
       fields: {
         "Best NCBI hits": bestHits.slice(0, 5).map((hit) =>
           [hit.accession, hit.ncbi_scientific_names].filter(Boolean).join(" · ") || hit.query),
-        "Identity (%)": bestHits.slice(0, 5).map((hit) => hit.identity_percent).filter(Number.isFinite),
-        "Query coverage (%)": bestHits.slice(0, 5).map((hit) => hit.query_coverage_percent).filter(Number.isFinite),
+        "Identity percent": bestHits.slice(0, 5).map((hit) => hit.identity_percent).filter(Number.isFinite),
+        "Query coverage percent": bestHits.slice(0, 5).map((hit) => hit.query_coverage_percent).filter(Number.isFinite),
         "E-value": bestHits.slice(0, 5).map((hit) => hit.evalue).filter(Number.isFinite),
         "Bit score": bestHits.slice(0, 5).map((hit) => hit.bitscore).filter(Number.isFinite)
       },

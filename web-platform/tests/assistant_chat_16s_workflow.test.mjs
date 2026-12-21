@@ -215,7 +215,7 @@ test("16S FASTA handoff tells the researcher to use the direct, disclosed in-cha
   assert.equal(result.ok, true);
   assert.equal(result.handoff.page, "16s.html");
   assert.match(result.result_card.summary, /Send FASTA to NCBI & run BLASTN/);
-  assert.match(result.result_card.summary, /Nothing has been sent to NCBI yet/);
+  assert.match(result.result_card.summary, /No sequence has been sent/);
 });
 
 
@@ -228,7 +228,7 @@ test("chat taxonomy parser uses private FASTA query lengths to calculate BLAST c
   }, { env: {} });
   assert.equal(result.ok, true);
   assert.equal(result.output.ncbi_reported_best_hits[0].query_coverage_percent, 90);
-  assert.equal(result.result_card.fields["Query coverage (%)"][0], 90);
+  assert.equal(result.result_card.fields["Query coverage percent"][0], 90);
 });
 
 test("chat taxonomy parser rejects invalid query length sidecars", async () => {
