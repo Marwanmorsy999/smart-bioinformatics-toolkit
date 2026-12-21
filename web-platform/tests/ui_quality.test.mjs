@@ -21,7 +21,7 @@ test("public homepage is a product landing page, separate from the chat", () => 
   assert.match(indexHtml, /id="hero"/);
   assert.match(indexHtml, /href="research-assistant\.html"/);
   assert.match(indexHtml, /href="tools\.html#tools"/);
-  assert.match(indexHtml, /class="preview-grid"/);
+  assert.doesNotMatch(indexHtml, /class="preview-grid"|id="previews"/, "the interface preview screenshots were removed from the homepage");
   assert.doesNotMatch(indexHtml, /id="ra-model-input"/, "the chat composer must not live on the homepage");
   const navMarkup = indexHtml.slice(indexHtml.indexOf('<nav id="primary-nav"'), indexHtml.indexOf("</nav>", indexHtml.indexOf('<nav id="primary-nav"')));
   assert.ok(navMarkup.includes("tools.html#tools"));
