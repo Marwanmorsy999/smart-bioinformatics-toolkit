@@ -21,6 +21,8 @@ test("classifies supported scientific text, office, image and local-only file fo
   assert.equal(classifyAssistantFile({ name: "results.xlsx", type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "office");
   assert.equal(classifyAssistantFile({ name: "micrograph.png", type: "image/png" }), "image");
   assert.equal(classifyAssistantFile({ name: "reads.fastq", type: "application/octet-stream" }), "private-bio");
+  assert.equal(classifyAssistantFile({ name: "reads.fastq.gz", type: "application/gzip" }), "private-bio");
+  assert.equal(classifyAssistantFile({ name: "reads.fq.gz", type: "application/gzip" }), "private-bio");
   assert.equal(classifyAssistantFile({ name: "report.pdf", type: "application/pdf" }), "pdf");
   assert.equal(classifyAssistantFile({ name: "archive.exe", type: "application/octet-stream" }), "local-only");
   assert.equal(classifyAssistantFile({ name: "analysis.py", type: "application/octet-stream" }), "text");
@@ -125,6 +127,20 @@ test("profiles FASTQ locally and sends only read-quality metrics to the assistan
   assert.match(result.promptText, /Reads: 2/);
   assert.match(result.promptText, /Bases with Q20 or higher: 50.00%/);
   assert.doesNotMatch(result.promptText, /readA|readB|ACGT|NNRY|IIII|!!!!/);
+});
+
+test("profiles gzip-compressed FASTQ locally without sending reads or quality strings", async () => {
+  const fastq = "@readSecret\\nACGT\\n+\\nIIII\\n";
+  const compressedStream = new Blob([new TextEncoder().encode(fastq)]).stream()
+    .pipeThrough(new CompressionStream("gzip"));
+  const compressed = await new Response(compressedStream).arrayBuffer();
+  const result = await prepareAssistantAttachments([{
+    name: "reads.fastq.gz", type: "application/gzip", size: compressed.byteLength,
+    arrayBuffer: async () => compressed
+  }]);
+  assert.equal(result.metadata[0].status, "private_profiled_local");
+  assert.match(result.promptText, /Reads: 1/);
+  assert.doesNotMatch(result.promptText, /readSecret|ACGT|IIII/);
 });
 
 test("profiles VCF locally without sending sample names, coordinates, alleles or genotype values", async () => {
