@@ -36,7 +36,9 @@ const RESULT_ENDPOINT = "/api/blast/results/";
 const RID_STORAGE_KEY = "m7_6_blast_rid";
 const RID_RTOE_STORAGE_KEY = "m7_6_blast_rtoe";
 const STATUS_SCHEDULE_STORAGE_KEY = "m7_6_blast_status_schedule";
-const BLAST_WORD_SIZE = 28; // Explicit MEGABLAST word size; mirrored by the Worker submission.
+// NCBI's default MEGABLAST word size: a shorter query cannot seed a match.
+// Mirrors BLAST_WORD_SIZE in functions/api/blast/_lib.js.
+const BLAST_WORD_SIZE = 28;
 
 const byId = (id) => document.getElementById(id);
 const ui = {
@@ -95,7 +97,7 @@ const state = {
   tsv: null, parsed: null, analysis: null, taxonomy: null, mockResult: false,
   result: null, resultFormat: null, cached: false, interpretation: [],
   pollTimer: null, countdownTimer: null, nextStatusAt: 0,
-  submitAmbiguous: false, ambiguousInputHash: null
+  submitAmbiguous: false, ambiguousInputHash: null, rnaConvertedText: null
 };
 
 function element(tag, className, text) {
@@ -161,11 +163,17 @@ async function sha256(text) {
   }
 }
 
+// RNA is accepted by converting U to T in the visible input. Anything that is
+// not purely nucleotide symbols (a protein, for example) is left as typed.
 function normalizeRnaFasta(text) {
   let changed = false;
   const lines = String(text ?? "").split(/\r?\n/);
+  const isHeader = (line) => line.trimStart().startsWith(">");
+  if (lines.some((line) => !isHeader(line) && /[^ACGTURYSWKMBDHVN\s-]/i.test(line))) {
+    return { text: String(text ?? ""), changed };
+  }
   const normalized = lines.map((line) => {
-    if (line.startsWith(">")) return line;
+    if (isHeader(line)) return line;
     return line.replace(/u/gi, (base) => {
       changed = true;
       return base === "u" ? "t" : "T";
@@ -176,7 +184,16 @@ function normalizeRnaFasta(text) {
 
 async function refreshInput() {
   const normalized = normalizeRnaFasta(ui.fasta.value);
-  if (normalized.changed) ui.fasta.value = normalized.text;
+  if (normalized.changed) {
+    const caret = ui.fasta.selectionStart;
+    const sameLength = normalized.text.length === ui.fasta.value.length;
+    ui.fasta.value = normalized.text;
+    if (sameLength && document.activeElement === ui.fasta) ui.fasta.setSelectionRange(caret, caret);
+    state.rnaConvertedText = normalized.text;
+  }
+  // The notice stays for as long as the converted text is the reviewed input.
+  const rnaConverted = state.rnaConvertedText !== null && ui.fasta.value === state.rnaConvertedText;
+  if (!rnaConverted) state.rnaConvertedText = null;
   state.fasta = normalized.text;
   state.byteSize = new TextEncoder().encode(state.fasta).length;
   state.inputCheck = validateFasta(state.fasta, "dna");
@@ -215,6 +232,8 @@ async function refreshInput() {
     if (ui.run) ui.run.textContent = "Run 16S identification";
   }
   ui.inputInfo.replaceChildren();
+  // Nothing to report until the user provides something: an untouched form is
+  // not a validation failure.
   ui.inputInfo.hidden = !state.fasta.trim();
   ui.inputInfo.append(element("h3", "", "Detected input"));
   field(ui.inputInfo, "Format", state.fasta.trim()
@@ -242,10 +261,13 @@ async function refreshInput() {
     ...extraWarnings
   ];
   list(ui.inputInfo, "Warnings", warnings.slice(0, 12));
-  if (normalized.changed) {
+  if (rnaConverted) {
     ui.inputInfo.append(element("p", "input-warning",
       "RNA U residues were converted to T in the reviewed FASTA above. The displayed SHA-256 and the submitted FASTA both use this converted text."));
   }
+
+  // The BLAST endpoint caps FASTA at 10,000 characters. Do not create a
+  // request that cannot be submitted through the real chain.
   const tooLong = state.fasta.length > 10000;
   if (tooLong) {
     ui.inputInfo.append(element("p", "input-warning",
@@ -254,6 +276,8 @@ async function refreshInput() {
   ui.create.disabled = !state.inputCheck.file_valid || tooLong;
   if (ui.run) ui.run.disabled = !state.inputCheck.file_valid || tooLong || Boolean(state.rid) || state.submitAmbiguous === true;
   resetResults();
+  // Any input change invalidates a previously generated plan, approval,
+  // consent, RID and results; nothing is carried forward silently.
   ui.plan.hidden = true;
   ui.plan.replaceChildren();
   clearPlanExplanation();
@@ -269,11 +293,8 @@ async function refreshInput() {
   ui.checkStatus.disabled = true;
   clearPollTimer();
   stopCountdown();
-  try {
-    sessionStorage.removeItem(RID_STORAGE_KEY);
-    sessionStorage.removeItem(RID_RTOE_STORAGE_KEY);
-    sessionStorage.removeItem(STATUS_SCHEDULE_STORAGE_KEY);
-  } catch { /* browser storage may be disabled */ }
+  // The saved RID is kept on purpose: this also runs on page load, and an
+  // already submitted search must stay resumable.
   state.plan = null;
   state.planId = null;
   state.requestId = null;
@@ -288,6 +309,7 @@ async function refreshInput() {
   state.lastStatusAt = 0;
   state.nextStatusAt = 0;
 }
+
 ui.file.addEventListener("change", async () => {
   const file = ui.file.files?.[0];
   if (!file) return;
@@ -603,6 +625,8 @@ function startCountdown() {
     );
     const waitStatus = Math.max(0, nextAllowedAt - Date.now());
     if (state.rid) {
+      // Terminal states have no next permitted check and no indefinite
+      // animation; only open states tick down toward the next poll.
       if (TERMINAL_STATUSES.has(state.status) && !isRetryableUnavailable()) {
         ui.countdown.textContent = "No next status check — terminal state.";
         ui.checkStatus.disabled = true;
@@ -621,6 +645,7 @@ function startCountdown() {
   update();
   state.countdownTimer = setInterval(update, 1000);
 }
+
 // Honest next-permitted-check text. Terminal states have no next check; open
 // states respect the once-per-minute NCBI polling limit. The live countdown
 // element mirrors this; nothing animates on a terminal state.
@@ -628,10 +653,9 @@ function nextPermittedCheckText(status) {
   const retryableUnavailable = status === "unavailable" && state.retryable === true;
   if (TERMINAL_STATUSES.has(status) && !retryableUnavailable) return "no further checks — terminal state";
   if (!OPEN_STATUSES.has(status) && !retryableUnavailable) return "—";
-  const wait = Math.max(0, STATUS_INTERVAL_MS - (Date.now() - state.lastStatusAt));
   const nextAllowedAt = Math.max(state.lastStatusAt + STATUS_INTERVAL_MS, state.nextStatusAt || 0);
-  const actualWait = Math.max(0, nextAllowedAt - Date.now());
-  return actualWait > 0 ? `${Math.ceil(actualWait / 1000)} s` : "now";
+  const wait = Math.max(0, nextAllowedAt - Date.now());
+  return wait > 0 ? `${Math.ceil(wait / 1000)} s` : "now";
 }
 
 function readableDuration(seconds) {
@@ -666,7 +690,9 @@ function renderRid(rid, status) {
   }
   field(ui.rid, "Status", status === "status_conflict"
     ? "held for verification"
-    : (retryableUnavailable ? "temporarily unavailable — retry scheduled" : status));
+    : status === "check_rejected"
+      ? "not being monitored"
+      : (retryableUnavailable ? "temporarily unavailable — retry scheduled" : status));
   // Submission time, last check and next permitted check are shown so the
   // researcher can see monitoring state without inferring it; RTOE is shown
   // only when the provider returned a finite value.
@@ -818,12 +844,26 @@ async function checkStatus(manual) {
       const retrySeconds = Number.isFinite(header) && header > 0 ? Math.ceil(header) : 60;
       const delayMs = Math.max(STATUS_INTERVAL_MS, retrySeconds * 1000);
       state.nextStatusAt = Math.max(state.lastStatusAt + STATUS_INTERVAL_MS, Date.now() + delayMs);
-      state.statusMessage = `NCBI rate-limited this status request. The next check is scheduled in ${Math.ceil((state.nextStatusAt - Date.now()) / 1000)} s.`;
+      state.statusMessage = "This search was checked less than a minute ago. The next check runs by itself when the countdown ends.";
       state.providerError = null;
       setError("");
       persistStatusSchedule();
       renderRid(state.rid, state.status);
       schedulePoll(state.nextStatusAt - Date.now());
+      return;
+    }
+    // A client error such as an unknown RID will not fix itself: say so and
+    // stop, instead of retrying it as if it were an outage.
+    if (response.status >= 400 && response.status < 500 && response.status !== 408) {
+      const body = await response.json().catch(() => ({}));
+      clearPollTimer();
+      stopCountdown();
+      state.status = "check_rejected";
+      state.statusMessage = "Monitoring stopped. Check the request ID, then use Resume earlier search to try again.";
+      state.providerError = null;
+      ui.countdown.textContent = "";
+      renderRid(state.rid, state.status);
+      setError(typeof body?.error === "string" ? body.error : `The status check was refused (HTTP ${response.status}).`);
       return;
     }
     const data = await jsonOrThrow(response);
@@ -856,6 +896,8 @@ async function checkStatus(manual) {
           ? STATUS_CONFLICT_COPY
           : `NCBI reported ${state.status}. No results were retrieved; no result is fabricated.`);
       if (state.status !== "complete") {
+        // Ordinary copy uses researcher wording for inconsistent NCBI status;
+        // the technical `status_conflict` enum stays in the API + details area.
         setError(state.status === "status_conflict"
           ? STATUS_CONFLICT_COPY
           : (data.message || "The remote provider reported a terminal status. No results are available for this RID."));
@@ -878,10 +920,12 @@ async function checkStatus(manual) {
       stopCountdown();
     }
   } finally {
+    // A completed or failed job must never be polled again.
     const allowedAt = Math.max(state.lastStatusAt + STATUS_INTERVAL_MS, state.nextStatusAt || 0);
     ui.checkStatus.disabled = !state.rid || !isOpenStatus() || Date.now() < allowedAt;
   }
 }
+
 ui.checkStatus.addEventListener("click", () => checkStatus(true));
 
 async function resumeFromRid(value) {
@@ -936,7 +980,7 @@ async function resumeFromRid(value) {
   // state is never polled again, even when a cached result is unavailable.
   if (!isOpenStatus()) {
     clearPollTimer();
-    if (state.status === "complete") await fetchResults({ cached: true });
+    if (state.status === "complete" && !(await fetchResults({ cached: true }))) await fetchResults();
     stopCountdown();
     ui.checkStatus.disabled = true;
     ui.countdown.textContent = "No next status check — terminal state.";
@@ -949,6 +993,7 @@ async function resumeFromRid(value) {
     else void checkStatus(true);
   }
 }
+
 ui.resumeButton.addEventListener("click", () => {
   resumeFromRid(String(ui.resumeRid.value ?? "").trim());
 });
@@ -1490,16 +1535,16 @@ ui.downloadJson.disabled = true;
 ui.downloadCsv.disabled = true;
 ui.downloadReport.disabled = true;
 ui.downloadAlignment.disabled = true;
-refreshInput();
+const initialInput = refreshInput();
 
 async function consumeAssistantHandoff() {
   const key = "sbt-assistant-handoff-16s";
   try {
     const raw = localStorage.getItem(key);
-    if (!raw) return;
+    if (!raw) return false;
     const payload = JSON.parse(raw);
     if (!payload || typeof payload.fasta_text !== "string"
-        || !payload.fasta_text.trim() || payload.fasta_text.length > 65536) return;
+        || !payload.fasta_text.trim() || payload.fasta_text.length > 65536) return false;
     ui.fasta.value = payload.fasta_text;
     state.filename = typeof payload.filename === "string"
       ? payload.filename.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 100) || "assistant-input.fasta"
@@ -1509,21 +1554,29 @@ async function consumeAssistantHandoff() {
     if (ui.submitNote) ui.submitNote.textContent =
       "Input preloaded from S Bio Assistant. Review it, then use the existing Run, approval and NCBI consent controls.";
     if (ui.inputInfo) ui.inputInfo.setAttribute("data-assistant-handoff", "received");
+    return true;
   } catch {
     if (ui.submitNote) ui.submitNote.textContent =
       "The assistant handoff could not be read from browser storage. Paste the FASTA manually; no search was submitted.";
   }
+  return false;
 }
-void consumeAssistantHandoff();
 
 void initBlastHistory();
 // The current browser tab resumes its own RID; account history stays optional.
-try {
-  const savedRid = String(sessionStorage.getItem(RID_STORAGE_KEY) ?? "").trim();
-  if (savedRid && /^[A-Za-z0-9_-]{8,64}$/.test(savedRid)) {
-    ui.resumeRid.value = savedRid;
-    resumeFromRid(savedRid);
+// This waits for the first input pass, which resets run state, so a browser
+// that restores the textarea on reload cannot wipe the resumed search. Input
+// handed over by the assistant wins; the saved RID then stays in the resume box.
+void (async () => {
+  await initialInput;
+  const handedOver = await consumeAssistantHandoff();
+  let savedRid = "";
+  try {
+    savedRid = String(sessionStorage.getItem(RID_STORAGE_KEY) ?? "").trim();
+  } catch {
+    return; // Storage may be disabled; the manual resume controls still work.
   }
-} catch {
-  // Storage may be disabled; the manual resume controls still work.
-}
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(savedRid)) return;
+  ui.resumeRid.value = savedRid;
+  if (!handedOver) await resumeFromRid(savedRid);
+})();

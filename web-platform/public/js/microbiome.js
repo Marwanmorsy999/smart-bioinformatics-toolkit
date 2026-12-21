@@ -7,6 +7,7 @@ import {
   renderAlpha, renderComposition, renderCompositionChart, renderDistance,
   renderNotes, renderPcoa, renderQc, renderTable
 } from "./microbiome-viewer.js";
+import { diversityCountsNote } from "./diversity-note.js";
 import { captureMicrobiomeRun } from "./research-history.js";
 import { fillDefaultObjective } from "./workflow-defaults.js?v=workflow-defaults-20261210-1";
 
@@ -281,7 +282,7 @@ function renderResult(result) {
   ui.ordinationNote.textContent = `${result.ordination?.note ?? "No ordination artifact note."} ` +
     `Visualization tool: ${result.ordination?.visualization_tool ?? "not reported"}.`;
   renderNotes(ui.integrity, [
-    "Alpha-diversity metrics (including Shannon) and Bray–Curtis distances use unrarefied feature-table counts. The reported rarefaction depth was not applied to these metrics; Shannon uses the natural logarithm (ln).",
+    ...[diversityCountsNote(result.alpha?.basis, result.beta?.basis)].filter(Boolean),
     `Integrity: ${result.integrity?.valid ? "passed" : "failed"}.`,
     ...(result.integrity?.warnings ?? []),
     ...(result.integrity?.errors ?? []),

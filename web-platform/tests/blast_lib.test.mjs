@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   BLAST_API_URL,
   BLAST_WORD_SIZE,
@@ -16,6 +17,7 @@ import {
   DEFAULT_CONSENT_TTL_SECONDS,
   extractTabular,
   hashInput,
+  errorResponse,
   htmlEscape,
   isMock,
   issueBlastConsent,
@@ -95,8 +97,6 @@ test("CMD=Put params include every verified NCBI parameter", () => {
   assert.equal(params.get("DATABASE"), ALLOWED_DATABASE);
   assert.equal(params.get("PROGRAM"), "blastn");
   assert.equal(params.get("MEGABLAST"), "on");
-  assert.equal(params.get("WORD_SIZE"), String(BLAST_WORD_SIZE));
-  assert.equal(BLAST_WORD_SIZE, 28);
   assert.ok(params.get("EXPECT"));
   assert.ok(params.get("HITLIST_SIZE"));
   assert.ok(params.get("FILTER"));
@@ -122,10 +122,18 @@ test("htmlEscape escapes all HTML-sensitive characters", () => {
 });
 
 test("JSON error messages are plain text, not HTML-escaped", async () => {
-  const response = cryptoUnavailableResponse(makeGetRequest("/api/blast/consent"));
-  const body = await response.json();
-  assert.equal(body.error, "Secure token generation is unavailable.");
-  assert.doesNotMatch(body.error, /&(?:quot|amp|lt|gt|#39);/);
+  const response = errorResponse('Database must be "16S" & nothing <else>.', 400, makeGetRequest("/api/blast/submit"));
+  assert.equal((await response.json()).error, 'Database must be "16S" & nothing <else>.');
+  const crypto = await cryptoUnavailableResponse(makeGetRequest("/api/blast/consent")).json();
+  assert.equal(crypto.error, "Secure token generation is unavailable.");
+});
+
+test("the browser blocks queries shorter than the word size the submission relies on", () => {
+  const params = buildPutParams(">x\nACGT", {});
+  assert.equal(params.get("WORD_SIZE"), null, "the NCBI default applies; the request is unchanged");
+  assert.equal(BLAST_WORD_SIZE, 28);
+  const flow = readFileSync(new URL("../public/js/16s-flow.js", import.meta.url), "utf8");
+  assert.match(flow, new RegExp(`const BLAST_WORD_SIZE = ${BLAST_WORD_SIZE};`));
 });
 
 test("responses carry restrictive CSP and nosniff headers", async () => {

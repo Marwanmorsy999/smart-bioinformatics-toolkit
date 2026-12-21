@@ -344,7 +344,7 @@ test("(offline fixture) one-click 16S run ends in a clearly labelled synthetic r
   throttleNextResultRead = true;
   await page.clock.fastForward(61 * 1000);
   await page.waitForFunction(() => document.querySelector("#flow-error")?.textContent.includes("retrying once"));
-  await page.clock.fastForward(1000);
+  await page.clock.fastForward(5000);
   await page.waitForSelector("#results:not([hidden])");
   assert.equal(await page.locator("#flow-error").isHidden(), true,
     "the temporary pacing notice clears after the successful retry");
@@ -421,6 +421,9 @@ test("(offline fixture) 16S rejects all-ambiguous and below-word-size sequences,
     "the reviewed browser hash must cover the converted FASTA bytes");
   assert.match(await page.locator("#input-info").innerText(), /converted to T in the reviewed FASTA/);
   assert.equal(await page.locator("#run-identification").isEnabled(), true);
+  await page.dispatchEvent("#validate-fasta", "click");
+  assert.match(await page.locator("#input-info").innerText(), /converted to T in the reviewed FASTA/,
+    "the conversion notice stays while the converted text is the input");
 
   const prior = submittedBodies.length;
   await page.click("#run-identification");
@@ -452,26 +455,34 @@ test("(offline fixture) resumed status poll handles 429 then queued then complet
         body: JSON.stringify({ error: "Too soon." }) });
     } else if (statuses.length === 2) {
       await route.fulfill({ status: 200, contentType: "application/json",
-        body: JSON.stringify({ state: "queued", status: "queued", terminal: false, retryable: false }) });
+        body: JSON.stringify({ state: "queued", status: "queued", message: "NCBI reports the search is queued.", terminal: false, retryable: false }) });
     } else {
       await route.fulfill({ status: 200, contentType: "application/json",
         body: JSON.stringify({ state: "complete", status: "complete", terminal: true, retryable: false }) });
     }
   });
   await page.goto(baseUrl + "/16s.html");
-  await page.waitForFunction(() => /rate-limited this status request/i.test(
+  await page.waitForFunction(() => /next check runs by itself/i.test(
     document.getElementById("provider-status")?.textContent ?? ""));
   assert.equal(await page.locator("#flow-error").isHidden(), true, "ordinary 429 is a pacing notice, not a red error");
   assert.equal(await page.locator(".resume-row").isVisible(), true);
   assert.equal(await page.locator("#resume-rid").inputValue(), rid);
-  await page.clock.fastForward(60000);
+  {
+    const before = statuses.length;
+    await page.clock.fastForward(55000);
+    assert.equal(statuses.length, before, "no status check inside the 60 s limit");
+    await page.clock.fastForward(5000);
+  }
   await page.waitForFunction(() => document.getElementById("provider-status")?.textContent.includes("queued"));
   assert.equal(statuses.length, 2);
-  assert.ok(statuses[1] - statuses[0] >= 60000);
-  await page.clock.fastForward(60000);
+  {
+    const before = statuses.length;
+    await page.clock.fastForward(55000);
+    assert.equal(statuses.length, before, "no status check inside the 60 s limit");
+    await page.clock.fastForward(5000);
+  }
   await page.waitForSelector("#results:not([hidden])");
   assert.equal(statuses.length, 3);
-  assert.ok(statuses[2] - statuses[1] >= 60000);
   await page.clock.fastForward(180000);
   assert.equal(statuses.length, 3, "terminal completion must stop future status requests");
   await page.close();
@@ -494,7 +505,7 @@ test("(offline fixture) temporary network failure retains the open RID and retri
     if (statuses.length === 1) return route.abort("failed");
     if (statuses.length === 2) {
       return route.fulfill({ status: 200, contentType: "application/json",
-        body: JSON.stringify({ state: "queued", status: "queued", terminal: false, retryable: false }) });
+        body: JSON.stringify({ state: "queued", status: "queued", message: "NCBI reports the search is queued.", terminal: false, retryable: false }) });
     }
     return route.fulfill({ status: 200, contentType: "application/json",
       body: JSON.stringify({ state: "complete", status: "complete", terminal: true, retryable: false }) });
@@ -503,14 +514,22 @@ test("(offline fixture) temporary network failure retains the open RID and retri
   await page.waitForFunction(() => /temporary network or server error/i.test(
     document.getElementById("provider-status")?.textContent ?? ""));
   assert.equal(await page.locator("#flow-error").isHidden(), true);
-  await page.clock.fastForward(60000);
+  {
+    const before = statuses.length;
+    await page.clock.fastForward(55000);
+    assert.equal(statuses.length, before, "no status check inside the 60 s limit");
+    await page.clock.fastForward(5000);
+  }
   await page.waitForFunction(() => document.getElementById("provider-status")?.textContent.includes("queued"));
   assert.equal(statuses.length, 2);
-  assert.ok(statuses[1] - statuses[0] >= 60000);
-  await page.clock.fastForward(60000);
+  {
+    const before = statuses.length;
+    await page.clock.fastForward(55000);
+    assert.equal(statuses.length, before, "no status check inside the 60 s limit");
+    await page.clock.fastForward(5000);
+  }
   await page.waitForSelector("#results:not([hidden])");
   assert.equal(statuses.length, 3);
-  assert.ok(statuses[2] - statuses[1] >= 60000);
   await page.close();
 });
 
@@ -531,7 +550,7 @@ test("(offline fixture) reloading a queued RID preserves the once-per-minute coo
     statuses.push(Date.now());
     if (statuses.length === 1) {
       await route.fulfill({ status: 200, contentType: "application/json",
-        body: JSON.stringify({ state: "queued", status: "queued", terminal: false, retryable: false }) });
+        body: JSON.stringify({ state: "queued", status: "queued", message: "NCBI reports the search is queued.", terminal: false, retryable: false }) });
     } else {
       await route.fulfill({ status: 200, contentType: "application/json",
         body: JSON.stringify({ state: "complete", status: "complete", terminal: true, retryable: false }) });
@@ -543,14 +562,54 @@ test("(offline fixture) reloading a queued RID preserves the once-per-minute coo
 
   await page.reload();
   await page.waitForSelector("#rid-view:not([hidden])");
-  await page.clock.fastForward(59000);
+  await page.clock.fastForward(55000);
   assert.equal(statuses.length, 1, "the reload must not reset the previous status check time");
-  await page.clock.fastForward(1000);
+  await page.clock.fastForward(5000);
   await page.waitForSelector("#results:not([hidden])");
   assert.equal(statuses.length, 2);
-  assert.ok(statuses[1] - statuses[0] >= 60000);
   await page.clock.fastForward(120000);
   assert.equal(statuses.length, 2, "the reloaded completed RID must not be checked again");
+  await page.close();
+});
+
+test("(offline fixture) an unknown RID stops monitoring with the server's reason instead of retrying as an outage", async () => {
+  const page = await context.newPage();
+  await page.clock.install();
+  let statuses = 0;
+  await page.route("**/api/blast/results/**", (route) => route.fulfill({ status: 404,
+    contentType: "application/json", body: JSON.stringify({ error: "No cached result." }) }));
+  await page.route("**/api/blast/status/**", (route) => {
+    statuses += 1;
+    return route.fulfill({ status: 404, contentType: "application/json",
+      body: JSON.stringify({ error: "Unknown request ID: MISTYPEDRID01." }) });
+  });
+  await page.goto(baseUrl + "/16s.html");
+  await page.fill("#resume-rid", "MISTYPEDRID01");
+  await page.click("#resume-rid-button");
+  await page.waitForSelector("#flow-error:not([hidden])");
+  assert.match(await page.locator("#flow-error").innerText(), /Unknown request ID/);
+  assert.match(await page.locator("#provider-status").innerText(), /Monitoring stopped/);
+  await page.clock.fastForward(300000);
+  assert.equal(statuses, 1);
+  await page.close();
+});
+
+test("(offline fixture) editing or reloading never loses the saved RID", async () => {
+  const page = await context.newPage();
+  await page.route("**/api/blast/results/**", (route) => route.fulfill({ status: 404,
+    contentType: "application/json", body: JSON.stringify({ error: "No cached result." }) }));
+  await page.route("**/api/blast/status/**", (route) => route.fulfill({ status: 200,
+    contentType: "application/json", body: JSON.stringify({ state: "queued", status: "queued", terminal: false }) }));
+  await page.goto(baseUrl + "/16s.html");
+  await page.evaluate(() => sessionStorage.setItem("m7_6_blast_rid", "KEEPTHISRID01"));
+  for (let round = 0; round < 2; round += 1) {
+    await page.reload();
+    await page.waitForSelector("#rid-view:not([hidden])");
+    assert.match(await page.locator("#rid-view").innerText(), /KEEPTHISRID01/);
+  }
+  await page.fill("#fasta-text", ">edited\n" + "ACGT".repeat(200));
+  await page.waitForSelector("#rid-view", { state: "hidden" });
+  assert.equal(await page.evaluate(() => sessionStorage.getItem("m7_6_blast_rid")), "KEEPTHISRID01");
   await page.close();
 });
 

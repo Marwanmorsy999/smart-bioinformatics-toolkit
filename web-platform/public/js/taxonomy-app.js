@@ -5,6 +5,7 @@ import {
 import {
   parseTaxonomyMap, analyzeTaxonomy
 } from "./taxonomy.js";
+import { firstFieldError, readNumericField } from "./numeric-field.js";
 import { buildReportHtml } from "./report.js";
 import { safeEvidenceHref, consensusStatusToken, verdictStatusToken } from "./taxonomy-render-security.js";
 
@@ -73,44 +74,6 @@ function hideError() {
   elements.error.hidden = true;
 }
 
-function readNumericField(input, {
-  label, min = -Infinity, max = Infinity, integer = false, blankValue = 0
-} = {}) {
-  const raw = String(input.value ?? "").trim();
-  let error = "";
-  let value = blankValue;
-  if (input.validity?.badInput) {
-    error = label + " must be a valid number.";
-  } else if (raw !== "") {
-    value = Number(raw);
-    if (!Number.isFinite(value)) {
-      error = label + " must be a finite number.";
-    } else if (value < min || value > max) {
-      if (min === 0 && max === Infinity) error = label + " must be zero or greater.";
-      else error = label + " must be between " + min + " and " + max + ".";
-    } else if (integer && !Number.isInteger(value)) {
-      error = label + " must be a whole number.";
-    }
-  }
-  input.setAttribute("aria-invalid", error ? "true" : "false");
-  input.setCustomValidity(error);
-  const group = input.closest(".field-group");
-  let note = group?.querySelector('[data-field-validation="' + input.id + '"]');
-  if (error) {
-    if (!note && group) {
-      note = document.createElement("small");
-      note.className = "input-error";
-      note.dataset.fieldValidation = input.id;
-      note.setAttribute("role", "alert");
-      input.insertAdjacentElement("afterend", note);
-    }
-    if (note) note.textContent = error;
-  } else if (note) {
-    note.remove();
-  }
-  return { value: error ? null : value, error };
-}
-
 function createSummaryCard(label, value) {
   const card = document.createElement("div");
   card.className = "summary-card";
@@ -175,7 +138,7 @@ function appendLabeledText(container, label, value) {
   strong.textContent = label;
   container.append(strong, document.createTextNode(` ${displayText(value)}`));
 }
-function renderVerdict(verdict) {
+function renderVerdict(verdict, minQueryLength) {
   const status = verdictStatusToken(verdict.status);
   const box = document.createElement("div");
   box.className = `verdict-box verdict-${status}`;
@@ -194,7 +157,7 @@ function renderVerdict(verdict) {
   if ((verdict.caution_flags || []).includes("partial_sequence")) {
     const caution = document.createElement("p");
     caution.className = "message warning partial-sequence-caution";
-    caution.textContent = "Partial-sequence caution: this query is below the platform's 500 nt guidance. Interpret the verdict cautiously; the screening logic is unchanged.";
+    caution.textContent = `Partial-sequence caution: this query is shorter than ${displayMetric(minQueryLength)} nt, so the verdict rests on part of the gene. Interpret it cautiously.`;
     box.append(caution);
   }
   const ev = verdict.evidence_summary || {};
@@ -236,7 +199,7 @@ function renderVerdict(verdict) {
   box.append(disc);
   return box;
 }
-function renderQueryCard(queryId, entry) {
+function renderQueryCard(queryId, entry, minQueryLength) {
   const card = document.createElement("article");
   card.className = "result-card";
   const cons = entry.consensus;
@@ -251,7 +214,7 @@ function renderQueryCard(queryId, entry) {
   statusBadge.textContent = status;
   header.append(qTitle, statusBadge);
   card.append(header);
-  if (entry.verdict) card.append(renderVerdict(entry.verdict));
+  if (entry.verdict) card.append(renderVerdict(entry.verdict, minQueryLength));
   const summary = document.createElement("div");
   summary.className = "consensus-summary";
   const rankLine = document.createElement("p");
@@ -313,6 +276,13 @@ function parseQueryIdList(text) {
     .filter(Boolean);
 }
 
+// Results always belong to the input on screen: once it changes, the old
+// verdicts and their downloads go.
+function discardResults() {
+  lastAnalysis = null;
+  elements.results.hidden = true;
+}
+
 function runAnalysis() {
   hideError();
   const text = elements.text.value.trim();
@@ -336,14 +306,14 @@ function runAnalysis() {
   const maxEvalueField = readNumericField(elements.maxEvalue, { label: "Maximum E-value", min: 0, blankValue: null });
   const topNField = readNumericField(elements.topN, { label: "Top-N candidates", min: 1, integer: true, blankValue: 10 });
   const minConsensusField = readNumericField(elements.minConsensus, { label: "Minimum consensus", min: 0, max: 1, blankValue: 0.8 });
-  const speciesThresholdField = readNumericField(elements.speciesThreshold, { label: "Species screening identity", min: 0, max: 100, blankValue: 98.65 });
+  const speciesThresholdField = readNumericField(elements.speciesThreshold, { label: "Species screening identity", min: 90, max: 100, blankValue: 98.65 });
   const minQueryLengthField = readNumericField(elements.minQueryLength, { label: "Minimum query length", min: 0, integer: true, blankValue: null });
   const numericFields = [minIdentityField, minCoverageField, maxEvalueField, topNField,
     minConsensusField, speciesThresholdField, minQueryLengthField];
-  if (numericFields.some((field) => field.error)) {
-    lastAnalysis = null;
-    elements.results.hidden = true;
-    showError("Correct the highlighted filter values before running taxonomy analysis.");
+  const fieldError = firstFieldError(numericFields);
+  if (fieldError) {
+    discardResults();
+    showError(`${fieldError} Nothing was analysed.`);
     return;
   }
   const minIdentity = minIdentityField.value;
@@ -411,7 +381,7 @@ function render(analysis) {
   const allQueries = [...new Set([...Object.keys(analysis.per_query), ...Object.keys(analysis.no_hit_queries)])].sort();
   for (const qid of allQueries) {
     const entry = analysis.per_query[qid] || analysis.no_hit_queries[qid];
-    elements.queryListView.append(renderQueryCard(qid, entry));
+    elements.queryListView.append(renderQueryCard(qid, entry, analysis.verdict_settings.min_query_length));
   }
 }
 
@@ -419,8 +389,7 @@ elements.run.addEventListener("click", () => {
   try {
     runAnalysis();
   } catch (error) {
-    lastAnalysis = null;
-    elements.results.hidden = true;
+    discardResults();
     showError("Taxonomy analysis failed: " + (error?.message || "Unexpected analysis error."));
   }
 });
@@ -438,7 +407,9 @@ elements.clear.addEventListener("click", () => {
 elements.text.addEventListener("input", () => {
   elements.charCount.textContent = `${elements.text.value.length.toLocaleString()} characters`;
   if (elements.blastFile.files.length) elements.blastFile.value = "";
+  discardResults();
 });
+elements.queryList.addEventListener("input", discardResults);
 elements.blastFile.addEventListener("change", async () => {
   hideError();
   const file = elements.blastFile.files?.[0];
@@ -451,7 +422,7 @@ elements.blastFile.addEventListener("change", async () => {
   try {
     elements.text.value = await file.text();
     elements.charCount.textContent = `${elements.text.value.length.toLocaleString()} characters`;
-    elements.results.hidden = true;
+    discardResults();
   } catch {
     showError("The selected file could not be read.");
   }
@@ -470,7 +441,7 @@ if (elements.mapFile) {
         return;
       }
       taxonomyMap = parsed.map;
-      elements.results.hidden = true;
+      discardResults();
     } catch {
       showError("The taxonomy mapping file could not be read.");
     }
@@ -487,7 +458,7 @@ if (elements.loadExample) {
     // Also install the bundled example mapping so the user can run immediately.
     const parsed = parseTaxonomyMap(EXAMPLE_MAP);
     if (parsed.valid) taxonomyMap = parsed.map;
-    elements.results.hidden = true;
+    discardResults();
     hideError();
   });
 }

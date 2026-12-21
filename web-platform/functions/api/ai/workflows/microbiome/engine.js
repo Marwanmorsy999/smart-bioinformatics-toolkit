@@ -34,6 +34,7 @@ import {
   rawQcSummary, validateFeatureTableIntegrity, validateSampleCorrespondence
 } from "./parsers.js";
 import { PUBLIC_DATASETS } from "../../../../../public/js/microbiome-zip.js";
+import { diversityCountsNote } from "../../../../../public/js/diversity-note.js";
 import { resolvePublicDataset } from "./public-data.js";
 // sha256-stream.js is intentionally NOT imported here. The 218 MB classifier
 // must never be streamed or hashed in a Worker request (CPU limit). Provider
@@ -3499,6 +3500,7 @@ export async function buildResult(state) {
       `dataset ${prep.dataset_id ?? "none"}; history ${prep.history_id ?? "none"}; job ${prep.job_id ?? "none"}.`
     : `Classifier preparation: not recorded; classifier: ${state.discovery.classifier?.available
       ? state.discovery.classifier.option_label : state.discovery.classifier?.reason}`;
+  const countsNote = [diversityCountsNote(state.results.alpha?.basis, state.results.beta?.basis)].filter(Boolean);
   const excludedText = (rarefaction?.excluded ?? []).map((entry) =>
     `${entry.sample_id} (${entry.reason})`).join(", ") || "none";
   const result = {
@@ -3533,15 +3535,13 @@ export async function buildResult(state) {
         `included ${rarefaction?.included?.length ?? 0} sample(s); excluded ${excludedText}.`,
       `Diversity basis: alpha ${state.results.alpha?.basis ?? "unavailable"}; beta ${state.results.beta?.basis ?? "unavailable"}; ` +
         `PCoA ${state.results.pcoa?.basis ?? "unavailable"}; derived from retrieved artifacts / real feature-table counts.`,
-      "Alpha-diversity metrics (including Shannon) and Bray–Curtis distances use unrarefied feature-table counts. The reported rarefaction depth was not applied to these metrics; Shannon uses the natural logarithm (ln).",
-      "Follow-up options: rarefy to a common depth (reduces depth imbalance but discards reads and adds sampling variation); use relative abundance (normalizes library sizes but changes the metric basis and retains compositional constraints); or keep unrarefied counts (preserves observed counts but remains sensitive to unequal sequencing depth).",
+      ...countsNote,
       `Integrity: ${validateFeatureTableIntegrity({ table: state._parsed?.table, repSeqs: state._parsed?.repSeqs,
         taxonomy: state._parsed?.taxonomy, metadata: { sample_ids: state.input.sample_ids } }).valid ? "passed" : "failed"}.`,
       "No statistical significance or differential-abundance claim is made by this workflow."
     ].join("\n"),
     limitations: [
-      "Alpha-diversity metrics (including Shannon) and Bray–Curtis distances use unrarefied feature-table counts. The reported rarefaction depth was not applied to these metrics; Shannon uses the natural logarithm (ln).",
-      "Follow-up options: rarefy to a common depth (reduces depth imbalance but discards reads and adds sampling variation); use relative abundance (normalizes library sizes but changes the metric basis and retains compositional constraints); or keep unrarefied counts (preserves observed counts but remains sensitive to unequal sequencing depth).",
+      ...countsNote,
       "No statistical significance, group separation or differential-abundance claim is made by this workflow.",
       "Relative abundance is computed from actual feature-table counts; unclassified features are retained.",
       "Faith's PD is null unless a valid rooted tree was retrieved; no rooted tree or phylogenetic core-metrics pipeline is required.",

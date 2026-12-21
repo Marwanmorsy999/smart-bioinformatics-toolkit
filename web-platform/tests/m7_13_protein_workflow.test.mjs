@@ -590,7 +590,7 @@ test("accession validation and sequences over 10,000 residues return client erro
   const tooLong = await handlePlan(post({ mode: "accession", accession: "Q8WZ42" }), env, {
     fetchImpl: async (url) => {
       fetches += 1;
-      assert.match(String(url), /Q8WZ42\.json$/);
+      assert.match(String(url), /Q8WZ42\.json(\?|$)/);
       return new Response(JSON.stringify(longEntry), { status: 200 });
     }
   });

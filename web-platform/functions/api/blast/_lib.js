@@ -11,7 +11,8 @@ export const ALLOWED_DATABASE = "rRNA_typestrains/16S_ribosomal_RNA";
 export const DATABASE_LABEL = "16S ribosomal RNA sequences (Bacteria and Archaea)";
 export const LEGACY_DATABASE_LABEL = "16S_ribosomal_RNA";
 export const ALLOWED_PROGRAM = "blastn";
-// Pinned NCBI BLASTN MEGABLAST default; the browser validates against the same value.
+// NCBI's default MEGABLAST word size, which submissions rely on. The browser
+// blocks shorter sequences because they cannot seed a match.
 export const BLAST_WORD_SIZE = 28;
 export const MAX_FASTA_CHARS = 10000;
 export const POLL_INTERVAL_MS = 60000;
@@ -379,7 +380,7 @@ export async function consumeBlastConsent(db, {
 
 export function consentErrorResponse(code, request = null) {
   const message = BLAST_CONSENT_ERRORS[code] ?? BLAST_CONSENT_ERRORS.consent_invalid;
-  return jsonResponse({ error: htmlEscape(message), code }, 403, request);
+  return jsonResponse({ error: message, code }, 403, request);
 }
 
 // The audit row is opened BEFORE egress and finalised afterwards. If the audit
@@ -464,7 +465,6 @@ export function buildPutParams(fasta, env) {
   params.set("DATABASE", ALLOWED_DATABASE);
   params.set("PROGRAM", ALLOWED_PROGRAM);
   params.set("MEGABLAST", "on");
-  params.set("WORD_SIZE", String(BLAST_WORD_SIZE));
   params.set("EXPECT", "1e-10");
   params.set("HITLIST_SIZE", "50");
   params.set("FILTER", "F");
@@ -1488,7 +1488,8 @@ export function jsonResponse(body, status = 200, request = null, extraHeaders = 
 }
 
 export function errorResponse(message, status = 400, request = null, extraHeaders = {}) {
-  return jsonResponse({ error: htmlEscape(message) }, status, request, extraHeaders);
+  // JSON, not HTML: every page writes error text with textContent.
+  return jsonResponse({ error: String(message ?? "") }, status, request, extraHeaders);
 }
 
 export function textResponse(body, status = 200, request = null, extraHeaders = {}) {

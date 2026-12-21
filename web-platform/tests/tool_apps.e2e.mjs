@@ -1,5 +1,6 @@
 // Offline browser regressions for BLAST/taxonomy filters, stale FASTA output and pagination.
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
@@ -35,11 +36,14 @@ try {
     await page.goto(server.baseUrl + "/blast.html");
     await page.fill("#blast-text", tsv);
 
-    await page.fill("#max-evalue", "abc");
+    // The filter section starts closed, as it can be when a bad value is left in it.
+    await page.locator("#max-evalue").evaluate((input) => { input.value = "abc"; });
     await page.click("#run-blast");
     assert.equal(await page.locator("#blast-results").isHidden(), true);
     assert.equal(await page.locator("#max-evalue").getAttribute("aria-invalid"), "true");
     assert.match(await page.locator('[data-field-validation="max-evalue"]').innerText(), /finite number/i);
+    assert.equal(await page.locator("#max-evalue").isVisible(), true, "the section holding the marked field is opened");
+    assert.match(await page.locator("#blast-error").innerText(), /Maximum E-value must be a finite number/);
 
     await page.fill("#max-evalue", "-1e-5");
     await page.click("#run-blast");
@@ -92,6 +96,21 @@ try {
     await page.click(".blast-table-pagination button");
     await page.waitForFunction(() => document.querySelectorAll("#blast-table tbody tr").length === 1200);
     assert.match(await page.locator(".blast-table-pagination").innerText(), /All 1,200 rows shown/);
+    await page.click("#run-blast");
+    await page.click('.blast-table-pagination button:has-text("Show all")');
+    await page.waitForFunction(() => document.querySelectorAll("#blast-table tbody tr").length === 1200);
+
+    // Edited input discards the results that belonged to the old text.
+    await page.fill("#blast-text", tsv);
+    assert.equal(await page.locator("#blast-results").isHidden(), true);
+
+    // Ordinary words that are also JavaScript object keys are valid query names.
+    await page.fill("#blast-text", ["constructor", "__proto__"].map((id) => tsv.replace(/^q1/, id)).join("\n"));
+    await page.click("#run-blast");
+    await page.waitForSelector("#blast-results:not([hidden])");
+    const [saved] = await Promise.all([page.waitForEvent("download"), page.click("#blast-download-json")]);
+    const report = JSON.parse(await readFile(await saved.path(), "utf8"));
+    assert.deepEqual(Object.keys(report.grouped).sort(), ["__proto__", "constructor"]);
     await page.close();
   }
 
@@ -101,11 +120,12 @@ try {
     await page.goto(server.baseUrl + "/taxonomy.html");
     await page.fill("#taxonomy-blast-text",
       "q1\tacc1\t3\tGenus species\t99.9\t200\t1\t200\t200\t1e-50\t200\t100");
-    await page.fill("#taxonomy-max-evalue", "abc");
+    await page.locator("#taxonomy-max-evalue").evaluate((input) => { input.value = "abc"; });
     await page.click("#run-taxonomy");
     assert.equal(await page.locator("#taxonomy-results").isHidden(), true);
     assert.equal(await page.locator("#taxonomy-max-evalue").getAttribute("aria-invalid"), "true");
     assert.match(await page.locator('[data-field-validation="taxonomy-max-evalue"]').innerText(), /finite number/i);
+    assert.match(await page.locator("#taxonomy-error").innerText(), /Maximum E-value must be a finite number/);
     await page.close();
   }
 
@@ -131,7 +151,9 @@ try {
     await page.waitForSelector("#taxonomy-results:not([hidden])");
     const card = page.locator("#taxonomy-query-view .result-card").first();
     assert.match(await card.locator(".verdict-head").innerText(), /Species supported/i);
-    assert.match(await card.locator(".partial-sequence-caution").innerText(), /below the platform's 500 nt guidance/i);
+    assert.match(await card.locator(".partial-sequence-caution").innerText(), /shorter than 500 nt/i);
+    await page.fill("#taxonomy-blast-text", "changed");
+    assert.equal(await page.locator("#taxonomy-results").isHidden(), true, "edited input discards old verdicts");
     await page.close();
   }
 

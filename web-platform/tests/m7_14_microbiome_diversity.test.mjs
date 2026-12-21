@@ -4,6 +4,7 @@
 // separation or invented release is accepted here.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { diversityCountsNote } from "../public/js/diversity-note.js";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -127,9 +128,7 @@ test("REPORT / classifier provenance, caveats, real diversity basis and no signi
   assert.match(result.report, /unrarefied feature-table counts/i);
   assert.match(result.report, /rarefaction depth was not applied/i);
   assert.match(result.report, /natural logarithm \(ln\)/i);
-  assert.match(result.report, /rarefy to a common depth.*discards reads/i);
-  assert.match(result.report, /use relative abundance.*normalizes library sizes/i);
-  assert.match(result.report, /keep unrarefied counts.*unequal sequencing depth/i);
+  assert.equal(result.limitations.filter((line) => /unrarefied/.test(line)).length, 1);
   assert.equal(result.rarefaction.depth, 9);
   assert.equal(result.diversity_basis.alpha, alpha.basis);
   assert.equal(result.diversity_basis.beta, beta.basis);
@@ -142,4 +141,15 @@ test("REPORT / classifier provenance, caveats, real diversity basis and no signi
   const alphaExport = result.exports.find((entry) => entry.name === "alpha-diversity.tsv");
   assert.match(alphaExport.content, /sampleA\t2\t/);
   assert.doesNotMatch(alphaExport.content, /sampleA\t3\t1\.02/, "fixture alpha must not be reused as a result");
+});
+
+test("REPORT / the unrarefied-counts note covers only values computed from the feature table", () => {
+  const computed = "worker_computed_from_real_feature_table_counts";
+  assert.equal(diversityCountsNote("parsed_from_tool_output", "parsed_from_tool_output"), null,
+    "whether a tool rarefied its own input is unknown, so nothing is claimed");
+  assert.equal(diversityCountsNote(undefined, null), null);
+  const beta = diversityCountsNote("parsed_from_tool_output", computed);
+  assert.match(beta, /^Bray–Curtis distances use unrarefied/);
+  assert.doesNotMatch(beta, /Shannon/);
+  assert.match(diversityCountsNote(computed, computed), /Shannon\) and Bray–Curtis distances use unrarefied/);
 });

@@ -5,6 +5,7 @@ import {
   parseQueryLengthsText,
   toBlastCsv
 } from "./blast.js";
+import { firstFieldError, readNumericField } from "./numeric-field.js";
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const elements = {
@@ -51,44 +52,6 @@ function hideError() {
   elements.error.hidden = true;
 }
 
-function readNumericField(input, {
-  label, min = -Infinity, max = Infinity, integer = false, blankValue = 0
-} = {}) {
-  const raw = String(input.value ?? "").trim();
-  let error = "";
-  let value = blankValue;
-  if (input.validity?.badInput) {
-    error = label + " must be a valid number.";
-  } else if (raw !== "") {
-    value = Number(raw);
-    if (!Number.isFinite(value)) {
-      error = label + " must be a finite number.";
-    } else if (value < min || value > max) {
-      if (min === 0 && max === Infinity) error = label + " must be zero or greater.";
-      else error = label + " must be between " + min + " and " + max + ".";
-    } else if (integer && !Number.isInteger(value)) {
-      error = label + " must be a whole number.";
-    }
-  }
-  input.setAttribute("aria-invalid", error ? "true" : "false");
-  input.setCustomValidity(error);
-  const group = input.closest(".field-group");
-  let note = group?.querySelector('[data-field-validation="' + input.id + '"]');
-  if (error) {
-    if (!note && group) {
-      note = document.createElement("small");
-      note.className = "input-error";
-      note.dataset.fieldValidation = input.id;
-      note.setAttribute("role", "alert");
-      input.insertAdjacentElement("afterend", note);
-    }
-    if (note) note.textContent = error;
-  } else if (note) {
-    note.remove();
-  }
-  return { value: error ? null : value, error };
-}
-
 function createSummaryCard(label, value) {
   const card = document.createElement("div");
   card.className = "summary-card";
@@ -114,7 +77,7 @@ function renderTable(columns, rows) {
   else elements.table.append(body);
 
   const wrap = elements.table.closest(".table-wrap");
-  wrap?.querySelector(".blast-table-pagination")?.remove();
+  wrap?.parentElement.querySelector(".blast-table-pagination")?.remove();
   const pageSize = 500;
   let shown = 0;
   const status = document.createElement("p");
@@ -124,8 +87,12 @@ function renderTable(columns, rows) {
   more.type = "button";
   more.className = "secondary-button small-button";
   more.textContent = "Load next 500 rows";
-  const appendNext = () => {
-    const end = Math.min(rows.length, shown + pageSize);
+  const all = document.createElement("button");
+  all.type = "button";
+  all.className = "secondary-button small-button";
+  all.textContent = `Show all ${rows.length.toLocaleString()} rows`;
+  const appendNext = (count = pageSize) => {
+    const end = Math.min(rows.length, shown + count);
     const fragment = document.createDocumentFragment();
     for (let index = shown; index < end; index += 1) {
       const row = rows[index];
@@ -148,21 +115,31 @@ function renderTable(columns, rows) {
     }
     body.append(fragment);
     shown = end;
-    status.textContent = rows.length > pageSize
+    status.textContent = shown < rows.length
       ? "Showing " + shown.toLocaleString() + " of " + rows.length.toLocaleString() +
-        " rows. Load the next batch to see every remaining row."
+        " rows. The CSV and JSON downloads are not limited by this."
       : "All " + shown.toLocaleString() + " rows shown.";
     more.hidden = shown >= rows.length;
+    all.hidden = more.hidden;
   };
   if (rows.length > pageSize && wrap) {
     const controls = document.createElement("div");
     controls.className = "blast-table-pagination";
-    more.addEventListener("click", appendNext);
-    controls.append(status, more);
-    wrap.append(controls);
+    more.addEventListener("click", () => appendNext());
+    all.addEventListener("click", () => appendNext(rows.length));
+    controls.append(status, more, all);
+    wrap.after(controls);
   }
   appendNext();
 }
+
+// Results always belong to the input on screen: once it changes, the old
+// table and its downloads go.
+function discardResults() {
+  lastReport = null;
+  elements.results.hidden = true;
+}
+
 function runAnalysis() {
   hideError();
   const text = elements.text.value.trim();
@@ -184,10 +161,10 @@ function runAnalysis() {
   const minCoverageField = readNumericField(elements.minCoverage, { label: "Minimum query coverage", min: 0, max: 100, blankValue: 0 });
   const maxEvalueField = readNumericField(elements.maxEvalue, { label: "Maximum E-value", min: 0, blankValue: null });
   const maxHitsField = readNumericField(elements.maxHits, { label: "Maximum displayed hits", min: 0, integer: true, blankValue: 0 });
-  if ([minIdentityField, minCoverageField, maxEvalueField, maxHitsField].some((field) => field.error)) {
-    lastReport = null;
-    elements.results.hidden = true;
-    showError("Correct the highlighted filter values before running BLAST analysis.");
+  const fieldError = firstFieldError([minIdentityField, minCoverageField, maxEvalueField, maxHitsField]);
+  if (fieldError) {
+    discardResults();
+    showError(`${fieldError} Nothing was analysed.`);
     return;
   }
   const minIdentity = minIdentityField.value;
@@ -275,8 +252,7 @@ elements.run.addEventListener("click", () => {
   try {
     runAnalysis();
   } catch (error) {
-    lastReport = null;
-    elements.results.hidden = true;
+    discardResults();
     showError("BLAST analysis failed: " + (error?.message || "Unexpected analysis error."));
   }
 });
@@ -291,7 +267,11 @@ elements.clear.addEventListener("click", () => {
 elements.text.addEventListener("input", () => {
   elements.charCount.textContent = `${elements.text.value.length.toLocaleString()} characters`;
   if (elements.file.files.length) elements.file.value = "";
+  discardResults();
 });
+for (const input of [elements.queryLengths, elements.queryFasta, elements.queryList]) {
+  input.addEventListener("input", discardResults);
+}
 elements.file.addEventListener("change", async () => {
   hideError();
   const file = elements.file.files?.[0];
@@ -304,7 +284,7 @@ elements.file.addEventListener("change", async () => {
   try {
     elements.text.value = await file.text();
     elements.charCount.textContent = `${elements.text.value.length.toLocaleString()} characters`;
-    elements.results.hidden = true;
+    discardResults();
   } catch {
     showError("The selected file could not be read.");
   }
@@ -313,7 +293,7 @@ elements.loadExample.addEventListener("click", () => {
   elements.file.value = "";
   elements.text.value = EXAMPLE_TSV;
   elements.charCount.textContent = `${elements.text.value.length.toLocaleString()} characters`;
-  elements.results.hidden = true;
+  discardResults();
   hideError();
 });
 
