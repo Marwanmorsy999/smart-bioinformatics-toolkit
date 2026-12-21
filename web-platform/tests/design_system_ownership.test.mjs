@@ -9,9 +9,12 @@ const system = read("../public/css/system.css");
 test("the platform design system stays out of Assistant-owned pages", () => {
   for (const html of [assistant, legacy]) assert.doesNotMatch(html, /css\/system\.css/);
   assert.doesNotMatch(system, /\.ra-(?!page(?=[)\s,]))[a-z0-9_-]+|\bbody\.ra-page\b/);
+  assert.doesNotMatch(system, /:root\s*\{\s*--ds-/);
+  assert.match(system, /body:not\(\.home-page\):not\(\.ra-page\)\s*\{\s*\/\* Component tokens[\s\S]*?--ds-radius-control/);
+  assert.doesNotMatch(system, /\n  font-family: var\(--font-ui\);\n  color: var\(--ink\);\n  background:\n/);
   assert.doesNotMatch(system, /text-transform:\s*none\s*!important/);
 });
-test("root tokens preserve the Assistant baseline while the platform font remains self-hosted", () => {
+test("root tokens preserve the Assistant baseline while platform-only tokens remain scoped", () => {
   assert.match(tokens, /--font-ui:\s*Inter,/);
   assert.match(tokens, /--font-display:\s*Georgia,/);
   assert.match(tokens, /--accent:\s*#176f67/);

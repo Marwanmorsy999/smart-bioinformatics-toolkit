@@ -1,27 +1,24 @@
 /* ==========================================================================
-   Smart Bioinformatics AI — design system v2 "Forest & mint"
+   Smart Bioinformatics AI — platform design system v2 "Forest & mint"
    --------------------------------------------------------------------------
-   The authoritative, final layer. Loaded LAST on every page (before home.css
-   on index.html, whose rules are scoped to body.home-page and win there).
+   Final visual layer for redesigned non-home, non-Assistant platform pages.
+   It is deliberately not linked by assistant.html or research-assistant.html;
+   their independent theme and page-specific styles remain in control.
 
-   It carries the homepage identity across the whole platform:
-   - one typeface (self-hosted Plus Jakarta Sans, declared in tokens.css);
-     monospace only for sequences, identifiers, hashes and code;
-   - navy ink, forest shell and primary actions, green for links and state,
-     mint for selection and the active navigation item;
-   - a fixed rem type scale (product UI, not fluid display type);
-   - one control vocabulary: the same button, field, panel, table, badge and
-     disclosure everywhere;
-   - signature move: the mint wave ground at the top of every page, the same
-     ground the homepage hero stands on.
+   It carries the platform identity across tool and workflow surfaces:
+   - self-hosted Plus Jakarta Sans is available from tokens.css; sequences,
+     identifiers, hashes and code retain monospace typography;
+   - forest actions, restrained green links/status, mint selection and active
+     navigation, with typography and control styles scoped to platform pages;
+   - fixed rem product type scale and a mint ground behind tool/workflow pages.
 
    Earlier layers (main.css, components.css, research-system.css, page CSS)
-   keep their layout and state logic; this file only restyles them, so no
-   element id, class or behaviour that a script or test relies on changes.
+   retain layout and state logic. This layer changes visual presentation only.
    ========================================================================== */
 
 /* ------------------------------------------------------------ foundation -- */
-:root {
+body:not(.home-page):not(.ra-page) {
+  /* Component tokens exist only on redesigned platform surfaces. */
   --ds-radius-control: 10px;
   --ds-radius-panel: 16px;
   --ds-radius-inner: 12px;
@@ -31,9 +28,6 @@
   --ds-ring: 0 0 0 4px rgba(11, 116, 84, .14);
   --ds-disabled-bg: #e4ece8;
   --ds-disabled-ink: #566a73;
-}
-
-body:not(.home-page):not(.ra-page) {
   /* Page-scoped v2 tokens. Root tokens stay unchanged for the independent Assistant. */
   --doc-bg: #f3f8f5; --surface-2: #f7fbf9; --surface-3: #ebf4ef; --surface-inset: #f0f6f3;
   --ink: #1a2f3d; --ink-2: #445a66; --muted: #4d6370; --faint: #586d78;
@@ -54,17 +48,7 @@ body:not(.home-page):not(.ra-page) {
   font-feature-settings: "kern", "liga", "calt"; -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility;
 }
-  font-family: var(--font-ui);
-  color: var(--ink);
-  background:
-    radial-gradient(52% 340px at 88% 0, rgba(120, 215, 186, .20), transparent 72%),
-    linear-gradient(180deg, #e7f5ee 0, #eff7f3 220px, var(--doc-bg) 440px) no-repeat,
-    var(--doc-bg);
-  font-feature-settings: "kern", "liga", "calt";
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-}
+
 body:not(.home-page):not(.ra-page) :where(button, input, select, textarea, summary, table) { font-family: inherit; }
 
 body:not(.home-page):not(.ra-page) ::selection { background: var(--brand-mint-2); color: var(--brand-navy); }
