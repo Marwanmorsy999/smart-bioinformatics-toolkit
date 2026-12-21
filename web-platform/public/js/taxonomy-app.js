@@ -73,6 +73,44 @@ function hideError() {
   elements.error.hidden = true;
 }
 
+function readNumericField(input, {
+  label, min = -Infinity, max = Infinity, integer = false, blankValue = 0
+} = {}) {
+  const raw = String(input.value ?? "").trim();
+  let error = "";
+  let value = blankValue;
+  if (input.validity?.badInput) {
+    error = label + " must be a valid number.";
+  } else if (raw !== "") {
+    value = Number(raw);
+    if (!Number.isFinite(value)) {
+      error = label + " must be a finite number.";
+    } else if (value < min || value > max) {
+      if (min === 0 && max === Infinity) error = label + " must be zero or greater.";
+      else error = label + " must be between " + min + " and " + max + ".";
+    } else if (integer && !Number.isInteger(value)) {
+      error = label + " must be a whole number.";
+    }
+  }
+  input.setAttribute("aria-invalid", error ? "true" : "false");
+  input.setCustomValidity(error);
+  const group = input.closest(".field-group");
+  let note = group?.querySelector('[data-field-validation="' + input.id + '"]');
+  if (error) {
+    if (!note && group) {
+      note = document.createElement("small");
+      note.className = "input-error";
+      note.dataset.fieldValidation = input.id;
+      note.setAttribute("role", "alert");
+      input.insertAdjacentElement("afterend", note);
+    }
+    if (note) note.textContent = error;
+  } else if (note) {
+    note.remove();
+  }
+  return { value: error ? null : value, error };
+}
+
 function createSummaryCard(label, value) {
   const card = document.createElement("div");
   card.className = "summary-card";
@@ -153,6 +191,12 @@ function renderVerdict(verdict) {
     head.append(document.createTextNode(` · ${rank}: `), taxon);
   }
   box.append(head);
+  if ((verdict.caution_flags || []).includes("partial_sequence")) {
+    const caution = document.createElement("p");
+    caution.className = "message warning partial-sequence-caution";
+    caution.textContent = "Partial-sequence caution: this query is below the platform's 500 nt guidance. Interpret the verdict cautiously; the screening logic is unchanged.";
+    box.append(caution);
+  }
   const ev = verdict.evidence_summary || {};
   const meta = document.createElement("p");
   meta.className = "small";
@@ -287,25 +331,37 @@ function runAnalysis() {
     return;
   }
 
-  const minIdentity = Number(elements.minIdentity.value) || 0;
-  const minCoverage = Number(elements.minCoverage.value) || 0;
-  const maxEvalueRaw = elements.maxEvalue.value.trim();
-  const maxEvalue = maxEvalueRaw === "" ? null : Number(maxEvalueRaw);
-  const topN = Number(elements.topN.value) || 10;
-  const minConsensus = Number(elements.minConsensus.value) || 0.8;
+  const minIdentityField = readNumericField(elements.minIdentity, { label: "Minimum identity", min: 0, max: 100, blankValue: 0 });
+  const minCoverageField = readNumericField(elements.minCoverage, { label: "Minimum query coverage", min: 0, max: 100, blankValue: 0 });
+  const maxEvalueField = readNumericField(elements.maxEvalue, { label: "Maximum E-value", min: 0, blankValue: null });
+  const topNField = readNumericField(elements.topN, { label: "Top-N candidates", min: 1, integer: true, blankValue: 10 });
+  const minConsensusField = readNumericField(elements.minConsensus, { label: "Minimum consensus", min: 0, max: 1, blankValue: 0.8 });
+  const speciesThresholdField = readNumericField(elements.speciesThreshold, { label: "Species screening identity", min: 0, max: 100, blankValue: 98.65 });
+  const minQueryLengthField = readNumericField(elements.minQueryLength, { label: "Minimum query length", min: 0, integer: true, blankValue: null });
+  const numericFields = [minIdentityField, minCoverageField, maxEvalueField, topNField,
+    minConsensusField, speciesThresholdField, minQueryLengthField];
+  if (numericFields.some((field) => field.error)) {
+    lastAnalysis = null;
+    elements.results.hidden = true;
+    showError("Correct the highlighted filter values before running taxonomy analysis.");
+    return;
+  }
+  const minIdentity = minIdentityField.value;
+  const minCoverage = minCoverageField.value;
+  const maxEvalue = maxEvalueField.value;
+  const topN = topNField.value;
+  const minConsensus = minConsensusField.value;
+  const speciesThreshold = speciesThresholdField.value;
+  const minQueryLength = minQueryLengthField.value;
   const queryIds = parseQueryIdList(elements.queryList.value);
 
   const report = analyzeBlast(parsed, {
     minIdentity,
     minQueryCoverage: minCoverage,
     maxEvalue,
-    queryLengths: {},
+    queryLengths: Object.create(null),
     queryIds,
   });
-
-  const speciesThreshold = Number(elements.speciesThreshold.value) || 98.65;
-  const minQueryLengthRaw = elements.minQueryLength.value.trim();
-  const minQueryLength = minQueryLengthRaw === "" ? null : Number(minQueryLengthRaw);
 
   const analysis = analyzeTaxonomy(report, taxonomyMap, {
     top_n: topN,
@@ -359,7 +415,15 @@ function render(analysis) {
   }
 }
 
-elements.run.addEventListener("click", runAnalysis);
+elements.run.addEventListener("click", () => {
+  try {
+    runAnalysis();
+  } catch (error) {
+    lastAnalysis = null;
+    elements.results.hidden = true;
+    showError("Taxonomy analysis failed: " + (error?.message || "Unexpected analysis error."));
+  }
+});
 elements.clear.addEventListener("click", () => {
   elements.text.value = "";
   elements.blastFile.value = "";

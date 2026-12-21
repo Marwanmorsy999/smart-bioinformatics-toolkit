@@ -11,6 +11,8 @@ export const ALLOWED_DATABASE = "rRNA_typestrains/16S_ribosomal_RNA";
 export const DATABASE_LABEL = "16S ribosomal RNA sequences (Bacteria and Archaea)";
 export const LEGACY_DATABASE_LABEL = "16S_ribosomal_RNA";
 export const ALLOWED_PROGRAM = "blastn";
+// Pinned NCBI BLASTN MEGABLAST default; the browser validates against the same value.
+export const BLAST_WORD_SIZE = 28;
 export const MAX_FASTA_CHARS = 10000;
 export const POLL_INTERVAL_MS = 60000;
 export const HISTORY_LIMIT = 20;
@@ -279,7 +281,7 @@ export function ncbiRidPollThrottledResponse(request, retryAfterSeconds, { rid =
 
 export function cryptoUnavailableResponse(request = null) {
   return jsonResponse({
-    error: htmlEscape("Secure token generation is unavailable."),
+    error: "Secure token generation is unavailable.",
     code: "crypto_unavailable"
   }, 503, request);
 }
@@ -462,6 +464,7 @@ export function buildPutParams(fasta, env) {
   params.set("DATABASE", ALLOWED_DATABASE);
   params.set("PROGRAM", ALLOWED_PROGRAM);
   params.set("MEGABLAST", "on");
+  params.set("WORD_SIZE", String(BLAST_WORD_SIZE));
   params.set("EXPECT", "1e-10");
   params.set("HITLIST_SIZE", "50");
   params.set("FILTER", "F");

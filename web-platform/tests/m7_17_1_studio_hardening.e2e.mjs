@@ -122,6 +122,10 @@ const fulfillJson = (body, status = 200) => (route) => route.fulfill({ status, c
   {
     const { ctx, page, consoleErrors, pageErrors, failedRequests } = await openPage(browser, base);
     await waitLoaded(page);
+    const diversityDisclosure = await page.locator("#dv-note").innerText();
+    assert("science.unrarefied_disclosure_studio", diversityDisclosure.includes("unrarefied feature-table counts") &&
+      diversityDisclosure.includes("rarefaction depth was not applied"), diversityDisclosure);
+    assert("science.shannon_natural_log_studio", diversityDisclosure.includes("natural logarithm (ln)"), diversityDisclosure);
 
     const runline = await page.locator("#ov-runline").innerText();
     assert("science.run_identity", runline.includes(RUN) && runline.includes("status succeeded"), runline);
@@ -789,6 +793,26 @@ const fulfillJson = (body, status = 200) => (route) => route.fulfill({ status, c
     assert("API.503_no_demo_substitution", !sawDemoFetch && !demoShown, `sawDemo=${sawDemoFetch}`);
     assert("API.503_no_fabricated_content", layoutHidden === true, "");
   });
+
+  // The interactive Microbiome results page repeats the same methodological disclosure.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await ctx.newPage();
+    await page.route("**/api/ai/workflows/microbiome/status*", (route) => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ run_id: RUN, status: "succeeded" })
+    }));
+    await page.goto(`${base}/microbiome.html?run_id=${RUN}`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#mb-results:not([hidden])", { timeout: 20000 });
+    const integrity = await page.locator("#mb-integrity").innerText();
+    assert("science.unrarefied_disclosure_results_page",
+      integrity.includes("unrarefied feature-table counts") && integrity.includes("rarefaction depth was not applied"),
+      integrity);
+    assert("science.shannon_natural_log_results_page",
+      integrity.includes("natural logarithm (ln)"), integrity);
+    await ctx.close();
+  }
 
   // no frontend authorization bypass / not classified from URL params
   {

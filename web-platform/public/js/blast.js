@@ -101,9 +101,10 @@ export function parseBlastTsv(text, schema = "auto") {
   const fileErrors = [];
   if (inferError) fileErrors.push({ code: "SCHEMA_INFERENCE_FAILED", message: inferError, line: null });
 
+  const lines = splitLines(text);
   let dataRowIndex = 0;
-  for (let i = 0; i < splitLines(text).length; i += 1) {
-    const rawLine = splitLines(text)[i];
+  for (let i = 0; i < lines.length; i += 1) {
+    const rawLine = lines[i];
     const stripped = rawLine.trim();
     if (!stripped || stripped.startsWith("#")) continue;
     dataRowIndex += 1;
@@ -213,7 +214,7 @@ export function parseBlastTsv(text, schema = "auto") {
     columns,
     rows,
     file_errors: fileErrors,
-    total_lines: splitLines(text).length,
+    total_lines: lines.length
     data_rows: rows.length,
     parsed_rows: rows.filter((r) => r.valid).length,
     malformed_rows: rows.filter((r) => !r.valid).length
@@ -225,7 +226,7 @@ export function parseBlast(text, schema = "auto") {
 }
 
 export function parseQueryLengthsText(text) {
-  const lengths = {};
+  const lengths = Object.create(null);
   for (const rawLine of splitLines(text)) {
     const stripped = rawLine.trim();
     if (!stripped || stripped.startsWith("#")) continue;
@@ -240,7 +241,7 @@ export function parseQueryLengthsText(text) {
 
 export function queryLengthsFromFasta(text) {
   // lightweight FASTA parser
-  const lengths = {};
+  const lengths = Object.create(null);
   let currentId = null;
   let seq = "";
   const finish = () => {
@@ -285,7 +286,7 @@ export function analyzeBlast(parsed, options = {}) {
   const maxHits = opts.maxHits !== undefined ? opts.maxHits
     : (opts.max_hits !== undefined ? opts.max_hits
       : (t.maxHits !== undefined ? t.maxHits : (t.max_hits !== undefined ? t.max_hits : 0)));
-  const queryLengths = opts.queryLengths || opts.query_lengths || {};
+  const queryLengths = Object.assign(Object.create(null), opts.queryLengths || opts.query_lengths || {});
   const queryIds = opts.queryIds || opts.query_ids || [];
 
   const schema = parsed.schema;
@@ -354,11 +355,11 @@ export function analyzeBlast(parsed, options = {}) {
   });
 
   // ranking per query
-  const byQuery = {};
+  const byQuery = Object.create(null);
   for (const r of rows) {
     if (r.valid && r._values) {
       const q = r._values.qseqid;
-      if (!byQuery[q]) byQuery[q] = [];
+      if (!Object.hasOwn(byQuery, q)) byQuery[q] = [];
       byQuery[q].push(r);
     }
   }
@@ -377,14 +378,17 @@ export function analyzeBlast(parsed, options = {}) {
       return String(sa).localeCompare(String(sb));
     });
     let rank = 0;
-    let prevBitscore = null;
-    for (const r of grp) {
-      if (prevBitscore === null || r._values.bitscore !== prevBitscore) {
-        rank += 1;
-        prevBitscore = r._values.bitscore;
+    for (let start = 0; start < grp.length;) {
+      const bitscore = grp[start]._values.bitscore;
+      let end = start + 1;
+      while (end < grp.length && grp[end]._values.bitscore === bitscore) end += 1;
+      rank += 1;
+      const tied = end - start > 1;
+      for (let index = start; index < end; index += 1) {
+        grp[index].rank = rank;
+        grp[index].tied = tied;
       }
-      r.rank = rank;
-      r.tied = grp.filter((o) => o._values.bitscore === r._values.bitscore).length > 1;
+      start = end;
     }
   }
 
@@ -408,7 +412,7 @@ export function analyzeBlast(parsed, options = {}) {
     }
   }
 
-  const noHitQueries = allQueryIds.filter((q) => !Object.prototype.hasOwnProperty.call(byQuery, q));
+  const noHitQueries = allQueryIds.filter((q) => !Object.hasOwn(byQuery, q));
 
   // clean internal _values
   const clean = (r) => {
@@ -419,7 +423,7 @@ export function analyzeBlast(parsed, options = {}) {
 
   const cleanedRows = rows.map(clean);
   const cleanedFiltered = filteredRows.map(clean);
-  const grouped = {};
+  const grouped = Object.create(null);
   for (const q of Object.keys(byQuery)) grouped[q] = byQuery[q].map(clean);
   const passingCount = rows.filter((r) => r.pass_all).length;
 

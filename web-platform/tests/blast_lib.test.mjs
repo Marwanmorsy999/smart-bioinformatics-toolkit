@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   BLAST_API_URL,
+  BLAST_WORD_SIZE,
   ALLOWED_DATABASE,
   ALLOWED_PROGRAM,
   BLAST_CONSENT_ERRORS,
@@ -94,6 +95,8 @@ test("CMD=Put params include every verified NCBI parameter", () => {
   assert.equal(params.get("DATABASE"), ALLOWED_DATABASE);
   assert.equal(params.get("PROGRAM"), "blastn");
   assert.equal(params.get("MEGABLAST"), "on");
+  assert.equal(params.get("WORD_SIZE"), String(BLAST_WORD_SIZE));
+  assert.equal(BLAST_WORD_SIZE, 28);
   assert.ok(params.get("EXPECT"));
   assert.ok(params.get("HITLIST_SIZE"));
   assert.ok(params.get("FILTER"));
@@ -116,6 +119,13 @@ test("CMD=Get status and tabular results params", () => {
 
 test("htmlEscape escapes all HTML-sensitive characters", () => {
   assert.equal(htmlEscape(`<a href="x">&'</a>`), "&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;");
+});
+
+test("JSON error messages are plain text, not HTML-escaped", async () => {
+  const response = cryptoUnavailableResponse(makeGetRequest("/api/blast/consent"));
+  const body = await response.json();
+  assert.equal(body.error, "Secure token generation is unavailable.");
+  assert.doesNotMatch(body.error, /&(?:quot|amp|lt|gt|#39);/);
 });
 
 test("responses carry restrictive CSP and nosniff headers", async () => {

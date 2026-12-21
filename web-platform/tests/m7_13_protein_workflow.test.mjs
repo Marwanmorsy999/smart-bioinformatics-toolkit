@@ -572,3 +572,30 @@ test("ROUTE B FASTA: FINISHED run stores the submitted bytes verbatim with a mat
   const recovery = await (await handleGetRecovery(get(`/api/ai/runs/${running.run_id}/recovery`), ctx.env, running.run_id)).json();
   assert.equal(recovery.protein.input_fasta, fasta);
 });
+
+test("accession validation and sequences over 10,000 residues return client errors", async () => {
+  const { env } = setup(() => new Response("{}", { status: 404 }));
+  let fetches = 0;
+  const invalid = await handlePlan(post({ mode: "accession", accession: "not-an-accession" }), env, {
+    fetchImpl: async () => { fetches += 1; throw new Error("invalid accessions must not reach the provider"); }
+  });
+  assert.equal(invalid.status, 400);
+  assert.match((await invalid.json()).error, /valid UniProt accession/i);
+  assert.equal(fetches, 0);
+
+  const longEntry = {
+    ...uniprot,
+    sequence: { ...uniprot.sequence, value: "M".repeat(10001), length: 10001 }
+  };
+  const tooLong = await handlePlan(post({ mode: "accession", accession: "Q8WZ42" }), env, {
+    fetchImpl: async (url) => {
+      fetches += 1;
+      assert.match(String(url), /Q8WZ42\.json$/);
+      return new Response(JSON.stringify(longEntry), { status: 200 });
+    }
+  });
+  assert.equal(tooLong.status, 413);
+  const body = await tooLong.json();
+  assert.match(body.error, /10,000 residue limit/);
+  assert.doesNotMatch(body.error, /&(?:quot|amp|lt|gt);/);
+});

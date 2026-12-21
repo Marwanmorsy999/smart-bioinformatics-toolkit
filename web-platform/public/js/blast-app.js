@@ -51,6 +51,44 @@ function hideError() {
   elements.error.hidden = true;
 }
 
+function readNumericField(input, {
+  label, min = -Infinity, max = Infinity, integer = false, blankValue = 0
+} = {}) {
+  const raw = String(input.value ?? "").trim();
+  let error = "";
+  let value = blankValue;
+  if (input.validity?.badInput) {
+    error = label + " must be a valid number.";
+  } else if (raw !== "") {
+    value = Number(raw);
+    if (!Number.isFinite(value)) {
+      error = label + " must be a finite number.";
+    } else if (value < min || value > max) {
+      if (min === 0 && max === Infinity) error = label + " must be zero or greater.";
+      else error = label + " must be between " + min + " and " + max + ".";
+    } else if (integer && !Number.isInteger(value)) {
+      error = label + " must be a whole number.";
+    }
+  }
+  input.setAttribute("aria-invalid", error ? "true" : "false");
+  input.setCustomValidity(error);
+  const group = input.closest(".field-group");
+  let note = group?.querySelector('[data-field-validation="' + input.id + '"]');
+  if (error) {
+    if (!note && group) {
+      note = document.createElement("small");
+      note.className = "input-error";
+      note.dataset.fieldValidation = input.id;
+      note.setAttribute("role", "alert");
+      input.insertAdjacentElement("afterend", note);
+    }
+    if (note) note.textContent = error;
+  } else if (note) {
+    note.remove();
+  }
+  return { value: error ? null : value, error };
+}
+
 function createSummaryCard(label, value) {
   const card = document.createElement("div");
   card.className = "summary-card";
@@ -72,19 +110,59 @@ function renderTable(columns, rows) {
   }
   elements.table.tHead.replaceChildren(header);
   const body = document.createElement("tbody");
-  for (const row of rows) {
-    const tr = document.createElement("tr");
-    for (const value of row) {
-      const td = document.createElement("td");
-      td.textContent = value;
-      tr.append(td);
-    }
-    body.append(tr);
-  }
   if (elements.table.tBodies[0]) elements.table.tBodies[0].replaceWith(body);
   else elements.table.append(body);
-}
 
+  const wrap = elements.table.closest(".table-wrap");
+  wrap?.querySelector(".blast-table-pagination")?.remove();
+  const pageSize = 500;
+  let shown = 0;
+  const status = document.createElement("p");
+  status.className = "small";
+  status.setAttribute("role", "status");
+  const more = document.createElement("button");
+  more.type = "button";
+  more.className = "secondary-button small-button";
+  more.textContent = "Load next 500 rows";
+  const appendNext = () => {
+    const end = Math.min(rows.length, shown + pageSize);
+    const fragment = document.createDocumentFragment();
+    for (let index = shown; index < end; index += 1) {
+      const row = rows[index];
+      const values = [
+        String(row.row_number), row.qseqid || "", row.sseqid || row.sacc || "",
+        row.pident === null ? "" : String(row.pident),
+        row.query_coverage === null ? "unavailable" : String(row.query_coverage),
+        row.evalue === null ? "" : String(row.evalue),
+        row.bitscore === null ? "" : String(row.bitscore),
+        row.rank === null ? "" : String(row.rank),
+        row.pass_all ? "PASS" : "FAIL", (row.fail_reasons || []).join("; ")
+      ];
+      const tr = document.createElement("tr");
+      for (const value of values) {
+        const td = document.createElement("td");
+        td.textContent = value;
+        tr.append(td);
+      }
+      fragment.append(tr);
+    }
+    body.append(fragment);
+    shown = end;
+    status.textContent = rows.length > pageSize
+      ? "Showing " + shown.toLocaleString() + " of " + rows.length.toLocaleString() +
+        " rows. Load the next batch to see every remaining row."
+      : "All " + shown.toLocaleString() + " rows shown.";
+    more.hidden = shown >= rows.length;
+  };
+  if (rows.length > pageSize && wrap) {
+    const controls = document.createElement("div");
+    controls.className = "blast-table-pagination";
+    more.addEventListener("click", appendNext);
+    controls.append(status, more);
+    wrap.append(controls);
+  }
+  appendNext();
+}
 function runAnalysis() {
   hideError();
   const text = elements.text.value.trim();
@@ -102,16 +180,25 @@ function runAnalysis() {
     // still allow if rows parsed? show errors
   }
 
-  const minIdentity = Number(elements.minIdentity.value) || 0;
-  const minCoverage = Number(elements.minCoverage.value) || 0;
-  const maxEvalueRaw = elements.maxEvalue.value.trim();
-  const maxEvalue = maxEvalueRaw === "" ? null : Number(maxEvalueRaw);
-  const maxHits = Number(elements.maxHits.value) || 0;
+  const minIdentityField = readNumericField(elements.minIdentity, { label: "Minimum identity", min: 0, max: 100, blankValue: 0 });
+  const minCoverageField = readNumericField(elements.minCoverage, { label: "Minimum query coverage", min: 0, max: 100, blankValue: 0 });
+  const maxEvalueField = readNumericField(elements.maxEvalue, { label: "Maximum E-value", min: 0, blankValue: null });
+  const maxHitsField = readNumericField(elements.maxHits, { label: "Maximum displayed hits", min: 0, integer: true, blankValue: 0 });
+  if ([minIdentityField, minCoverageField, maxEvalueField, maxHitsField].some((field) => field.error)) {
+    lastReport = null;
+    elements.results.hidden = true;
+    showError("Correct the highlighted filter values before running BLAST analysis.");
+    return;
+  }
+  const minIdentity = minIdentityField.value;
+  const minCoverage = minCoverageField.value;
+  const maxEvalue = maxEvalueField.value;
+  const maxHits = maxHitsField.value;
 
   // query lengths
   const qlFromText = parseQueryLengthsText(elements.queryLengths.value);
   const qlFromFasta = elements.queryFasta.value.trim() ? queryLengthsFromFasta(elements.queryFasta.value) : {};
-  const queryLengths = { ...qlFromFasta, ...qlFromText };
+  const queryLengths = Object.assign(Object.create(null), qlFromFasta, qlFromText);
 
   // query ids
   const queryIds = elements.queryList.value
@@ -181,22 +268,18 @@ function runAnalysis() {
   const columns = report.schema === "extended"
     ? ["Row", "Query", "Subject", "Identity %", "Coverage %", "E-value", "Bitscore", "Rank", "Pass", "Fail reasons"]
     : ["Row", "Query", "Subject", "Identity %", "Coverage %", "E-value", "Bitscore", "Rank", "Pass", "Fail reasons"];
-  const rows = report.rows.map((r) => [
-    String(r.row_number),
-    r.qseqid || "",
-    (r.sseqid || r.sacc || ""),
-    r.pident === null ? "" : String(r.pident),
-    r.query_coverage === null ? "unavailable" : String(r.query_coverage),
-    r.evalue === null ? "" : String(r.evalue),
-    r.bitscore === null ? "" : String(r.bitscore),
-    r.rank === null ? "" : String(r.rank),
-    r.pass_all ? "PASS" : "FAIL",
-    (r.fail_reasons || []).join("; ")
-  ]);
-  renderTable(columns, rows);
+  renderTable(columns, report.rows);
 }
 
-elements.run.addEventListener("click", runAnalysis);
+elements.run.addEventListener("click", () => {
+  try {
+    runAnalysis();
+  } catch (error) {
+    lastReport = null;
+    elements.results.hidden = true;
+    showError("BLAST analysis failed: " + (error?.message || "Unexpected analysis error."));
+  }
+});
 elements.clear.addEventListener("click", () => {
   elements.text.value = "";
   elements.file.value = "";

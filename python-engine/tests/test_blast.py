@@ -127,3 +127,15 @@ def test_empty_input():
     parsed = parse_blast_text("")
     assert parsed["schema"] is None
     assert parsed["file_errors"]
+
+
+def test_reserved_query_identifiers_are_preserved_as_ordinary_keys():
+    names = ["constructor", "toString", "__proto__"]
+    tsv = "\n".join(
+        f"{name}\thit_{index}\t99.0\t100\t1\t0\t1\t100\t1\t100\t1e-20\t180"
+        for index, name in enumerate(names)
+    )
+    report = analyze_blast(parse_blast_text(tsv, schema="standard"), query_ids=names)
+    assert set(report["queries"]) == set(names)
+    assert set(report["grouped"]) == set(names)
+    assert report["no_hit_queries"] == []
