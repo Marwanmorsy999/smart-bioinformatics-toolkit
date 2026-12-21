@@ -70,12 +70,10 @@ test("evidence and limitations page is policy-only and does not route visitors t
   assert.doesNotMatch(researchUseHtml, /Choose a workflow|workspace\.html|workbench\.html|ai\.html|history\.html|benchmark\.html|blast\.html|taxonomy\.html/);
 });
 
-test("tools page preserves the public catalogue and browser-local sequence tools", () => {
-  assert.match(toolsHtml, /id="hero"/);
-  assert.match(toolsHtml, /id="analyze"/);
-  for (const tool of ["#tools", "blast.html", "taxonomy.html", "16s.html", "phylo.html", "protein.html", "microbiome.html"]) {
-    assert.match(toolsHtml, new RegExp(`<th scope="row"><a href="${tool.replace(".", "\\.")}">`), `catalogue row for ${tool}`);
-  }
+test("tools page opens on the browser-local sequence tools", () => {
+  // The catalogue tables were removed; the homepage lists every tool.
+  assert.doesNotMatch(toolsHtml, /id="analyze"|class="tool-index/);
+  assert.match(toolsHtml, /<h1 id="tools-title">Sequence check &amp; statistics<\/h1>/);
   assert.match(toolsHtml, /id="sequence-guide-title"/);
   assert.match(toolsHtml, /data-tool="validator"/);
   assert.match(toolsHtml, /data-tool="statistics"/);
@@ -191,8 +189,8 @@ test("mock Worker mode is labelled in the badge and chip and styled as a warning
 });
 
 
-test("tools page links directly back to the assistant and explains local sequence use", () => {
-  assert.ok(toolsHtml.includes('class="floating-assistant" href="research-assistant.html"'));
+test("tools page links back to the assistant and explains local sequence use", () => {
+  assert.match(toolsHtml, /id="primary-nav"[\s\S]*href="research-assistant\.html"/);
   assert.match(toolsHtml, /id="sequence-guide-title"/);
   assert.match(toolsHtml, /Choose the alphabet/);
   assert.match(toolsHtml, /Review and export/);
