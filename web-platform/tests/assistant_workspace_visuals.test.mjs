@@ -95,7 +95,7 @@ test("SSE parser strictly sanitizes chart payloads and does not expose private f
   assert.equal(rejected.tool.visualization,undefined);
   const badArtifact=parseAssistantSsePayload(JSON.stringify({
     tool_id:"sequence-stats.profile",status:"ok",
-    artifacts:[{filename:"x.csv",mime_type:"text/csv",content:"x".repeat(49000)}],
+    artifacts:[{filename:"x.csv",mime_type:"text/csv",content:"x".repeat(480*1024+1)}],
     links:[{label:"bad",href:"//evil.example"}]
   }),"tool");
   assert.equal(badArtifact.tool.artifacts,undefined);
