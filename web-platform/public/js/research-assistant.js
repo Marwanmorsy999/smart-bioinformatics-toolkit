@@ -1455,16 +1455,17 @@ function renderToolActivity(parent, activity) {
   if (!entries.length) return;
   const hasFailure = entries.some((item) => item.status !== "ok");
   const section = el("details", "ra-tool-activity");
-  // Keep implementation-level detail out of the main answer. Failed actions
-  // open automatically so a useful error is never hidden.
+  // Technical execution logs stay available but out of the main conversation.
+  // Failures open automatically so important problems are never hidden.
   section.open = hasFailure;
   const label = hasFailure
     ? "Analysis details · attention needed"
-    : "Analysis details and files (" + entries.length + ")";
+    : "Tool activity (" + entries.length + ")";
   section.append(el("summary", "ra-tool-activity-title", label));
   const list = el("ul", "ra-tool-activity-list");
+  const results = el("div", "ra-tool-results-list");
+
   for (const item of entries) {
-    if (!item || typeof item !== "object") continue;
     const toolId = typeof item.tool_id === "string" ? item.tool_id : "unknown tool";
     const ok = item.status === "ok";
     const li = el("li", ok ? "ra-tool-success" : "ra-tool-error");
@@ -1474,35 +1475,49 @@ function renderToolActivity(parent, activity) {
       : item.execution_location === "prepared handoff" ? "prepared handoff"
       : "reported location";
     li.append(el("span", "", ok ? `Completed · ${location}` : "Not completed"));
-    const detail = ok ? item.summary
-      : (typeof item.error === "string" ? item.error : item.error?.message);
-    if (typeof detail === "string" && detail) li.append(el("p", "", detail));
-    if (!ok && typeof item.error?.code === "string") {
-      li.append(el("p", "ra-tool-error-code", `Error code: ${item.error.code}`));
-    }
-    if (ok && item.result_card && typeof item.result_card === "object") {
-      renderExternalResultCard(li, item.result_card);
-    }
-    const visualization = ok ? renderAssistantVisualization(item.visualization) : null;
-    if (visualization) li.append(visualization);
-    if (ok && Array.isArray(item.artifacts) && item.artifacts.length) {
-      const downloads = el("div", "ra-tool-actions");
-      for (const file of item.artifacts.slice(0, 5)) {
-        const action = downloadAssistantArtifact(file, li);
-        if (action) downloads.append(action);
+    if (!ok) {
+      const detail = typeof item.error === "string" ? item.error : item.error?.message;
+      if (typeof detail === "string" && detail) li.append(el("p", "", detail));
+      if (typeof item.error?.code === "string") {
+        li.append(el("p", "ra-tool-error-code", `Error code: ${item.error.code}`));
       }
-      if (downloads.childElementCount) li.append(downloads);
     }
-    if (ok && item.handoff) renderToolHandoff(li, item.handoff, toolId);
-    if (ok) renderToolLinks(li, (item.links ?? []).filter(link => link.href !== item.handoff?.page));
     list.append(li);
+
+    // Keep useful scientific outputs and researcher actions visible even while
+    // the implementation-level activity list is collapsed.
+    if (ok) {
+      const output = el("article", "ra-tool-result");
+      if (typeof item.summary === "string" && item.summary.trim()) {
+        output.append(el("p", "ra-tool-result-summary", item.summary));
+      }
+      if (item.result_card && typeof item.result_card === "object") {
+        renderExternalResultCard(output, item.result_card);
+      }
+      const visualization = renderAssistantVisualization(item.visualization);
+      if (visualization) output.append(visualization);
+      if (Array.isArray(item.artifacts) && item.artifacts.length) {
+        const downloads = el("div", "ra-tool-actions");
+        for (const file of item.artifacts.slice(0, 5)) {
+          const action = downloadAssistantArtifact(file, output);
+          if (action) downloads.append(action);
+        }
+        if (downloads.childElementCount) output.append(downloads);
+      }
+      if (item.handoff) renderToolHandoff(output, item.handoff, toolId);
+      renderToolLinks(output, (item.links ?? []).filter(link => link.href !== item.handoff?.page));
+      if (output.childElementCount) results.append(output);
+    }
   }
-  if (list.childElementCount) {
-    section.append(list);
-    parent.append(section);
+
+  if (list.childElementCount) section.append(list);
+  if (section.childElementCount > 0) parent.append(section);
+  if (results.childElementCount) {
+    const resultSection = el("section", "ra-tool-results");
+    resultSection.append(el("p", "ra-tool-results-title", "Results and files"), results);
+    parent.append(resultSection);
   }
 }
-
 function renderTimeline() {
   dom.messages.replaceChildren();
   const conversation = activeConversation();
