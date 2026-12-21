@@ -39,13 +39,12 @@ test("dom.composerHelp bound to ra-composer-help", () => {
   assert.match(js, /dom\.composerHelp/);
 });
 
-test("ra-composer-help explains local profiling and unsupported private file formats", () => {
-  assert.match(html, /id="ra-composer-help"[^>]*>Attach up to eight files or drop them here/);
-  assert.match(html, /FASTQ \(including gzip\), VCF, SAM and GenBank files are profiled in your browser/);
-  assert.match(html, /BAM, CRAM and BCF remain local/);
+test("ra-composer-help summarizes file support without model implementation details", () => {
+  assert.match(html, /id="ra-composer-help"[^>]*>Attach up to eight files/);
+  assert.match(html, /FASTA, FASTQ, VCF, SAM and GenBank have dedicated local parsing/);
+  assert.match(html, /BAM, CRAM, BCF and scanned PDFs are not yet analyzed/);
   assert.match(html, /aria-describedby="ra-composer-help"/);
-  // The old stale standalone warning is no longer the initial rendered text.
-  assert.doesNotMatch(html, /id="ra-composer-help"[^>]*>Live model chat requires an authorized provider\.</);
+  assert.doesNotMatch(html, /sent as model context|configured model|AI model/);
 });
 
 test("ra-composer-help updated and stale cleared after success", () => {
