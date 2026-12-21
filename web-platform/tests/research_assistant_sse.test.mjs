@@ -167,7 +167,7 @@ test("SSE reader normalizes CRLF and flushes a final unterminated frame", () => 
 
 
 test("Research Assistant page and module graph use versioned URLs to reject stale browser code", () => {
-  assert.match(researchPage, /js\/research-assistant\.js\?v=assistant-chat-16s-run-20261221-1/);
+  assert.match(researchPage, /js\/research-assistant\.js\?v=assistant-chat-phylo-run-20261221-1/);
   assert.match(controller, /from "\.\/provider-status\.js\?v=ra-tools-20261204-1"/);
   assert.match(controller, /from "\.\/assistant-sse\.js\?v=assistant-16s-blast-results-20261221-1"/);
 });
@@ -214,10 +214,34 @@ test("Research Assistant exposes an explicit, disclosure-first 16S workflow acti
   assert.match(controller, /api\/blast\/results/);
   assert.match(controller, /microbiome-16s\.taxonomy/);
   assert.match(controller, /Do not click submit again until you check/);
-  assert.match(page, /assistant-chat-16s-run-20261221-1/);
+  assert.match(page, /assistant-chat-phylo-run-20261221-1/);
   assert.match(css, /ra-direct-workflow/);
   assert.match(route, /issueBlastConsent/);
   assert.match(route, /handleSubmit\(submitRequest/);
   assert.match(route, /confirm_external_transfer !== true/);
   assert.doesNotMatch(route, /jsonResponse\(\{[^}]*consent_token/);
+});
+
+
+test("Research Assistant starts Galaxy phylogenetics only from the explicit disclosed in-chat action", () => {
+  const controller = read("../public/js/research-assistant.js");
+  const page = read("../public/research-assistant.html");
+  const helper = read("../public/js/assistant-phylo-workflow.js");
+  const tools = read("../functions/api/assistant/tools.js");
+  assert.match(controller, /Send FASTA to Galaxy & run MAFFT \+ IQ-TREE/);
+  assert.match(controller, /Nothing leaves this browser until you click the action below/);
+  assert.match(controller, /Galaxy Europe for MAFFT multiple-sequence alignment and IQ-TREE inference/);
+  assert.match(controller, /submitPhyloChatWorkflow/);
+  assert.match(controller, /advancePhyloChatWorkflow/);
+  assert.match(controller, /resume_submission_unknown/);
+  assert.match(controller, /Do not click Run again/);
+  assert.match(page, /assistant-chat-phylo-run-20261221-1/);
+  assert.ok(controller.includes("assistant-phylo-workflow.js?v=assistant-chat-phylo-run-20261221-1"));
+  assert.match(helper, /approved: true/);
+  assert.match(helper, /consent_granted: true/);
+  assert.match(helper, /resume_provider_job_id/);
+  assert.match(helper, /resume_iqtree_provider_job_id/);
+  assert.ok(helper.includes('"/api/ai/workflows/phylo/tool?job_id="'));
+  assert.match(tools, /Send FASTA to Galaxy & run MAFFT \+ IQ-TREE/);
+  assert.match(tools, /No sequence has been sent/);
 });

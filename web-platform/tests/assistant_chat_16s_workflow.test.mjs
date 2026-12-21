@@ -239,3 +239,55 @@ test("chat taxonomy parser rejects invalid query length sidecars", async () => {
   assert.equal(result.error.code, "invalid_arguments");
   assert.match(result.error.message, /query_lengths contains an invalid/);
 });
+
+
+test("phylogenetics chat handoff offers the explicit Galaxy run action without submitting a job", async () => {
+  const fasta = [
+    ">taxon_a", "ACGTACGTACGTACGT",
+    ">taxon_b", "ACGTACGTTCGTACGT",
+    ">taxon_c", "ACGTTCGTACGTACGT"
+  ].join("\n");
+  const result = await executeTool("workflow.phylo-handoff", {
+    fasta_text: fasta,
+    filename: "chat-phylo.fasta"
+  }, { env: {} });
+  assert.equal(result.ok, true);
+  assert.equal(result.execution_location, "prepared handoff");
+  assert.equal(result.handoff.page, "phylo.html");
+  assert.equal(result.handoff.records, 3);
+  assert.match(result.handoff.destination, /Galaxy Europe MAFFT alignment and IQ-TREE/);
+  assert.match(result.result_card.summary, /No sequence has been sent/);
+  assert.match(result.result_card.summary, /Send FASTA to Galaxy & run MAFFT \+ IQ-TREE/);
+  assert.match(result.evidence, /no job was submitted/);
+  assert.equal(Object.hasOwn(result, "plan_id"), false);
+  assert.equal(Object.hasOwn(result, "provider_job_id"), false);
+});
+
+test("phylogenetics chat handoff warns when fewer than three valid distinct sequences are supplied", async () => {
+  const fasta = ">taxon_a\nACGTACGT\n>taxon_b\nACGTACGA\n";
+  const result = await executeTool("workflow.phylo-handoff", {
+    fasta_text: fasta
+  }, { env: {} });
+  assert.equal(result.ok, true);
+  assert.equal(result.result_card.status, "prepared_with_warnings");
+  assert.equal(result.handoff.records, 2);
+  assert.match(result.result_card.summary, /at least 3 valid, distinct DNA sequences/);
+  assert.match(result.result_card.summary, /phylogenetics page remains available as a fallback/);
+});
+
+
+test("phylogenetics handoff does not offer a Run action for duplicate sequence content", async () => {
+  const fasta = [
+    ">taxon_a", "ACGTACGTACGTACGT",
+    ">taxon_b", "ACGTACGTACGTACGT",
+    ">taxon_c", "ACGTACGTACGTACGT"
+  ].join("\n");
+  const result = await executeTool("workflow.phylo-handoff", {
+    fasta_text: fasta
+  }, { env: {} });
+  assert.equal(result.ok, true);
+  assert.equal(result.result_card.status, "prepared_with_warnings");
+  assert.equal(result.result_card.counts.distinct_sequences, 1);
+  assert.equal(result.handoff.records, 1);
+  assert.match(result.result_card.summary, /3 valid record\(s\) and 1 distinct sequence\(s\)/);
+});
