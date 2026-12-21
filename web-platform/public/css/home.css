@@ -30,8 +30,8 @@ body.home-page {
   --hp-navy: #0a1a33;
   --hp-radius: 18px;
   --hp-shadow-sm: 0 1px 2px rgb(11 27 51 / .05);
-  --hp-shadow-md: 0 1px 2px rgb(11 27 51 / .05), 0 14px 32px -16px rgb(10 37 87 / .28);
-  --hp-shadow-lg: 0 1px 3px rgb(11 27 51 / .06), 0 30px 60px -28px rgb(10 37 87 / .42);
+  --hp-shadow-md: 0 1px 2px rgb(15 23 42 / .05), 0 14px 32px -16px rgb(15 23 42 / .22);
+  --hp-shadow-lg: 0 1px 3px rgb(15 23 42 / .06), 0 30px 60px -28px rgb(15 23 42 / .32);
   --hp-ease: cubic-bezier(.16, 1, .3, 1);
 
   /* Shared tokens, re-pointed so the header, buttons and links turn blue. */
@@ -96,8 +96,8 @@ body.home-page {
   font-size: 15px;
   transition: background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease;
 }
-.home-page .hp-actions .hp-btn.primary-link { box-shadow: 0 1px 2px rgb(10 37 87 / .25), 0 8px 18px -10px rgb(26 86 219 / .7); }
-.home-page .hp-actions .hp-btn.primary-link:hover { box-shadow: 0 1px 2px rgb(10 37 87 / .25), 0 12px 24px -12px rgb(26 86 219 / .8); }
+.home-page .hp-actions .hp-btn.primary-link { box-shadow: 0 1px 2px rgb(15 23 42 / .18), 0 8px 18px -10px rgb(15 23 42 / .35); }
+.home-page .hp-actions .hp-btn.primary-link:hover { box-shadow: 0 1px 2px rgb(15 23 42 / .18), 0 12px 24px -12px rgb(15 23 42 / .4); }
 .home-page .hp-actions .hp-btn svg {
   width: 16px; height: 16px; flex: none;
   fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
@@ -220,7 +220,7 @@ body.home-page {
 }
 .home-page .hp-tool:hover { border-color: var(--hp-blue-line); box-shadow: var(--hp-shadow-md); transform: translateY(-3px); }
 .home-page .hp-tool:has(a:focus-visible) { outline: 2px solid var(--hp-blue-strong); outline-offset: 3px; }
-.home-page .hp-tool-visual { height: 128px; overflow: hidden; border-radius: 12px; background: var(--hp-tint); }
+.home-page .hp-tool-visual { height: 128px; padding: 10px 12px; overflow: hidden; border-radius: 12px; background: var(--hp-tint); }
 .home-page .hp-tool-visual svg { display: block; width: 100%; height: 100%; }
 .home-page .hp-tool-visual .v-mono { fill: #33476a; font: 600 11.5px ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace; letter-spacing: .06em; }
 .home-page .hp-tool-visual .v-dim { fill: #6f819c; }
