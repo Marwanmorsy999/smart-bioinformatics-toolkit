@@ -145,7 +145,7 @@ test("MAFFT transfer disclosure blocks a same-turn model follow-up submission", 
     ...ZERO_COST_ENV,
     FETCH_IMPL: externalFetch
   };
-  const fasta = ">seq_a\\nACGTACGTACGTACGTACGT\\n>seq_b\\nACGTACGTACGTACGTACGA\\n";
+  const fasta = ">seq_a\nACGTACGTACGTACGTACGT\n>seq_b\nACGTACGTACGTACGTACGA\n";
   let round = 0;
   let secondRequestTools;
   const adapterDouble = {
