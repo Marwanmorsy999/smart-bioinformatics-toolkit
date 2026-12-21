@@ -143,7 +143,7 @@ const MESSAGE_LABELS = Object.freeze({
   plan: "Plan proposal · deterministic",
   interpret: "Stored result interpretation · deterministic",
   error: "Error",
-  chat: "Model response · real provider"
+  chat: "Assistant"
 });
 
 
@@ -1451,10 +1451,19 @@ function renderExternalResultCard(parent, card) {
 
 function renderToolActivity(parent, activity) {
   if (!Array.isArray(activity) || activity.length === 0) return;
-  const section = el("section", "ra-tool-activity");
-  section.append(el("p", "ra-tool-activity-title", "Agent tool activity"));
+  const entries = activity.filter((item) => item && typeof item === "object").slice(0, 24);
+  if (!entries.length) return;
+  const hasFailure = entries.some((item) => item.status !== "ok");
+  const section = el("details", "ra-tool-activity");
+  // Keep implementation-level detail out of the main answer. Failed actions
+  // open automatically so a useful error is never hidden.
+  section.open = hasFailure;
+  const label = hasFailure
+    ? "Analysis details · attention needed"
+    : "Analysis details and files (" + entries.length + ")";
+  section.append(el("summary", "ra-tool-activity-title", label));
   const list = el("ul", "ra-tool-activity-list");
-  for (const item of activity.slice(0, 24)) {
+  for (const item of entries) {
     if (!item || typeof item !== "object") continue;
     const toolId = typeof item.tool_id === "string" ? item.tool_id : "unknown tool";
     const ok = item.status === "ok";
@@ -1520,8 +1529,6 @@ function renderTimeline() {
       const body = el("div", "ra-message-body ra-markdown-content");
       renderAssistantMarkdown(body, message.payload.text ?? "");
       li.append(body);
-      if (message.payload.model) li.append(chip("Model · " + message.payload.model));
-      if (message.payload.evidence_status === "unverified") li.append(chip("AI phrasing · unverified", "no"));
       renderToolActivity(li, message.payload.tool_activity);
     } else {
       li.append(el("p", "ra-message-body", message.payload.text ?? ""));
@@ -1825,23 +1832,23 @@ function renderProviderStatus() {
   };
   const available = !providerLoading && status === PROVIDER_STATUS.AVAILABLE && state.providerAvailable === true;
   const help = providerLoading
-    ? "Chat is ready. Provider availability is checked in the background."
+    ? "Getting the assistant ready…"
     : providerHelpText(view);
 
   if (dom.composerHelp) dom.composerHelp.textContent = help;
   if (dom.chatState) {
-    if (providerLoading) dom.chatState.textContent = "Ready · checking provider";
-    else if (available) dom.chatState.textContent = "Available";
-    else dom.chatState.textContent = "Status unconfirmed";
+    if (providerLoading) dom.chatState.textContent = "Checking…";
+    else if (available) dom.chatState.textContent = "Ready";
+    else dom.chatState.textContent = "Unavailable";
   }
   if (dom.banner) dom.banner.classList.toggle("available", available);
   if (dom.bannerTitle) {
-    if (providerLoading) dom.bannerTitle.textContent = "Chat ready · checking provider in background";
-    else if (available) dom.bannerTitle.textContent = "Model available";
-    else dom.bannerTitle.textContent = "Provider status unconfirmed";
+    if (providerLoading) dom.bannerTitle.textContent = "Checking assistant…";
+    else if (available) dom.bannerTitle.textContent = "Assistant ready";
+    else dom.bannerTitle.textContent = "Assistant temporarily unavailable";
   }
   if (dom.bannerDetail) dom.bannerDetail.textContent = help;
-  if (dom.badge) dom.badge.textContent = available ? "Model available" : providerLoading ? "Checking provider" : "Chat available";
+  if (dom.badge) dom.badge.textContent = available ? "Assistant ready" : providerLoading ? "Checking…" : "Assistant unavailable";
 
   // Provider status never disables the account-free chat textarea.
   if (dom.modelInput && !dom.modelInput.disabled) {
@@ -1892,28 +1899,28 @@ async function loadProviderStatus({ force = false } = {}) {
 
 // --------------------------------------------------------- M7.21 orchestration
 
-const ORCH_DISABLED_TITLE = "AI model unavailable — no authorized provider configured. Structured deterministic guidance only.";
-const ORCH_DISABLED_DETAIL = "No model is contacted and no generated text is displayed. The plan below is app-owned deterministic metadata from the existing planner and tool catalog.";
+const ORCH_DISABLED_TITLE = "Planning assistant unavailable.";
+const ORCH_DISABLED_DETAIL = "The existing planner can still provide a structured starting point.";
 
 async function loadOrchestrationStatus() {
   try {
     const data = await api("/api/assistant/orchestration/status");
     state.orchestrationAvailable = data.available === true;
     dom.orchChip.textContent = state.orchestrationAvailable
-      ? "Provider available · unverified text" : "No authorized provider";
+      ? "Planning ready" : "Unavailable";
     dom.orchBanner.classList.toggle("available", state.orchestrationAvailable);
     if (state.orchestrationAvailable) {
-      dom.orchBannerTitle.textContent = "A real model provider is reported as available. Generated phrasing is unverified.";
-      dom.orchBannerDetail.textContent = "No scientific value is asserted from model text. Plans still require the existing approval UI.";
+      dom.orchBannerTitle.textContent = "Planning guidance is ready.";
+      dom.orchBannerDetail.textContent = "Review the proposed steps before starting a workflow.";
     } else {
       dom.orchBannerTitle.textContent = ORCH_DISABLED_TITLE;
       dom.orchBannerDetail.textContent = data.notice || ORCH_DISABLED_DETAIL;
     }
   } catch (error) {
     state.orchestrationAvailable = false;
-    dom.orchChip.textContent = "No authorized provider";
+    dom.orchChip.textContent = "Unavailable";
     dom.orchBannerTitle.textContent = ORCH_DISABLED_TITLE;
-    dom.orchBannerDetail.textContent = `Provider status could not be checked (${error.message}). No generated text is displayed.`;
+    dom.orchBannerDetail.textContent = "Planning guidance could not be loaded. Please try again.";
   }
 }
 
@@ -2219,7 +2226,7 @@ async function sendToModel(message, options = {}) {
   const conversationId = activeConversation()?.id ?? null;
 
   const li = el("li", "ra-message chat");
-  li.append(el("p", "ra-message-label", "Model response · real provider"));
+  li.append(el("p", "ra-message-label", "Assistant"));
   const typingNode = el("p", "ra-typing-indicator", "Thinking");
   typingNode.setAttribute("role", "status");
   typingNode.setAttribute("aria-live", "polite");
@@ -2313,11 +2320,11 @@ async function sendToModel(message, options = {}) {
     if (!streamError && !doneMarkerReceived && buffer.trim()) handleFrame(buffer);
 
     if (streamError) {
-      const errorMessage = `No response was generated. (${streamError})`;
+      const errorMessage = "The assistant could not complete that response. Please try again.";
       appendEntry("error", { message: errorMessage, tool_activity: toolActivity });
     } else if (!received) {
       appendEntry("error", {
-        message: "No response text was received. Nothing was generated.",
+        message: "The assistant did not return a response. Please try again.",
         tool_activity: toolActivity
       });
     } else {
@@ -2345,13 +2352,13 @@ async function sendToModel(message, options = {}) {
         });
       } else {
         appendEntry("error", {
-          message: "Request stopped before any response text arrived. No response was generated.",
+          message: "The request was stopped before a response arrived.",
           tool_activity: toolActivity
         });
       }
     } else {
       appendEntry("error", {
-        message: `No response was received. Nothing was generated. (${error.message})`,
+        message: "The assistant could not complete that response. Please try again.",
         tool_activity: toolActivity
       });
     }
