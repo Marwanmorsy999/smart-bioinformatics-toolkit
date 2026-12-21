@@ -21,7 +21,7 @@ const ACCOUNT_SCOPE = /^[A-Za-z0-9_-]{6,128}$/;
 const PROJECT_STORAGE_PREFIX = "m718.researchAssistant.selectedProject.v1.scope_";
 const PROJECT_ID_PATTERN = /^proj_[0-9a-f]{16}$/;
 
-import { PROVIDER_STATUS, classifyProviderStatus, providerHelpText } from "./provider-status.js?v=ra-tools-20261204-1";
+import { PROVIDER_STATUS, classifyProviderStatus, providerHelpText } from "./provider-status.js?v=ra-tools-20261221-1";
 import { buildAutomaticPlanQuestion, chooseDefaultDataset, chooseDefaultProject } from "./autopilot-context.js?v=ra-autopilot-20261210-1";
 import { parseAssistantSsePayload } from "./assistant-sse.js?v=assistant-16s-blast-results-20261221-1";
 import { renderAssistantMarkdown } from "./assistant-markdown.js?v=assistant-md-20261221-1";
