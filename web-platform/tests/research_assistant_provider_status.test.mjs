@@ -85,8 +85,13 @@ test("chat presentation hides model identity and keeps technical details collaps
   assert.doesNotMatch(js, /Model response · real provider/);
   assert.doesNotMatch(js, /chip\("Model · "/);
   assert.doesNotMatch(js, /chip\("AI phrasing · unverified"/);
-  assert.match(js, /el\("details", "ra-tool-activity"\)/);
-  assert.match(js, /section\.open = hasFailure/);
+  const activity = js.slice(js.indexOf("function renderToolActivity"), js.indexOf("function renderTimeline"));
+  assert.match(activity, /el\("details", "ra-tool-activity"\)/);
+  assert.match(activity, /section\.open = hasFailure/);
+  assert.match(activity, /parent\.append\(resultSection\)/);
+  assert.match(activity, /renderAssistantVisualization\(item\.visualization\)/);
+  assert.match(activity, /downloadAssistantArtifact\(file, output\)/);
+  assert.match(activity, /renderToolHandoff\(output/);
   assert.match(assistantBackend, /USER-FACING STYLE/);
   assert.match(assistantBackend, /Never mention the underlying model, model name/);
   assert.doesNotMatch(assistantBackend, /Say "AI-generated phrasing only/);
