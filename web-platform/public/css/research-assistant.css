@@ -517,6 +517,28 @@ a:focus-visible {
 .ra-tool-activity-list li strong { margin-right: var(--space-2); font-family: var(--font-mono); }
 .ra-tool-activity-list li span { color: var(--muted); }
 .ra-tool-activity-list li p { margin: var(--space-1) 0 0; color: var(--muted); }
+.ra-tool-results { margin-top: var(--space-3); }
+.ra-tool-results-title {
+  margin: 0 0 var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--fs-200);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.ra-tool-results-list { display: grid; gap: var(--space-3); }
+.ra-tool-result {
+  min-width: 0;
+  padding-top: var(--space-3);
+  border-top: var(--border-soft);
+}
+.ra-tool-result:first-child { padding-top: 0; border-top: 0; }
+.ra-tool-result-summary {
+  margin: 0 0 var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--fs-300);
+  line-height: var(--lh-body);
+}
 .ra-tool-success { color: var(--success); }
 .ra-tool-error { color: var(--danger); }
 
