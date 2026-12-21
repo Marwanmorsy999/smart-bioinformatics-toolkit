@@ -34,7 +34,7 @@
       <a href="research-use.html">Evidence &amp; limitations</a>
     </nav>
     <span id="ra-backend-badge" class="local-badge unavailable">
-      <span class="status-dot" aria-hidden="true"></span> Deterministic only
+      <span class="status-dot" aria-hidden="true"></span> Checking assistant…
     </span>
   </header>
 
@@ -49,8 +49,8 @@
     <div class="ra-workspace-toolbar">
       <div id="ra-provider-banner" class="ra-provider-status" role="status" aria-live="polite">
         <span class="ra-banner-mark" aria-hidden="true">●</span>
-        <p class="ra-banner-title" id="ra-provider-title">Checking provider…</p>
-        <p id="ra-provider-detail" class="ra-visually-hidden">Model access is checked before chat is enabled.</p>
+        <p class="ra-banner-title" id="ra-provider-title">Checking…</p>
+        <p id="ra-provider-detail" class="ra-visually-hidden">Assistant availability is checked in the background.</p>
       </div>
 
       <section class="ra-project-bar" aria-label="Optional project context" hidden>
@@ -98,7 +98,7 @@
         <header class="ra-panel-head">
           <div>
             <h2 id="ra-assistant-title">Conversation</h2>
-            <p id="ra-assistant-state" class="ra-visually-hidden">Checking model availability…</p>
+            <p id="ra-assistant-state" class="ra-visually-hidden">Checking assistant availability…</p>
           </div>
           <span id="ra-run-badge" class="status-chip ra-stored-chip" hidden>Awaiting interpretation</span>
         </header>
@@ -152,7 +152,7 @@
         <form id="ra-composer" class="ra-composer" novalidate>
           <div class="ra-composer-head">
             <label for="ra-model-input">Message</label>
-            <span id="ra-chat-state" class="ra-chip-off">Checking model</span>
+            <span id="ra-chat-state" class="ra-chip-off">Checking…</span>
           </div>
           <textarea id="ra-model-input" rows="3" maxlength="262144"
             aria-describedby="ra-composer-help"
@@ -205,11 +205,11 @@
             <h2 id="ra-orch-title">Plan details</h2>
             <p class="ra-help ra-visually-hidden">Structured guidance only. Nothing here executes or grants approval.</p>
           </div>
-          <span id="ra-orch-provider-chip" class="ra-chip-off">Checking provider…</span>
+          <span id="ra-orch-provider-chip" class="ra-chip-off">Checking…</span>
         </header>
 
         <div id="ra-orch-banner" class="ra-banner" role="status" aria-live="polite">
-          <span class="ra-visually-hidden" id="ra-orch-banner-title">AI model unavailable — no authorized provider configured. Structured deterministic guidance only.</span>
+          <span class="ra-visually-hidden" id="ra-orch-banner-title">Planning assistant unavailable.</span>
           <p class="ra-visually-hidden" id="ra-orch-banner-detail">Structured deterministic guidance only.</p>
         </div>
 
@@ -220,7 +220,7 @@
           </div>
           <div class="ra-orch-actions">
             <button id="ra-orch-run" class="primary-button small-button" type="submit">Build plan</button>
-            <span class="ra-help ra-visually-hidden">Uses selected project and dataset. No file bytes are sent to a model.</span>
+            <span class="ra-help ra-visually-hidden">Uses selected project and dataset. Files are processed using the available bioinformatics tools.</span>
           </div>
         </form>
 
@@ -229,7 +229,7 @@
         <div id="ra-orch-output" class="ra-orch-output" hidden>
           <div class="ra-orch-grid">
             <article class="ra-orch-card" aria-labelledby="ra-orch-generated-title">
-              <h3 id="ra-orch-generated-title">Model guidance <span id="ra-orch-gen-badge" class="ra-badge-unverified"><span class="ra-visually-hidden">AI-generated — unverified phrasing</span><span aria-hidden="true">Unverified</span></span></h3>
+              <h3 id="ra-orch-generated-title">Planning guidance <span id="ra-orch-gen-badge" class="ra-badge-unverified"><span class="ra-visually-hidden">Unverified guidance</span><span aria-hidden="true">Unverified</span></span></h3>
               <div id="ra-orch-generated"></div>
             </article>
             <article class="ra-orch-card" aria-labelledby="ra-orch-app-title">
@@ -251,6 +251,6 @@
   </footer>
 
   <script type="module" src="js/nav.js"></script>
-  <script type="module" src="js/research-assistant.js?v=assistant-chat-phylo-run-20261221-1"></script>
+  <script type="module" src="js/research-assistant.js?v=assistant-natural-answers-20261221-1"></script>
 </body>
 </html>
