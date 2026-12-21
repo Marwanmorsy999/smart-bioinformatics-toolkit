@@ -302,3 +302,48 @@ test("9Router config() exposes no key/URL and no max_tokens secret; no loopback"
   // No console output of secrets.
   assert.equal(/console\.(log|info|debug|warn|error)/.test(source), false);
 });
+
+
+test("9Router chat preserves bounded image parts as multimodal user content", async () => {
+  const calls = [];
+  const adapter = createAdapter(env());
+  const imageUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jcYoAAAAASUVORK5CYII=";
+  await adapter.chat({
+    messages: [{
+      role: "user",
+      content: [
+        { type: "text", text: "Describe this microscopy image." },
+        { type: "image_url", image_url: { url: imageUrl, detail: "auto" } }
+      ]
+    }]
+  }, { fetch: mockFetch(calls), sleep: noSleep() });
+  const body = JSON.parse(calls.find((call) => call.method === "POST").body);
+  const user = body.messages.find((item) => item.role === "user");
+  assert.deepEqual(user.content, [
+    { type: "text", text: "Describe this microscopy image." },
+    { type: "image_url", image_url: { url: imageUrl, detail: "auto" } }
+  ]);
+});
+
+test("9Router rejects remote image URLs, invalid image signatures and arrays on system messages", async () => {
+  const adapter = createAdapter(env());
+  const calls = [];
+  await assert.rejects(adapter.chat({
+    messages: [{ role: "user", content: [
+      { type: "text", text: "Describe this image." },
+      { type: "image_url", image_url: { url: "https://example.test/image.png", detail: "auto" } }
+    ] }]
+  }, { fetch: mockFetch(calls), sleep: noSleep() }), (error) => error.code === "invalid_image_content");
+  assert.equal(calls.length, 0);
+  await assert.rejects(adapter.chat({
+    messages: [{ role: "user", content: [
+      { type: "image_url", image_url: { url: "data:image/png;base64,SGVsbG8=", detail: "auto" } }
+    ] }]
+  }, { fetch: mockFetch(calls), sleep: noSleep() }), (error) => error.code === "invalid_image_content");
+  await assert.rejects(adapter.chat({
+    messages: [{ role: "system", content: [
+      { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jcYoAAAAASUVORK5CYII=", detail: "auto" } }
+    ] }]
+  }, { fetch: mockFetch(calls), sleep: noSleep() }), (error) => error.code === "invalid_message_content");
+  assert.equal(calls.length, 0);
+});

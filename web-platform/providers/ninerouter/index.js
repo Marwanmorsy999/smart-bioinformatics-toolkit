@@ -387,6 +387,64 @@ export function createAdapter(env = {}, deps = {}) {
 
   // Accept either the legacy {message, system} shape used by /api/providers/chat
   // or an explicit OpenAI-style messages array (bounded and role-checked).
+  function normalizeMessageContent(value, role) {
+    if (typeof value === "string") {
+      if (value.length > MAX_MESSAGE_CONTENT) throw badRequest("invalid_message_content", "Message content must be text within the size limit.");
+      return safeString(value, MAX_MESSAGE_CONTENT);
+    }
+    if (role !== "user" || !Array.isArray(value) || value.length < 1 || value.length > 5) {
+      throw badRequest("invalid_message_content", "Only bounded user text and image content parts are supported.");
+    }
+    const parts = [];
+    let imageCount = 0;
+    let imageBytes = 0;
+    for (const rawPart of value) {
+      const part = asObject(rawPart);
+      if (part.type === "text") {
+        if (Object.keys(part).some((key) => !["type", "text"].includes(key))
+            || typeof part.text !== "string" || part.text.length > MAX_MESSAGE_CONTENT) {
+          throw badRequest("invalid_message_content", "A multimodal text part is invalid or too large.");
+        }
+        parts.push({ type: "text", text: safeString(part.text, MAX_MESSAGE_CONTENT) });
+        continue;
+      }
+      if (part.type !== "image_url" || Object.keys(part).some((key) => !["type", "image_url"].includes(key))) {
+        throw badRequest("invalid_message_content", "Unsupported multimodal content part.");
+      }
+      const image = asObject(part.image_url);
+      const url = safeString(image.url, 3.6 * 1024 * 1024);
+      const detail = image.detail === undefined ? "auto" : safeString(image.detail, 10);
+      const match = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/]+={0,2})$/.exec(url);
+      if (Object.keys(image).some((key) => !["url", "detail"].includes(key))
+          || !match || !["auto", "low", "high"].includes(detail) || match[2].length % 4 !== 0) {
+        throw badRequest("invalid_image_content", "Image parts must use valid base64 data URLs.");
+      }
+      let decoded;
+      try { decoded = atob(match[2]); } catch {
+        throw badRequest("invalid_image_content", "An image part contains invalid base64 data.");
+      }
+      const mime = match[1];
+      const byte = (index) => decoded.charCodeAt(index);
+      const starts = (values) => values.every((item, index) => byte(index) === item);
+      const validSignature = mime === "image/png" ? starts([137, 80, 78, 71, 13, 10, 26, 10])
+        : mime === "image/jpeg" ? starts([255, 216, 255])
+        : mime === "image/gif" ? (match[2].startsWith("R0lGODdh") || match[2].startsWith("R0lGODlh"))
+        : mime === "image/webp" ? decoded.length >= 12 && decoded.slice(0, 4) === "RIFF" && decoded.slice(8, 12) === "WEBP"
+        : false;
+      if (!validSignature || decoded.length < 12 || decoded.length > 2.5 * 1024 * 1024) {
+        throw badRequest("invalid_image_content", "An image part does not match a supported image signature or size.");
+      }
+      imageCount += 1;
+      imageBytes += decoded.length;
+      if (imageCount > 4 || imageBytes > 6 * 1024 * 1024) {
+        throw badRequest("image_limit_exceeded", "A user message may contain at most four images and 6 MB total image data.");
+      }
+      parts.push({ type: "image_url", image_url: { url, detail } });
+    }
+    if (imageCount < 1) throw badRequest("invalid_message_content", "Multimodal content must include an image.");
+    return parts;
+  }
+
   function normalizeMessages(request) {
     const source = asObject(request);
     const list = [{ role: "system", content: SYSTEM_GUARD }];
@@ -395,16 +453,13 @@ export function createAdapter(env = {}, deps = {}) {
     const provided = asArray(source.messages);
     if (provided.length) {
       if (provided.length > MAX_MESSAGES) {
-        throw badRequest("messages_limit", `At most ${MAX_MESSAGES} messages are accepted.`);
+        throw badRequest("messages_limit", "At most " + MAX_MESSAGES + " messages are accepted.");
       }
       for (const raw of provided) {
         const item = asObject(raw);
         const role = safeString(item.role, 40);
         if (!MESSAGE_ROLES.includes(role)) throw badRequest("invalid_message_role", "Unsupported message role.");
-        if (typeof item.content !== "string" || item.content.length > MAX_MESSAGE_CONTENT) {
-          throw badRequest("invalid_message_content", "Message content must be text within the size limit.");
-        }
-        const normalized = { role, content: safeString(item.content, MAX_MESSAGE_CONTENT) };
+        const normalized = { role, content: normalizeMessageContent(item.content, role) };
         if (role === "assistant" && item.tool_calls !== undefined) {
           if (!Array.isArray(item.tool_calls)) throw badRequest("invalid_tool_calls", "tool_calls must be an array.");
           normalized.tool_calls = normalizeToolCalls(item.tool_calls);

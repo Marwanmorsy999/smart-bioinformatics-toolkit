@@ -767,3 +767,43 @@ a.ra-citation-title { color: var(--accent-strong); text-decoration: underline; }
   color: var(--ink-2);
 }
 .ra-tool-activity-list li p.ra-tool-error-code { color: var(--danger); font-family: var(--font-mono); }
+
+
+/* Organized model output and mixed-file composer attachments. */
+.ra-markdown-content { min-width: 0; overflow-wrap: anywhere; }
+.ra-markdown-heading { margin: 18px 0 7px; color: var(--ink); font-size: 1.08rem; line-height: 1.3; }
+.ra-markdown-heading:first-child { margin-top: 0; }
+.ra-markdown-paragraph { margin: 8px 0; color: var(--ink); font-size: 14px; line-height: 1.72; white-space: normal; }
+.ra-markdown-list { margin: 8px 0 12px; padding-left: 23px; }
+.ra-markdown-list li { margin: 5px 0; padding-left: 3px; font-size: 14px; line-height: 1.65; }
+.ra-markdown-content strong { color: var(--ink); font-weight: 700; }
+.ra-markdown-content a { color: var(--accent-strong); overflow-wrap: anywhere; }
+.ra-markdown-content code { padding: 2px 5px; border-radius: 3px; background: #eef2ef; font: 12px/1.5 var(--font-mono); overflow-wrap: anywhere; }
+.ra-markdown-code { max-width: 100%; overflow: auto; margin: 12px 0; padding: 13px 15px; border: 1px solid var(--line); border-radius: 5px; background: #172521; color: #e9f3ed; font: 12px/1.65 var(--font-mono); tab-size: 2; white-space: pre; }
+.ra-markdown-code code { padding: 0; background: transparent; color: inherit; }
+.ra-markdown-quote { margin: 12px 0; padding: 9px 14px; border-left: 3px solid var(--accent-line); background: #f2f6f2; color: var(--ink-2); }
+.ra-markdown-table-wrap { max-width: 100%; margin: 12px 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; }
+.ra-markdown-table { width: 100%; min-width: 420px; border-collapse: collapse; font-size: 12px; }
+.ra-markdown-table th,.ra-markdown-table td { padding: 8px 10px; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: top; }
+.ra-markdown-table th { background: #f0f4f0; color: var(--ink); font-weight: 700; }
+.ra-markdown-figure { margin: 12px 0; }
+.ra-markdown-figure img { display: block; max-width: min(100%, 720px); max-height: 520px; border: 1px solid var(--line); border-radius: 5px; object-fit: contain; background: #fff; }
+.ra-markdown-figure figcaption { margin-top: 5px; color: var(--muted); font-size: 12px; }
+.ra-attachment-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.ra-attachment-item { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 5px; background: #f8faf8; }
+.ra-attachment-item img { width: 46px; height: 46px; flex: 0 0 46px; border-radius: 3px; object-fit: cover; background: #fff; }
+.ra-attachment-meta { min-width: 0; display: grid; gap: 2px; }
+.ra-attachment-name { max-width: 230px; overflow: hidden; color: var(--ink); font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.ra-attachment-detail { color: var(--muted); font-size: 11px; }
+.ra-attachment-remove { flex: 0 0 auto; padding: 4px 7px; border: 0; border-radius: 3px; background: transparent; color: var(--danger); cursor: pointer; font-size: 12px; }
+.ra-message-attachments { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ra-message-attachment { display: flex; align-items: center; gap: 7px; max-width: 100%; padding: 6px 8px; border-radius: 4px; background: #f2f5f2; color: var(--ink-2); font-size: 11px; overflow-wrap: anywhere; }
+.ra-message-attachment img { width: 84px; max-height: 84px; object-fit: contain; border-radius: 3px; background: #fff; }
+.ra-artifact-preview { display: block; max-width: min(100%, 680px); max-height: 480px; margin: 8px 0; border: 1px solid var(--line); border-radius: 4px; object-fit: contain; background: #fff; }
+.ra-composer.ra-drop-active { outline: 2px dashed var(--accent); outline-offset: 6px; background: #f1f7f2; }
+.ra-tool-actions { flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .ra-markdown-table { min-width: 360px; }
+  .ra-attachment-name { max-width: 160px; }
+  .ra-markdown-code { font-size: 11px; }
+}

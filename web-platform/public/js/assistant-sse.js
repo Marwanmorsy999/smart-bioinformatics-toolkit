@@ -26,24 +26,38 @@ function safeLocalHref(value) {
 
 function sanitizeArtifacts(input) {
   if (!Array.isArray(input)) return [];
-  // Tool events can carry a genuine MAFFT alignment or other substantial
-  // researcher-facing output. Preserve complete artifacts up to the event
-  // budget; never slice file contents and silently turn them into corrupt files.
-  let remaining = 480 * 1024;
+  const textTypes = new Set(["text/csv", "text/tab-separated-values", "text/plain", "text/markdown", "text/xml", "application/json"]);
+  const binaryTypes = new Set([
+    "application/pdf", "application/zip", "application/octet-stream",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "image/png", "image/jpeg", "image/webp", "image/gif"
+  ]);
+  let remaining = 2 * 1024 * 1024;
   const output = [];
   for (const item of input.slice(0, 5)) {
-    if (!item || typeof item !== "object" || typeof item.content !== "string"
-        || !item.content || item.content.length > remaining) continue;
-    const mime = ["text/csv", "text/tab-separated-values", "text/plain", "application/json"]
-      .includes(item.mime_type) ? item.mime_type : "text/plain";
+    if (!item || typeof item !== "object" || typeof item.content !== "string" || !item.content
+        || item.content.length > remaining || item.content.length > 2 * 1024 * 1024) continue;
+    const encoding = item.encoding === "base64" ? "base64" : "utf8";
+    const mime = typeof item.mime_type === "string" && (textTypes.has(item.mime_type) || binaryTypes.has(item.mime_type))
+      ? item.mime_type : "text/plain";
+    if (encoding === "base64"
+        && (!binaryTypes.has(mime) || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(item.content))) continue;
+    if (encoding === "utf8" && !textTypes.has(mime)) continue;
     const filename = safeText(item.filename, 100).replace(/[^A-Za-z0-9._-]+/g, "_") || "result.txt";
-    output.push({ name: safeText(item.name, 100) || "Analysis output", filename,
-      mime_type: mime, encoding: "utf8", size: item.content.length, content: item.content });
+    output.push({
+      name: safeText(item.name, 100) || "Analysis output",
+      filename,
+      mime_type: mime,
+      encoding,
+      size: Number.isSafeInteger(item.size) && item.size >= 0 ? item.size : item.content.length,
+      content: item.content
+    });
     remaining -= item.content.length;
   }
   return output;
 }
-
 function sanitizeLinks(input) {
   if (!Array.isArray(input)) return [];
   return input.slice(0, 4).flatMap((item) => {

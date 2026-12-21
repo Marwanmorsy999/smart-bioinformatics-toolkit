@@ -285,3 +285,69 @@ test("streamed tool result cards reject mismatched and unsupported external dest
   }), "tool");
   assert.equal(unsupported.tool.result_card, undefined);
 });
+
+
+test("anonymous assistant forwards a validated image as one multimodal user part", async () => {
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jcYoAAAAASUVORK5CYII=";
+  const env = {
+    NINEROUTER_ENABLED: "true",
+    NINEROUTER_BASE_URL: "https://router.example.test/v1",
+    NINEROUTER_API_KEY: "test-key-not-real",
+    NINEROUTER_MODEL: "auto",
+    ...ZERO_COST_ENV
+  };
+  let modelMessages = null;
+  const adapterDouble = {
+    config: () => ({ enabled: true, configured: true, selected_model: "auto" }),
+    chat: async (request) => {
+      modelMessages = request.messages;
+      return { text: "The supplied image is ready for visual review.", tool_calls: [], finish_reason: "stop", model: "auto" };
+    }
+  };
+  const request = new Request(ORIGIN + "/api/assistant/chat", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message: "Describe this microscopy image.",
+      image_attachments: [{ name: "micrograph.png", mime_type: "image/png", data_url: png }]
+    })
+  });
+  const response = await onChat({
+    request, env, params: {}, next: () => Promise.resolve(),
+    deps: { adapterFactory: () => adapterDouble }
+  });
+  assert.equal(response.status, 200);
+  assert.match((await response.json()).reply, /visual review/);
+  const user = modelMessages.find((item) => item.role === "user");
+  assert.equal(Array.isArray(user.content), true);
+  assert.equal(user.content[1].type, "image_url");
+  assert.equal(user.content[1].image_url.url, png);
+});
+
+test("anonymous assistant rejects invalid and remote image attachment URLs before inference", async () => {
+  const env = {
+    NINEROUTER_ENABLED: "true",
+    NINEROUTER_BASE_URL: "https://router.example.test/v1",
+    NINEROUTER_API_KEY: "test-key-not-real",
+    NINEROUTER_MODEL: "auto",
+    ...ZERO_COST_ENV
+  };
+  let called = false;
+  const adapterDouble = {
+    config: () => ({ enabled: true, configured: true }),
+    chat: async () => { called = true; return { text: "unexpected", tool_calls: [], model: "auto" }; }
+  };
+  const request = new Request(ORIGIN + "/api/assistant/chat", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message: "Describe this image.",
+      image_attachments: [{ name: "remote.png", mime_type: "image/png", data_url: "https://example.test/image.png" }]
+    })
+  });
+  const response = await onChat({
+    request, env, params: {}, next: () => Promise.resolve(),
+    deps: { adapterFactory: () => adapterDouble }
+  });
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).type, "assistant_provider_unavailable");
+  assert.equal(called, false);
+});

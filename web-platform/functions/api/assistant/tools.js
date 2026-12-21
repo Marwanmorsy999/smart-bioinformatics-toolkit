@@ -96,7 +96,7 @@ const MAX_FASTA_CHARS = 65536;
 // evidence path. The ceiling is a transport guard, not a small product limit:
 // larger scientific outputs are produced by the dedicated workflow pages and
 // stored artifacts. CSV tables carry up to 5,000 rows per downloadable file.
-const MAX_ARTIFACT_CHARS = 512 * 1024;
+const MAX_ARTIFACT_CHARS = 2 * 1024 * 1024;
 const MAX_ARTIFACTS_PER_EVENT = 5;
 const ARTIFACT_CSV_ROW_LIMIT = 5000;
 

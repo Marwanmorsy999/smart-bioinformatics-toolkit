@@ -39,9 +39,9 @@ test("dom.composerHelp bound to ra-composer-help", () => {
   assert.match(js, /dom\.composerHelp/);
 });
 
-test("ra-composer-help explains the public FASTA flow; aria-describedby kept", () => {
-  assert.match(html, /id="ra-composer-help"[^>]*>Attach a FASTA up to 64 KB for local validation/);
-  assert.match(html, /raw sequence is not sent to the AI model/);
+test("ra-composer-help explains mixed attachments and keeps private sequencing files local", () => {
+  assert.match(html, /id="ra-composer-help"[^>]*>Attach up to eight files or drop them here/);
+  assert.match(html, /FASTQ\/variant files and unsupported binaries stay local/);
   assert.match(html, /aria-describedby="ra-composer-help"/);
   // The old stale standalone warning is no longer the initial rendered text.
   assert.doesNotMatch(html, /id="ra-composer-help"[^>]*>Live model chat requires an authorized provider\.</);
@@ -278,7 +278,7 @@ test("public assistant history has a separate browser-only bucket without accoun
 
 test("Assistant page offers FASTA upload and no workspace or manual run-id setup", () => {
   assert.match(html, /id="ra-sequence-file"/);
-  assert.match(html, /Attach FASTA/);
+  assert.match(html, /Attach files/);
   assert.match(html, /No account or workspace (?:is )?required/i);
   assert.doesNotMatch(html, /href="workspace\.html"/);
   assert.doesNotMatch(html, /href="workbench\.html"/);

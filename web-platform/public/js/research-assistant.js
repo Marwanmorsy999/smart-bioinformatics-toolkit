@@ -24,6 +24,8 @@ const PROJECT_ID_PATTERN = /^proj_[0-9a-f]{16}$/;
 import { PROVIDER_STATUS, classifyProviderStatus, providerHelpText } from "./provider-status.js?v=ra-tools-20261204-1";
 import { buildAutomaticPlanQuestion, chooseDefaultDataset, chooseDefaultProject } from "./autopilot-context.js?v=ra-autopilot-20261210-1";
 import { parseAssistantSsePayload } from "./assistant-sse.js?v=assistant-results-20261221-1";
+import { renderAssistantMarkdown } from "./assistant-markdown.js?v=assistant-md-20261221-1";
+import { prepareAssistantAttachments } from "./assistant-attachments.js?v=ra-attachments-20261221-1";
 import { renderAssistantVisualization } from "./assistant-visualizations.js?v=ra-visuals-20261204-1";
 
 const byId = (id) => document.getElementById(id);
@@ -84,7 +86,8 @@ const dom = {
   orchGenerated: byId("ra-orch-generated"),
   orchApp: byId("ra-orch-app"),
   toolLibrary: byId("ra-tool-library"),
-  sequenceFile: byId("ra-sequence-file")
+  sequenceFile: byId("ra-sequence-file"),
+  attachmentList: byId("ra-attachment-list")
 };
 
 const state = {
@@ -120,7 +123,9 @@ const state = {
   referencedRunId: null,
   orchestrationAvailable: false,
   // Abort controller for the active streaming chat request (Stop button).
-  abortController: null
+  abortController: null,
+  pendingFiles: [],
+  preparingAttachments: false
 };
 
 // Fixed, code-owned labels. A payload stored in localStorage never gets to
@@ -702,22 +707,133 @@ async function loadToolLibrary() {
   }
 }
 
+function renderMessageAttachments(parent, attachments) {
+  if (!Array.isArray(attachments) || !attachments.length) return;
+  const row = el("div", "ra-message-attachments");
+  for (const item of attachments.slice(0, 8)) {
+    if (!item || typeof item.name !== "string") continue;
+    const name = el("span", "ra-message-attachment");
+    const status = item.status === "text_extracted" ? "Text extracted"
+      : item.status === "local_private_data" ? "Kept local"
+      : item.status === "fasta_private_input" ? "Worker-private FASTA"
+      : item.status === "fasta_too_large_local" ? "Large FASTA · local only"
+      : item.status === "sent_as_image" ? "Image attached"
+      : item.status === "too_large" ? "Too large"
+      : item.status === "text_limit" ? "Skipped · text limit" : "Local only";
+    name.append(el("span", "", item.name + " · " + status));
+    row.append(name);
+  }
+  if (row.childElementCount) parent.append(row);
+}
+
 function safeAssistantPageHref(value) {
   return typeof value === "string" && /^[a-z0-9][a-z0-9./#_-]{0,159}$/i.test(value)
     && !value.includes("..") && !value.includes(":") ? value : "";
 }
 
-function downloadAssistantArtifact(item) {
-  if (!item || typeof item.content !== "string" || !item.content || item.content.length > 524288) return null;
-  const mime = ["text/csv", "text/tab-separated-values", "text/plain", "application/json"]
-    .includes(item.mime_type) ? item.mime_type : "text/plain";
+function downloadAssistantArtifact(item, parent = null) {
+  if (!item || typeof item.content !== "string" || !item.content || item.content.length > 3 * 1024 * 1024) return null;
+  const allowed = new Set([
+    "text/csv", "text/tab-separated-values", "text/plain", "text/markdown", "text/xml",
+    "application/json", "application/pdf", "application/zip", "application/octet-stream",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "image/png", "image/jpeg", "image/webp", "image/gif"
+  ]);
+  const mime = allowed.has(item.mime_type) ? item.mime_type : "text/plain";
+  let blob;
+  if (item.encoding === "base64") {
+    if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(item.content)
+        || item.content.length > 4 * 1024 * 1024) return null;
+    try {
+      const binary = atob(item.content);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      blob = new Blob([bytes], { type: mime });
+    } catch { return null; }
+  } else {
+    if (item.encoding && item.encoding !== "utf8") return null;
+    blob = new Blob([item.content], { type: mime + ";charset=utf-8" });
+  }
   const filename = String(item.filename ?? "result.txt").replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 100) || "result.txt";
-  const url = URL.createObjectURL(new Blob([item.content], { type: mime + ";charset=utf-8" }));
+  const url = URL.createObjectURL(blob);
+  if (parent && mime.startsWith("image/")) {
+    const preview = el("img", "ra-artifact-preview");
+    preview.src = url;
+    preview.alt = item.name || filename;
+    preview.loading = "lazy";
+    parent.append(preview);
+  }
   const anchor = el("a", "ra-tool-action-link", "Download " + (item.name || filename));
   anchor.href = url;
   anchor.download = filename;
-  anchor.addEventListener("click", () => window.setTimeout(() => URL.revokeObjectURL(url), 1500), { once: true });
+  anchor.addEventListener("click", () => window.setTimeout(() => URL.revokeObjectURL(url), 60000), { once: true });
   return anchor;
+}
+
+function formatFileSize(size) {
+  if (!Number.isFinite(size) || size < 0) return "Unknown size";
+  if (size < 1024) return size + " B";
+  if (size < 1024 * 1024) return (size / 1024).toFixed(1) + " KB";
+  return (size / (1024 * 1024)).toFixed(1) + " MB";
+}
+
+function renderQueuedFiles() {
+  if (!dom.attachmentList) return;
+  dom.attachmentList.replaceChildren();
+  for (const entry of state.pendingFiles) {
+    const row = el("div", "ra-attachment-item");
+    if (entry.previewUrl) {
+      const preview = el("img");
+      preview.src = entry.previewUrl;
+      preview.alt = "Preview of " + entry.file.name;
+      row.append(preview);
+    }
+    const metadata = el("span", "ra-attachment-meta");
+    metadata.append(el("span", "ra-attachment-name", entry.file.name));
+    metadata.append(el("span", "ra-attachment-detail", formatFileSize(entry.file.size)));
+    const remove = el("button", "ra-attachment-remove", "Remove");
+    remove.type = "button";
+    remove.setAttribute("aria-label", "Remove " + entry.file.name);
+    remove.disabled = state.busy || state.preparingAttachments;
+    remove.addEventListener("click", () => {
+      state.pendingFiles = state.pendingFiles.filter((item) => item !== entry);
+      if (entry.previewUrl) URL.revokeObjectURL(entry.previewUrl);
+      renderQueuedFiles();
+      recomputeSendModel();
+    });
+    row.append(metadata, remove);
+    dom.attachmentList.append(row);
+  }
+  dom.attachmentList.hidden = state.pendingFiles.length === 0;
+}
+
+function queueAssistantFiles(files) {
+  const selected = [...(files ?? [])];
+  if (state.busy || state.preparingAttachments) {
+    showError("Wait for the current message to finish before attaching more files.");
+    return;
+  }
+  const remaining = 8 - state.pendingFiles.length;
+  if (selected.length > remaining) {
+    showError("Attach up to eight files per message.");
+    return;
+  }
+  for (const file of selected) {
+    if (!file || typeof file.name !== "string") continue;
+    const image = ["image/png", "image/jpeg", "image/webp", "image/gif"].includes(String(file.type || "").toLowerCase());
+    state.pendingFiles.push({ file, previewUrl: image && file.size <= 2.5 * 1024 * 1024 ? URL.createObjectURL(file) : "" });
+  }
+  clearError();
+  renderQueuedFiles();
+  recomputeSendModel();
+}
+
+function clearQueuedFiles() {
+  for (const item of state.pendingFiles) if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+  state.pendingFiles = [];
+  renderQueuedFiles();
 }
 
 function renderToolLinks(parent, links) {
@@ -836,13 +952,28 @@ function renderExternalResultCard(parent, card) {
   if (Array.isArray(card.links) && card.links.length) {
     const row = el("div", "ra-tool-actions");
     for (const link of card.links.slice(0, 5)) {
-      if (typeof link === "string" && safeExternalHref(link)) {
-        const anchor = el("a", "ra-tool-action-link", "Open structure file");
-        anchor.href = link;
-        anchor.target = "_blank";
-        anchor.rel = "noopener noreferrer";
-        row.append(anchor);
+      const href = safeExternalHref(link);
+      if (!href) continue;
+      let imageAllowed = false;
+      try {
+        const host = new URL(href).hostname.toLowerCase();
+        imageAllowed = ["alphafold.ebi.ac.uk", "www.ebi.ac.uk", "www.ncbi.nlm.nih.gov", "europepmc.org", "pubmed.ncbi.nlm.nih.gov"].includes(host);
+      } catch { imageAllowed = false; }
+      const isImage = imageAllowed && /\.(?:png|jpe?g|webp|gif)(?:[?#]|$)/i.test(href);
+      if (isImage) {
+        const preview = el("img", "ra-artifact-preview");
+        preview.src = href;
+        preview.alt = "Retrieved scientific image";
+        preview.loading = "lazy";
+        preview.referrerPolicy = "no-referrer";
+        root.append(preview);
       }
+      const anchor = el("a", "ra-tool-action-link", isImage ? "Open image file" : "Open structure file");
+      anchor.href = href;
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      anchor.referrerPolicy = "no-referrer";
+      row.append(anchor);
     }
     if (row.childElementCount) root.append(row);
   }
@@ -881,7 +1012,7 @@ function renderToolActivity(parent, activity) {
     if (ok && Array.isArray(item.artifacts) && item.artifacts.length) {
       const downloads = el("div", "ra-tool-actions");
       for (const file of item.artifacts.slice(0, 5)) {
-        const action = downloadAssistantArtifact(file);
+        const action = downloadAssistantArtifact(file, li);
         if (action) downloads.append(action);
       }
       if (downloads.childElementCount) li.append(downloads);
@@ -916,10 +1047,18 @@ function renderTimeline() {
       if (message.payload.classification) {
         li.append(chip(message.payload.classification.label, message.payload.classification.tone));
       }
+      renderMessageAttachments(li, message.payload.attachments);
+      renderToolActivity(li, message.payload.tool_activity);
+    } else if (message.kind === "chat") {
+      const body = el("div", "ra-message-body ra-markdown-content");
+      renderAssistantMarkdown(body, message.payload.text ?? "");
+      li.append(body);
+      if (message.payload.model) li.append(chip("Model · " + message.payload.model));
+      if (message.payload.evidence_status === "unverified") li.append(chip("AI phrasing · unverified", "no"));
       renderToolActivity(li, message.payload.tool_activity);
     } else {
       li.append(el("p", "ra-message-body", message.payload.text ?? ""));
-      if (message.kind === "chat") renderToolActivity(li, message.payload.tool_activity);
+      renderMessageAttachments(li, message.payload.attachments);
     }
     dom.messages.append(li);
   }
@@ -1077,10 +1216,10 @@ function recomputeSendModel() {
     dom.stopModel.disabled = state.busy !== true;
   }
   if (!dom.sendModel) return;
-  const ready = state.busy !== true
+  const ready = state.busy !== true && state.preparingAttachments !== true
     && Boolean(dom.modelInput)
     && !dom.modelInput.disabled
-    && dom.modelInput.value.trim().length > 0;
+    && (dom.modelInput.value.trim().length > 0 || state.pendingFiles.length > 0);
   dom.sendModel.disabled = !ready;
 }
 
@@ -1603,11 +1742,13 @@ function chatProjectContextForRequest() {
 // requests carry bounded conversation history + owner-scoped project metadata.
 // The Worker returns explicit tool events; they are displayed and retained
 // with the answer so users can distinguish an actual computation from prose.
-async function sendToModel(message) {
+async function sendToModel(message, options = {}) {
   if (!message || state.busy) return;
   const history = chatHistoryForRequest();
   const projectContext = chatProjectContextForRequest();
-  appendEntry("user", { text: message });
+  const displayText = typeof options.displayText === "string" ? options.displayText : message;
+  const attachmentMetadata = Array.isArray(options.attachments) ? options.attachments : [];
+  appendEntry("user", { text: displayText, attachments: attachmentMetadata });
   const conversationId = activeConversation()?.id ?? null;
 
   const li = el("li", "ra-message chat");
@@ -1615,7 +1756,7 @@ async function sendToModel(message) {
   const typingNode = el("p", "ra-typing-indicator", "Thinking");
   typingNode.setAttribute("role", "status");
   typingNode.setAttribute("aria-live", "polite");
-  const textNode = el("p", "ra-message-body", "");
+  const textNode = el("div", "ra-message-body ra-markdown-content");
   const activityRoot = el("div", "ra-tool-activity-live");
   li.setAttribute("aria-busy", "true");
   li.append(typingNode, textNode, activityRoot);
@@ -1639,6 +1780,8 @@ async function sendToModel(message) {
 
   try {
     const body = { message, history, stream: true };
+    const images = Array.isArray(options.images) ? options.images : [];
+    if (images.length) body.image_attachments = images;
     if (conversationId) body.conversation_id = conversationId;
     if (projectContext) body.project_context = projectContext;
     const response = await fetch("/api/assistant/chat", {
@@ -1677,7 +1820,8 @@ async function sendToModel(message) {
       } else if (parsed.type === "text" && parsed.text) {
         if (!received) typingNode.remove();
         received = true;
-        textNode.textContent += parsed.text;
+        textNode.dataset.markdown = (textNode.dataset.markdown || "") + parsed.text;
+        renderAssistantMarkdown(textNode, textNode.dataset.markdown);
       }
       // Unknown JSON, malformed frames, usage and finish metadata never enter chat.
     };
@@ -1711,8 +1855,9 @@ async function sendToModel(message) {
       });
     } else {
       appendEntry("chat", {
-        text: textNode.textContent,
+        text: textNode.dataset.markdown || "",
         provider_response: true,
+        attachments: attachmentMetadata,
         provider: providerMeta?.provider || "ninerouter",
         model: providerMeta?.model || null,
         evidence_status: providerMeta?.evidence_status || "unverified",
@@ -1723,8 +1868,9 @@ async function sendToModel(message) {
     if (error?.name === "AbortError" || controller.signal.aborted) {
       if (received) {
         appendEntry("chat", {
-          text: textNode.textContent,
+          text: textNode.dataset.markdown || "",
           provider_response: true,
+          attachments: attachmentMetadata,
           provider: providerMeta?.provider || "ninerouter",
           model: providerMeta?.model || null,
           evidence_status: providerMeta?.evidence_status || "unverified",
@@ -1842,63 +1988,72 @@ function wireControls() {
       }
     });
   }
-  dom.composer.addEventListener("submit", (event) => {
+  dom.composer.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const message = dom.modelInput.value.trim();
-    if (!message) return;
+    const displayText = dom.modelInput.value.trim();
+    if (!displayText && !state.pendingFiles.length) return;
+    let baseText = displayText || "Please inspect the attached files and summarize what can be established from them.";
+    let prepared = { images: [], metadata: [], warnings: [], promptText: "", hasFasta: false };
+    if (state.pendingFiles.length) {
+      state.preparingAttachments = true;
+      recomputeSendModel();
+      try {
+        prepared = await prepareAssistantAttachments(state.pendingFiles.map((entry) => entry.file));
+      } catch (error) {
+        state.preparingAttachments = false;
+        recomputeSendModel();
+        showError("Attachment processing failed: " + (error?.message || "The selected file could not be read."));
+        return;
+      }
+    }
+    if (!displayText && prepared.hasFasta) {
+      if (prepared.fastaType === "dna") {
+        baseText = "Validate this DNA FASTA and calculate its sequence statistics, then summarize any other supported attachments.";
+      } else if (prepared.fastaType === "protein") {
+        baseText = "Validate this protein FASTA and summarize the parsed records, then summarize any other supported attachments.";
+      } else {
+        baseText = "The attached FASTA files may contain mixed or invalid sequence alphabets. Explain this limitation and do not infer validation results.";
+      }
+    }
+    const modelMessage = baseText + prepared.promptText;
+    if (modelMessage.length > 250000) {
+      state.preparingAttachments = false;
+      recomputeSendModel();
+      showError("The message and extracted files exceed the 250,000-character chat limit. Remove a file or shorten the message.");
+      return;
+    }
+    if (prepared.warnings.length && dom.composerHelp) dom.composerHelp.textContent = prepared.warnings.join(" ");
+    state.preparingAttachments = false;
     dom.modelInput.value = "";
-    sendToModel(message);
+    recomputeSendModel();
+    await sendToModel(modelMessage, {
+      displayText: displayText || "Please inspect the attached files.",
+      attachments: prepared.metadata,
+      images: prepared.images
+    });
+    clearQueuedFiles();
+    if (dom.sequenceFile) dom.sequenceFile.value = "";
   });
   dom.modelInput.addEventListener("input", () => { recomputeSendModel(); });
   dom.stopModel?.addEventListener("click", () => {
     if (state.abortController) state.abortController.abort();
   });
-  const acceptFastaFile = async (file) => {
-    if (!file) return;
-    if (file.size > 65536) {
-      showError("This in-chat FASTA check is limited to 64 KB. Use the dedicated public analysis page for larger files.");
-      if (dom.sequenceFile) dom.sequenceFile.value = "";
-      return;
-    }
-    if (state.busy) {
-      showError("Please wait for the current chat request to finish before attaching another file.");
-      if (dom.sequenceFile) dom.sequenceFile.value = "";
-      return;
-    }
-    try {
-      const fasta = await file.text();
-      if (!/^\s*>/m.test(fasta)) throw new Error("Choose a FASTA file beginning with a > record header.");
-      const sequence = fasta.split(/\r?\n/).filter((line) => line && !line.startsWith(">")).join("").replace(/\s/g, "");
-      const isDna = /^[ACGTUNRYKMSWBDHV]+$/i.test(sequence);
-      const operation = isDna
-        ? "Validate this DNA FASTA and calculate its sequence statistics."
-        : "Validate this protein FASTA and summarize the parsed records.";
-      clearError();
-      if (dom.sequenceFile) dom.sequenceFile.value = "";
-      await sendToModel(operation + " File: " + file.name + ".\n\n" + fasta);
-    } catch (error) {
-      showError(error?.message || "The FASTA file could not be read.");
-      if (dom.sequenceFile) dom.sequenceFile.value = "";
-    }
-  };
-  dom.sequenceFile?.addEventListener("change", async () => {
-    await acceptFastaFile(dom.sequenceFile.files?.[0]);
+  dom.sequenceFile?.addEventListener("change", () => {
+    queueAssistantFiles(dom.sequenceFile.files);
+    dom.sequenceFile.value = "";
   });
-  // Drag-and-drop a FASTA file onto the composer. Uses the same validated
-  // path as the Attach button and never sends bytes outside the existing flow.
   if (dom.composer) {
     dom.composer.addEventListener("dragover", (event) => {
       event.preventDefault();
       dom.composer.classList.add("ra-drop-active");
     });
-    dom.composer.addEventListener("dragleave", () => {
-      dom.composer.classList.remove("ra-drop-active");
+    dom.composer.addEventListener("dragleave", (event) => {
+      if (!dom.composer.contains(event.relatedTarget)) dom.composer.classList.remove("ra-drop-active");
     });
-    dom.composer.addEventListener("drop", async (event) => {
+    dom.composer.addEventListener("drop", (event) => {
       event.preventDefault();
       dom.composer.classList.remove("ra-drop-active");
-      const file = event.dataTransfer?.files?.[0];
-      if (file) await acceptFastaFile(file);
+      queueAssistantFiles(event.dataTransfer?.files);
     });
   }
   dom.orchForm.addEventListener("submit", (event) => {
@@ -1925,6 +2080,7 @@ async function init() {
   renderConversations();
   renderTimeline();
   loadProviderStatus();
+  renderQueuedFiles();
   // Project orchestration remains an optional advanced capability and is not
   // initialized as part of the public chat path.
   // Project/workspace selection is optional and not part of the public chat path.
