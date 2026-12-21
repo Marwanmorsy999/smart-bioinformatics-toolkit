@@ -32,18 +32,19 @@ test("classifies supported scientific text, office, image and local-only file fo
   assert.equal(ASSISTANT_ATTACHMENT_LIMITS.maxImageFiles, 4);
 });
 
-test("extracts ordinary text and selectable PDF text while keeping raw FASTQ local", async () => {
+test("extracts text and selectable PDF text while only sending an aggregate FASTQ profile", async () => {
   const files = [
     { name: "notes.txt", type: "text/plain", size: 22, text: async () => "A short research note." },
-    { name: "reads.fastq", type: "application/octet-stream", size: 40, text: async () => "@read\nACGT\n+\n!!!!" },
+    { name: "patient-private-reads.fastq", type: "application/octet-stream", size: 40, text: async () => "@read\nACGT\n+\n!!!!" },
     { name: "paper.pdf", type: "application/pdf", size: 100, arrayBuffer: async () => textPdfFixture().buffer }
   ];
   const result = await prepareAssistantAttachments(files);
   assert.match(result.promptText, /A short research note/);
-  assert.doesNotMatch(result.promptText, /ACGT/);
+  assert.match(result.promptText, /Reads: 1/);
+  assert.doesNotMatch(result.promptText, /ACGT|!!!!|patient-private-reads\\.fastq|read/);
   assert.match(result.promptText, /PDF text extraction works/);
-  assert.deepEqual(result.metadata.map((item) => item.status), ["text_extracted", "local_private_data", "text_extracted"]);
-  assert.equal(result.warnings.length, 1);
+  assert.deepEqual(result.metadata.map((item) => item.status), ["text_extracted", "private_profiled_local", "text_extracted"]);
+  assert.equal(result.warnings.length, 0);
 });
 
 
@@ -205,7 +206,7 @@ test("keeps BAM, CRAM and BCF local because no in-browser parser is enabled", as
     arrayBuffer: async () => new ArrayBuffer(200)
   }]);
   assert.equal(result.metadata[0].status, "local_private_data");
-  assert.doesNotMatch(result.promptText, /binary alignment contents/);
+  assert.doesNotMatch(result.promptText, /binary alignment contents|alignments\.bam/);
 });
 
 test("FASTA attachments are sent as private Worker input without a trailing attachment marker", async () => {
