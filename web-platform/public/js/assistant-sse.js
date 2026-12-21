@@ -55,7 +55,7 @@ function sanitizeLinks(input) {
 }
 
 function safeExternalHref(value) {
-  return typeof value === "string" && /^https:\/\/[^\\s"'<>]+$/i.test(value) ? value.slice(0, 1000) : "";
+  return typeof value === "string" && /^https:\/\/[^\s"'<>]+$/i.test(value) ? value.slice(0, 1000) : "";
 }
 
 function sanitizeExternalResultCard(input, eventToolId) {
