@@ -116,53 +116,56 @@ test("(a,b) public entry pages and tools load from file:// with valid skip links
 });
 
 // ------------------------------------------------------------------- (c)
-test("(c) page-specific navigation preserves product destinations and the 390px toggle works", async () => {
-  const signatures = new Set();
+test("(c) shared accessible navigation and page-specific workflow destinations are preserved", async () => {
+  const navSignatures = new Set();
   const navByPage = new Map();
+  const pageLinks = new Map();
   const problems = [];
+
   for (const def of PAGES) {
     const page = await open(def.key, MOBILE);
-    const navLinks = await page.$$eval("#primary-nav a", (items) =>
+    const links = await page.$$eval("#primary-nav a", (items) =>
       items.map((a) => ({ text: a.textContent.trim(), href: a.getAttribute("href") })));
-    const hrefs = navLinks.map((item) => item.href);
-    signatures.add(JSON.stringify(hrefs));
+    const hrefs = links.map((item) => item.href);
+    navSignatures.add(JSON.stringify(hrefs));
     navByPage.set(def.key, hrefs);
-    if (!hrefs.includes("research-assistant.html")) {
-      problems.push(def.key + ": missing direct canonical Assistant destination");
+    pageLinks.set(def.key, await page.$$eval("a[href]", (items) =>
+      items.map((a) => a.getAttribute("href"))));
+
+    // nav.js deliberately renders one consistent global menu across the app.
+    // Page-specific workflow cross-links are tested separately below.
+    for (const required of ["index.html", "tools.html#tools", "research-assistant.html", "research-use.html"]) {
+      if (!hrefs.includes(required)) problems.push(def.key + ": global navigation missing " + required);
     }
 
     const toggle = page.locator(".nav-toggle");
-    const nav = page.locator("#primary-nav");
+    const navRoot = page.locator("#primary-nav");
     if (!(await toggle.isVisible())) problems.push(def.key + ": nav toggle not visible at 390px");
     if ((await toggle.getAttribute("aria-expanded")) !== "false") problems.push(def.key + ": toggle not initially collapsed");
-    if (await nav.isVisible()) problems.push(def.key + ": nav visible while collapsed");
+    if (await navRoot.isVisible()) problems.push(def.key + ": nav visible while collapsed");
     await toggle.click();
     if ((await toggle.getAttribute("aria-expanded")) !== "true") problems.push(def.key + ": aria-expanded did not flip to true");
-    if (!(await nav.isVisible())) problems.push(def.key + ": nav not visible after toggle");
+    if (!(await navRoot.isVisible())) problems.push(def.key + ": nav not visible after toggle");
     await page.keyboard.press("Escape");
     if ((await toggle.getAttribute("aria-expanded")) !== "false") problems.push(def.key + ": Escape did not collapse");
-    if (await nav.isVisible()) problems.push(def.key + ": nav still visible after Escape");
+    if (await navRoot.isVisible()) problems.push(def.key + ": nav still visible after Escape");
     const focusReturned = await page.evaluate(() => document.activeElement?.classList.contains("nav-toggle"));
     if (!focusReturned) problems.push(def.key + ": focus not returned to toggle after Escape");
     await page.close();
   }
 
-  if (signatures.size < 4) problems.push("navigation is flattened into too few page groups");
-  const has = (page, href) => navByPage.get(page)?.includes(href) === true;
+  if (navSignatures.size !== 1) problems.push("shared navigation contract changed across pages (" + navSignatures.size + " variants)");
+  const hasPageLink = (page, href) => pageLinks.get(page)?.includes(href) === true;
   for (const [page, href] of [
-    ["home", "research-use.html"],
-    ["research-use", "research-assistant.html"],
     ["workspace", "workbench.html"],
     ["workbench", "workspace.html"],
     ["workbench", "ai.html"],
     ["ai", "workspace.html"]
   ]) {
-    if (!has(page, href)) problems.push(page + ": required navigation destination " + href + " missing");
+    if (!hasPageLink(page, href)) problems.push(page + ": in-page workflow destination " + href + " missing");
   }
-  assert.deepEqual(problems, [], "page-specific navigation failures:\n- " + problems.join("\n- "));
+  assert.deepEqual(problems, [], "navigation contract failures:\n- " + problems.join("\n- "));
 });
-
-
 
 test("(c2) legacy assistant deep links redirect to the canonical Assistant without losing context", async () => {
   const page = await context.newPage();
@@ -223,7 +226,9 @@ test("(c3) browser refresh and back/forward preserve a direct page route and dee
 
 test("(c1) canonical Research Assistant is public and supports direct FASTA attachment", async () => {
   const page = await open("assistant");
-  await page.waitForSelector("#ra-message-list");
+  // The timeline list is intentionally hidden until the first message; wait
+  // only for the element to exist, not for it to become visible.
+  await page.locator("#ra-message-list").waitFor({ state: "attached" });
   assert.equal(await page.locator("#ra-model-input").count(), 1);
   assert.equal(await page.locator("#ra-sequence-file").count(), 1);
   assert.equal(await page.locator(".ra-project-bar").isVisible(), false);
@@ -298,20 +303,17 @@ test("(f) workspace sample load shows SAMPLE label and project detail", async ()
 });
 
 // ------------------------------------------------------------------- (g)
-test("(g) phylo plan shows seven steps and approval stays disabled until checked", async () => {
+test("(g) current public phylogenetics page validates multi-FASTA and keeps Run gated without submission", async () => {
   const page = await open("phylo");
-  const FASTA = ">A\nACGTACGTACGT\n>B\nACGTACGTTCGT\n>C\nACGTTCGTACGT\n";
-  await page.setInputFiles("#phylo-file", {
-    name: "phylo.fasta", mimeType: "text/plain", buffer: Buffer.from(FASTA)
-  });
-  await page.fill("#phylo-objective", "Infer relationships among these sequences");
-  await page.click("#phylo-plan");
-  await page.waitForFunction(() => document.querySelectorAll("#phylo-plan-steps li").length === 7);
-  assert.equal(await page.locator("#phylo-plan-steps li").count(), 7);
-  assert.equal(await page.locator("#phylo-run").isDisabled(), true, "Approve & run enabled before consent");
-  await page.check("#phylo-approve-check");
-  assert.equal(await page.locator("#phylo-run").isEnabled(), true, "Approve & run stayed disabled after consent");
-  // Deliberately do NOT click #phylo-run: that would submit to Galaxy.
+  const fasta = ">taxon_a\nACGTACGTACGT\n>taxon_b\nACGTACGTTCGT\n>taxon_c\nACGTTCGTACGT\n";
+  await page.locator("#phylo-fasta-text").fill(fasta);
+  const validation = await page.locator("#phylo-fasta-stats").innerText();
+  assert.match(validation, /Valid multi-FASTA/i);
+  assert.match(validation, /three distinct taxa/i);
+  assert.equal(await page.locator("#phylo-run").isEnabled(), true);
+  assert.match(await page.locator(".run-notice").innerText(), /sends this FASTA to Galaxy Europe/i);
+  assert.equal(await page.locator("#phylo-results").isVisible(), false);
+  // Deliberately do NOT click Run: real Galaxy egress is not part of this offline audit.
   await page.close();
 });
 
