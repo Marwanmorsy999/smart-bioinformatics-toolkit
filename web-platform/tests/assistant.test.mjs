@@ -177,9 +177,9 @@ test("anonymous chat exposes public scientific tools and safe handoffs, not priv
   }
   const instructions = providerRequest.messages
     .filter((item) => item.role === "system" && typeof item.content === "string")
-    .map((item) => item.content).join("\\n");
+    .map((item) => item.content).join("\n");
   assert.match(instructions, /only the researcher's click on that button invokes/i);
-  assert.match(instructions, /confirm in a later user\\s+message after seeing the disclosure/i);
+  assert.match(instructions, /confirm in a later user\s+message after seeing the disclosure/i);
   assert.doesNotMatch(instructions, /every external or approval-gated capability are not submitted from this chat/i);
   assert.doesNotMatch(instructions, /you never grant consent, approve a step, submit a job/i);
 });
