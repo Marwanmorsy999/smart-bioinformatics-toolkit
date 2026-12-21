@@ -21,45 +21,53 @@ function readReferences(value) {
 function readPdfObjects(bytes) {
   const source = latin1(bytes);
   const objects = new Map();
-  const objectStart = /(\d+)\s+(\d+)\s+obj\b/g;
+  const objectStart = /(\\d+)\\s+(\\d+)\\s+obj\\b/g;
   let match;
   while ((match = objectStart.exec(source))) {
     if (objects.size >= MAX_PDF_OBJECTS) throw new Error("This PDF contains too many indirect objects to inspect safely.");
     const objectNumber = Number(match[1]);
     const bodyStart = objectStart.lastIndex;
-    const endObject = source.indexOf("endobj", bodyStart);
-    if (endObject < 0) throw new Error("This PDF has an unterminated indirect object.");
-    const streamMatch = /\bstream\r?\n/.exec(source.slice(bodyStart, endObject));
+    const streamMatch = /\\bstream\\r?\\n/.exec(source.slice(bodyStart));
     let dictionary;
     let stream = null;
-    let next = endObject + 6;
+    let next;
     if (streamMatch) {
       const streamToken = bodyStart + streamMatch.index;
-      dictionary = source.slice(bodyStart, streamToken);
-      let dataStart = streamToken + streamMatch[0].length;
-      const directLength = /\/Length\s+(\d+)\b/.exec(dictionary);
-      let dataEnd;
-      if (directLength) {
-        dataEnd = dataStart + Number(directLength[1]);
-        if (dataEnd > bytes.length) throw new Error("A PDF stream extends beyond the file.");
+      const endOfObjectBeforeStream = source.indexOf("endobj", bodyStart);
+      if (endOfObjectBeforeStream >= 0 && endOfObjectBeforeStream < streamToken) {
+        dictionary = source.slice(bodyStart, endOfObjectBeforeStream);
+        next = endOfObjectBeforeStream + 6;
       } else {
-        const marker = source.indexOf("endstream", dataStart);
-        if (marker < 0 || marker > endObject) throw new Error("A PDF stream has no end marker.");
-        dataEnd = marker;
-        while (dataEnd > dataStart && (bytes[dataEnd - 1] === 10 || bytes[dataEnd - 1] === 13)) dataEnd -= 1;
+        dictionary = source.slice(bodyStart, streamToken);
+        const dataStart = streamToken + streamMatch[0].length;
+        const directLength = /\\/Length\\s+(\\d+)\\b/.exec(dictionary);
+        let dataEnd;
+        if (directLength) {
+          dataEnd = dataStart + Number(directLength[1]);
+          if (dataEnd > bytes.length) throw new Error("A PDF stream extends beyond the file.");
+        } else {
+          const marker = source.indexOf("endstream", dataStart);
+          if (marker < 0) throw new Error("A PDF stream has no end marker.");
+          dataEnd = marker;
+          while (dataEnd > dataStart && (bytes[dataEnd - 1] === 10 || bytes[dataEnd - 1] === 13)) dataEnd -= 1;
+        }
+        stream = bytes.slice(dataStart, dataEnd);
+        const endStream = source.indexOf("endstream", dataEnd);
+        const endObject = source.indexOf("endobj", endStream >= 0 ? endStream + 9 : dataEnd);
+        if (endObject < 0) throw new Error("A PDF stream object has no end marker.");
+        next = endObject + 6;
       }
-      stream = bytes.slice(dataStart, dataEnd);
-      const endStream = source.indexOf("endstream", dataEnd);
-      if (endStream >= 0 && endStream < endObject) next = endStream + 9;
     } else {
+      const endObject = source.indexOf("endobj", bodyStart);
+      if (endObject < 0) throw new Error("This PDF has an unterminated indirect object.");
       dictionary = source.slice(bodyStart, endObject);
+      next = endObject + 6;
     }
     objects.set(objectNumber, { number: objectNumber, dictionary, stream });
     objectStart.lastIndex = next;
   }
   return { source, objects };
 }
-
 async function expandPdfStream(object, budget) {
   if (!object || !object.stream) return "";
   const filters = object.dictionary.match(/\/Filter\s*(\[[^\]]*\]|\/[A-Za-z0-9]+)/)?.[1] ?? "";
