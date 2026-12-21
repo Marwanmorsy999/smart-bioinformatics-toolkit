@@ -758,7 +758,8 @@ function validateChatBlastTsvInput(name, args) {
     return "top_n must be an integer between 1 and 100.";
   }
   if (args.filename !== undefined
-      && (typeof args.filename !== "string" || args.filename.length > 120 || /[\\u0000-\\u001f]/.test(args.filename))) {
+      && (typeof args.filename !== "string" || args.filename.length > 120
+        || [...args.filename].some((character) => character.charCodeAt(0) < 32))) {
     return "filename must be a short plain-text filename.";
   }
   return "";
