@@ -659,6 +659,12 @@ function executeHandoffTool(name, args, deps = {}) {
   const sequenceLabel = name === "workflow.protein-handoff" ? "protein" : "DNA";
   const filename = safeArtifactName(args?.filename, name === "workflow.16s-handoff" ? "handoff-16s.fasta"
     : name === "workflow.protein-handoff" ? "handoff-protein.fasta" : "handoff-phylo.fasta");
+  const readySummary = name === "workflow.16s-handoff"
+    ? "No sequence has been sent. Click the explicit in-chat 'Send FASTA to NCBI & run BLASTN' action below only when you intend to transfer it; the 16S page remains a fallback."
+    : name === "workflow.phylo-handoff"
+      ? "No sequence has been sent. Click the in-chat 'Send FASTA to Galaxy & run MAFFT + IQ-TREE' action below only when you intend to transfer it. The phylogenetics page remains a fallback."
+      : "Press the handoff button to open the page with this input preloaded.";
+  const handoffSummary = `${validRecords} valid ${sequenceLabel} record(s) validated and staged for ${target.page}. ${ready ? readySummary : readinessWarning} No byte has left the platform; the destination is ${target.destination}.`;
   return {
     ok: true,
     tool_id: name,
@@ -680,13 +686,7 @@ function executeHandoffTool(name, args, deps = {}) {
       title: ready ? "Handoff prepared" : "Handoff prepared with warnings",
       tool_id: name,
       status: ready ? "prepared" : "prepared_with_warnings",
-      summary: `${validRecords} valid ${sequenceLabel} record(s) validated and staged for ${target.page}. ${ready
-        ? (name === "workflow.16s-handoff"
-          ? "No sequence has been sent. Click the explicit in-chat 'Send FASTA to NCBI & run BLASTN' action below only when you intend to transfer it; the 16S page remains a fallback."
-          : name === "workflow.phylo-handoff"
-            ? "No sequence has been sent. Click the in-chat 'Send FASTA to Galaxy & run MAFFT + IQ-TREE' action below only when you intend to transfer it. The phylogenetics page remains a fallback."
-            : "Press the handoff button to open the page with this input preloaded.")
-        : readinessWarning + " No byte has left the platform; the destination is " + target.destination,
+      summary: handoffSummary,
       counts: { valid_records: validRecords, distinct_sequences: distinctSequences, invalid_records: invalidRecords, minimum_records: target.minimum_records },
       limitations: [name === "workflow.16s-handoff"
         ? "NCBI submission requires the explicit in-chat transfer action; this handoff itself does not submit a job."
