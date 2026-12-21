@@ -263,8 +263,8 @@ export async function prepareAssistantAttachments(files) {
             continue;
           }
           textChars += summary.length;
-          textParts.push("--- BEGIN LOCAL BIOINFORMATICS PROFILE: " + file.name + " ---\n"
-            + summary + "\n--- END LOCAL BIOINFORMATICS PROFILE: " + file.name + " ---");
+          textParts.push("--- BEGIN LOCAL BIOINFORMATICS PROFILE (filename withheld) ---\n"
+            + summary + "\n--- END LOCAL BIOINFORMATICS PROFILE ---");
           metadata.push({ name: file.name, mime_type: file.type || "application/octet-stream", size: file.size, status: "private_profiled_local" });
         } catch (error) {
           warnings.push(file.name + ": local profiling was unavailable (" + (error?.message || "unsupported content") + "); raw data stayed in this browser.");
@@ -323,8 +323,11 @@ export async function prepareAssistantAttachments(files) {
     : "";
   const localOnly = metadata.filter((item) => !["sent_as_image", "text_extracted", "private_profiled_local"].includes(item.status));
   const availabilityNote = localOnly.length
-    ? "\n\nATTACHMENT CONTENT NOT PROVIDED: " + localOnly.map((item) => item.name + " (" + item.status + ")").join("; ")
-      + ". Do not infer or summarize the contents of these local-only files."
+    ? "\n\nATTACHMENT CONTENT NOT PROVIDED: " + localOnly.map((item) =>
+      ["local_private_data", "fasta_private_input", "fasta_too_large_local"].includes(item.status)
+        ? "private bioinformatics attachment (" + item.status + ")"
+        : item.name + " (" + item.status + ")"
+    ).join("; ") + ". Do not infer or summarize the contents of these local-only files."
     : "";
   const extracted = textParts.length ? "\n\nATTACHED FILE CONTENTS\n" + textParts.join("\n\n") : "";
   const fastaText = fastaParts.length
