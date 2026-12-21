@@ -135,7 +135,7 @@ test("SSE reader normalizes CRLF and flushes a final unterminated frame", () => 
 
 
 test("Research Assistant page and module graph use versioned URLs to reject stale browser code", () => {
-  assert.match(researchPage, /js\/research-assistant\.js\?v=assistant-rich-files-20261221-1/);
+  assert.match(researchPage, /js\/research-assistant\.js\?v=assistant-chat-16s-run-20261221-1/);
   assert.match(controller, /from "\.\/provider-status\.js\?v=ra-tools-20261204-1"/);
   assert.match(controller, /from "\.\/assistant-sse\.js\?v=assistant-results-20261221-1"/);
 });
