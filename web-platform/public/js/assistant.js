@@ -484,7 +484,7 @@
       const role = ["assistant", "user", "system"].includes(message.role) ? message.role : "system";
       const item = element("li", `message message-${role}`);
       const avatar = role === "assistant"
-        ? Object.assign(element("img", "message-avatar"), { src: "brand/sbio-assistant.svg", alt: "" })
+        ? Object.assign(element("img", "message-avatar"), { src: "brand/sbio-symbol.png", alt: "" })
         : element("span", "message-avatar message-avatar-user", "You");
       if (role === "assistant") avatar.setAttribute("aria-hidden", "true");
 

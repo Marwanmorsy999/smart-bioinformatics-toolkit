@@ -409,7 +409,7 @@ p { max-width: 78ch; }
   box-shadow: none; backdrop-filter: none;
 }
 .topbar .brand { flex: 0 0 auto; min-width: 0; }
-.topbar .brand-logo { display: block; width: auto; height: 39px; max-width: min(245px, 36vw); filter: none; }
+.topbar .brand-logo { display: block; width: auto; height: 60px; max-width: none; object-fit: contain; filter: none; }
 .topbar .wb-brand-mark, .topbar .wb-brand-text { display: none; }
 .topbar .top-nav {
   display: flex; flex: 1 1 auto; min-width: 0;
@@ -473,7 +473,7 @@ p { max-width: 78ch; }
     height: auto; min-height: 66px; flex-wrap: wrap; gap: 8px 12px;
     padding-block: 9px;
   }
-  .topbar .brand-logo { height: 36px; }
+  .topbar .brand-logo { height: 54px; }
   .topbar .nav-toggle {
     display: inline-flex; align-items: center; justify-content: center;
     flex: 0 0 42px; order: 2; margin-left: auto;
@@ -498,7 +498,7 @@ p { max-width: 78ch; }
 }
 @media (max-width: 480px) {
   .topbar.app-header, .topbar { padding-inline: 14px; }
-  .topbar .brand-logo { height: 33px; max-width: 220px; }
+  .topbar .brand-logo { height: 50px; max-width: none; }
 }
 
 /* Flat, consistent work surfaces. Borders carry hierarchy; shadows do not. */
@@ -685,7 +685,7 @@ button, input, select, textarea { border-radius: 4px; }
 
 
 /* Navigation and divider cleanup — 4 primary destinations, tools grouped by task. */
-.topbar .brand-logo { max-width: min(232px, 34vw); }
+.topbar .brand-logo { max-width: none; }
 .topbar .top-nav { justify-content: flex-end; gap: 7px; }
 .topbar .top-nav > a,
 .topbar .top-nav .nav-more > summary {
@@ -1484,7 +1484,7 @@ hr { display: none !important; }
   box-shadow: 0 2px 14px rgba(17,44,43,.035);
   backdrop-filter: blur(14px) saturate(1.08);
 }
-.brand-logo { height: 31px; }
+.brand-logo { height: 46px; }
 .top-nav { gap: clamp(10px,1.5vw,24px); font-size: 13px; }
 .top-nav a { padding: 8px 2px; }
 .primary-button,.primary-link,.primary-action,.wb-btn.primary {
@@ -1699,7 +1699,7 @@ html,body{background:var(--doc-bg);color:var(--ink)}
   border-bottom:1px solid var(--line);box-shadow:0 2px 18px rgba(24,49,47,.035);
   backdrop-filter:blur(12px) saturate(1.04)
 }
-.brand-logo{height:32px;width:auto}
+.brand-logo{height:46px;width:auto}
 .top-nav{gap:clamp(12px,1.6vw,25px)}
 .top-nav a{border-radius:7px;color:var(--ink-2);font-size:13px;font-weight:560;transition:color 150ms ease,background 150ms ease}
 .top-nav a:hover,.top-nav a[aria-current=page]{color:var(--accent-strong);background:var(--accent-tint)}

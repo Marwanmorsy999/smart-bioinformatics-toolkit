@@ -28,7 +28,7 @@ const DESKTOP = { width: 1440, height: 900 };
 const MOBILE = { width: 390, height: 844 };
 const MIME = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"
+  ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png"
 };
 
 // -------- explicitly labelled offline fixtures (never presented as real) ----
