@@ -63,7 +63,7 @@ test("Assistant entry points stay distinct and legacy links preserve deep-link c
 test("removed Evidence & limitations page has no public links while workflow destinations remain", () => {
   assert.equal(pages.has("research-use.html"), false);
   for (const [page, source] of pages) {
-    assert.doesNotMatch(source, /href=["']\\/?research-use\\.html(?:[#?]|["'])/, page);
+    assert.doesNotMatch(source, /href=["']\/?research-use\.html(?:[#?]|["'])/, page);
   }
   assert.match(pages.get("workspace.html"), /href=["']workbench\\.html["']/);
   assert.match(pages.get("workbench.html"), /href=["']workspace\\.html["']/);
