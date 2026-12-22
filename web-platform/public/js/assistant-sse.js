@@ -182,6 +182,46 @@ function sanitizeHandoff(input, toolId) {
   return handoff;
 }
 
+const AGENT_STEP_IDS = new Set(["sequence_stats", "protein_check", "blast_16s", "taxonomy", "phylogeny", "protein_annotation"]);
+const AGENT_STEP_STATES = new Set(["succeeded", "failed", "blocked", "waiting"]);
+const textList = (value, count, limit) => (Array.isArray(value) ? value : [])
+  .filter((item) => typeof item === "string" && item.trim()).slice(0, count).map((item) => safeText(item, limit));
+const count = (value) => (Number.isInteger(value) && value >= 0 ? Math.min(value, 1000000) : 0);
+
+// The agent's workflow plan. Only known steps, states and bounded text pass;
+// the FASTA stays in this browser like every other workflow handoff.
+function sanitizeAgentPlan(input) {
+  if (!input || input.kind !== "agent_plan" || !/^agent_[0-9a-f]{16}$/.test(String(input.plan_id ?? ""))) return null;
+  const steps = (Array.isArray(input.steps) ? input.steps : []).slice(0, 8)
+    .filter((step) => step && AGENT_STEP_IDS.has(step.id) && AGENT_STEP_STATES.has(step.status))
+    .map((step) => ({
+      id: step.id, title: safeText(step.title, 120) || step.id, tool_id: safeText(step.tool_id, 80),
+      input: safeText(step.input, 200), output: safeText(step.output, 200),
+      runs_on: step.runs_on === "external" ? "external" : "platform",
+      destination: safeText(step.destination, 120),
+      depends_on: (Array.isArray(step.depends_on) ? step.depends_on : []).filter((id) => AGENT_STEP_IDS.has(id)).slice(0, 4),
+      status: step.status, reason: safeText(step.reason, 400), summary: safeText(step.summary, 600)
+    }));
+  const source = input.input && typeof input.input === "object" ? input.input : null;
+  const fasta = input.payload?.fasta_text;
+  return {
+    kind: "agent_plan", plan_id: input.plan_id, page: "research-assistant.html", label: "Workflow plan",
+    filename: safeText(input.filename, 100).replace(/[^A-Za-z0-9._-]+/g, "_") || "input.fasta",
+    input: source && ["dna", "protein"].includes(source.kind) ? {
+      kind: source.kind, records: count(source.records), valid_records: count(source.valid_records),
+      invalid_records: count(source.invalid_records), distinct: count(source.distinct), valid: source.valid === true
+    } : null,
+    tasks: textList(input.tasks, 6, 80),
+    unsupported: textList(input.unsupported, 10, 80),
+    notes: textList(input.notes, 6, 400),
+    destinations: textList(input.destinations, 4, 120),
+    needs_approval: input.needs_approval === true,
+    steps,
+    payload: typeof fasta === "string" && fasta.trim() && fasta.length <= 65536
+      ? { filename: safeText(input.payload.filename, 100) || "input.fasta", fasta_text: fasta } : null
+  };
+}
+
 function sanitizeVisualization(input) {
   const kinds = ["sequence_profile", "protein_validation", "protein_annotation", "microbiome_result"];
   if (!input || typeof input !== "object" || !kinds.includes(input.kind)) return null;
@@ -276,7 +316,8 @@ export function parseAssistantSsePayload(payload, eventName = "message") {
     if (visualization) tool.visualization = visualization;
     const artifacts = sanitizeArtifacts(data?.artifacts);
     const links = sanitizeLinks(data?.links);
-    const handoff = sanitizeHandoff(data?.handoff, toolId);
+    const handoff = toolId === "workflow.agent-plan"
+      ? sanitizeAgentPlan(data?.handoff) : sanitizeHandoff(data?.handoff, toolId);
     if (artifacts.length) tool.artifacts = artifacts;
     if (links.length) tool.links = links;
     if (handoff) tool.handoff = handoff;

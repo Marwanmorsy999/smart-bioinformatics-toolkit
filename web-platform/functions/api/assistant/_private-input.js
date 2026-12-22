@@ -57,6 +57,13 @@ export function findBlastTable(text) {
   return { start, end, schema, text: rows.join("\n") };
 }
 
+/** The FASTA part of a message (from the first header to the end), or "". */
+export function extractFastaText(text) {
+  // The page may append an "APP NOTE:" paragraph after attached files; it is
+  // not part of the sequences.
+  return (findFastaBlock(text)?.text ?? "").split(/\n\s*APP NOTE:/)[0].trim();
+}
+
 /** Classify a pasted FASTA by its letters: "dna", "protein" or null. */
 export function inferFastaType(text) {
   const block = findFastaBlock(text);

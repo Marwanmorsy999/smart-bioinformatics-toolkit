@@ -864,7 +864,38 @@ a.ra-citation-title { color: var(--accent-strong); text-decoration: underline; }
 .ra-run-steps li { display: flex; justify-content: space-between; gap: var(--space-3); color: var(--muted); }
 .ra-run-steps li[data-state="running"] { color: var(--ink); font-weight: var(--fw-semibold); }
 .ra-run-steps li[data-state="succeeded"] { color: var(--ink); }
+/* Agent workflow plan: one row per step, with its state and real result. */
+.ra-agent-steps { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.ra-agent-step {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-2);
+  background: var(--surface);
+}
+.ra-agent-step-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
+.ra-agent-step-title { color: var(--ink); font-weight: var(--fw-semibold); line-height: var(--lh-snug); }
+.ra-agent-step-state {
+  flex: none;
+  padding: 1px 10px;
+  border: var(--border-width) solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: var(--fs-200);
+  white-space: nowrap;
+}
+.ra-agent-step[data-state="running"] .ra-agent-step-state,
+.ra-agent-step[data-state="queued"] .ra-agent-step-state { border-color: var(--accent-line); background: var(--accent-tint); color: var(--accent-strong); }
+.ra-agent-step[data-state="succeeded"] .ra-agent-step-state { border-color: var(--success); color: var(--success); }
+.ra-agent-step[data-state="failed"] .ra-agent-step-state { border-color: var(--danger); color: var(--danger); }
+.ra-agent-step[data-state="blocked"] .ra-agent-step-state,
+.ra-agent-step[data-state="skipped"] .ra-agent-step-state { border-color: var(--caution); color: var(--caution); }
+.ra-agent-step-where, .ra-agent-step-note { margin: 0; color: var(--muted); font-size: var(--fs-200); overflow-wrap: anywhere; }
+.ra-agent-step-note { color: var(--ink-2); }
+.ra-agent-step .ra-tool-actions { margin: 0; }
 @media (max-width: 640px) {
   .ra-direct-workflow { padding: var(--space-2); }
   .ra-direct-workflow button { width: 100%; }
+  .ra-agent-step-head { flex-direction: column; gap: var(--space-1); }
 }

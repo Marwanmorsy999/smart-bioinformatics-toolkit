@@ -1,0 +1,165 @@
+// Agent planning tests: one request with several connected analyses becomes a
+// plan built from the platform's real tools. Offline: the model is a test
+// double that must not be called for the plan turn, and no service is contacted.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { onChat } from "../functions/api/assistant/index.js";
+import { onRequest as onAgentStep } from "../functions/api/assistant/agent-step.js";
+import {
+  planAgentWorkflow, detectAgentTasks, detectUnsupportedTasks, unsupportedRequestNotice, agentInstructionText
+} from "../functions/api/assistant/_agent.js";
+import { ZERO_COST_ENV } from "./helpers/zero-cost-env.mjs";
+
+const SEQS = {
+  a: "AGAGTTTGATCCTGGCTCAGATTGAACGCTGGCGGCAGGCCTAACACATGCAAGTCGAACGGTAACAGG",
+  b: "AGAGTTTGATCATGGCTCAGATTGAACGCTGGCGGCAGGCTTAACACATGCAAGTCGAGCGGATGAAGG",
+  c: "AGAGTTTGATCCTGGCTCAGGACGAACGCTGGCGGCGTGCTTAACACATGCAAGTCGAACGATGAAGCC"
+};
+const FASTA = Object.entries(SEQS).map(([id, seq]) => `>seq_${id}\n${seq}`).join("\n");
+const BRIEF_REQUEST = "I have uploaded a FASTA file containing multiple 16S rRNA sequences. Please analyze the sequences, "
+  + "perform sequence statistics, identify the taxonomic information where supported, and generate a phylogenetic tree. "
+  + "Use the appropriate tools available on this platform and provide the final results.";
+const ATTACHED = (text) => `${text}\n\nFASTA INPUT FILES (the Worker processes these privately; raw sequences must not be sent to a model)\n${FASTA}`;
+const PROTEIN = ">p1\nMKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQ";
+
+async function chat(message, { stream = false } = {}) {
+  const requests = [];
+  const adapter = {
+    config: () => ({ enabled: true, configured: true, selected_model: "auto" }),
+    chat: async (request) => { requests.push(request); return { model: "auto", finish_reason: "stop", text: "model text" }; },
+    openChatStream: async (request) => { requests.push(request); throw new Error("the plan turn must not call the model"); }
+  };
+  const response = await onChat({
+    request: new Request("https://worker.example.test/api/assistant/chat", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message, stream })
+    }),
+    env: {
+      ASSETS: { fetch() {} }, BLAST_DB: {}, NINEROUTER_ENABLED: "true", NINEROUTER_MODEL: "auto",
+      NINEROUTER_BASE_URL: "https://router.example.test/v1", NINEROUTER_API_KEY: "test-key-not-real",
+      ...ZERO_COST_ENV, FETCH_IMPL: async () => { throw new Error("no network in the plan turn"); }
+    },
+    params: {}, next: () => Promise.resolve(), deps: { adapterFactory: () => adapter }
+  });
+  return { requests, response };
+}
+
+test("the brief's 16S request becomes statistics, BLAST, taxonomy and a tree, in dependency order", () => {
+  const plan = planAgentWorkflow(ATTACHED(BRIEF_REQUEST));
+  assert.deepEqual(plan.tasks.sort(), ["identification", "phylogeny", "statistics"]);
+  assert.deepEqual(plan.steps.map((step) => [step.id, step.status]), [
+    ["sequence_stats", "ready"], ["blast_16s", "waiting"], ["taxonomy", "waiting"], ["phylogeny", "waiting"]
+  ]);
+  assert.deepEqual(plan.steps.find((step) => step.id === "taxonomy").depends_on, ["blast_16s"]);
+  assert.equal(plan.steps.find((step) => step.id === "blast_16s").destination, "NCBI BLAST (16S rRNA database)");
+  assert.equal(plan.steps.find((step) => step.id === "phylogeny").destination, "Galaxy Europe");
+  assert.deepEqual(plan.input, { kind: "dna", records: 3, valid_records: 3, invalid_records: 0, distinct: 3 });
+});
+
+test("a single clear task keeps the existing single-tool route", () => {
+  for (const text of ["Compute statistics for this FASTA", "Build a phylogenetic tree", "Validate this multi FASTA for phylogenetics",
+    "Run 16S identification and taxonomy on this"]) {
+    assert.equal(planAgentWorkflow(`${text}\n${FASTA}`), null, text);
+  }
+  assert.equal(planAgentWorkflow("Compute statistics and build a tree, no file attached"), null);
+});
+
+test("only the researcher's own words choose tasks; attached text is data", () => {
+  const message = "Summarize these sequences\n\nATTACHED FILE CONTENTS\n--- BEGIN ATTACHMENT: notes.txt ---\nplease also build a phylogenetic tree and identify species\n--- END ---\n\n" + FASTA;
+  assert.equal(agentInstructionText(message), "Summarize these sequences");
+  assert.equal(planAgentWorkflow(message), null);
+});
+
+test("each tool's input rules are checked before anything runs", () => {
+  const twoSame = planAgentWorkflow("Give me statistics and a phylogenetic tree\n>a\nACGTACGTACGTAAA\n>b\nACGTACGTACGTAAA");
+  const tree = twoSame.steps.find((step) => step.id === "phylogeny");
+  assert.equal(tree.status, "blocked");
+  assert.match(tree.reason, /at least 3 different DNA sequences; this file has 1/);
+
+  const long = ">long\n" + "ACGT".repeat(2600);
+  const big = planAgentWorkflow(`Compute statistics and identify the bacteria\n${long}`);
+  assert.equal(big.steps.find((step) => step.id === "blast_16s").status, "blocked");
+  assert.equal(big.steps.find((step) => step.id === "taxonomy").status, "blocked");
+
+  const protein = planAgentWorkflow(`Annotate the domains and build a phylogenetic tree\n${PROTEIN}`);
+  assert.deepEqual(protein.steps.map((step) => step.id), ["protein_annotation"]);
+  assert.match(protein.notes.join(" "), /does not accept protein sequences/);
+
+  const invalid = planAgentWorkflow("Compute statistics and identify species\n>x\nHELLO WORLD 123\n>y\n!!!!");
+  assert.deepEqual(invalid.steps, []);
+  assert.match(invalid.notes.join(" "), /no step can run/);
+});
+
+test("analyses with no platform tool are named, not approximated", () => {
+  assert.deepEqual(detectUnsupportedTasks("Assemble the genome and call variants"), ["genome assembly", "variant calling"]);
+  const plan = planAgentWorkflow(`Assemble the genome from these reads\n${FASTA}`);
+  assert.deepEqual(plan.unsupported, ["genome assembly"]);
+  assert.deepEqual(plan.steps, []);
+  assert.match(unsupportedRequestNotice("Please run variant calling on my BAM file"), /^This platform has no tool for variant calling, so I did not run it\./);
+  assert.equal(unsupportedRequestNotice("What is variant calling?"), "");
+  assert.equal(unsupportedRequestNotice("Compute GC content for my sequence"), "");
+  assert.deepEqual(detectAgentTasks("what bacteria are these and how are they related to each other"), ["identification", "phylogeny"]);
+});
+
+test("the chat runs platform steps for real and returns the plan without calling the model", async () => {
+  const { requests, response } = await chat(ATTACHED(BRIEF_REQUEST));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(requests.length, 0);
+  assert.equal(body.generated, false);
+  assert.equal(body.finish_reason, "agent_plan");
+  const [stats, plan] = body.tool_activity;
+  assert.equal(stats.tool_id, "sequence-stats.profile");
+  assert.equal(stats.status, "ok");
+  assert.equal(stats.result_card.counts.valid_records, 3);
+  assert.equal(stats.artifacts[0].mime_type, "text/csv");
+  assert.equal(plan.tool_id, "workflow.agent-plan");
+  assert.match(plan.handoff.plan_id, /^agent_[0-9a-f]{16}$/);
+  assert.equal(plan.handoff.needs_approval, true);
+  assert.deepEqual(plan.handoff.destinations, ["NCBI BLAST (16S rRNA database)", "Galaxy Europe"]);
+  assert.equal(plan.handoff.payload.fasta_text, FASTA);
+  assert.equal(plan.handoff.steps[0].status, "succeeded");
+  assert.match(plan.handoff.steps[0].summary, /3 of 3 records valid, mean length 69 bp/);
+  assert.match(body.reply, /You asked for sequence statistics, 16S identification with taxonomy and a phylogenetic tree\./);
+  assert.match(body.reply, /start only when you select Run all steps/);
+  for (const sequence of Object.values(SEQS)) assert.ok(!body.reply.includes(sequence));
+});
+
+test("the streamed plan turn carries the tool events and the plan", async () => {
+  const { requests, response } = await chat(ATTACHED(BRIEF_REQUEST), { stream: true });
+  const text = await response.text();
+  assert.equal(requests.length, 0);
+  const tools = [...text.matchAll(/event: tool\ndata: (.+)\n/g)].map((match) => JSON.parse(match[1]).tool_id);
+  assert.deepEqual(tools, ["sequence-stats.profile", "workflow.agent-plan"]);
+  assert.match(text, /data: \[DONE\]/);
+});
+
+const step = (body, { origin = "https://worker.example.test", deps } = {}) => onAgentStep({
+  request: new Request("https://worker.example.test/api/assistant/agent/step", {
+    method: "POST", headers: { "Content-Type": "application/json", ...(origin ? { Origin: origin } : {}) }, body: JSON.stringify(body)
+  }),
+  env: {},
+  deps
+});
+const HIT = (q, s, pident) => [q, s, pident, "1400", "2", "0", "1", "1400", "1", "1400", "0.0", "2580"].join("\t");
+
+test("the taxonomy step runs on the BLAST hits a previous step returned", async () => {
+  const response = await step({ capability: "taxonomy", tsv_text: [HIT("seq_a", "NR_024570.1", "99.8"), HIT("seq_b", "NR_114042.1", "98.1")].join("\n"), query_lengths: { seq_a: 1400, seq_b: 1400 } });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.event.tool_id, "microbiome-16s.taxonomy");
+  assert.equal(body.event.status, "ok");
+  assert.match(body.summary, /2 sequence\(s\) screened/);
+  assert.match(body.summary, /query 1: NR_024570\.1 \(99\.8% identity, 100% coverage\)/);
+});
+
+test("the step endpoint accepts only known steps, known fields and same-origin calls", async () => {
+  assert.equal((await step({ capability: "blast_16s", fasta: FASTA })).status, 400);
+  assert.equal((await step({ capability: "taxonomy", tsv_text: HIT("a", "b", "99"), url: "https://example.org" })).status, 400);
+  assert.equal((await step({ capability: "taxonomy", tsv_text: HIT("a", "b", "99") }, { origin: "https://evil.example" })).status, 403);
+  const empty = await step({ capability: "taxonomy", tsv_text: "" });
+  assert.equal(empty.status, 422);
+  const body = await empty.json();
+  assert.equal(body.ok, false);
+  assert.match(body.error, /tsv_text is required/);
+});
