@@ -15,6 +15,7 @@
 
    Contents: 1 tokens  2 head and spec  3 workspace and cards  4 controls
              5 notes and disclosures  6 output  7 per-page structure
+             7b Microbiome Results Studio
              8 header and footer  9 responsive  10 motion
    ========================================================================== */
 
@@ -500,6 +501,225 @@ body.tool-page .research-activity-list {
   border: 1px solid var(--tp-line);
   border-radius: var(--tp-radius);
   background: var(--tp-surface);
+}
+
+/* 7b. Microbiome Results Studio --------------------------------------------- */
+/* The studio is a results viewer, not an input/output tool: a section index on
+   the left and one card per result section on the right. It takes the same
+   head, cards, tables and controls as the tools; data values keep tabular
+   numerals in the UI face, and mono stays for identifiers and checksums. */
+body.tool-page.studio-page .microbiome-studio-view { padding-top: clamp(24px, 3vw, 36px); }
+body.tool-page.studio-page .studio-head {
+  display: grid;
+  gap: 18px;
+  margin: 0 0 20px;
+  padding: 0;
+  border: 0;
+}
+body.tool-page.studio-page .studio-lead { max-width: 68ch; margin: 10px 0 0; color: var(--tp-ink-2); font-size: 16px; line-height: 1.6; }
+body.tool-page.studio-page .studio-runline {
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
+  color: var(--tp-muted);
+  font: 12.5px / 1.5 var(--font-mono);
+}
+body.tool-page.studio-page .studio-head .research-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: none;
+  margin: 0;
+  padding: 14px 18px;
+  border: 1px solid var(--tp-line);
+  border-radius: var(--tp-radius);
+  background: var(--tp-surface);
+  box-shadow: var(--tp-shadow-sm);
+}
+body.tool-page.studio-page .research-strip p { margin: 0; color: var(--tp-ink-2); font-size: 14px; line-height: 1.55; }
+body.tool-page.studio-page .research-strip strong { color: var(--tp-ink); }
+body.tool-page.studio-page .research-strip .privacy-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--tp-blue-tint);
+  color: var(--tp-blue-strong);
+  font: 700 12px / 1 var(--font-ui);
+}
+body.tool-page.studio-page .studio-status { margin: 0 0 16px; color: var(--tp-blue-strong); font-size: 14px; }
+body.tool-page.studio-page .studio-status:empty { display: none; }
+body.tool-page.studio-page .studio-error {
+  margin: 0 0 20px;
+  padding: 16px 18px;
+  border: 1px solid #f0c4bf;
+  border-radius: var(--tp-radius);
+  background: #fdf1ef;
+  color: var(--tp-ink);
+}
+body.tool-page.studio-page .studio-demo-badge {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid #ecd9b0;
+  border-radius: var(--tp-radius-sm);
+  background: #fdf6e7;
+  color: var(--tp-ink-2);
+  font-size: 13.5px;
+}
+body.tool-page.studio-page .studio-demo-badge::before {
+  content: "Data source";
+  margin-right: 8px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: #f6e6c2;
+  color: #7a4f0e;
+  font: 650 12px / 1.4 var(--font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Layout: the section index, then one card per section. */
+body.tool-page.studio-page .studio-layout { grid-template-columns: minmax(190px, 220px) minmax(0, 1fr); gap: 24px; }
+body.tool-page.studio-page .studio-content { gap: 20px; }
+body.tool-page.studio-page .studio-toc {
+  top: 88px;
+  padding: 16px;
+  border: 1px solid var(--tp-line);
+  border-radius: var(--tp-radius);
+  background: var(--tp-surface);
+  box-shadow: var(--tp-shadow-sm) !important;
+}
+body.tool-page.studio-page .toc-title { margin: 0 0 8px; color: var(--tp-ink); font: 650 14px / 1.35 var(--font-display); letter-spacing: 0; text-transform: none; }
+body.tool-page.studio-page .studio-toc nav { gap: 2px; }
+body.tool-page.studio-page .studio-toc nav a {
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--tp-ink-2);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+body.tool-page.studio-page .studio-toc nav a:hover { background: var(--tp-tint); color: var(--tp-ink); }
+body.tool-page.studio-page .studio-toc nav a.is-active { border: 0; background: var(--tp-blue-tint); color: var(--tp-blue-strong); font-weight: 600; }
+body.tool-page.studio-page .toc-meta { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--tp-line-soft); color: var(--tp-muted); font-size: 12.5px; }
+body.tool-page.studio-page .toc-meta:empty { display: none; }
+
+body.tool-page.studio-page .studio-section {
+  padding: clamp(18px, 2vw, 26px);
+  border: 1px solid var(--tp-line);
+  border-radius: var(--tp-radius);
+  background: var(--tp-surface);
+  box-shadow: var(--tp-shadow-sm) !important;
+}
+body.tool-page.studio-page .studio-section > .panel-head { margin-bottom: 10px; }
+body.tool-page.studio-page .studio-section > .panel-head h2 { font: 680 1.25rem / 1.3 var(--font-display); letter-spacing: -.015em; }
+body.tool-page.studio-page .studio-section > .panel-note { margin: 0 0 18px; max-width: 80ch; font-size: 14px; color: var(--tp-ink-2); }
+body.tool-page.studio-page .studio-section h3 { margin: 28px 0 12px; font: 650 1rem / 1.35 var(--font-display); }
+body.tool-page.studio-page .studio-section h3:first-of-type { margin-top: 8px; }
+body.tool-page.studio-page .muted { color: var(--tp-muted); }
+
+/* Overview: identity list and result counts. */
+body.tool-page.studio-page .ov-grid { gap: 28px 32px; }
+body.tool-page.studio-page .ov-block h3 { margin-top: 0; }
+body.tool-page.studio-page .kv-list { font-size: 14px; }
+body.tool-page.studio-page .kv-list dt { color: var(--tp-muted); }
+body.tool-page.studio-page .kv-list dd { color: var(--tp-ink); }
+body.tool-page.studio-page .ov-results { gap: 10px; }
+body.tool-page.studio-page .result-chip {
+  min-width: 112px;
+  padding: 12px 14px;
+  border: 1px solid var(--tp-line);
+  border-radius: var(--tp-radius-sm);
+  background: var(--tp-tint);
+  box-shadow: none;
+}
+body.tool-page.studio-page .result-chip .chip-value { color: var(--tp-ink); font: 700 1.375rem / 1.2 var(--font-display); }
+body.tool-page.studio-page .result-chip .chip-label { color: var(--tp-muted); font: 500 12.5px / 1.4 var(--font-ui); letter-spacing: 0; text-transform: none; }
+body.tool-page.studio-page .result-chip[data-unavailable="true"] { border-style: dashed; background: var(--tp-surface); }
+body.tool-page.studio-page .result-chip[data-unavailable="true"] .chip-value { color: var(--tp-muted); font: 600 14px / 1.4 var(--font-ui); }
+body.tool-page.studio-page :is(.method-list, .simple-list) { color: var(--tp-ink-2); font-size: 14px; }
+body.tool-page.studio-page .ov-next { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--tp-line-soft); }
+body.tool-page.studio-page .ov-next p { color: var(--tp-ink-2); font-size: 14px; }
+body.tool-page.studio-page .ov-next a { color: var(--tp-blue-strong); font-weight: 600; text-decoration: none; }
+body.tool-page.studio-page .ov-next a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Controls, counts and tables. */
+body.tool-page.studio-page .controls-row { gap: 16px; margin-bottom: 12px; }
+body.tool-page.studio-page .controls-row .field-group { margin: 0; }
+body.tool-page.studio-page .result-count { margin: 0 0 8px; color: var(--tp-muted); font-size: 13px; }
+body.tool-page.studio-page .studio-section .table-scroll { border: 1px solid var(--tp-line); border-radius: var(--tp-radius-sm); }
+body.tool-page.studio-page .studio-section table { font-size: 13.5px; }
+body.tool-page.studio-page .studio-section thead th { background: var(--tp-tint); color: var(--tp-ink-2); font: 600 12.5px / 1.4 var(--font-ui); letter-spacing: 0; text-transform: none; }
+body.tool-page.studio-page .studio-section :is(th, td) { border-color: var(--tp-line-soft); }
+body.tool-page.studio-page .studio-section td.num { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
+body.tool-page.studio-page .studio-section tbody tr:hover { background: #f7f9fd; }
+body.tool-page.studio-page .studio-section tbody tr.is-selected { background: var(--tp-blue-tint); }
+body.tool-page.studio-page .studio-section tbody tr.is-clickable:focus-visible { outline: 2px solid var(--tp-blue-strong); outline-offset: -2px; }
+body.tool-page.studio-page .matrix-cell.is-pair { background: var(--tp-blue); color: #fff; }
+body.tool-page.studio-page .matrix-cell:hover { outline-color: var(--tp-blue); }
+
+/* Inspection, comparison and readouts: tinted, fully bordered surfaces. */
+body.tool-page.studio-page .inspect-box { border: 1px solid var(--tp-line-soft); border-radius: var(--tp-radius-sm); background: var(--tp-tint); color: var(--tp-ink-2); font-size: 14px; }
+body.tool-page.studio-page .inspect-box .inspect-title { color: var(--tp-ink); }
+body.tool-page.studio-page .compare-card { border: 1px solid var(--tp-line); border-radius: var(--tp-radius-sm); background: var(--tp-surface); }
+body.tool-page.studio-page .compare-card .cmp-value { color: var(--tp-blue-strong); font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-weight: 600; }
+body.tool-page.studio-page .mini-bar { background: #e3eaf5; }
+body.tool-page.studio-page .mini-bar > span { background: var(--tp-blue); }
+body.tool-page.studio-page .pair-readout {
+  margin-bottom: 24px;
+  padding: 14px 16px;
+  border: 1px solid var(--tp-blue-line);
+  border-radius: var(--tp-radius-sm);
+  background: var(--tp-blue-tint);
+  color: var(--tp-ink-2);
+  font-size: 14px;
+}
+body.tool-page.studio-page .pair-readout .pair-value { color: var(--tp-blue-strong); font: 700 1.375rem / 1.2 var(--font-display); font-variant-numeric: tabular-nums; }
+
+/* Charts: blue marks on a white frame; labels in the UI face. */
+body.tool-page.studio-page :is(.chart-frame, .composition-frame) { padding: 16px; border: 1px solid var(--tp-line); border-radius: var(--tp-radius-sm); background: var(--tp-surface); }
+body.tool-page.studio-page .chart-title { margin: 0 0 12px; padding: 0 0 10px; border-bottom: 1px solid var(--tp-line-soft); color: var(--tp-ink); font: 600 14px / 1.4 var(--font-ui); letter-spacing: 0; }
+body.tool-page.studio-page .chart-title::before { content: none; }
+body.tool-page.studio-page :is(.axis-label, .plot-label) { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
+body.tool-page.studio-page .axis-label { fill: var(--tp-muted); }
+body.tool-page.studio-page .bar-rect { fill: var(--tp-blue); }
+body.tool-page.studio-page .bar-rect:hover { fill: var(--tp-blue-strong); }
+body.tool-page.studio-page .bar-rect.is-selected { fill: var(--tp-navy); }
+body.tool-page.studio-page .plot-point { fill: var(--tp-blue); }
+body.tool-page.studio-page .plot-point.is-selected { fill: var(--tp-navy); stroke: #fff; stroke-width: 2; }
+body.tool-page.studio-page .plot-label { fill: var(--tp-ink-2); }
+body.tool-page.studio-page .composition-frame .bar-track { background: #e3eaf5; border-radius: 999px; }
+body.tool-page.studio-page .composition-frame .bar-fill { background: var(--tp-blue); border-radius: 999px; }
+body.tool-page.studio-page .composition-frame .bar-row:hover { background: var(--tp-tint); }
+body.tool-page.studio-page .composition-frame .bar-value { color: var(--tp-blue-strong); font-family: var(--font-ui); font-weight: 600; }
+body.tool-page.studio-page .composition-frame .bar-value.bar-unavailable { color: var(--tp-muted); font-weight: 400; }
+body.tool-page.studio-page .defs { gap: 12px; }
+body.tool-page.studio-page .def-card { padding: 14px 16px; border: 1px solid var(--tp-line-soft); border-radius: var(--tp-radius-sm); background: var(--tp-tint); }
+body.tool-page.studio-page .def-card h4 { color: var(--tp-ink); font: 650 14px / 1.35 var(--font-display); }
+body.tool-page.studio-page .def-card p { color: var(--tp-ink-2); font-size: 13px; }
+body.tool-page.studio-page .def-card[data-unavailable="true"] { border-color: #ecd9b0; background: #fdf6e7; }
+body.tool-page.studio-page .studio-tooltip { border-radius: 10px; background: var(--tp-navy); font-family: var(--font-ui); }
+
+/* Exports. */
+body.tool-page.studio-page .export-list { gap: 10px; }
+body.tool-page.studio-page .export-item { padding: 14px 16px; border: 1px solid var(--tp-line); border-radius: var(--tp-radius-sm); background: var(--tp-surface); }
+body.tool-page.studio-page .export-item:hover { border-color: var(--tp-blue-line); }
+body.tool-page.studio-page .export-meta { color: var(--tp-muted); font-size: 13px; }
+body.tool-page.studio-page .export-status { color: var(--tp-blue-strong); font-size: 13px; }
+body.tool-page.studio-page .studio-section :is(.primary-button, .secondary-button) { min-height: 36px; padding: 7px 14px; font-size: 13px; }
+body.tool-page.studio-page .copy-button { padding: 2px 10px; border: 1px solid var(--tp-line-strong); border-radius: 999px; background: var(--tp-surface); color: var(--tp-ink-2); font: 600 12px / 1.5 var(--font-ui); }
+body.tool-page.studio-page .copy-button:hover { border-color: var(--tp-blue-line); background: var(--tp-blue-tint); color: var(--tp-blue-strong); }
+body.tool-page.studio-page .copy-button[data-state="copied"] { border-color: var(--tp-blue); color: var(--tp-blue-strong); }
+
+@media (max-width: 1040px) {
+  body.tool-page.studio-page .studio-layout { grid-template-columns: minmax(0, 1fr); }
+  body.tool-page.studio-page .studio-toc { position: static; }
+  body.tool-page.studio-page .studio-toc nav { display: flex; flex-wrap: wrap; gap: 4px; }
 }
 
 /* 8. Header and footer, as on the homepage --------------------------------- */
