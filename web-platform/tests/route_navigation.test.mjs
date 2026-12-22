@@ -15,7 +15,7 @@ const ROUTES = {
   "/": "Explore. Analyze. Discover.", "/tools": "Sequence check & statistics", "/16s": "16S rRNA identification", "/phylo": "Build a phylogenetic tree",
   "/protein": "Protein functional annotation", "/microbiome": "Microbiome analysis", "/microbiome-studio": "Microbiome Results Studio",
   "/blast": "BLAST results analyzer", "/taxonomy": "Taxonomy analyzer", "/benchmark": "Risk-coverage demonstration", "/history": "Run history",
-  "/workspace": "Research workspace", "/workbench": "Research workbench", "/ai": "AI research workspace", "/research-use": "Evidence & limitations"
+  "/workspace": "Research workspace", "/workbench": "Research workbench", "/ai": "AI research workspace"
 };
 
 let server;
@@ -118,12 +118,23 @@ test("home keeps the Assistant and FASTA check destinations", async () => {
 });
 
 test("exactly one menu item is marked as the current page", async () => {
-  await Promise.all([["/tools", "All tools"], ["/16s", "16S identification"], ["/research-use", "Evidence & limitations"], ["/", "Home"]].map(async ([path, label]) => {
+  await Promise.all([["/tools", "All tools"], ["/16s", "16S identification"], ["/", "Home"]].map(async ([path, label]) => {
     const { page, close } = await open(path);
     const current = await page.locator("#primary-nav a[aria-current]").evaluateAll((links) => links.map((a) => a.textContent));
     assert.deepEqual(current, [label], path);
     await close();
   }));
+});
+
+test("removed Evidence & limitations page is no longer a public route or navigation destination", async () => {
+  assert.equal(existsSync(resolve(PUBLIC, "research-use.html")), false);
+  for (const path of ["/research-use", "/research-use.html"]) {
+    const { page, response, close } = await open(path);
+    assert.equal(response.status(), 404, path);
+    assert.equal(await h1(page), "Page not found", path);
+    assert.equal(await page.locator('#primary-nav a[href*="research-use"]').count(), 0, path);
+    await close();
+  }
 });
 
 test("phone menu opens, moves focus in, closes with Escape and returns focus", async () => {
