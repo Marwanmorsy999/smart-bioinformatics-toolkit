@@ -118,7 +118,7 @@ test("home keeps the Assistant and FASTA check destinations", async () => {
 });
 
 test("exactly one menu item is marked as the current page", async () => {
-  await Promise.all([["/tools", "All tools"], ["/16s", "16S identification"], ["/", "Home"]].map(async ([path, label]) => {
+  await Promise.all([["/tools", "Sequence tools"], ["/16s", "16S identification"], ["/", "Home"]].map(async ([path, label]) => {
     const { page, close } = await open(path);
     const current = await page.locator("#primary-nav a[aria-current]").evaluateAll((links) => links.map((a) => a.textContent));
     assert.deepEqual(current, [label], path);
