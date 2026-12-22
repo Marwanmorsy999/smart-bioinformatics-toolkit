@@ -63,6 +63,9 @@ jobs:
       - name: Run local phylogenetics browser journey
         working-directory: web-platform
         run: node tests/phylo_page.e2e.mjs
+      - name: Run offline BLAST, taxonomy and FASTA browser regressions
+        working-directory: web-platform
+        run: node tests/tool_apps.e2e.mjs
       - name: Run platform-wide responsive and navigation browser audit (offline)
         working-directory: web-platform
         run: node tests/uiux_browser.e2e.mjs

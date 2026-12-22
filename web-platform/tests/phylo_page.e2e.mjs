@@ -89,6 +89,34 @@ try {
     await page.close();
   }
 
+  // Journey 5 — UTF-8 byte cap blocks oversize submissions before Run.
+  {
+    const page = await browser.newPage();
+    const suffix = "é".repeat(11000);
+    const huge = ">A" + suffix + "\nACGTACGTACGT\n>B" + suffix + "\nACGTACGTACGT\n>C" + suffix + "\nACGTACGTACGT\n";
+    assert.ok(huge.length < 65536, "UTF-16 character count remains below the limit");
+    assert.ok(Buffer.byteLength(huge, "utf8") > 65536, "UTF-8 bytes exceed the server limit");
+    await page.goto(PAGE);
+    await page.fill("#phylo-fasta-text", huge);
+    const stats = await page.locator("#phylo-fasta-stats").innerText();
+    assert.match(stats, /Input size: [0-9,]+ \/ 65,536 bytes/);
+    assert.match(stats, /server limit is 65,536 bytes/);
+    assert.equal(await page.locator("#phylo-run").isDisabled(), true);
+    await page.close();
+  }
+
+  // Journey 6 — identical sequences are informational, not a validation block.
+  {
+    const page = await browser.newPage();
+    const identical = ">A\nACGTACGTACGT\n>B\nACGTACGTACGT\n>C\nACGTACGTACGT\n";
+    await page.goto(PAGE);
+    await page.fill("#phylo-fasta-text", identical);
+    const stats = await page.locator("#phylo-fasta-stats").innerText();
+    assert.match(stats, /All sequences are identical/);
+    assert.equal(await page.locator("#phylo-run").isDisabled(), false);
+    await page.close();
+  }
+
   console.log("M7.3 browser E2E: PASS (upload validation, one-click enablement, 16S routing, honest offline failure, tree SVG, screenshot)");
 } finally {
   await browser?.close();

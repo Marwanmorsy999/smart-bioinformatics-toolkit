@@ -727,7 +727,7 @@ async function open16sPublicRun(jobIds) {
 test("PUBLIC UI: one Run click validates, consents and submits one 16S search without an account", async () => {
   const runId = "job_00000000000000b1";
   const { page, errors } = await open16sPublicRun([runId]);
-  await page.fill("#fasta-text", ">NR_111111.1 first fixture taxon\nACGTACGTAC\n>NR_222222.1 second fixture taxon\nACGTTCGTAC\n");
+  await page.fill("#fasta-text", `>NR_111111.1 first fixture taxon\n${"ACGTACGTAC".repeat(4)}\n>NR_222222.1 second fixture taxon\n${"ACGTTCGTAC".repeat(4)}\n`);
   assert.equal(await page.locator("#run-identification").isEnabled(), true);
   await page.click("#run-identification");
   await page.waitForFunction(() => sessionStorage.getItem("m7_6_blast_rid") === "RIDFIXTURE0001");

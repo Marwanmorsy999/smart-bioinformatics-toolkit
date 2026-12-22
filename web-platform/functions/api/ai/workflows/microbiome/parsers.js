@@ -6,6 +6,8 @@
 // submits a job or calls a provider. Tests use labelled fixtures derived from
 // the official Moving Pictures data SHAPE; the live run uses real tool output.
 
+import { RAREFIED_COUNTS_BASIS, RAW_COUNTS_BASIS } from "../../../../../public/js/diversity-note.js";
+
 const EOL = /\r\n?/g;
 const norm = (text) => String(text ?? "").replace(EOL, "\n");
 const clean = (value, max = 300) => (typeof value === "string" ? value.trim().slice(0, max) : "");
@@ -639,6 +641,64 @@ export function parseAlphaDiversity(text, { faithRequiresRootedTree = true, root
   };
 }
 
+// Fixed so the same table always gives the same rarefied counts.
+export const RAREFACTION_SEED = 20261222;
+
+// Uniform [0, 1) generator (mulberry32), seeded from text with FNV-1a.
+function seededRandom(text) {
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i += 1) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+  return () => {
+    hash = (hash + 0x6d2b79f5) | 0;
+    let t = Math.imul(hash ^ (hash >>> 15), 1 | hash);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// One random draw of `depth` reads per included sample, without replacement.
+// Each sample has its own stream and features are visited in sorted order, so
+// neither row nor column order changes the result. Excluded samples are left
+// out. The source table is never modified.
+export function rarefyTable(table, rarefaction, { seed = RAREFACTION_SEED } = {}) {
+  const depth = rarefaction?.depth;
+  if (!table?.available || !Number.isInteger(depth) || depth < 1) {
+    return { available: false, reason: "No feature table or usable rarefaction depth is available." };
+  }
+  const included = new Set((rarefaction.included ?? []).map((entry) => entry.sample_id));
+  const sampleIds = table.sample_ids.filter((sample) => included.has(sample));
+  if (!sampleIds.length) return { available: false, reason: "No sample qualified for rarefaction." };
+  const featureIds = [...table.feature_ids].sort();
+  const counts = Object.create(null);
+  for (const featureId of table.feature_ids) counts[featureId] = {};
+  let readsTotal = 0;
+  for (const sample of sampleIds) {
+    const values = featureIds.map((featureId) => table.counts[featureId]?.[sample] ?? 0);
+    if (!values.every((value) => Number.isSafeInteger(value) && value >= 0)) {
+      return { available: false, reason: "Rarefaction needs whole-number read counts." };
+    }
+    const total = values.reduce((sum, value) => sum + value, 0);
+    if (total < depth) return { available: false, reason: `Sample ${sample} has fewer reads than the rarefaction depth.` };
+    readsTotal += total;
+    // Floyd's algorithm: `depth` distinct reads out of `total`.
+    const random = seededRandom(`${seed}:${sample}`);
+    const drawn = new Uint8Array(total);
+    for (let last = total - depth; last < total; last += 1) {
+      const pick = Math.floor(random() * (last + 1));
+      drawn[drawn[pick] ? last : pick] = 1;
+    }
+    let read = 0;
+    values.forEach((value, index) => {
+      let kept = 0;
+      for (const end = read + value; read < end; read += 1) kept += drawn[read];
+      if (kept) counts[featureIds[index]][sample] = kept;
+    });
+  }
+  return { available: true, rarefied: true, depth, seed, sample_ids: sampleIds, feature_ids: table.feature_ids,
+    counts, totals: Object.fromEntries(sampleIds.map((sample) => [sample, depth])),
+    reads_total: readsTotal, reads_kept: depth * sampleIds.length };
+}
+
 // Worker-computed alpha diversity from a REAL feature table. Clearly labelled;
 // never represented as a QIIME 2 tool result.
 export function computeAlphaFromTable(table) {
@@ -658,7 +718,7 @@ export function computeAlphaFromTable(table) {
     return { sample_id: sample, observed_features: observed, shannon: Math.round(shannon * 1_000_000) / 1_000_000,
       faith_pd: null, faith_reason: "Faith's PD is not computed by the worker: it requires a valid rooted tree." };
   });
-  return { available: true, samples, basis: "worker_computed_from_real_feature_table_counts",
+  return { available: true, samples, basis: table.rarefied ? RAREFIED_COUNTS_BASIS : RAW_COUNTS_BASIS,
     reason: null };
 }
 
@@ -733,7 +793,7 @@ export function computeBrayCurtis(table) {
     return denominator ? Math.round((numerator / denominator) * 1_000_000) / 1_000_000 : 0;
   }));
   return { available: true, reason: null, samples, matrix, metric: "bray_curtis",
-    basis: "worker_computed_from_real_feature_table_counts" };
+    basis: table.rarefied ? RAREFIED_COUNTS_BASIS : RAW_COUNTS_BASIS };
 }
 
 // ---------------------------------------------------------------------- PCoA

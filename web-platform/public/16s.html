@@ -135,11 +135,13 @@
             <button id="check-status" type="button" class="secondary-button small-button" disabled>Check status</button>
             <span id="status-countdown" class="small" aria-live="off"></span>
           </div>
-          <div class="resume-row" hidden>
-            <label for="resume-rid">Already submitted? Resume monitoring by RID (no new submission)</label>
+          <section class="resume-row" aria-labelledby="resume-rid-title">
+            <h3 id="resume-rid-title">Resume an earlier search</h3>
+            <p class="small">Paste a saved NCBI RID to continue monitoring. You can copy the RID shown above and save it for later; resuming does not submit a new search.</p>
+            <label for="resume-rid">NCBI RID</label>
             <input id="resume-rid" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="NCBI RID">
-            <button id="resume-rid-button" type="button" class="secondary-button small-button">Resume by RID</button>
-          </div>
+            <button id="resume-rid-button" type="button" class="secondary-button small-button">Resume earlier search</button>
+          </section>
           <section class="blast-history" aria-labelledby="blast-history-title" hidden>
             <div class="blast-history-head">
               <h3 id="blast-history-title">Your previous 16S searches</h3>
@@ -263,7 +265,7 @@
   </footer>
 
   <script src="js/nav.js" defer></script>
-  <script type="module" src="js/16s-flow.js?v=platform-20261221-1"></script>
+  <script type="module" src="js/16s-flow.js?v=platform-20261222-1"></script>
   <script type="module" src="js/local-dataset-page-handoff.js?v=local-dataset-handoff-20261210-1"></script>
 </body>
 </html>

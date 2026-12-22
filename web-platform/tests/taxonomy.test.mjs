@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import {
   parseTaxonomyMap, buildLineageFromMap, lineageFromRow, selectCandidates,
-  computeConsensus, reportAmbiguity, highestDefensibleRank, TAXONOMIC_RANKS,
+  computeConsensus, reportAmbiguity, highestDefensibleRank, analyzeTaxonomy, TAXONOMIC_RANKS,
 } from "../public/js/taxonomy.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -112,4 +112,20 @@ test("highest defensible rank", () => {
     { accession: "b", bitscore: 190, evalue: 1e-40, pident: 98, query_coverage: 100, rank: 2, lineage: { taxid: 623, name: "E. albertii", ranks: { genus: { taxid: 561, name: "Escherichia" }, species: { taxid: 623, name: "Escherichia albertii" } }, source: "mapping" } },
   ]);
   assert.equal(highestDefensibleRank(amb), "genus");
+});
+
+test("reserved query identifiers stay ordinary keys through taxonomy analysis", () => {
+  const ids = ["constructor", "toString", "__proto__"];
+  const grouped = Object.create(null);
+  for (const id of ids) {
+    grouped[id] = [{
+      qseqid: id, sacc: "acc_" + id, staxids: "", sscinames: "",
+      qlen: 200, bitscore: 100, evalue: 1e-20, pident: 99,
+      query_coverage: 100, rank: 1, pass_all: true
+    }];
+  }
+  const analysis = analyzeTaxonomy({ grouped, no_hit_queries: [], thresholds: {} }, null);
+  assert.deepEqual(Object.keys(analysis.per_query).sort(), [...ids].sort());
+  for (const id of ids) assert.equal(analysis.per_query[id].passing_hit_count, 1);
+  assert.deepEqual(Object.keys(analysis.no_hit_queries), []);
 });

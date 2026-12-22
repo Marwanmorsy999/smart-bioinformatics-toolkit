@@ -357,3 +357,15 @@ def test_taxon_info_to_dict():
     d = info.to_dict()
     assert d["taxid"] == 562
     assert d["source"] == "mapping"
+
+
+def test_reserved_query_identifiers_survive_taxonomy_result_grouping():
+    names = ["constructor", "toString", "__proto__"]
+    tsv = "\n".join(
+        f"{name}\thit_{index}\t99.0\t100\t1\t0\t1\t100\t1\t100\t1e-20\t180"
+        for index, name in enumerate(names)
+    )
+    blast_report = analyze_blast(parse_blast_text(tsv, schema="standard"), query_ids=names)
+    analysis = run_taxonomy_analysis(blast_report, TaxonomyResolver())
+    assert set(analysis["per_query"]) == set(names)
+    assert analysis["summary"]["total_queries"] == len(names)

@@ -34,6 +34,11 @@ const SUBMISSION_UNKNOWN_NOTE = "Status unknown — NCBI did not confirm this su
 const SUBMISSION_UNKNOWN_DIAGNOSTICS_NOTE = " Diagnostics were recorded for support.";
 const RESULT_ENDPOINT = "/api/blast/results/";
 const RID_STORAGE_KEY = "m7_6_blast_rid";
+const RID_RTOE_STORAGE_KEY = "m7_6_blast_rtoe";
+const STATUS_SCHEDULE_STORAGE_KEY = "m7_6_blast_status_schedule";
+// NCBI's default MEGABLAST word size: a shorter query cannot seed a match.
+// Mirrors BLAST_WORD_SIZE in functions/api/blast/_lib.js.
+const BLAST_WORD_SIZE = 28;
 
 const byId = (id) => document.getElementById(id);
 const ui = {
@@ -91,7 +96,8 @@ const state = {
   lastSubmitAt: 0, lastStatusAt: 0, submittedAt: null, fetchedAt: null,
   tsv: null, parsed: null, analysis: null, taxonomy: null, mockResult: false,
   result: null, resultFormat: null, cached: false, interpretation: [],
-  pollTimer: null, countdownTimer: null, submitAmbiguous: false, ambiguousInputHash: null
+  pollTimer: null, countdownTimer: null, nextStatusAt: 0,
+  submitAmbiguous: false, ambiguousInputHash: null, rnaConvertedText: null
 };
 
 function element(tag, className, text) {
@@ -157,10 +163,66 @@ async function sha256(text) {
   }
 }
 
+// RNA is accepted by converting U to T in the visible input. Anything that is
+// not purely nucleotide symbols (a protein, for example) is left as typed.
+function normalizeRnaFasta(text) {
+  let changed = false;
+  const lines = String(text ?? "").split(/\r?\n/);
+  const isHeader = (line) => line.trimStart().startsWith(">");
+  if (lines.some((line) => !isHeader(line) && /[^ACGTURYSWKMBDHVN\s-]/i.test(line))) {
+    return { text: String(text ?? ""), changed };
+  }
+  const normalized = lines.map((line) => {
+    if (isHeader(line)) return line;
+    return line.replace(/u/gi, (base) => {
+      changed = true;
+      return base === "u" ? "t" : "T";
+    });
+  }).join("\n");
+  return { text: changed ? normalized : String(text ?? ""), changed };
+}
+
 async function refreshInput() {
-  state.fasta = ui.fasta.value;
+  const normalized = normalizeRnaFasta(ui.fasta.value);
+  if (normalized.changed) {
+    const caret = ui.fasta.selectionStart;
+    const sameLength = normalized.text.length === ui.fasta.value.length;
+    ui.fasta.value = normalized.text;
+    if (sameLength && document.activeElement === ui.fasta) ui.fasta.setSelectionRange(caret, caret);
+    state.rnaConvertedText = normalized.text;
+  }
+  // The notice stays for as long as the converted text is the reviewed input.
+  const rnaConverted = state.rnaConvertedText !== null && ui.fasta.value === state.rnaConvertedText;
+  if (!rnaConverted) state.rnaConvertedText = null;
+  state.fasta = normalized.text;
   state.byteSize = new TextEncoder().encode(state.fasta).length;
   state.inputCheck = validateFasta(state.fasta, "dna");
+
+  const extraWarnings = [];
+  let invalidatedRecords = 0;
+  for (const record of state.inputCheck.records) {
+    const wasValid = record.valid;
+    if (record.sequence.length > 0 && record.canonical_count === 0) {
+      record.errors.push({ code: "NO_CANONICAL_BASES",
+        message: "Sequence must contain at least one canonical A, C, G or T base." });
+    }
+    if (record.sequence.length > 0 && record.length < BLAST_WORD_SIZE) {
+      record.errors.push({ code: "SHORTER_THAN_BLAST_WORD_SIZE",
+        message: `Sequence is shorter than the BLASTN MEGABLAST word size (${BLAST_WORD_SIZE} nt).` });
+    }
+    if (record.sequence.length > 0 && record.length < 500) {
+      extraWarnings.push(`${record.id || "record"}: ${record.length} nt is below the platform's 500 nt guidance; this is a caution, not a block.`);
+    }
+    if (wasValid && record.errors.length) {
+      record.valid = false;
+      invalidatedRecords += 1;
+    }
+  }
+  if (invalidatedRecords) {
+    state.inputCheck.valid_records -= invalidatedRecords;
+    state.inputCheck.invalid_records += invalidatedRecords;
+    state.inputCheck.file_valid = false;
+  }
   if (state.inputCheck.file_valid) fillDefaultObjective(ui.objective, "16s");
   state.inputHash = state.fasta.trim() ? await sha256(state.fasta) : null;
   if (state.submitAmbiguous && state.ambiguousInputHash
@@ -192,10 +254,17 @@ async function refreshInput() {
     ...state.inputCheck.records.flatMap((record) => record.errors.map((error) => `${record.id || "record"}: ${error.message}`))
   ];
   list(ui.inputInfo, "Validation errors", problems.slice(0, 8));
-  const warnings = state.inputCheck.records
-    .filter((record) => record.ambiguous_count > 0)
-    .map((record) => `${record.id || "record"}: ${record.ambiguous_count} ambiguous symbol(s)`);
-  list(ui.inputInfo, "Warnings", warnings.slice(0, 8));
+  const warnings = [
+    ...state.inputCheck.records
+      .filter((record) => record.ambiguous_count > 0)
+      .map((record) => `${record.id || "record"}: ${record.ambiguous_count} ambiguous symbol(s)`),
+    ...extraWarnings
+  ];
+  list(ui.inputInfo, "Warnings", warnings.slice(0, 12));
+  if (rnaConverted) {
+    ui.inputInfo.append(element("p", "input-warning",
+      "RNA U residues were converted to T in the reviewed FASTA above. The displayed SHA-256 and the submitted FASTA both use this converted text."));
+  }
 
   // The BLAST endpoint caps FASTA at 10,000 characters. Do not create a
   // request that cannot be submitted through the real chain.
@@ -223,6 +292,9 @@ async function refreshInput() {
   ui.providerStatus.replaceChildren();
   ui.checkStatus.disabled = true;
   clearPollTimer();
+  stopCountdown();
+  // The saved RID is kept on purpose: this also runs on page load, and an
+  // already submitted search must stay resumable.
   state.plan = null;
   state.planId = null;
   state.requestId = null;
@@ -234,6 +306,8 @@ async function refreshInput() {
   state.retryable = false;
   state.statusMessage = null;
   state.providerError = null;
+  state.lastStatusAt = 0;
+  state.nextStatusAt = 0;
 }
 
 ui.file.addEventListener("change", async () => {
@@ -504,16 +578,52 @@ function stopCountdown() {
   state.countdownTimer = null;
 }
 
-function schedulePoll() {
+function persistStatusSchedule() {
+  try {
+    sessionStorage.setItem(STATUS_SCHEDULE_STORAGE_KEY, JSON.stringify({
+      rid: state.rid, status: state.status, retryable: state.retryable,
+      lastStatusAt: state.lastStatusAt, nextStatusAt: state.nextStatusAt
+    }));
+  } catch { /* browser storage may be disabled */ }
+}
+
+function restoreStatusSchedule(rid) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(STATUS_SCHEDULE_STORAGE_KEY) || "null");
+    if (!saved || saved.rid !== rid) return false;
+    state.lastStatusAt = Number.isFinite(saved.lastStatusAt) ? Math.max(0, saved.lastStatusAt) : 0;
+    state.nextStatusAt = Number.isFinite(saved.nextStatusAt) ? Math.max(0, saved.nextStatusAt) : 0;
+    if (typeof saved.status === "string") state.status = saved.status;
+    state.retryable = saved.retryable === true;
+    state.nextStatusAt = Math.max(state.nextStatusAt, state.lastStatusAt + STATUS_INTERVAL_MS);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function schedulePoll(delayMs = STATUS_INTERVAL_MS) {
   clearPollTimer();
-  state.pollTimer = setTimeout(() => checkStatus(false), STATUS_INTERVAL_MS);
+  if (!state.rid || !isOpenStatus()) return;
+  const minimumAt = state.lastStatusAt + STATUS_INTERVAL_MS;
+  const requestedAt = Date.now() + Math.max(0, Number(delayMs) || 0);
+  state.nextStatusAt = Math.max(minimumAt, state.nextStatusAt || 0, requestedAt);
+  persistStatusSchedule();
+  state.pollTimer = setTimeout(() => {
+    state.pollTimer = null;
+    void checkStatus(false);
+  }, Math.max(0, state.nextStatusAt - Date.now()));
 }
 
 function startCountdown() {
   if (state.countdownTimer !== null) clearInterval(state.countdownTimer);
   const update = () => {
     const waitSubmit = Math.max(0, SUBMIT_THROTTLE_MS - (Date.now() - state.lastSubmitAt));
-    const waitStatus = Math.max(0, STATUS_INTERVAL_MS - (Date.now() - state.lastStatusAt));
+    const nextAllowedAt = Math.max(
+      state.lastStatusAt + STATUS_INTERVAL_MS,
+      state.nextStatusAt || 0
+    );
+    const waitStatus = Math.max(0, nextAllowedAt - Date.now());
     if (state.rid) {
       // Terminal states have no next permitted check and no indefinite
       // animation; only open states tick down toward the next poll.
@@ -543,21 +653,46 @@ function nextPermittedCheckText(status) {
   const retryableUnavailable = status === "unavailable" && state.retryable === true;
   if (TERMINAL_STATUSES.has(status) && !retryableUnavailable) return "no further checks — terminal state";
   if (!OPEN_STATUSES.has(status) && !retryableUnavailable) return "—";
-  const wait = Math.max(0, STATUS_INTERVAL_MS - (Date.now() - state.lastStatusAt));
+  const nextAllowedAt = Math.max(state.lastStatusAt + STATUS_INTERVAL_MS, state.nextStatusAt || 0);
+  const wait = Math.max(0, nextAllowedAt - Date.now());
   return wait > 0 ? `${Math.ceil(wait / 1000)} s` : "now";
+}
+
+function readableDuration(seconds) {
+  let remaining = Math.max(0, Math.round(Number(seconds) || 0));
+  const hours = Math.floor(remaining / 3600);
+  remaining %= 3600;
+  const minutes = Math.floor(remaining / 60);
+  const secs = remaining % 60;
+  const parts = [];
+  if (hours) parts.push(hours + " h");
+  if (minutes) parts.push(minutes + " min");
+  if (secs || !parts.length) parts.push(secs + " s");
+  return parts.join(" ");
 }
 
 function renderRid(rid, status) {
   ui.rid.replaceChildren();
   ui.rid.hidden = false;
   ui.rid.append(element("h3", "", "NCBI search"));
-  ui.rid.append(element("p", "small", "The request reference is managed automatically in this browser."));
+  ui.rid.append(element("p", "small", "Save this NCBI request ID to resume monitoring later."));
+  field(ui.rid, "Request ID", rid);
+  ui.resumeRid.value = rid;
+  const resumeRow = ui.resumeRid.closest(".resume-row");
+  if (resumeRow) resumeRow.hidden = false;
   // Technical `status_conflict` stays in the API + concise details area, not
   // ordinary copy; show researcher-facing status text instead.
   const retryableUnavailable = status === "unavailable" && state.retryable === true;
+  if (Number.isFinite(state.rtoe) && state.rtoe >= 0) {
+    field(ui.rid, "NCBI estimated wait (RTOE)", readableDuration(state.rtoe));
+    ui.rid.append(element("p", "small", "RTOE is NCBI’s estimate at submission, not a completion guarantee."));
+    if (state.rtoe >= 600) ui.rid.append(element("p", "input-warning", "This is a long estimated wait. Save or copy the RID above so you can resume this search later."));
+  }
   field(ui.rid, "Status", status === "status_conflict"
     ? "held for verification"
-    : (retryableUnavailable ? "temporarily unavailable — retry scheduled" : status));
+    : status === "check_rejected"
+      ? "not being monitored"
+      : (retryableUnavailable ? "temporarily unavailable — retry scheduled" : status));
   // Submission time, last check and next permitted check are shown so the
   // researcher can see monitoring state without inferring it; RTOE is shown
   // only when the provider returned a finite value.
@@ -657,12 +792,15 @@ async function submitRequestStep() {
     state.mockRid = /^MOCK/i.test(String(data.rid));
     state.lastSubmitAt = Date.now();
     state.lastStatusAt = Date.now(); // be conservative: no immediate RID poll
+    state.nextStatusAt = state.lastStatusAt + STATUS_INTERVAL_MS;
     state.submittedAt = new Date().toISOString();
     try {
       sessionStorage.setItem(RID_STORAGE_KEY, state.rid);
+      sessionStorage.setItem(RID_RTOE_STORAGE_KEY, state.rtoe === null ? "" : String(state.rtoe));
     } catch {
       // Storage may be disabled; the visible RID remains available to copy.
     }
+    persistStatusSchedule();
     renderRid(state.rid, state.status);
     ui.checkStatus.disabled = true;
     resetResults();
@@ -683,23 +821,49 @@ async function submitRequestStep() {
 ui.submit.addEventListener("click", submitRequestStep);
 
 async function checkStatus(manual) {
-  if (!state.rid) return;
-  if (!manual && !isOpenStatus()) return;
-  const wait = STATUS_INTERVAL_MS - (Date.now() - state.lastStatusAt);
+  if (!state.rid || !isOpenStatus()) return;
+  const now = Date.now();
+  const nextAllowedAt = Math.max(state.lastStatusAt + STATUS_INTERVAL_MS, state.nextStatusAt || 0);
+  const wait = nextAllowedAt - now;
   if (wait > 0) {
-    if (manual) setError(`NCBI RID polling limit: wait ${Math.ceil(wait / 1000)} s before checking again.`);
+    if (manual) setError(`NCBI status polling is limited to once per minute. The next check is allowed in ${Math.ceil(wait / 1000)} s.`);
     return;
   }
   setError("");
   ui.checkStatus.disabled = true;
+  // Count every attempt, including a network failure or provider throttle.
+  state.lastStatusAt = now;
+  state.nextStatusAt = now + STATUS_INTERVAL_MS;
+  persistStatusSchedule();
   try {
     const response = await fetch(`/api/blast/status/${encodeURIComponent(state.rid)}`, {
       method: "GET", headers: { Accept: "application/json" }, credentials: "same-origin"
     });
     if (response.status === 429) {
-      const retry = Number(response.headers.get("Retry-After")) || 60;
-      state.lastStatusAt = Date.now() - (STATUS_INTERVAL_MS - retry * 1000);
-      setError(`Status checked too recently. Retry in ${retry} s.`);
+      const header = Number(response.headers.get("Retry-After"));
+      const retrySeconds = Number.isFinite(header) && header > 0 ? Math.ceil(header) : 60;
+      const delayMs = Math.max(STATUS_INTERVAL_MS, retrySeconds * 1000);
+      state.nextStatusAt = Math.max(state.lastStatusAt + STATUS_INTERVAL_MS, Date.now() + delayMs);
+      state.statusMessage = "This search was checked less than a minute ago. The next check runs by itself when the countdown ends.";
+      state.providerError = null;
+      setError("");
+      persistStatusSchedule();
+      renderRid(state.rid, state.status);
+      schedulePoll(state.nextStatusAt - Date.now());
+      return;
+    }
+    // A client error such as an unknown RID will not fix itself: say so and
+    // stop, instead of retrying it as if it were an outage.
+    if (response.status >= 400 && response.status < 500 && response.status !== 408) {
+      const body = await response.json().catch(() => ({}));
+      clearPollTimer();
+      stopCountdown();
+      state.status = "check_rejected";
+      state.statusMessage = "Monitoring stopped. Check the request ID, then use Resume earlier search to try again.";
+      state.providerError = null;
+      ui.countdown.textContent = "";
+      renderRid(state.rid, state.status);
+      setError(typeof body?.error === "string" ? body.error : `The status check was refused (HTTP ${response.status}).`);
       return;
     }
     const data = await jsonOrThrow(response);
@@ -708,16 +872,20 @@ async function checkStatus(manual) {
     state.retryable = retryable;
     state.statusMessage = data.message ?? null;
     state.providerError = data.evidence?.provider_error ?? null;
-    state.lastStatusAt = Date.now();
+    persistStatusSchedule();
     renderRid(state.rid, state.status);
     if (state.status === "complete") {
       clearPollTimer();
+      state.nextStatusAt = 0;
+      persistStatusSchedule();
       stopCountdown();
       ui.checkStatus.disabled = true;
       ui.countdown.textContent = "No next status check — terminal state.";
       await fetchResults();
     } else if (TERMINAL_STATUSES.has(state.status) && !retryable) {
       clearPollTimer();
+      state.nextStatusAt = 0;
+      persistStatusSchedule();
       stopCountdown();
       ui.checkStatus.disabled = true;
       ui.countdown.textContent = "No next status check — terminal state.";
@@ -735,15 +903,26 @@ async function checkStatus(manual) {
           : (data.message || "The remote provider reported a terminal status. No results are available for this RID."));
       }
     } else {
-      schedulePoll();
+      schedulePoll(STATUS_INTERVAL_MS);
     }
-  } catch (error) {
-    setError(error.message || "Could not check status. No results were fetched.");
+  } catch {
+    if (isOpenStatus()) {
+      state.statusMessage = "A temporary network or server error interrupted this status check. Monitoring remains open and will retry at the next permitted time.";
+      state.providerError = null;
+      state.nextStatusAt = Math.max(state.lastStatusAt + STATUS_INTERVAL_MS, Date.now() + STATUS_INTERVAL_MS);
+      setError("");
+      persistStatusSchedule();
+      renderRid(state.rid, state.status);
+      schedulePoll(state.nextStatusAt - Date.now());
+    } else {
+      setError("Could not check status. No results were fetched.");
+      clearPollTimer();
+      stopCountdown();
+    }
   } finally {
     // A completed or failed job must never be polled again.
-    ui.checkStatus.disabled = !state.rid
-      || !isOpenStatus()
-      || (Date.now() - state.lastStatusAt) < STATUS_INTERVAL_MS;
+    const allowedAt = Math.max(state.lastStatusAt + STATUS_INTERVAL_MS, state.nextStatusAt || 0);
+    ui.checkStatus.disabled = !state.rid || !isOpenStatus() || Date.now() < allowedAt;
   }
 }
 
@@ -755,32 +934,64 @@ async function resumeFromRid(value) {
     return;
   }
   clearPollTimer();
+  stopCountdown();
   resetResults();
+  const sameStoredRid = (() => {
+    try { return sessionStorage.getItem(RID_STORAGE_KEY) === value; }
+    catch { return false; }
+  })();
+  let restoredSchedule = false;
+  let restoredRtoe = null;
+  if (sameStoredRid) {
+    restoredSchedule = restoreStatusSchedule(value);
+    try {
+      const raw = sessionStorage.getItem(RID_RTOE_STORAGE_KEY);
+      const parsed = raw === null || raw === "" ? null : Number(raw);
+      restoredRtoe = Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+    } catch { /* storage may be disabled */ }
+  }
   try {
     sessionStorage.setItem(RID_STORAGE_KEY, value);
   } catch {
     // Storage may be disabled; the current page can still resume this RID.
   }
   state.rid = value;
-  state.status = "queued";
-  state.retryable = false;
-  state.rtoe = null;
+  if (!restoredSchedule) {
+    state.status = "queued";
+    state.retryable = false;
+    state.lastStatusAt = 0;
+    state.nextStatusAt = 0;
+  }
+  state.rtoe = restoredRtoe;
   state.statusMessage = null;
   state.providerError = null;
-  state.lastStatusAt = 0;
   state.submittedAt = null;
   state.fetchedAt = null;
   state.mockRid = /mock/i.test(value);
   ui.rid.hidden = false;
+  ui.resumeRid.value = value;
   ui.resultsEmpty.textContent = "Resumed by RID. Results appear only after NCBI reports completion; no new submission was made.";
   renderRid(state.rid, state.status);
   ui.submit.disabled = true;
-  ui.checkStatus.disabled = false;
   setError("");
-  // Prefer an offline cached reload of a completed result; only fall back to
-  // a live status check when no cached result exists or it is unusable.
+  startCountdown();
+
+  // Cached results can be restored without contacting NCBI. A saved terminal
+  // state is never polled again, even when a cached result is unavailable.
+  if (!isOpenStatus()) {
+    clearPollTimer();
+    if (state.status === "complete" && !(await fetchResults({ cached: true }))) await fetchResults();
+    stopCountdown();
+    ui.checkStatus.disabled = true;
+    ui.countdown.textContent = "No next status check — terminal state.";
+    return;
+  }
   const restored = await fetchResults({ cached: true });
-  if (!restored) checkStatus(true);
+  if (!restored && isOpenStatus()) {
+    const allowedAt = Math.max(state.lastStatusAt + STATUS_INTERVAL_MS, state.nextStatusAt || 0);
+    if (allowedAt > Date.now()) schedulePoll(allowedAt - Date.now());
+    else void checkStatus(true);
+  }
 }
 
 ui.resumeButton.addEventListener("click", () => {
@@ -1006,6 +1217,8 @@ async function fetchResults({ cached = false } = {}) {
     // from the RESPONSE, not from this request's cached=1 flag: a live resume
     // that fell back because no cache existed is never labelled as cached.
     state.status = "complete";
+    state.nextStatusAt = 0;
+    persistStatusSchedule();
     clearPollTimer();
     stopCountdown();
     ui.checkStatus.disabled = true;
@@ -1322,16 +1535,16 @@ ui.downloadJson.disabled = true;
 ui.downloadCsv.disabled = true;
 ui.downloadReport.disabled = true;
 ui.downloadAlignment.disabled = true;
-refreshInput();
+const initialInput = refreshInput();
 
 async function consumeAssistantHandoff() {
   const key = "sbt-assistant-handoff-16s";
   try {
     const raw = localStorage.getItem(key);
-    if (!raw) return;
+    if (!raw) return false;
     const payload = JSON.parse(raw);
     if (!payload || typeof payload.fasta_text !== "string"
-        || !payload.fasta_text.trim() || payload.fasta_text.length > 65536) return;
+        || !payload.fasta_text.trim() || payload.fasta_text.length > 65536) return false;
     ui.fasta.value = payload.fasta_text;
     state.filename = typeof payload.filename === "string"
       ? payload.filename.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 100) || "assistant-input.fasta"
@@ -1341,21 +1554,29 @@ async function consumeAssistantHandoff() {
     if (ui.submitNote) ui.submitNote.textContent =
       "Input preloaded from S Bio Assistant. Review it, then use the existing Run, approval and NCBI consent controls.";
     if (ui.inputInfo) ui.inputInfo.setAttribute("data-assistant-handoff", "received");
+    return true;
   } catch {
     if (ui.submitNote) ui.submitNote.textContent =
       "The assistant handoff could not be read from browser storage. Paste the FASTA manually; no search was submitted.";
   }
+  return false;
 }
-void consumeAssistantHandoff();
 
 void initBlastHistory();
 // The current browser tab resumes its own RID; account history stays optional.
-try {
-  const savedRid = String(sessionStorage.getItem(RID_STORAGE_KEY) ?? "").trim();
-  if (savedRid && /^[A-Za-z0-9_-]{8,64}$/.test(savedRid)) {
-    ui.resumeRid.value = savedRid;
-    resumeFromRid(savedRid);
+// This waits for the first input pass, which resets run state, so a browser
+// that restores the textarea on reload cannot wipe the resumed search. Input
+// handed over by the assistant wins; the saved RID then stays in the resume box.
+void (async () => {
+  await initialInput;
+  const handedOver = await consumeAssistantHandoff();
+  let savedRid = "";
+  try {
+    savedRid = String(sessionStorage.getItem(RID_STORAGE_KEY) ?? "").trim();
+  } catch {
+    return; // Storage may be disabled; the manual resume controls still work.
   }
-} catch {
-  // Storage may be disabled; the manual resume controls still work.
-}
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(savedRid)) return;
+  ui.resumeRid.value = savedRid;
+  if (!handedOver) await resumeFromRid(savedRid);
+})();

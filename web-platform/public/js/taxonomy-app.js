@@ -5,6 +5,7 @@ import {
 import {
   parseTaxonomyMap, analyzeTaxonomy
 } from "./taxonomy.js";
+import { firstFieldError, readNumericField } from "./numeric-field.js";
 import { buildReportHtml } from "./report.js";
 import { safeEvidenceHref, consensusStatusToken, verdictStatusToken } from "./taxonomy-render-security.js";
 
@@ -137,7 +138,7 @@ function appendLabeledText(container, label, value) {
   strong.textContent = label;
   container.append(strong, document.createTextNode(` ${displayText(value)}`));
 }
-function renderVerdict(verdict) {
+function renderVerdict(verdict, minQueryLength) {
   const status = verdictStatusToken(verdict.status);
   const box = document.createElement("div");
   box.className = `verdict-box verdict-${status}`;
@@ -153,6 +154,12 @@ function renderVerdict(verdict) {
     head.append(document.createTextNode(` · ${rank}: `), taxon);
   }
   box.append(head);
+  if ((verdict.caution_flags || []).includes("partial_sequence")) {
+    const caution = document.createElement("p");
+    caution.className = "message warning partial-sequence-caution";
+    caution.textContent = `Partial-sequence caution: this query is shorter than ${displayMetric(minQueryLength)} nt, so the verdict rests on part of the gene. Interpret it cautiously.`;
+    box.append(caution);
+  }
   const ev = verdict.evidence_summary || {};
   const meta = document.createElement("p");
   meta.className = "small";
@@ -192,7 +199,7 @@ function renderVerdict(verdict) {
   box.append(disc);
   return box;
 }
-function renderQueryCard(queryId, entry) {
+function renderQueryCard(queryId, entry, minQueryLength) {
   const card = document.createElement("article");
   card.className = "result-card";
   const cons = entry.consensus;
@@ -207,7 +214,7 @@ function renderQueryCard(queryId, entry) {
   statusBadge.textContent = status;
   header.append(qTitle, statusBadge);
   card.append(header);
-  if (entry.verdict) card.append(renderVerdict(entry.verdict));
+  if (entry.verdict) card.append(renderVerdict(entry.verdict, minQueryLength));
   const summary = document.createElement("div");
   summary.className = "consensus-summary";
   const rankLine = document.createElement("p");
@@ -269,6 +276,13 @@ function parseQueryIdList(text) {
     .filter(Boolean);
 }
 
+// Results always belong to the input on screen: once it changes, the old
+// verdicts and their downloads go.
+function discardResults() {
+  lastAnalysis = null;
+  elements.results.hidden = true;
+}
+
 function runAnalysis() {
   hideError();
   const text = elements.text.value.trim();
@@ -287,25 +301,37 @@ function runAnalysis() {
     return;
   }
 
-  const minIdentity = Number(elements.minIdentity.value) || 0;
-  const minCoverage = Number(elements.minCoverage.value) || 0;
-  const maxEvalueRaw = elements.maxEvalue.value.trim();
-  const maxEvalue = maxEvalueRaw === "" ? null : Number(maxEvalueRaw);
-  const topN = Number(elements.topN.value) || 10;
-  const minConsensus = Number(elements.minConsensus.value) || 0.8;
+  const minIdentityField = readNumericField(elements.minIdentity, { label: "Minimum identity", min: 0, max: 100, blankValue: 0 });
+  const minCoverageField = readNumericField(elements.minCoverage, { label: "Minimum query coverage", min: 0, max: 100, blankValue: 0 });
+  const maxEvalueField = readNumericField(elements.maxEvalue, { label: "Maximum E-value", min: 0, blankValue: null });
+  const topNField = readNumericField(elements.topN, { label: "Top-N candidates", min: 1, integer: true, blankValue: 10 });
+  const minConsensusField = readNumericField(elements.minConsensus, { label: "Minimum consensus", min: 0, max: 1, blankValue: 0.8 });
+  const speciesThresholdField = readNumericField(elements.speciesThreshold, { label: "Species screening identity", min: 90, max: 100, blankValue: 98.65 });
+  const minQueryLengthField = readNumericField(elements.minQueryLength, { label: "Minimum query length", min: 0, integer: true, blankValue: null });
+  const numericFields = [minIdentityField, minCoverageField, maxEvalueField, topNField,
+    minConsensusField, speciesThresholdField, minQueryLengthField];
+  const fieldError = firstFieldError(numericFields);
+  if (fieldError) {
+    discardResults();
+    showError(`${fieldError} Nothing was analysed.`);
+    return;
+  }
+  const minIdentity = minIdentityField.value;
+  const minCoverage = minCoverageField.value;
+  const maxEvalue = maxEvalueField.value;
+  const topN = topNField.value;
+  const minConsensus = minConsensusField.value;
+  const speciesThreshold = speciesThresholdField.value;
+  const minQueryLength = minQueryLengthField.value;
   const queryIds = parseQueryIdList(elements.queryList.value);
 
   const report = analyzeBlast(parsed, {
     minIdentity,
     minQueryCoverage: minCoverage,
     maxEvalue,
-    queryLengths: {},
+    queryLengths: Object.create(null),
     queryIds,
   });
-
-  const speciesThreshold = Number(elements.speciesThreshold.value) || 98.65;
-  const minQueryLengthRaw = elements.minQueryLength.value.trim();
-  const minQueryLength = minQueryLengthRaw === "" ? null : Number(minQueryLengthRaw);
 
   const analysis = analyzeTaxonomy(report, taxonomyMap, {
     top_n: topN,
@@ -355,11 +381,18 @@ function render(analysis) {
   const allQueries = [...new Set([...Object.keys(analysis.per_query), ...Object.keys(analysis.no_hit_queries)])].sort();
   for (const qid of allQueries) {
     const entry = analysis.per_query[qid] || analysis.no_hit_queries[qid];
-    elements.queryListView.append(renderQueryCard(qid, entry));
+    elements.queryListView.append(renderQueryCard(qid, entry, analysis.verdict_settings.min_query_length));
   }
 }
 
-elements.run.addEventListener("click", runAnalysis);
+elements.run.addEventListener("click", () => {
+  try {
+    runAnalysis();
+  } catch (error) {
+    discardResults();
+    showError("Taxonomy analysis failed: " + (error?.message || "Unexpected analysis error."));
+  }
+});
 elements.clear.addEventListener("click", () => {
   elements.text.value = "";
   elements.blastFile.value = "";
@@ -374,7 +407,9 @@ elements.clear.addEventListener("click", () => {
 elements.text.addEventListener("input", () => {
   elements.charCount.textContent = `${elements.text.value.length.toLocaleString()} characters`;
   if (elements.blastFile.files.length) elements.blastFile.value = "";
+  discardResults();
 });
+elements.queryList.addEventListener("input", discardResults);
 elements.blastFile.addEventListener("change", async () => {
   hideError();
   const file = elements.blastFile.files?.[0];
@@ -387,7 +422,7 @@ elements.blastFile.addEventListener("change", async () => {
   try {
     elements.text.value = await file.text();
     elements.charCount.textContent = `${elements.text.value.length.toLocaleString()} characters`;
-    elements.results.hidden = true;
+    discardResults();
   } catch {
     showError("The selected file could not be read.");
   }
@@ -406,7 +441,7 @@ if (elements.mapFile) {
         return;
       }
       taxonomyMap = parsed.map;
-      elements.results.hidden = true;
+      discardResults();
     } catch {
       showError("The taxonomy mapping file could not be read.");
     }
@@ -423,7 +458,7 @@ if (elements.loadExample) {
     // Also install the bundled example mapping so the user can run immediately.
     const parsed = parseTaxonomyMap(EXAMPLE_MAP);
     if (parsed.valid) taxonomyMap = parsed.map;
-    elements.results.hidden = true;
+    discardResults();
     hideError();
   });
 }

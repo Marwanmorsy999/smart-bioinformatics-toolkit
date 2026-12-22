@@ -30,6 +30,8 @@
 //       no frontend authorization bypass; ownership is server-side only;
 //       results are never classified from URL parameters.
 
+import { diversityCountsNote, RAW_COUNTS_BASIS } from "./diversity-note.js";
+
 const DEFAULT_RUN = "job_a8817e35d7534d98";
 const DEFAULT_RUN_LABEL = "demonstration dataset (explicitly allowlisted public run)";
 const RESULT_URL = "/api/ai/workflows/microbiome/result";
@@ -616,6 +618,8 @@ function renderOverview(result) {
     h("li", {}, `${step}: ${info?.name ?? info?.id ?? "—"}${info?.version ? ` (${info.version})` : ""}`));
   const params = result.params ?? {};
   methodItems.push(h("li", {}, `Parameters: trim-left ${params.trim_left ?? "—"}, trunc-len ${params.trunc_len ?? "—"}, rarefaction depth ${params.rarefaction_depth ?? "—"}.`));
+  const countsNote = diversityCountsNote(result.alpha?.basis, result.beta?.basis, result.rarefaction);
+  if (countsNote) methodItems.push(h("li", {}, countsNote));
   setNode("ov-methods", h("ul", { class: "method-list" }, ...methodItems));
 
   const succeeded = (result.provenance ?? []).filter((step) => step.status === "succeeded").length;
@@ -802,8 +806,10 @@ function renderDiversity(result) {
     );
   }
   const note = $("dv-note");
+  const countsNote = diversityCountsNote(result.alpha?.basis, result.beta?.basis, result.rarefaction);
   if (note) {
     note.textContent = `These are observed values from ${result.alpha?.samples?.length ?? 0} samples (basis: ${result.alpha?.basis ?? "retrieved feature table"}). ` +
+      (countsNote ? `${countsNote} ` : "") +
       "No statistical significance, grouping or conclusion is inferred. " +
       (result.alpha?.reason ? ` ${result.alpha.reason}` : "");
   }
@@ -1212,7 +1218,8 @@ function renderMethods(result) {
   setNode("mp-params", h("ul", { class: "simple-list" },
     h("li", {}, `trim-left: ${params.trim_left ?? "—"}`),
     h("li", {}, `trunc-len: ${params.trunc_len ?? "—"}`),
-    h("li", {}, `rarefaction depth: ${params.rarefaction_depth ?? "—"}`),
+    h("li", {}, `rarefaction depth: ${params.rarefaction_depth ?? "—"}` +
+      ([result.alpha?.basis, result.beta?.basis].includes(RAW_COUNTS_BASIS) ? " (not applied to every diversity value; see the diversity note)" : "")),
     h("li", {}, params.trunc_rationale ?? "")
   ));
 

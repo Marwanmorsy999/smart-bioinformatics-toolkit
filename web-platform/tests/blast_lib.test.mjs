@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   BLAST_API_URL,
+  BLAST_WORD_SIZE,
   ALLOWED_DATABASE,
   ALLOWED_PROGRAM,
   BLAST_CONSENT_ERRORS,
@@ -15,6 +17,7 @@ import {
   DEFAULT_CONSENT_TTL_SECONDS,
   extractTabular,
   hashInput,
+  errorResponse,
   htmlEscape,
   isMock,
   issueBlastConsent,
@@ -116,6 +119,21 @@ test("CMD=Get status and tabular results params", () => {
 
 test("htmlEscape escapes all HTML-sensitive characters", () => {
   assert.equal(htmlEscape(`<a href="x">&'</a>`), "&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;");
+});
+
+test("JSON error messages are plain text, not HTML-escaped", async () => {
+  const response = errorResponse('Database must be "16S" & nothing <else>.', 400, makeGetRequest("/api/blast/submit"));
+  assert.equal((await response.json()).error, 'Database must be "16S" & nothing <else>.');
+  const crypto = await cryptoUnavailableResponse(makeGetRequest("/api/blast/consent")).json();
+  assert.equal(crypto.error, "Secure token generation is unavailable.");
+});
+
+test("the browser blocks queries shorter than the word size the submission relies on", () => {
+  const params = buildPutParams(">x\nACGT", {});
+  assert.equal(params.get("WORD_SIZE"), null, "the NCBI default applies; the request is unchanged");
+  assert.equal(BLAST_WORD_SIZE, 28);
+  const flow = readFileSync(new URL("../public/js/16s-flow.js", import.meta.url), "utf8");
+  assert.match(flow, new RegExp(`const BLAST_WORD_SIZE = ${BLAST_WORD_SIZE};`));
 });
 
 test("responses carry restrictive CSP and nosniff headers", async () => {

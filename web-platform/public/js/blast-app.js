@@ -5,6 +5,7 @@ import {
   parseQueryLengthsText,
   toBlastCsv
 } from "./blast.js";
+import { firstFieldError, readNumericField } from "./numeric-field.js";
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const elements = {
@@ -72,17 +73,71 @@ function renderTable(columns, rows) {
   }
   elements.table.tHead.replaceChildren(header);
   const body = document.createElement("tbody");
-  for (const row of rows) {
-    const tr = document.createElement("tr");
-    for (const value of row) {
-      const td = document.createElement("td");
-      td.textContent = value;
-      tr.append(td);
-    }
-    body.append(tr);
-  }
   if (elements.table.tBodies[0]) elements.table.tBodies[0].replaceWith(body);
   else elements.table.append(body);
+
+  const wrap = elements.table.closest(".table-wrap");
+  wrap?.parentElement.querySelector(".blast-table-pagination")?.remove();
+  const pageSize = 500;
+  let shown = 0;
+  const status = document.createElement("p");
+  status.className = "small";
+  status.setAttribute("role", "status");
+  const more = document.createElement("button");
+  more.type = "button";
+  more.className = "secondary-button small-button";
+  more.textContent = "Load next 500 rows";
+  const all = document.createElement("button");
+  all.type = "button";
+  all.className = "secondary-button small-button";
+  all.textContent = `Show all ${rows.length.toLocaleString()} rows`;
+  const appendNext = (count = pageSize) => {
+    const end = Math.min(rows.length, shown + count);
+    const fragment = document.createDocumentFragment();
+    for (let index = shown; index < end; index += 1) {
+      const row = rows[index];
+      const values = [
+        String(row.row_number), row.qseqid || "", row.sseqid || row.sacc || "",
+        row.pident === null ? "" : String(row.pident),
+        row.query_coverage === null ? "unavailable" : String(row.query_coverage),
+        row.evalue === null ? "" : String(row.evalue),
+        row.bitscore === null ? "" : String(row.bitscore),
+        row.rank === null ? "" : String(row.rank),
+        row.pass_all ? "PASS" : "FAIL", (row.fail_reasons || []).join("; ")
+      ];
+      const tr = document.createElement("tr");
+      for (const value of values) {
+        const td = document.createElement("td");
+        td.textContent = value;
+        tr.append(td);
+      }
+      fragment.append(tr);
+    }
+    body.append(fragment);
+    shown = end;
+    status.textContent = shown < rows.length
+      ? "Showing " + shown.toLocaleString() + " of " + rows.length.toLocaleString() +
+        " rows. The CSV and JSON downloads are not limited by this."
+      : "All " + shown.toLocaleString() + " rows shown.";
+    more.hidden = shown >= rows.length;
+    all.hidden = more.hidden;
+  };
+  if (rows.length > pageSize && wrap) {
+    const controls = document.createElement("div");
+    controls.className = "blast-table-pagination";
+    more.addEventListener("click", () => appendNext());
+    all.addEventListener("click", () => appendNext(rows.length));
+    controls.append(status, more, all);
+    wrap.after(controls);
+  }
+  appendNext();
+}
+
+// Results always belong to the input on screen: once it changes, the old
+// table and its downloads go.
+function discardResults() {
+  lastReport = null;
+  elements.results.hidden = true;
 }
 
 function runAnalysis() {
@@ -102,16 +157,25 @@ function runAnalysis() {
     // still allow if rows parsed? show errors
   }
 
-  const minIdentity = Number(elements.minIdentity.value) || 0;
-  const minCoverage = Number(elements.minCoverage.value) || 0;
-  const maxEvalueRaw = elements.maxEvalue.value.trim();
-  const maxEvalue = maxEvalueRaw === "" ? null : Number(maxEvalueRaw);
-  const maxHits = Number(elements.maxHits.value) || 0;
+  const minIdentityField = readNumericField(elements.minIdentity, { label: "Minimum identity", min: 0, max: 100, blankValue: 0 });
+  const minCoverageField = readNumericField(elements.minCoverage, { label: "Minimum query coverage", min: 0, max: 100, blankValue: 0 });
+  const maxEvalueField = readNumericField(elements.maxEvalue, { label: "Maximum E-value", min: 0, blankValue: null });
+  const maxHitsField = readNumericField(elements.maxHits, { label: "Maximum displayed hits", min: 0, integer: true, blankValue: 0 });
+  const fieldError = firstFieldError([minIdentityField, minCoverageField, maxEvalueField, maxHitsField]);
+  if (fieldError) {
+    discardResults();
+    showError(`${fieldError} Nothing was analysed.`);
+    return;
+  }
+  const minIdentity = minIdentityField.value;
+  const minCoverage = minCoverageField.value;
+  const maxEvalue = maxEvalueField.value;
+  const maxHits = maxHitsField.value;
 
   // query lengths
   const qlFromText = parseQueryLengthsText(elements.queryLengths.value);
   const qlFromFasta = elements.queryFasta.value.trim() ? queryLengthsFromFasta(elements.queryFasta.value) : {};
-  const queryLengths = { ...qlFromFasta, ...qlFromText };
+  const queryLengths = Object.assign(Object.create(null), qlFromFasta, qlFromText);
 
   // query ids
   const queryIds = elements.queryList.value
@@ -181,22 +245,17 @@ function runAnalysis() {
   const columns = report.schema === "extended"
     ? ["Row", "Query", "Subject", "Identity %", "Coverage %", "E-value", "Bitscore", "Rank", "Pass", "Fail reasons"]
     : ["Row", "Query", "Subject", "Identity %", "Coverage %", "E-value", "Bitscore", "Rank", "Pass", "Fail reasons"];
-  const rows = report.rows.map((r) => [
-    String(r.row_number),
-    r.qseqid || "",
-    (r.sseqid || r.sacc || ""),
-    r.pident === null ? "" : String(r.pident),
-    r.query_coverage === null ? "unavailable" : String(r.query_coverage),
-    r.evalue === null ? "" : String(r.evalue),
-    r.bitscore === null ? "" : String(r.bitscore),
-    r.rank === null ? "" : String(r.rank),
-    r.pass_all ? "PASS" : "FAIL",
-    (r.fail_reasons || []).join("; ")
-  ]);
-  renderTable(columns, rows);
+  renderTable(columns, report.rows);
 }
 
-elements.run.addEventListener("click", runAnalysis);
+elements.run.addEventListener("click", () => {
+  try {
+    runAnalysis();
+  } catch (error) {
+    discardResults();
+    showError("BLAST analysis failed: " + (error?.message || "Unexpected analysis error."));
+  }
+});
 elements.clear.addEventListener("click", () => {
   elements.text.value = "";
   elements.file.value = "";
@@ -208,7 +267,11 @@ elements.clear.addEventListener("click", () => {
 elements.text.addEventListener("input", () => {
   elements.charCount.textContent = `${elements.text.value.length.toLocaleString()} characters`;
   if (elements.file.files.length) elements.file.value = "";
+  discardResults();
 });
+for (const input of [elements.queryLengths, elements.queryFasta, elements.queryList]) {
+  input.addEventListener("input", discardResults);
+}
 elements.file.addEventListener("change", async () => {
   hideError();
   const file = elements.file.files?.[0];
@@ -221,7 +284,7 @@ elements.file.addEventListener("change", async () => {
   try {
     elements.text.value = await file.text();
     elements.charCount.textContent = `${elements.text.value.length.toLocaleString()} characters`;
-    elements.results.hidden = true;
+    discardResults();
   } catch {
     showError("The selected file could not be read.");
   }
@@ -230,7 +293,7 @@ elements.loadExample.addEventListener("click", () => {
   elements.file.value = "";
   elements.text.value = EXAMPLE_TSV;
   elements.charCount.textContent = `${elements.text.value.length.toLocaleString()} characters`;
-  elements.results.hidden = true;
+  discardResults();
   hideError();
 });
 

@@ -66,6 +66,9 @@ function clearResults() {
   elements.downloadJson.hidden = false;
   elements.downloadCsv.hidden = true;
   elements.downloadFasta.hidden = true;
+  elements.downloadJson.disabled = true;
+  elements.downloadCsv.disabled = true;
+  elements.downloadFasta.disabled = true;
   lastValidation = null;
   lastStatistics = null;
   lastOperation = null;
@@ -126,6 +129,9 @@ function renderValidation(report) {
   elements.downloadJson.hidden = false;
   elements.downloadCsv.hidden = true;
   elements.downloadFasta.hidden = report.valid_records === 0;
+  elements.downloadJson.disabled = false;
+  elements.downloadCsv.disabled = true;
+  elements.downloadFasta.disabled = report.valid_records === 0;
   lastValidation = report;
   lastOperation = "validation";
 }
@@ -158,6 +164,9 @@ function renderStatistics(validation, statistics) {
   elements.downloadJson.hidden = false;
   elements.downloadCsv.hidden = false;
   elements.downloadFasta.hidden = validation.valid_records === 0;
+  elements.downloadJson.disabled = false;
+  elements.downloadCsv.disabled = false;
+  elements.downloadFasta.disabled = validation.valid_records === 0;
   lastValidation = validation;
   lastStatistics = statistics;
   lastOperation = "statistics";
@@ -252,6 +261,8 @@ elements.clear.addEventListener("click", () => {
 elements.textarea.addEventListener("input", () => {
   elements.charCount.textContent = `${elements.textarea.value.length.toLocaleString()} characters`;
   if (elements.file.files.length) elements.file.value = "";
+  clearResults();
+  hideError();
 });
 elements.file.addEventListener("change", async () => {
   hideError();
