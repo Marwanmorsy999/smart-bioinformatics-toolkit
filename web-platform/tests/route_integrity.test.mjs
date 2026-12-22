@@ -85,9 +85,10 @@ test("no page is orphaned: all are reachable from the home page", () => {
 
 test("the rendered navigation lists every public tool and no missing page", () => {
   const targets = [...navJs.matchAll(/^\s+\["([^"]+)", "([^"]+)", /gm)].map((m) => m[1]);
-  for (const page of ["tools.html", "16s.html", "phylo.html", "protein.html", "microbiome.html", "blast.html", "taxonomy.html", "research-assistant.html", "research-use.html", "index.html"]) {
+  for (const page of ["tools.html", "16s.html", "phylo.html", "protein.html", "microbiome.html", "blast.html", "taxonomy.html", "research-assistant.html", "index.html"]) {
     assert.ok(targets.includes(page), `navigation offers ${page}`);
   }
+  assert.doesNotMatch(navJs, /research-use\\.html|Evidence & limitations/);
   for (const target of targets) assert.ok(html[target.split("#")[0]], `${target} exists`);
 });
 
@@ -100,8 +101,7 @@ test("pages without JavaScript show the same navigation destinations", () => {
   };
   const expected = navOf("index.html");
   // The policy page deliberately lists only general destinations (see ui_quality).
-  assert.deepEqual(navOf("research-use.html").filter((href) => !expected.includes(href)), []);
-  for (const page of platformPages.filter((name) => name !== "research-use.html")) assert.deepEqual(navOf(page), expected, page);
+  for (const page of platformPages) assert.deepEqual(navOf(page), expected, page);
 });
 
 test("every platform page has a unique title, one h1, a skip link and the shared style layer last", () => {
@@ -118,7 +118,8 @@ test("every platform page has a unique title, one h1, a skip link and the shared
     const sheets = [...source.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]);
     assert.match(sheets.at(-1), /css\/platform\.css\?v=/, `${page} loads platform.css last`);
     assert.match(source, /class="site-footer app-footer"/, `${page} has the shared footer`);
-    assert.match(source, /<a href="\/?research-use\.html">Full research-use statement<\/a>/, `${page} links the research-use statement`);
+    assert.match(source, /class="footer-disclaimer">Research and educational use only\\./, `${page} keeps the concise research-use notice`);
+    assert.doesNotMatch(source, /research-use\\.html|Evidence &amp; limitations|Where your data goes|Full research-use statement/, `${page} has no deleted-page references`);
   }
 });
 
