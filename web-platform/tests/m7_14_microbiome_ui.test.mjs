@@ -80,9 +80,8 @@ test("NAV: every HTML page with a topbar nav links to the microbiome workflow", 
   assert.ok(pages.includes("primary-nav"));
   // assistant.html is now a redirect stub to research-assistant.html, so the
   // canonical assistant page is the one that must carry the primary nav.
-  // Workflow and product pages expose direct analysis navigation. The
-  // Evidence & limitations policy page is intentionally a short supporting
-  // destination with only Home and AI Assistant links, not a workflow menu.
+  // Workflow and product pages expose direct analysis navigation. The former
+  // standalone policy page has been removed from the public route set.
   const files = ["index.html", "workspace.html", "phylo.html", "protein.html", "16s.html",
     "research-assistant.html", "history.html", "blast.html", "taxonomy.html", "benchmark.html",
     "ai.html", "microbiome.html"];
@@ -100,7 +99,7 @@ test("NAV: standalone Evidence & limitations page is removed", () => {
   assert.equal(existsSync(resolve(dir, "research-use.html")), false);
   for (const file of readdirSync(dir).filter((name) => name.endsWith(".html"))) {
     const source = readFileSync(resolve(dir, file), "utf8");
-    assert.doesNotMatch(source, /research-use\\.html|Evidence &amp; limitations|Where your data goes|Full research-use statement/, file);
+    assert.doesNotMatch(source, /research-use\.html|Evidence &amp; limitations|Where your data goes|Full research-use statement/, file);
   }
 });
 
