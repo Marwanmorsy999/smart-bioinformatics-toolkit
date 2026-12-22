@@ -594,6 +594,12 @@ async function repairDemuxFrontier(adapter, state, ctx) {
     error_correction_dataset_id: errorDetails ? realId(errorDetails) : null };
 }
 
+// The representative-sequences artifact the denoising job produced: the source
+// of the FASTA export already made from it.
+function repSeqsQzaIdOf(state) {
+  return Object.entries(state.exports ?? {}).find(([, entry]) => entry?.expected_kind === "rep_seqs")?.[0] ?? null;
+}
+
 function rolesFor(stepId, state) {
   switch (stepId) {
     case "demux": {
@@ -615,7 +621,7 @@ function rolesFor(stepId, state) {
     case "taxonomy": return [
       // The genuine rep-seqs QIIME 2 artifact is required by the live tool.
       // A previously exported FASTA (repSeqsId) is text, not a qza input.
-      { id: state.frontier?.repSeqsQzaId ?? state.frontier?.repSeqsId, role: "artifact", key: "reads",
+      { id: state.frontier?.repSeqsQzaId ?? repSeqsQzaIdOf(state) ?? state.frontier?.repSeqsId, role: "artifact", key: "reads",
         name: "representative sequences qza", hint: "reads|sequences|rep|feature" },
       // The classifier is a REAL history qza prepared from the official URL.
       // Hints keep it out of the representative-sequences field.

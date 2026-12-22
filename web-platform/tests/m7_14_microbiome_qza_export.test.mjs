@@ -360,6 +360,7 @@ test("ADVANCE / three separate exports are all kept and a binary BIOM table is c
   const TSV = "2929292929292929292929292929aaaa";
   const base = makeStub({ denoiseMode: "all-qza" });
   const conversions = [];
+  const classifications = [];
   const select = (name, options) => ({ name, model_class: "Select", options: options.map((value) => ({ value, label: value })) });
   const fetchImpl = async (input, init = {}) => {
     const url = decodeURIComponent(String(input));
@@ -367,6 +368,9 @@ test("ADVANCE / three separate exports are all kept and a binary BIOM table is c
     if (post && url.endsWith("/api/tools") && JSON.parse(init.body).tool_id === CONVERT) {
       conversions.push(JSON.parse(init.body).inputs);
       return json({ outputs: [{ id: TSV }], jobs: [{ id: "convert-job-1" }] });
+    }
+    if (post && url.endsWith("/api/tools") && JSON.parse(init.body).tool_id === IDS.classifyTool) {
+      classifications.push(JSON.parse(init.body).inputs);
     }
     if (url.includes(CONVERT) && url.includes("io_details=true")) {
       return json({ id: CONVERT, inputs: [
@@ -417,6 +421,8 @@ test("ADVANCE / three separate exports are all kept and a binary BIOM table is c
       assert.ok(result.artifacts.some((artifact) => artifact.dataset_id === id), `artifact ${id} was kept`);
     }
     assert.equal(result.exports.some((item) => item.name === "rep-seqs.fasta"), true);
+    assert.deepEqual(classifications.map((inputs) => inputs.sequences), [{ src: "hda", id: IDS.repQza }],
+      "taxonomy classifies the representative sequences qza");
     assert.equal(result.composition.available, true);
     assert.equal(result.rarefaction.applied.depth, 9);
     assert.equal(result.beta.basis, "worker_computed_from_rarefied_feature_table_counts");
