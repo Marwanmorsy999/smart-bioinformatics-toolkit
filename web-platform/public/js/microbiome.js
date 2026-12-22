@@ -13,8 +13,14 @@ import { fillDefaultObjective } from "./workflow-defaults.js?v=workflow-defaults
 
 const HAS_DOM = typeof document !== "undefined";
 const $ = (id) => (HAS_DOM ? document.getElementById(id) : null);
-const state = { payload: null, plan: null, run: null, result: null, polls: 0, timer: null };
+const state = { payload: null, plan: null, run: null, result: null, polls: 0, timer: null, busy: false, progressKey: "" };
+// Polling stops after this many polls WITHOUT progress, not in total: Galaxy
+// jobs often take longer than any fixed total.
 const MAX_POLLS = 120;
+const SLOW_POLL_MS = 15_000;
+// Operations that only wait for a Galaxy job; every other one does work now.
+const WAITING_OPS = ["poll_current_job", "prepare_demux_import", "poll_biom_conversion", "classifier_wait"];
+const APPROVED_KEY = "microbiome-approved-run";
 const ui = {
   status: $("microbiome-status"), public: $("mb-public"), publicNote: $("mb-public-note"),
   uploadFields: $("mb-upload-fields"),
@@ -176,6 +182,7 @@ async function approve() {
       body: JSON.stringify({ ...state.payload, approval: true, consent_id: consentId })
     });
     state.run = body;
+    rememberApproval(body.run_id);
     ui.progress.hidden = false;
     ui.runId.textContent = "Run reference saved in this browser. No ID needs to be copied.";
     try { captureMicrobiomeRun(body, { objective: state.payload.objective, sample_ids: state.plan?.input?.samples ?? [] }); } catch { /* storage unavailable */ }
@@ -189,14 +196,68 @@ async function approve() {
   } catch (error) { showError(error); return false; }
 }
 
+// Only the browser that pressed Run (or later pressed Continue) moves a run
+// forward. Opening someone's run link shows its status and changes nothing.
+function rememberApproval(runId) {
+  state.approvedRun = runId;
+  try { localStorage.setItem(APPROVED_KEY, runId); } catch { /* storage unavailable */ }
+}
+
+function isApproved(runId) {
+  if (state.approvedRun === runId) return true;
+  try { return localStorage.getItem(APPROVED_KEY) === runId; } catch { return false; }
+}
+
+// A status read never changes the run. Each step (checking the current Galaxy
+// job, submitting the next one, collecting outputs) needs one advance request.
+async function advanceRun(runId) {
+  const send = async () => {
+    const response = await fetch("/api/ai/workflows/microbiome/advance", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ run_id: runId, approved: true })
+    });
+    const body = await response.json().catch(() => ({}));
+    // A retryable failure is a stored checkpoint; the next poll repeats it.
+    if (!response.ok && !body.retryable) throw new Error(body.error ?? `HTTP ${response.status}`);
+  };
+  // Two tabs advancing together could submit the same Galaxy job twice.
+  if (!navigator.locks) return send();
+  return navigator.locks.request(`microbiome-advance-${runId}`, { ifAvailable: true },
+    (lock) => (lock ? send() : undefined));
+}
+
+async function pollOnce() {
+  if (state.busy || !state.run?.run_id) return;
+  state.busy = true;
+  try {
+    if (isApproved(state.run.run_id) && !["succeeded", "failed"].includes(state.run.status)) {
+      await advanceRun(state.run.run_id);
+    }
+  } catch (error) {
+    showError(error);
+  } finally { state.busy = false; }
+  await refreshStatus();
+}
+
 function schedulePoll(run) {
   if (state.timer) clearTimeout(state.timer);
-  if (!run || run.status === "succeeded" || run.status === "failed" || state.polls >= MAX_POLLS) return;
+  state.timer = null;
+  const finished = !run || run.status === "succeeded" || run.status === "failed";
+  const paused = !finished && (state.polls >= MAX_POLLS || !isApproved(state.run?.run_id));
+  if (ui.refresh) {
+    ui.refresh.hidden = !paused;
+    ui.refresh.textContent = "Continue this run";
+  }
+  if (paused) setStatus("This run is paused here. Select Continue this run to check Galaxy and start its next step.");
+  if (finished || paused) return;
+  // Quick while steps change; slow while one Galaxy job is still running.
+  const waiting = WAITING_OPS.includes(state.run?.next_operation);
+  const wait = waiting && state.polls > 3 ? SLOW_POLL_MS : run.poll_after_ms ?? 1600;
   state.timer = setTimeout(async () => {
     state.timer = null;
-    await refreshStatus();
+    await pollOnce();
     schedulePoll({ status: state.run?.status ?? "running" });
-  }, run.poll_after_ms ?? 1600);
+  }, wait);
 }
 
 async function refreshStatus() {
@@ -204,10 +265,13 @@ async function refreshStatus() {
   try {
     const { body } = await json(`/api/ai/workflows/microbiome/status?run_id=${encodeURIComponent(state.run.run_id)}`);
     state.run = { ...state.run, ...body };
-    state.polls += 1;
+    const progressKey = JSON.stringify([body.status, body.current_step,
+      (body.steps ?? []).map((step) => [step.status, step.provider_job_id])]);
+    state.polls = progressKey === state.progressKey ? state.polls + 1 : 0;
+    state.progressKey = progressKey;
     if (ui.progress) {
       ui.progress.hidden = false;
-      ui.runId.textContent = `Run ${body.run_id} · status ${body.status} · poll ${body.poll_count ?? state.polls}`;
+      ui.runId.textContent = `Run ${body.run_id} · status ${body.status} `;
       ui.steps.replaceChildren();
       for (const step of body.steps ?? []) {
         const item = document.createElement("li");
@@ -237,9 +301,10 @@ async function refreshStatus() {
       }
     }
     ui.resultButton.disabled = body.status !== "succeeded";
+    const reason = body.status === "failed" ? body.errors?.at(-1)?.reason : null;
     setStatus(body.terminal
-      ? `Run ${body.run_id} is ${body.status}; no further polling is scheduled.`
-      : `Run ${body.run_id}: ${body.current_step ?? "starting"} — next bounded poll in ${body.poll_after_ms ?? 1600} ms.`);
+      ? `Run ${body.run_id} ${body.status}.${typeof reason === "string" ? ` ${reason}` : ""}`
+      : `Run ${body.run_id}: ${body.current_step ?? "starting"}. Keep this page open; each step starts from here.`);
     if (body.status === "succeeded") await loadResult();
     return body;
   } catch (error) { showError(error); return null; }
@@ -469,7 +534,15 @@ function wire() {
     updateInputReadiness();
   });
   ui.approve?.addEventListener("click", approve);
-  ui.refresh?.addEventListener("click", () => { setStatus("Refreshing the stored run state…"); refreshStatus(); });
+  ui.refresh?.addEventListener("click", async () => {
+    if (!state.run?.run_id || state.busy) return;
+    ui.refresh.hidden = true;
+    rememberApproval(state.run.run_id);
+    state.polls = 0;
+    setStatus("Checking Galaxy…");
+    await pollOnce();
+    schedulePoll({ status: state.run?.status ?? "running" });
+  });
   ui.resultButton?.addEventListener("click", loadResult);
   ui.assistant?.addEventListener("click", explain);
   ui.colorBy?.addEventListener("change", () => {

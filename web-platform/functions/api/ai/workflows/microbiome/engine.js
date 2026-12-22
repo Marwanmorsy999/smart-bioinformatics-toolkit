@@ -111,6 +111,16 @@ export async function resolveInputs(payload, ctx, { sampleBytes = 0 } = {}) {
   };
 }
 
+// QIIME 2's EMPSingleEndDirFmt accepts only gzip files with exactly these
+// names. Uploaded FASTQ text is compressed and renamed for Galaxy; the
+// researcher's own filenames stay in state.input.filenames.
+const EMP_FILENAMES = Object.freeze({ reads: "sequences.fastq.gz", barcodes: "barcodes.fastq.gz" });
+
+async function gzipText(text) {
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+  return new Blob([await new Response(stream).arrayBuffer()], { type: "application/gzip" });
+}
+
 // Keep local parsing bounded. A prefix is cut at a complete 4-line FASTQ record
 // so a cap never manufactures a malformed record.
 function capLocalFastq(text, label) {
@@ -1111,7 +1121,9 @@ async function runReservedMicrobiome(request, env, options = {}, { payload, prin
         basis: "bounded_first_bytes_sample" }
       : { raw: inspection.rawQc, observed_quality: inspection.truncation.observed },
     dataset_ids: { sequences: null, barcodes: null, metadata: null },
-    filenames: { reads: resolved.reads_filename, barcodes: resolved.barcodes_filename, metadata: resolved.metadata_filename },
+    filenames: resolved.mode === "public"
+      ? { reads: resolved.reads_filename, barcodes: resolved.barcodes_filename, metadata: resolved.metadata_filename }
+      : { ...EMP_FILENAMES, metadata: resolved.metadata_filename },
     frontier: {}, steps: {}, results: {}, artifacts: [], errors: [], poll_count: 0,
     // Bounded qza text-export phase: provenance per source dataset and in-flight jobs.
     exports: {}, pending_exports: [],
@@ -1159,16 +1171,16 @@ async function runReservedMicrobiome(request, env, options = {}, { payload, prin
     const readsUpload = resolved.mode === "public"
       ? { filename: resolved.reads_filename, extension: "fastq.gz",
         content: new Blob([resolved.reads_bytes], { type: "application/gzip" }) }
-      : { filename: resolved.reads_filename, extension: "fastq", content: resolved.reads_text };
+      : { filename: EMP_FILENAMES.reads, extension: "fastq.gz", content: await gzipText(resolved.reads_text) };
     const barcodesUpload = resolved.mode === "public"
       ? { filename: resolved.barcodes_filename, extension: "fastq.gz",
         content: new Blob([resolved.barcodes_bytes], { type: "application/gzip" }) }
-      : { filename: resolved.barcodes_filename, extension: "fastq", content: resolved.barcodes_text };
+      : { filename: EMP_FILENAMES.barcodes, extension: "fastq.gz", content: await gzipText(resolved.barcodes_text) };
     const upload = await adapter.submitJob({
       operation: "submit_job", tool_id: "upload1",
       inputs: {
-        [resolved.reads_filename]: readsUpload,
-        [resolved.barcodes_filename]: barcodesUpload,
+        [readsUpload.filename]: readsUpload,
+        [barcodesUpload.filename]: barcodesUpload,
         [resolved.metadata_filename]: { filename: resolved.metadata_filename, extension: "tsv", content: resolved.metadata_text }
       }
     }, ctx);
