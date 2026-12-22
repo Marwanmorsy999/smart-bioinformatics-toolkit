@@ -133,9 +133,10 @@ test("(c) shared accessible navigation and page-specific workflow destinations a
 
     // nav.js deliberately renders one consistent global menu across the app.
     // Page-specific workflow cross-links are tested separately below.
-    for (const required of ["index.html", "tools.html#tools", "research-assistant.html"]) {
+    for (const required of ["index.html", "tools.html#tools"]) {
       if (!hrefs.includes(required)) problems.push(def.key + ": global navigation missing " + required);
     }
+    if (hrefs.includes("research-assistant.html")) problems.push(def.key + ": menu repeats the Open AI Assistant button");
     for (const href of pageLinks.get(def.key)) {
       if (/research-use/.test(href || "")) problems.push(def.key + ": links to the removed research-use page");
     }
@@ -202,7 +203,7 @@ test("(c3) browser refresh and back/forward preserve a direct page route and dee
   }));
   assert.deepEqual(refreshed, initial);
 
-  await page.locator('#primary-nav a[href="research-assistant.html"]').first().click();
+  await page.locator('.nav-start-action[href="research-assistant.html"]').first().click();
   await page.waitForFunction(() => window.location.pathname.endsWith("/research-assistant.html"), null, { timeout: 5000 });
   assert.ok((await page.evaluate(() => window.location.pathname)).endsWith("/research-assistant.html"));
 

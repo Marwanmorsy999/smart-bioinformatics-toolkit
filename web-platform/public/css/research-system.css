@@ -427,7 +427,7 @@ p { max-width: 78ch; }
 .topbar .nav-more { position: relative; flex: 0 0 auto; list-style: none; }
 .topbar .nav-more > summary { cursor: pointer; user-select: none; list-style: none; }
 .topbar .nav-more > summary::-webkit-details-marker { display: none; }
-.topbar .nav-more > summary::after { content: "⌄"; margin-left: 7px; color: currentColor; font-size: 13px; }
+.topbar .nav-more > summary::after { content: none; }
 .topbar .nav-more-panel {
   position: absolute; top: calc(100% + 9px); right: 0; z-index: 100;
   display: none; width: 238px; max-height: min(70vh, 480px); overflow-y: auto;
@@ -462,7 +462,12 @@ p { max-width: 78ch; }
 }
 .topbar .nav-toggle:hover { background: #315641; }
 @media (max-width: 1200px) { .topbar .local-badge { display: none; } }
-@media (max-width: 1100px) { .topbar .nav-start-action { display: none; } }
+/* The AI Assistant is reached only through this button, so on small screens
+   it moves into the open menu instead of disappearing. */
+@media (max-width: 1024px) {
+  .topbar .nav-start-action { display: none; }
+  .topbar[data-nav-open="true"] .nav-start-action { display: inline-flex; flex: 1 0 100%; order: 6; min-height: 44px; margin: 2px 0 8px; }
+}
 @media (max-width: 1024px) {
   .topbar.app-header, .topbar {
     height: auto; min-height: 66px; flex-wrap: wrap; gap: 8px 12px;

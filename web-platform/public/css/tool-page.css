@@ -344,7 +344,7 @@ body.tool-page main fieldset:not(.input-group) label { display: flex; gap: 10px;
 body.tool-page :is(.panel-note, .run-notice, .small, .placeholder-note) { color: var(--tp-muted); font-size: 13px; line-height: 1.55; }
 body.tool-page .run-notice { margin: 4px 0 8px; }
 body.tool-page .run-notice strong { color: var(--tp-ink-2); }
-body.tool-page details > summary {
+body.tool-page main details > summary {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -356,8 +356,8 @@ body.tool-page details > summary {
   text-decoration: none;
   cursor: pointer;
 }
-body.tool-page details > summary::-webkit-details-marker { display: none; }
-body.tool-page details > summary::before {
+body.tool-page main details > summary::-webkit-details-marker { display: none; }
+body.tool-page main details > summary::before {
   content: "";
   flex: none;
   width: 7px;
@@ -368,9 +368,9 @@ body.tool-page details > summary::before {
   transform: rotate(-45deg);
   transition: transform .2s var(--tp-ease);
 }
-body.tool-page details[open] > summary::before { transform: rotate(45deg); }
-body.tool-page details > summary:hover { color: var(--tp-blue); }
-body.tool-page details:not(.advanced) > :not(summary) { color: var(--tp-ink-2); font-size: 13px; line-height: 1.6; }
+body.tool-page main details[open] > summary::before { transform: rotate(45deg); }
+body.tool-page main details > summary:hover { color: var(--tp-blue); }
+body.tool-page main details:not(.advanced) > :not(summary) { color: var(--tp-ink-2); font-size: 13px; line-height: 1.6; }
 body.tool-page .run-notice-details { margin: 0 0 12px; border-top: 1px solid var(--tp-line-soft); border-bottom: 1px solid var(--tp-line-soft); }
 body.tool-page .run-notice-details[open] { padding-bottom: 12px; }
 body.tool-page .tool-view .advanced {
@@ -541,5 +541,5 @@ body.tool-page .site-footer .footer-disclaimer { color: #b4c3dc; }
 
 /* 10. Motion --------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
-  body.tool-page :is(input, select, textarea, button, details > summary::before, .primary-button, .secondary-button) { transition: none; }
+  body.tool-page :is(input, select, textarea, button, main details > summary::before, .primary-button, .secondary-button) { transition: none; }
 }

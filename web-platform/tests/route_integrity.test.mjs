@@ -85,9 +85,11 @@ test("no page is orphaned: all are reachable from the home page", () => {
 
 test("the rendered navigation lists every public tool and no missing page", () => {
   const targets = [...navJs.matchAll(/^\s+\["([^"]+)", "([^"]+)", /gm)].map((m) => m[1]);
-  for (const page of ["tools.html", "16s.html", "phylo.html", "protein.html", "microbiome.html", "blast.html", "taxonomy.html", "research-assistant.html", "index.html"]) {
+  for (const page of ["tools.html", "16s.html", "phylo.html", "protein.html", "microbiome.html", "blast.html", "taxonomy.html", "index.html"]) {
     assert.ok(targets.includes(page), `navigation offers ${page}`);
   }
+  // The assistant has its own header button (Open AI Assistant), so the menu does not repeat it.
+  assert.ok(!targets.includes("research-assistant.html"), "the menu does not repeat the AI Assistant button");
   assert.doesNotMatch(navJs, /research-use\.html|Evidence & limitations/);
   for (const target of targets) assert.ok(html[target.split("#")[0]], `${target} exists`);
 });
