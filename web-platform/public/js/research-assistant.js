@@ -1462,7 +1462,7 @@ function renderExternalResultCard(parent, card) {
         preview.referrerPolicy = "no-referrer";
         root.append(preview);
       }
-      const anchor = el("a", "ra-tool-action-link", isImage ? "Open image file" : "Open structure file");
+      const anchor = el("a", "ra-tool-action-link", isImage ? "Open image file" : card.kind === "structure" ? "Open structure file" : "Open source record");
       anchor.href = href;
       anchor.target = "_blank";
       anchor.rel = "noopener noreferrer";

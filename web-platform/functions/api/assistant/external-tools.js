@@ -12,6 +12,7 @@ import { ExternalServiceError, clampInt } from "../../../providers/external/cont
 export const EXTERNAL_ASSISTANT_TOOL_IDS = Object.freeze([...EXTERNAL_TOOL_IDS]);
 
 const STRING = { type: "string" };
+const UNIPROT_PATTERN = "^[A-Za-z0-9][A-Za-z0-9-]{4,15}$";
 const EMAIL = { type: "string", format: "email" };
 
 const DEFINITIONS = Object.freeze([
@@ -67,6 +68,67 @@ const DEFINITIONS = Object.freeze([
       properties: {
         accession: { ...STRING, minLength: 5, maxLength: 16, pattern: "^[A-Za-z0-9][A-Za-z0-9-]{4,15}$", description: "UniProt accession, for example P69905." }
       }
+    }
+  },
+  {
+    id: "structure.pdb",
+    description: "Retrieve real experimental 3D structures from the RCSB Protein Data Bank: method, resolution, bound components, release date and primary citation. Give exactly one of pdb_id (one entry), uniprot_accession (structures of one protein, best resolution first) or query (text search). Use for experimental structures; use structure.alphafold for predicted models.",
+    parameters: {
+      type: "object", additionalProperties: false,
+      properties: {
+        pdb_id: { ...STRING, pattern: "^[0-9][A-Za-z0-9]{3}$", description: "PDB ID, for example 1TUP." },
+        uniprot_accession: { ...STRING, pattern: UNIPROT_PATTERN },
+        query: { ...STRING, minLength: 3, maxLength: 200 },
+        limit: { type: "integer", minimum: 1, maximum: 10, description: "Default 5." }
+      }
+    }
+  },
+  {
+    id: "pathway.reactome",
+    description: "Retrieve real curated human pathways from Reactome. Give exactly one of uniprot_accession (pathways containing that human protein), query (pathway name search) or pathway_id (one pathway with its summary). Use for pathway questions. KEGG is not connected; say so if asked for KEGG.",
+    parameters: {
+      type: "object", additionalProperties: false,
+      properties: {
+        uniprot_accession: { ...STRING, pattern: UNIPROT_PATTERN },
+        query: { ...STRING, minLength: 3, maxLength: 200 },
+        pathway_id: { ...STRING, pattern: "^R-[A-Za-z]{3}-[0-9]{1,12}$" },
+        limit: { type: "integer", minimum: 1, maximum: 60, description: "Default 20." }
+      }
+    }
+  },
+  {
+    id: "gene.ensembl",
+    description: "Retrieve a real human gene record from Ensembl by symbol: Ensembl ID, genome coordinates, assembly, biotype and canonical transcript.",
+    parameters: {
+      type: "object", additionalProperties: false, required: ["symbol"],
+      properties: { symbol: { ...STRING, pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$", description: "Human gene symbol, for example TP53." } }
+    }
+  },
+  {
+    id: "variant.ensembl",
+    description: "Retrieve a real human variant by dbSNP rs ID from Ensembl: location, alleles, protein change, ClinVar clinical significance and reported conditions. Use for ClinVar and dbSNP questions.",
+    parameters: {
+      type: "object", additionalProperties: false, required: ["rsid"],
+      properties: { rsid: { ...STRING, pattern: "^[Rr][Ss][0-9]{1,15}$", description: "For example rs28934578." } }
+    }
+  },
+  {
+    id: "target.open_targets",
+    description: "For one human gene, retrieve the real drugs and clinical candidates that act on it, with ChEMBL IDs and clinical stage, and its top associated diseases, from Open Targets. Use for questions such as which drugs target EGFR.",
+    parameters: {
+      type: "object", additionalProperties: false, required: ["gene"],
+      properties: {
+        gene: { ...STRING, pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$", description: "Approved human gene symbol, for example EGFR." },
+        limit: { type: "integer", minimum: 1, maximum: 60, description: "Maximum drugs, most advanced stage first. Default 25." }
+      }
+    }
+  },
+  {
+    id: "drug.open_targets",
+    description: "Retrieve one real drug record by name or ChEMBL ID from Open Targets: ChEMBL ID, mechanism, gene targets, clinical stage and indications. Use it whenever a ChEMBL ID is requested.",
+    parameters: {
+      type: "object", additionalProperties: false, required: ["drug"],
+      properties: { drug: { ...STRING, minLength: 3, maxLength: 100, description: "Drug name or ChEMBL ID, for example gefitinib." } }
     }
   },
   {
@@ -198,6 +260,41 @@ function provenanceFor(toolId, service, data) {
   };
 }
 
+const listed = (items, count = 6) => items.slice(0, count).join("; ") + (items.length > count ? "; …" : "");
+const LOOKUP_CARDS = Object.freeze({
+  "structure.pdb": (data) => ({
+    title: "Experimental structures (PDB)",
+    summary: `${data.total_matches} matching structure${data.total_matches === 1 ? "" : "s"}. ` + listed(data.structures.map((item) =>
+      `${item.pdb_id}${item.resolution_angstrom === null ? "" : ` ${item.resolution_angstrom} Å`}${item.methods[0] ? ` ${item.methods[0].toLowerCase()}` : ""}`)) + ".",
+    fields: Object.fromEntries(data.structures.map((item) => [item.pdb_id, item.title]))
+  }),
+  "pathway.reactome": (data) => ({
+    title: "Reactome pathways",
+    summary: `${data.total_matches} human pathway${data.total_matches === 1 ? "" : "s"} matched. ` + listed(data.pathways.map((item) => `${item.name} (${item.id})`), 4) + ".",
+    fields: Object.fromEntries(data.pathways.slice(0, 12).map((item) => [item.id, item.name]))
+  }),
+  "gene.ensembl": (data) => ({
+    title: "Ensembl gene record",
+    summary: `${data.symbol} · ${data.ensembl_id} · chromosome ${data.chromosome}:${data.start}-${data.end} (${data.assembly}).`,
+    fields: { symbol: data.symbol, ensembl_id: data.ensembl_id, description: data.description, biotype: data.biotype, strand: data.strand, canonical_transcript: data.canonical_transcript }
+  }),
+  "variant.ensembl": (data) => ({
+    title: "Human variant record",
+    summary: `${data.rsid} · ${data.location} (${data.assembly}) · ${data.clinical_significance.join(", ") || "no clinical significance reported"}.`,
+    fields: { alleles: data.alleles, most_severe_consequence: data.most_severe_consequence, clinical_significance: data.clinical_significance.join(", ") || null, reported_conditions: data.phenotype_count }
+  }),
+  "target.open_targets": (data) => ({
+    title: `Drugs targeting ${data.gene}`,
+    summary: `${data.drug_count} drug or candidate record${data.drug_count === 1 ? "" : "s"}. ` + (listed(data.drugs.map((item) => `${item.name} (${item.chembl_id})`), 5) || "None reported") + ".",
+    fields: Object.fromEntries(data.drugs.slice(0, 12).map((item) => [item.chembl_id, `${item.name}, ${item.max_stage}`]))
+  }),
+  "drug.open_targets": (data) => ({
+    title: "Drug record",
+    summary: `${data.name} · ${data.chembl_id} · highest stage ${data.max_stage}.`,
+    fields: { chembl_id: data.chembl_id, type: data.type, max_stage: data.max_stage, mechanism: data.mechanisms[0]?.mechanism ?? null, indications: data.indication_count }
+  })
+});
+
 function buildResultCard(toolId, data, service) {
   if (toolId === "literature.search" || toolId === "literature.get") {
     const items = toolId === "literature.search" ? (data.results ?? []) : (data.record ? [data.record] : []);
@@ -265,6 +362,15 @@ function buildResultCard(toolId, data, service) {
         model_created: data.model_created
       },
       links: [data.pdb_url, data.cif_url, data.pae_image_url].filter(Boolean),
+      provenance: { service, retrieved_at: data.provenance?.retrieved_at ?? null, url: data.provenance?.url ?? null }
+    };
+  }
+  const lookup = LOOKUP_CARDS[toolId];
+  if (lookup) {
+    const view = lookup(data);
+    return {
+      kind: "external", tool_id: toolId, service, status: "ok", ...view,
+      links: [data.url ?? data.structures?.[0]?.url ?? data.pathways?.[0]?.url].filter(Boolean),
       provenance: { service, retrieved_at: data.provenance?.retrieved_at ?? null, url: data.provenance?.url ?? null }
     };
   }

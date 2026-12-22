@@ -247,7 +247,8 @@ test("1 anonymous visitor can use text chat but receives no private result tools
   "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
   "protein.validate",
   "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "workflow.protein-handoff", "site.open_tool",
-  "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold", "ncbi.entrez",
+  "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold",
+  "structure.pdb", "pathway.reactome", "gene.ensembl", "variant.ensembl", "target.open_targets", "drug.open_targets", "ncbi.entrez",
   "alignment.mafft", "alignment.mafft_status", "alignment.mafft_result"
 ]);
   assertNoSentinels(JSON.stringify(body), "anonymous chat body");
@@ -299,7 +300,8 @@ test("4 operator token alone permits only the public text-chat surface", async (
   "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
   "protein.validate",
   "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "workflow.protein-handoff", "site.open_tool",
-  "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold", "ncbi.entrez",
+  "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold",
+  "structure.pdb", "pathway.reactome", "gene.ensembl", "variant.ensembl", "target.open_targets", "drug.open_targets", "ncbi.entrez",
   "alignment.mafft", "alignment.mafft_status", "alignment.mafft_result"
 ]);
   assert.equal(f.records.length, 0);
@@ -320,7 +322,8 @@ test("5 expired/invalid cookies fall back to public text chat, never private too
   "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
   "protein.validate",
   "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "workflow.protein-handoff", "site.open_tool",
-  "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold", "ncbi.entrez",
+  "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold",
+  "structure.pdb", "pathway.reactome", "gene.ensembl", "variant.ensembl", "target.open_targets", "drug.open_targets", "ncbi.entrez",
   "alignment.mafft", "alignment.mafft_status", "alignment.mafft_result"
 ]);
 });
@@ -438,7 +441,8 @@ test("12 public chat makes one text-only model call; private cross-owner tool us
   "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
   "protein.validate",
   "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "workflow.protein-handoff", "site.open_tool",
-  "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold", "ncbi.entrez",
+  "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold",
+  "structure.pdb", "pathway.reactome", "gene.ensembl", "variant.ensembl", "target.open_targets", "drug.open_targets", "ncbi.entrez",
   "alignment.mafft", "alignment.mafft_status", "alignment.mafft_result"
 ]);
   const crossDouble = chatDouble({ toolCalls: TOOL_CALL("protein.get_result", { run_id: RUN_PROTEIN_A }) });

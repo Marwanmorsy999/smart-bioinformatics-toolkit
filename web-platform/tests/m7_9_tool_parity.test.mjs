@@ -115,7 +115,8 @@ test("tool definitions come only from the registry and stay within the allowlist
   "microbiome.validate", "microbiome.annotate", "microbiome.run", "microbiome.get_result",
   "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "workflow.protein-handoff",
   "site.open_tool",
-  "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold", "ncbi.entrez",
+  "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold",
+  "structure.pdb", "pathway.reactome", "gene.ensembl", "variant.ensembl", "target.open_targets", "drug.open_targets", "ncbi.entrez",
   "alignment.mafft", "alignment.mafft_status", "alignment.mafft_result"
 ]);
   // The strict wire-shape assertions stay on the two long-standing tools; the

@@ -17,6 +17,10 @@ Source: `web-platform/providers/external/` (adapters) and
 - Every tool result carries a common contract: tool id, execution state, result
   summary, provenance (service, endpoint, retrieved time), limitations and an
   honest typed error on failure.
+- Every request sends a generic `User-Agent`; AlphaFold DB refuses requests without one.
+- Database identifiers in a reply (ChEMBL, PMID, DOI, InterPro, Reactome, KEGG, dbSNP,
+  GO, Ensembl, ClinicalTrials.gov and disease ontology IDs) are removed unless a tool
+  result or the researcher supplied them (`functions/api/assistant/_id-grounding.js`).
 - External values are provider-reported. The platform does not claim to
   independently validate them.
 - Adapters accept an injected HTTP fetch, so tests are deterministic and offline.
@@ -29,6 +33,10 @@ Source: `web-platform/providers/external/` (adapters) and
 | UniProt | `protein.uniprot` | Read-only public API | Public accession | None. Disable with `EXTERNAL_UNIPROT_ENABLED=false`. |
 | InterPro | `protein.interpro` | Read-only public API (precomputed matches, not an executed scan) | Public accession | None. Disable with `EXTERNAL_INTERPRO_ENABLED=false`. |
 | AlphaFold DB | `structure.alphafold` | Read-only public API | Public accession | None. Disable with `EXTERNAL_ALPHAFOLD_ENABLED=false`. |
+| RCSB PDB | `structure.pdb` | Read-only public API | Search terms or public identifier | None. Disable with `EXTERNAL_RCSB_PDB_ENABLED=false`. |
+| Reactome | `pathway.reactome` | Read-only public API | Search terms or public identifier | None. Disable with `EXTERNAL_REACTOME_ENABLED=false`. |
+| Ensembl | `gene.ensembl`, `variant.ensembl` | Read-only public API | Gene symbol or dbSNP ID | None. Disable with `EXTERNAL_ENSEMBL_ENABLED=false`. |
+| Open Targets | `target.open_targets`, `drug.open_targets` | Read-only public API | Gene symbol, drug name or ChEMBL ID | None. Disable with `EXTERNAL_OPEN_TARGETS_ENABLED=false`. |
 | NCBI Entrez | `ncbi.entrez` | Read-only E-utilities | Search terms | Optional `NCBI_TOOL_EMAIL`, `NCBI_API_KEY`. Disable with `EXTERNAL_NCBI_ENABLED=false`. |
 | EMBL-EBI Job Dispatcher (MAFFT) | `alignment.mafft`, `alignment.mafft_status`, `alignment.mafft_result` | Submit, poll, retrieve | Multi-record FASTA **after explicit confirmation** | `EBI_TOOL_EMAIL` (or `EXTERNAL_CONTACT_EMAIL`) is required for submission. Disable with `EXTERNAL_EBI_ENABLED=false`. |
 
@@ -38,7 +46,8 @@ Shared optional setting: `EXTERNAL_HTTP_TIMEOUT_MS` (default 15000, clamped
 ## Confirmation and privacy
 
 - Read-only public database lookups (`literature.*`, `protein.uniprot`,
-  `protein.interpro`, `structure.alphafold`, `ncbi.entrez`, MAFFT status/result)
+  `protein.interpro`, `structure.alphafold`, `structure.pdb`, `pathway.reactome`,
+  `gene.ensembl`, `variant.ensembl`, `target.open_targets`, `drug.open_targets`, `ncbi.entrez`, MAFFT status/result)
   send only the query or public identifier. They need no account.
 - `alignment.mafft` transfers FASTA sequences to EMBL-EBI. A first call without
   `confirm_external_transfer=true` returns a disclosure card and sends nothing.
