@@ -345,6 +345,7 @@ function recordProblems(validation) {
     const reasons = (record.errors ?? []).map((error) => {
       if (error?.code === "EMPTY_SEQUENCE") return "has no sequence lines";
       if (error?.code === "EMPTY_HEADER") return "has an empty header line";
+      if (error?.code === "DUPLICATE_ID") return "has the same ID as another record (every ID must be unique)";
       if (error?.code === "INVALID_SYMBOLS") {
         const symbols = (error.symbols ?? []).map(String);
         if (symbols.length && symbols.every((symbol) => /^[0-9]$/.test(symbol))) return "contains position numbers (copied from a GenBank record)";
@@ -371,7 +372,9 @@ function describeInput(input) {
     return `${input.records} protein sequence${input.records === 1 ? "" : "s"}${input.valid ? ", all readable" : " (some records have problems)"}`;
   }
   const invalid = input.invalid_records ? `, ${input.invalid_records} invalid` : "";
-  return `${input.valid_records} valid DNA sequence${input.valid_records === 1 ? "" : "s"}${invalid}, ${input.distinct} different`;
+  // Mention identical copies only when there are some.
+  const repeats = input.distinct < input.valid_records ? `, only ${input.distinct} of them different` : "";
+  return `${input.valid_records} valid DNA sequence${input.valid_records === 1 ? "" : "s"}${invalid}${repeats}`;
 }
 
 const TASK_WORDS = Object.freeze({
