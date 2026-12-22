@@ -410,6 +410,7 @@
   background: none;
 }
 .ra-chat-page .ra-attachment-list:not(:empty) { margin: 0 0 10px; }
+.ra-chat-page .ra-privacy-note { width: min(100%, var(--rc-column)); max-width: none; margin: 10px auto 0; color: var(--rc-muted); text-align: center; }
 .ra-chat-page .ra-composer-bar {
   display: flex;
   align-items: flex-end;

@@ -117,9 +117,9 @@ async function main() {
       await page.locator('#primary-nav a[href="index.html"][aria-current]').count() === 1);
     check("primary navigation has no workspace or workbench destinations",
       await page.locator('#primary-nav a[href="workspace.html"], #primary-nav a[href="workbench.html"]').count() === 0);
-    check("primary navigation links to the AI Assistant and evidence page",
+    check("primary navigation links to the AI Assistant and not to the removed evidence page",
       await page.locator('#primary-nav a[href="research-assistant.html"]').count() === 1 &&
-      await page.locator('#primary-nav a[href="research-use.html"]').count() === 1);
+      await page.locator('#primary-nav a[href*="research-use"]').count() === 0);
     await page.screenshot({ path: resolve(OUT, "homepage-desktop.png"), fullPage: true });
 
     const analyzeGroup = page.locator('details.nav-group[data-nav-group="analyze"]');

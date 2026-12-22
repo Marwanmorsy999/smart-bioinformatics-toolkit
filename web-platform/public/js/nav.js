@@ -75,7 +75,6 @@
     const primaryItems = [
       ["index.html", "Home", "index.html"],
       ["research-assistant.html", "AI Assistant", "research-assistant.html"],
-      ["research-use.html", "Evidence & limitations", "research-use.html"]
     ];
 
     nav.replaceChildren();
@@ -123,7 +122,6 @@
     nav.appendChild(makeLink(primaryItems[0]));
     nav.appendChild(makeGroup("Analyze", analysisItems));
     nav.appendChild(makeLink(primaryItems[1]));
-    nav.appendChild(makeLink(primaryItems[2]));
   }
 
   for (const header of document.querySelectorAll(".topbar")) {

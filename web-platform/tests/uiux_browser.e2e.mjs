@@ -32,7 +32,6 @@ const PAGES = [
   { key: "microbiome", file: "microbiome.html", title: /Smart Bioinformatics AI/i },
   { key: "studio", file: "microbiome-studio.html", title: /Smart Bioinformatics AI/i },
   { key: "protein", file: "protein.html", title: /Smart Bioinformatics AI/i },
-  { key: "research-use", file: "research-use.html", title: /Smart Bioinformatics AI/i },
   { key: "history", file: "history.html", title: /Smart Bioinformatics AI/i }
 ];
 const VIEWPORTS = [
@@ -134,8 +133,11 @@ test("(c) shared accessible navigation and page-specific workflow destinations a
 
     // nav.js deliberately renders one consistent global menu across the app.
     // Page-specific workflow cross-links are tested separately below.
-    for (const required of ["index.html", "tools.html#tools", "research-assistant.html", "research-use.html"]) {
+    for (const required of ["index.html", "tools.html#tools", "research-assistant.html"]) {
       if (!hrefs.includes(required)) problems.push(def.key + ": global navigation missing " + required);
+    }
+    for (const href of pageLinks.get(def.key)) {
+      if (/research-use/.test(href || "")) problems.push(def.key + ": links to the removed research-use page");
     }
 
     const toggle = page.locator(".nav-toggle");
