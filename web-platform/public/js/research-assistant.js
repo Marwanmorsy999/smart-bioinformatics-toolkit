@@ -147,6 +147,32 @@ const MESSAGE_LABELS = Object.freeze({
 });
 
 
+// A small line icon for an icon-only button; the button keeps an aria-label.
+const ICON_PATHS = {
+  pencil: "M4.75 19.25h3.5L18.6 8.9a2.47 2.47 0 0 0-3.5-3.5L4.75 15.75v3.5ZM13.75 6.75l3.5 3.5",
+  trash: "M5 7.25h14M9.75 7.25V5.5c0-.55.45-1 1-1h2.5c.55 0 1 .45 1 1v1.75M7 7.25l.7 11.1c.05.8.71 1.4 1.5 1.4h5.6c.79 0 1.45-.6 1.5-1.4l.7-11.1M10.25 10.75v5.5M13.75 10.75v5.5",
+  check: "m5.5 12.5 4 4 9-9",
+  close: "m7 7 10 10M17 7 7 17"
+};
+function iconSvg(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "ra-row-icon");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", ICON_PATHS[name]);
+  svg.append(path);
+  return svg;
+}
+function iconButton(name, label, className = "") {
+  const button = el("button", `ra-icon-button${className ? ` ${className}` : ""}`);
+  button.type = "button";
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.append(iconSvg(name));
+  return button;
+}
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -369,8 +395,7 @@ function renderConversations() {
       input.maxLength = 120;
       input.value = conversation.title;
       input.setAttribute("aria-label", "Conversation title");
-      const save = el("button", "primary-button small-button", "Save");
-      save.type = "button";
+      const save = iconButton("check", "Save", "ra-row-save");
       save.addEventListener("click", () => {
         const title = input.value.trim().slice(0, 120);
         if (title) conversation.title = title;
@@ -379,8 +404,7 @@ function renderConversations() {
         persistConversations();
         renderConversations();
       });
-      const cancel = el("button", "quiet-button", "Cancel");
-      cancel.type = "button";
+      const cancel = iconButton("close", "Cancel");
       cancel.addEventListener("click", () => { state.renamingId = null; renderConversations(); });
       input.addEventListener("keydown", (event) => {
         if (event.key === "Enter") { event.preventDefault(); save.click(); }
@@ -395,21 +419,24 @@ function renderConversations() {
 
     const select = el("button", "ra-conversation-select");
     select.type = "button";
-    select.append(el("span", "", conversation.title));
-    select.append(el("span", "ra-conversation-meta",
-      `${conversation.messages.length} message(s) · browser-local`));
+    const meta = `${conversation.messages.length} message(s) · browser-local`;
+    select.title = `${conversation.title} · ${meta}`;
+    select.append(el("span", "ra-conversation-title", conversation.title));
+    select.append(el("span", "ra-conversation-meta", meta));
     select.addEventListener("click", () => activateConversation(conversation.id));
 
     const tools = el("div", "ra-conversation-tools");
-    const rename = el("button", "", "Rename");
-    rename.type = "button";
-    rename.setAttribute("aria-label", `Rename conversation ${conversation.title}`);
+    const rename = iconButton("pencil", `Rename conversation ${conversation.title}`);
     rename.addEventListener("click", () => { state.renamingId = conversation.id; renderConversations(); });
-    const remove = el("button",
-      state.deleteConfirmId === conversation.id ? "confirm-delete" : "",
-      state.deleteConfirmId === conversation.id ? "Confirm delete" : "Delete");
-    remove.type = "button";
-    remove.setAttribute("aria-label", `Delete conversation ${conversation.title}`);
+    const confirming = state.deleteConfirmId === conversation.id;
+    const remove = iconButton("trash",
+      confirming ? `Confirm delete conversation ${conversation.title}` : `Delete conversation ${conversation.title}`,
+      confirming ? "confirm-delete" : "");
+    if (confirming) {
+      remove.title = "Click again to delete";
+      remove.append(el("span", "ra-confirm-label", "Delete?"));
+      li.classList.add("confirming");
+    }
     remove.addEventListener("click", () => {
       if (state.deleteConfirmId !== conversation.id) {
         state.deleteConfirmId = conversation.id;

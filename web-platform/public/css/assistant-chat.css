@@ -39,7 +39,6 @@
 
 /* 2. Page frame: the app fills the window under the site header ------------ */
 .ra-chat-page main.ra-main { width: 100%; max-width: none; margin: 0; padding: 0; }
-.ra-chat-page .site-footer.app-footer { margin-top: 0; }
 .ra-chat-page .ra-workspace-toolbar {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
   clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
@@ -84,6 +83,12 @@
   fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round;
 }
 .ra-chat-page .ra-side-brand:focus-visible { outline: 2px solid var(--rc-blue); outline-offset: 2px; }
+/* The 3D helix (js/assistant-brand-dna.js) replaces the flat mark once
+   the script runs; without it the flat SVG stays. */
+.ra-chat-page .ra-brand-dna { display: none; }
+.ra-chat-page .ra-side-brand.has-dna3d { width: 72px; height: 96px; }
+.ra-chat-page .ra-side-brand.has-dna3d .ra-brand-dna { display: block; width: 64px; height: 92px; }
+.ra-chat-page .ra-side-brand.has-dna3d svg { display: none; }
 /* The short rule under the logo. */
 .ra-chat-page .ra-side-nav::before {
   content: "";
@@ -123,7 +128,7 @@
 .ra-chat-page .ra-side-divider { margin: 18px 12px 14px; border: 0; border-top: 1px solid var(--rc-line); }
 
 /* History list, shown by the History and Search Chats items. */
-.ra-chat-page .ra-history-panel { display: grid; gap: 8px; min-height: 0; padding: 0 2px; }
+.ra-chat-page .ra-history-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-height: 0; padding: 0 2px; }
 .ra-chat-page .ra-history-search input {
   width: 100%;
   min-height: 40px;
@@ -135,22 +140,115 @@
   font: 400 14px/1.4 var(--rc-font);
 }
 .ra-chat-page .ra-history-search input:focus-visible { outline: 2px solid var(--rc-blue); outline-offset: 1px; border-color: transparent; }
-.ra-chat-page .ra-conversation-list { gap: 2px; margin: 0; }
-/* A saved conversation: the open one is tinted, without a side stripe. */
-.ra-chat-page .ra-conversation-select {
-  min-height: 40px;
-  padding: 8px 10px;
+.ra-chat-page .ra-conversation-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; }
+/* One row per conversation: the title, then a pencil and a trash icon.
+   The icons show on hover or keyboard focus, and always on the open
+   conversation and on touch screens. */
+.ra-chat-page .ra-conversation-item {
+  --row-bg: #fff;
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
   border: 0;
   border-radius: 10px;
-  color: var(--rc-ink-2);
-  font: 500 13px/1.35 var(--rc-font);
+  background: var(--row-bg);
+  transition: background-color .15s ease;
 }
-.ra-chat-page .ra-conversation-select:hover { background: var(--rc-hover); color: var(--rc-ink); }
+.ra-chat-page .ra-conversation-item:hover,
+.ra-chat-page .ra-conversation-item:focus-within { --row-bg: var(--rc-hover); }
+.ra-chat-page .ra-conversation-item.active { --row-bg: var(--rc-tint); }
+.ra-chat-page .ra-conversation-select,
+.ra-chat-page .ra-conversation-select:hover,
 .ra-chat-page .ra-conversation-item.active .ra-conversation-select {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 10px 0 12px;
   border: 0;
+  border-radius: 10px;
   box-shadow: none;
-  background: var(--rc-tint);
-  color: var(--rc-blue-strong);
+  background: transparent;
+  color: var(--rc-ink-2);
+  font: 500 13.5px/40px var(--rc-font);
+  text-align: left;
+}
+.ra-chat-page .ra-conversation-select:hover { color: var(--rc-ink); }
+.ra-chat-page .ra-conversation-item.active .ra-conversation-select { color: var(--rc-blue-strong); }
+.ra-chat-page .ra-conversation-select:focus-visible { outline: 2px solid var(--rc-blue); outline-offset: -2px; }
+.ra-chat-page .ra-conversation-title { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ra-chat-page .ra-conversation-meta {
+  position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+/* The icons sit over the end of the title, on a fade of the row colour,
+   so a title uses the full width until the row is hovered or focused. */
+.ra-chat-page .ra-conversation-tools {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: flex;
+  gap: 0;
+  padding: 0 0 0 16px;
+  background: linear-gradient(90deg, transparent, var(--row-bg) 16px);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity .15s ease;
+}
+.ra-chat-page .ra-conversation-item:is(:hover, :focus-within, .active, .confirming) .ra-conversation-tools { opacity: 1; }
+.ra-chat-page .ra-icon-button,
+.ra-chat-page .ra-conversation-tools .ra-icon-button {
+  display: inline-grid;
+  grid-auto-flow: column;
+  place-items: center;
+  gap: 4px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--rc-muted);
+  font: 600 12px/1 var(--rc-font);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+.ra-chat-page .ra-icon-button:hover { background: rgb(11 27 63 / .07); color: var(--rc-ink); }
+.ra-chat-page .ra-icon-button:focus-visible { outline: 2px solid var(--rc-blue); outline-offset: 0; }
+.ra-chat-page .ra-icon-button:disabled { opacity: .4; cursor: not-allowed; }
+.ra-chat-page .ra-conversation-tools .ra-icon-button[aria-label^="Delete"]:hover { background: #fdecec; color: #b42318; }
+.ra-chat-page .ra-conversation-tools .ra-icon-button.confirm-delete {
+  width: auto;
+  padding: 0 8px;
+  background: #fdecec;
+  color: #b42318;
+}
+.ra-chat-page .ra-row-icon {
+  width: 17px; height: 17px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+}
+/* Renaming: the title becomes a field, with save and cancel icons. */
+.ra-chat-page .ra-rename-row { display: flex; align-items: center; gap: 2px; width: 100%; margin: 0; padding: 4px; }
+.ra-chat-page .ra-rename-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--rc-blue);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--rc-ink);
+  font: 500 13.5px/1.2 var(--rc-font);
+}
+.ra-chat-page .ra-rename-row input:focus-visible { outline: 2px solid rgb(26 115 232 / .25); outline-offset: 1px; }
+.ra-chat-page .ra-rename-row .ra-row-save { color: var(--rc-blue); }
+@media (hover: none) {
+  .ra-chat-page .ra-conversation-tools { position: static; flex: none; padding: 0 4px 0 0; background: none; opacity: 1; transform: none; }
+  .ra-chat-page .ra-icon-button,
+  .ra-chat-page .ra-conversation-tools .ra-icon-button { width: 36px; height: 36px; }
 }
 .ra-chat-page .ra-sidebar-empty { margin: 4px 10px; color: var(--rc-muted); font-size: 13px; }
 .ra-chat-page .ra-clear {
@@ -171,23 +269,37 @@
   min-width: 0;
   min-height: 0;
   padding: 0 clamp(16px, 4vw, 56px);
-  overflow: hidden;
+  overflow: clip;
   border: 0;
   border-radius: 0;
+  background: #f6f9fe;
+  box-shadow: none;
+}
+/* The backdrop (blue washes, then the DNA) is pinned to the visible
+   window, not to the panel. A long conversation makes the panel tall;
+   sized to the panel, the DNA was enlarged and cropped. Pinned, it
+   keeps its proportions and stays put while messages scroll. */
+.ra-chat-page .ra-panel::before,
+.ra-chat-page .ra-panel::after {
+  content: "";
+  position: fixed;
+  top: var(--rc-top);
+  right: 0;
+  bottom: 0;
+  left: var(--rc-side);
+  pointer-events: none;
+}
+.ra-chat-page .ra-panel::after {
+  z-index: -2;
   background:
     radial-gradient(90% 80% at 100% 45%, #e4eefc 0%, rgb(236 243 253 / .7) 40%, rgb(255 255 255 / 0) 72%),
     radial-gradient(55% 45% at 0% 100%, #e7effc 0%, rgb(231 239 252 / 0) 100%),
     linear-gradient(160deg, #fdfeff 0%, #f6f9fe 55%, #eef4fd 100%);
-  box-shadow: none;
 }
 /* The DNA: decorative, behind everything, kept to the right. */
 .ra-chat-page .ra-panel::before {
-  content: "";
-  position: absolute;
-  inset: 0;
   z-index: -1;
   background: url("../media/assistant-dna.svg") no-repeat right -2% center / auto 104%;
-  pointer-events: none;
 }
 .ra-chat-page .ra-panel-head {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
@@ -431,6 +543,8 @@
     background: rgb(15 23 42 / .18);
   }
   .ra-chat-page .ra-panel { padding-top: 76px; }
+  .ra-chat-page .ra-panel::before,
+  .ra-chat-page .ra-panel::after { left: 0; }
   .ra-chat-page .ra-panel:not(:has(.ra-message-list > li)) { padding-bottom: 10vh; }
   .ra-chat-page .ra-panel::before { background-position: right -60px center; background-size: auto 100%; opacity: .7; }
 }

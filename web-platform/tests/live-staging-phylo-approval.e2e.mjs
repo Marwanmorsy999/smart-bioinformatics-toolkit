@@ -47,7 +47,7 @@ try {
   const assistantRequestStart = apiPaths.length;
   await page.goto(BASE + "/research-assistant.html", { waitUntil: "domcontentloaded" });
   const assistantScript = await page.locator('script[type="module"][src*="research-assistant.js"]').getAttribute("src");
-  assert.match(assistantScript ?? "", /assistant-chat-layout-20261222-1/);
+  assert.match(assistantScript ?? "", /assistant-history-icons-20261222-1/);
   await page.waitForFunction(() => performance.getEntriesByType("resource")
     .some((entry) => entry.name.includes("assistant-phylo-workflow.js?v=assistant-chat-phylo-run-20261221-1")),
   null, { timeout: 15000 });
