@@ -202,3 +202,42 @@ test("TAXONOMY ROLE / the verified rep-seqs qza is used, not the exported FASTA"
   assert.deepEqual(submissions[0].inputs.classifier, { src: "hda", id: CLASSIFIER_DS });
   assert.equal(stored.steps.taxonomy.status, "running");
 });
+
+test("CLASSIFIER HASH / the published SHA-256 is sent only to a Galaxy that validates it, then read back", async () => {
+  for (const [version, sent] of [["25.1", true], ["24.2", true], ["24.1", false], [null, false]]) {
+    let element = null;
+    const fetchImpl = async (input, init = {}) => {
+      const url = String(input);
+      if (url.endsWith("/api/version")) return version ? json({ version_major: version, version_minor: "0" }) : json({}, 503);
+      if (url.includes("/api/tools/fetch")) {
+        element = JSON.parse(init.body.get("targets"))[0].elements[0];
+        return json({ outputs: [{ id: CLASSIFIER_DS, history_id: HISTORY }], jobs: [{ id: "url-job-0001" }] });
+      }
+      return json({}, 404);
+    };
+    const result = await advance(state({ advance_op: "classifier_import", local_classifier_verification: undefined,
+      classifier_prep: { ...classifierProvenance(QIIME_CLASSIFIER), status: "not_found", dataset_id: null } }), { fetchImpl });
+    assert.deepEqual(element.hashes, sent
+      ? [{ hash_function: "SHA-256", hash_value: QIIME_CLASSIFIER.expected_sha256 }] : undefined, `version ${version}`);
+    assert.equal(result.stored.classifier_prep.hash_validation.requested, sent);
+    assert.equal(result.stored.classifier_prep.usable, false, "an import alone verifies nothing");
+  }
+});
+
+test("CLASSIFIER HASH / Galaxy's own hashes field verifies; an errored or different file is refused", async () => {
+  const prep = { ...state().classifier_prep, hash_validation: { requested: true, provider_version: "25.1" } };
+  const run = async (detail) => (await advance(state({ classifier_prep: prep, local_classifier_verification: undefined }), {
+    fetchImpl: async (input) => (/\/api\/datasets\/[^/]+$/.test(String(input))
+      ? json({ id: CLASSIFIER_DS, name: QIIME_CLASSIFIER.filename, state: "ok", history_id: HISTORY,
+        file_size: QIIME_CLASSIFIER.expected_bytes, ...detail })
+      : json({}, 404)) })).stored.classifier_prep;
+  const hashes = (value) => [{ model_class: "DatasetHash", hash_function: "SHA-256", hash_value: value }];
+  const good = await run({ hashes: hashes(QIIME_CLASSIFIER.expected_sha256) });
+  assert.equal(good.usable, true);
+  assert.equal(good.verification_basis, "provider_validated_published_sha256_and_size");
+  const errored = await run({ state: "error", hashes: hashes(QIIME_CLASSIFIER.expected_sha256) });
+  assert.equal(errored.usable, false);
+  assert.match(errored.reason, /classifier_dataset_failed/);
+  assert.equal((await run({ hashes: hashes("0".repeat(64)) })).usable, false);
+  assert.equal((await run({ hashes: [] })).usable, false);
+});
