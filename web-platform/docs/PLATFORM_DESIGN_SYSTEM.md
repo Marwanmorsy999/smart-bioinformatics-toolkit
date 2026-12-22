@@ -63,7 +63,6 @@ Clean URLs are canonical: `/tools.html` redirects to `/tools`.
 | `/workspace` | Project records | Run history → Project tools |
 | `/ai` | Plan and approve an analysis | Run history → Project tools |
 | `/benchmark` | Synthetic risk-coverage demonstration | Footer, taxonomy page |
-| `/research-use` | Evidence and limitations | Main menu, footer |
 | `/research-assistant` | AI Assistant | Main menu, "Open AI Assistant" |
 | `/assistant` | Redirects to the Assistant | Old links |
 | anything else | `404.html` with status 404 | — |

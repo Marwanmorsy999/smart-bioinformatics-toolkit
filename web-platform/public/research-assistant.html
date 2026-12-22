@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/research-assistant.css?v=ra-natural-chat-20261221-2">
 <link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
-  <link rel="stylesheet" href="css/assistant-chat.css?v=ra-chat-20261222-2">
+  <link rel="stylesheet" href="css/assistant-chat.css?v=ra-chat-20261222-3">
 </head>
 <body class="ra-page ra-chat-page">
   <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -32,7 +32,6 @@
       <a href="phylo.html">Phylogenetics</a>
       <a href="protein.html">Protein annotation</a>
       <a href="microbiome.html">Microbiome</a>
-      <a href="research-use.html">Evidence &amp; limitations</a>
     </nav>
     <span id="ra-backend-badge" class="local-badge unavailable">
       <span class="status-dot" aria-hidden="true"></span> Checking assistant…
@@ -44,7 +43,7 @@
       <div>
         <h1>Bioinformatics assistant</h1>
       </div>
-      <p class="research-notice"><span>Public assistant</span><a href="research-use.html">Evidence &amp; limitations</a></p>
+      <p class="research-notice"><span>Public assistant</span></p>
     </header>
 
     <div class="ra-workspace-toolbar">
@@ -82,6 +81,7 @@
 
       <aside id="ra-sidebar" class="ra-sidebar" aria-label="Chats">
         <a class="ra-side-brand" href="index.html" aria-label="Smart Bioinformatics AI home">
+          <canvas id="ra-brand-dna" class="ra-brand-dna" aria-hidden="true"></canvas>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2c0 5 8 5 8 10s-8 5-8 10M16 2c0 5-8 5-8 10s8 5 8 10M9.5 4.5h5M9.5 9.5h5M9.5 14.5h5M9.5 19.5h5"/></svg>
         </a>
         <div class="ra-side-nav">
@@ -194,6 +194,7 @@
             </button>
           </div>
         </form>
+        <p class="ra-help ra-privacy-note">Messages are sent to an external AI provider. Do not enter confidential data.</p>
 
         <div class="ra-chat-extras">
         <details class="ra-capability-guide ra-tool-library-panel">
@@ -272,16 +273,9 @@
     </details>
   </main>
 
-  <footer class="site-footer app-footer">
-    <div class="footer-grid">
-      <div>
-        <p>For research use only · Not for clinical diagnosis.</p>
-      </div>
-    </div>
-  </footer>
-
   <script type="module" src="js/nav.js"></script>
-  <script type="module" src="js/research-assistant.js?v=assistant-chat-layout-20261222-1"></script>
+  <script type="module" src="js/research-assistant.js?v=assistant-history-icons-20261222-1"></script>
   <script type="module" src="js/assistant-chat.js?v=ra-chat-20261222-1"></script>
+  <script type="module" src="js/assistant-brand-dna.js?v=ra-dna3d-20261222-1"></script>
 </body>
 </html>

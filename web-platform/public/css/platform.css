@@ -243,6 +243,7 @@ tbody tr:nth-child(even) { background: none; }
 main.app-main, main.sixteen-main, main.microbiome-studio-view, .wb-app main.wb-main { padding-block: 20px 0; }
 main > :is(.page-head) { padding-inline: var(--page-inline); }
 main > .page-head:first-child { padding-top: 28px; }
+main > #tools.section-block:first-child { padding-top: 28px; }
 main.app-main > .page-head, main.sixteen-main > .page-head { padding-inline: 0; }
 
 .workspace-header { flex-wrap: wrap; align-items: center; padding-bottom: 16px; }

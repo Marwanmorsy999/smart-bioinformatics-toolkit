@@ -18,8 +18,7 @@ test("all discoverable top-level public HTML routes are accounted for", () => {
   assert.deepEqual(routeFiles, [
     "16s.html", "404.html", "ai.html", "assistant.html", "benchmark.html", "blast.html",
     "history.html", "index.html", "microbiome-studio.html", "microbiome.html",
-    "phylo.html", "protein.html", "research-assistant.html", "research-use.html",
-    "taxonomy.html", "tools.html", "workbench.html", "workspace.html"
+    "phylo.html", "protein.html", "research-assistant.html", "taxonomy.html", "tools.html", "workbench.html", "workspace.html"
   ]);
 });
 
@@ -61,9 +60,11 @@ test("Assistant entry points stay distinct and legacy links preserve deep-link c
     /href=["']assistant\.html/);
 });
 
-test("research-use and workflow routes retain their intentional entry points", () => {
-  assert.match(pages.get("index.html"), /href=["']research-use\.html["']/);
-  assert.match(pages.get("research-use.html"), /href=["']research-assistant\.html["']/);
+test("removed Evidence & limitations page has no public links while workflow destinations remain", () => {
+  assert.equal(pages.has("research-use.html"), false);
+  for (const [page, source] of pages) {
+    assert.doesNotMatch(source, /href=["']\/?research-use\.html(?:[#?]|["'])/, page);
+  }
   assert.match(pages.get("workspace.html"), /href=["']workbench\.html["']/);
   assert.match(pages.get("workbench.html"), /href=["']workspace\.html["']/);
   assert.match(pages.get("workbench.html"), /href=["']ai\.html["']/);
