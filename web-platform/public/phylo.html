@@ -13,9 +13,10 @@
   <link rel="stylesheet" href="css/app-views.css">
   <link rel="stylesheet" href="css/phylo.css">
   <link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
+  <link rel="stylesheet" href="css/tool-page.css?v=tool-page-20261222-1">
   <link rel="stylesheet" href="css/platform.css?v=platform-20261222-1">
 </head>
-<body>
+<body class="tool-page">
   <a class="skip-link" href="#phylo-main">Skip to main content</a>
   <header class="topbar app-header">
     <a class="brand" href="index.html" aria-label="Smart Bioinformatics AI home">
@@ -44,19 +45,18 @@
       <div>
         <nav class="breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="tools.html">Tools</a></li><li aria-current="page">Phylogenetics</li></ol></nav>
         <h1>Build a phylogenetic tree</h1>
-        <p class="section-lede">Align homologous DNA sequences and infer a maximum-likelihood tree. The alignment and tree are checked before anything is shown as a result. No sign-in or workspace setup required.</p>
+        <p class="section-lede">Align homologous DNA sequences and infer a maximum-likelihood tree. No sign-in required.</p>
       </div>
       <p class="ws-status-line" id="phylo-status" role="status" aria-live="polite"></p>
       <p id="project-context" class="info-card" hidden></p>
-      <dl class="tool-spec"><div><dt>Input</dt><dd>Multi-FASTA with at least 3 homologous DNA sequences</dd></div><div><dt>Method</dt><dd>MAFFT alignment, then IQ-TREE inference</dd></div><div><dt>Output</dt><dd>Alignment, Newick tree, metrics and a job report</dd></div><div><dt>Runs on</dt><dd>Galaxy Europe. The FASTA is sent when you press Run</dd></div></dl>
+      <dl class="tool-spec" data-runs="external"><div><dt>Input</dt><dd>Multi-FASTA with at least 3 homologous DNA sequences</dd></div><div><dt>Method</dt><dd>MAFFT alignment, then IQ-TREE inference</dd></div><div><dt>Output</dt><dd>Alignment, Newick tree, metrics and a job report</dd></div><div><dt>Runs on</dt><dd>Galaxy Europe. The FASTA is sent when you press Run</dd></div></dl>
     </header>
 
     <div class="app-shell">
       <aside class="app-rail" aria-label="Dataset and plan">
         <section id="phylo-input" class="panel" aria-labelledby="phylo-input-title">
           <div class="panel-head"><h2 id="phylo-input-title">Sequences</h2></div>
-          <p class="panel-note">Paste FASTA or choose a file. Sequences may differ in length; MAFFT aligns them.</p>
-          <div class="field-group">
+                    <div class="field-group">
             <label for="phylo-file">FASTA file (.fasta / .fa / .fna / .txt)</label>
             <input id="phylo-file" type="file" accept=".fasta,.fa,.fna,.fas,.txt">
           </div>
@@ -136,24 +136,12 @@
           </span>
           <div>
             <h3>No Galaxy job started</h3>
-            <p>Provide at least three distinct sequences and click Run. Progress and results appear here; incomplete provider runs are never shown as completed.</p>
+            <p>Add at least three distinct sequences and press Run. Progress and the tree appear here.</p>
           </div>
         </div>
       </div>
     </div>
 
-    <section class="tool-guide" aria-labelledby="phylo-guide-title">
-      <div class="tool-guide-intro">
-        <h2 id="phylo-guide-title">Build a tree from comparable sequences</h2>
-        <p>Phylogenetics compares multiple homologous sequences representing the taxa you want to study. Alignment handles different sequence lengths.</p>
-        <p class="tool-guide-requirements"><strong>Prepare:</strong> multi-FASTA with at least 3 distinct taxa (4 or more recommended). Give every sequence a clear, unique FASTA ID. For one sequence, use 16S identification instead.</p>
-      </div>
-      <ol class="tool-guide-steps">
-        <li><span>1</span><div><strong>Provide sequences</strong><p>Paste a multi-FASTA or choose a file. The site checks record IDs and DNA symbols automatically.</p></div></li>
-        <li><span>2</span><div><strong>Run phylogenetics</strong><p>One click sends the FASTA to Galaxy Europe for MAFFT and IQ-TREE. No account or project is needed.</p></div></li>
-        <li><span>3</span><div><strong>Review the result</strong><p>Inspect the validated tree, alignment metrics and downloadable files. Failed or incomplete runs show no tree.</p></div></li>
-      </ol>
-    </section>
   </main>
   <footer class="site-footer app-footer">
     <div class="footer-grid">

@@ -11,9 +11,10 @@
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/tool-views.css">
   <link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
+  <link rel="stylesheet" href="css/tool-page.css?v=tool-page-20261222-1">
   <link rel="stylesheet" href="css/platform.css?v=platform-20261222-1">
 </head>
-<body>
+<body class="tool-page">
   <a class="skip-link" href="#main-content">Skip to main content</a>
 
   <header class="topbar app-header">
@@ -43,14 +44,10 @@
       <header class="view-head">
         <nav class="breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="tools.html">Tools</a></li><li aria-current="page">Taxonomy</li></ol></nav>
         <h1>Taxonomy analyzer</h1>
-        <p class="section-lede">Build a taxonomic consensus from BLAST results you already have. No new BLAST request is made.</p>
-        <dl class="tool-spec"><div><dt>Input</dt><dd>BLAST tabular output (outfmt 6), optionally with a lineage TSV</dd></div><div><dt>Method</dt><dd>Per-query consensus over the top-ranked candidates</dd></div><div><dt>Output</dt><dd>Verdict, support and caveats per query as JSON, CSV or PDF</dd></div><div><dt>Runs on</dt><dd>This browser. Nothing is uploaded</dd></div></dl>
+        <p class="section-lede">Build a taxonomic consensus from BLAST results you already have. Support is an evidence fraction, not a probability of correct identification. <a href="benchmark.html">How the identity threshold trades calls against errors</a>.</p>
+        <dl class="tool-spec" data-runs="local"><div><dt>Input</dt><dd>BLAST tabular output (outfmt 6), optionally with a lineage TSV</dd></div><div><dt>Method</dt><dd>Per-query consensus over the top-ranked candidates</dd></div><div><dt>Output</dt><dd>Verdict, support and caveats per query as JSON, CSV or PDF</dd></div><div><dt>Runs on</dt><dd>This browser. Nothing is uploaded</dd></div></dl>
       </header>
 
-      <div class="research-strip" role="note">
-        <span class="privacy-icon" aria-hidden="true">i</span>
-        <p><strong>Research-use tool.</strong> Consensus support is an evidence fraction, not a probability of correct identification and not a clinical diagnosis. Difficult-group literature notes are references for review, not validated identification rules. <a href="benchmark.html">See how the identity threshold trades calls against errors</a>.</p>
-      </div>
 
       <div class="tool-workspace">
 
@@ -58,7 +55,6 @@
           <section class="input-panel" aria-labelledby="taxonomy-input-title">
             <div class="panel-head">
               <h2 id="taxonomy-input-title">Input and filters</h2>
-              <p class="panel-hint">All parsing and consensus analysis happens in this browser. Nothing is uploaded.</p>
             </div>
 
             <fieldset class="input-group source-group">
@@ -136,7 +132,6 @@
           <section class="output-panel" aria-labelledby="taxonomy-output-title">
             <div class="panel-head">
               <h2 id="taxonomy-output-title">Consensus output</h2>
-              <p class="panel-hint">Per-query verdicts, evidence support and caveats are reported together. Exports use the last completed analysis.</p>
             </div>
 
             <section id="taxonomy-results" class="results-panel" aria-live="polite" aria-labelledby="taxonomy-results-title" hidden>
@@ -164,7 +159,7 @@
               </span>
               <div>
                 <h3>No analysis yet</h3>
-                <p>Load the synthetic example or paste BLAST tabular output on the left, then choose <strong>Analyze taxonomy</strong>. Per-query verdicts, support fractions and caveats will appear here.</p>
+                <p>Paste or upload BLAST tabular output, then choose <strong>Analyze taxonomy</strong>.</p>
               </div>
             </div>
           </section>
