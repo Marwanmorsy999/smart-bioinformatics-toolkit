@@ -80,3 +80,4 @@
   .microbiome-view .bar-label { flex-basis: 5.5rem; }
   .microbiome-view .bar-value { flex-basis: 3.5rem; }
 }
+.microbiome-view .mb-run-error { color: #a4262c; margin-top: 0.75rem; }

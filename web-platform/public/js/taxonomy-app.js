@@ -42,6 +42,9 @@ const elements = {
 
 let lastAnalysis = null;
 let taxonomyMap = null;
+// Set when the chosen mapping file is invalid: Analyze is then refused instead
+// of silently running without a map.
+let taxonomyMapError = null;
 
 const EXAMPLE_TSV = [
   "q1\tacc1\t562\tEscherichia coli\t99.0\t100\t1\t100\t100\t1e-50\t200\t100",
@@ -218,9 +221,15 @@ function renderQueryCard(queryId, entry, minQueryLength) {
   const summary = document.createElement("div");
   summary.className = "consensus-summary";
   const rankLine = document.createElement("p");
-  appendLabeledText(rankLine, "Supported rank:", cons.supported_rank || "—");
+  appendLabeledText(rankLine, "Top-hits consensus rank:", cons.supported_rank || "—");
   const taxonLine = document.createElement("p");
-  appendLabeledText(taxonLine, "Consensus taxon:", cons.consensus_taxon || "—");
+  appendLabeledText(taxonLine, "Top-hits consensus taxon:", cons.consensus_taxon || "—");
+  // The consensus pools all top-N hits, including more distant ones, so it can
+  // sit at a broader rank than the verdict, which applies the identity and
+  // coverage thresholds. Say so instead of leaving two ranks unexplained.
+  const basisLine = document.createElement("p");
+  basisLine.className = "small consensus-basis";
+  basisLine.textContent = "Consensus pools the top candidate hits, including more distant ones, so it can be broader than the verdict above; the verdict applies the identity and coverage thresholds.";
   const sup = cons.support || {};
   const supportLine = document.createElement("p");
   const supportLabel = document.createElement("strong");
@@ -228,7 +237,7 @@ function renderQueryCard(queryId, entry, minQueryLength) {
   supportLine.append(supportLabel, document.createTextNode(
     ` genus ${displayMetric(sup.genus_support)}, species ${displayMetric(sup.species_support)} · unique species: ${displayMetric(sup.unique_species)} · unique accessions: ${displayMetric(sup.unique_accessions)} · reference hits: ${displayMetric(sup.reference_hits)}`
   ));
-  summary.append(rankLine, taxonLine, supportLine);
+  summary.append(rankLine, taxonLine, basisLine, supportLine);
   card.append(summary);
   if (Array.isArray(cons.candidate_species) && cons.candidate_species.length) {
     const sp = document.createElement("p");
@@ -285,6 +294,11 @@ function discardResults() {
 
 function runAnalysis() {
   hideError();
+  if (taxonomyMapError) {
+    discardResults();
+    showError(`Invalid taxonomy mapping: ${taxonomyMapError.replace(/\.?$/, ".")} Fix or remove the mapping file; nothing was analysed.`);
+    return;
+  }
   const text = elements.text.value.trim();
   if (!text) {
     showError("Paste a BLAST TSV or choose a file first.");
@@ -340,10 +354,10 @@ function runAnalysis() {
     min_query_length: minQueryLength,
   });
   lastAnalysis = analysis;
-  render(analysis);
+  render(analysis, { mapLoaded: Boolean(taxonomyMap) });
 }
 
-function render(analysis) {
+function render(analysis, { mapLoaded = true } = {}) {
   elements.results.hidden = false;
   elements.resultsTitle.textContent = "Taxonomic consensus results";
   const s = analysis.summary;
@@ -374,7 +388,8 @@ function render(analysis) {
   if (analysis.flags.includes("no_hit_queries")) noteBits.push("Some queries returned no BLAST hits and are reported as insufficient evidence.");
   if (analysis.flags.includes("candidate_truncation")) noteBits.push("Some candidate sets were truncated at the configured top-N.");
   if (analysis.flags.includes("multiple_taxids_per_hit")) noteBits.push("Some hits carry multiple taxonomy identifiers.");
-  if (analysis.flags.includes("missing_taxids")) noteBits.push("Some hits have no taxonomy identifiers.");
+  if (!mapLoaded) noteBits.push("No taxonomy mapping file is loaded, so hits could not be resolved to taxa; add a mapping file for taxonomic verdicts.");
+  else if (analysis.flags.includes("missing_taxids")) noteBits.push("Some hits have no taxonomy identifiers.");
   elements.note.textContent = noteBits.join(" ") + " Consensus support is an evidence fraction, not a probability of correct identification. BLAST similarity is not proof of species identity.";
 
   elements.queryListView.replaceChildren();
@@ -403,6 +418,7 @@ elements.clear.addEventListener("click", () => {
   hideError();
   lastAnalysis = null;
   taxonomyMap = null;
+  taxonomyMapError = null;
 });
 elements.text.addEventListener("input", () => {
   elements.charCount.textContent = `${elements.text.value.length.toLocaleString()} characters`;
@@ -430,19 +446,22 @@ elements.blastFile.addEventListener("change", async () => {
 if (elements.mapFile) {
   elements.mapFile.addEventListener("change", async () => {
     hideError();
+    discardResults();
+    taxonomyMap = null;
+    taxonomyMapError = null;
     const file = elements.mapFile.files?.[0];
     if (!file) return;
     try {
       const text = await file.text();
       const parsed = parseTaxonomyMap(text);
       if (!parsed.valid) {
-        showError("Invalid taxonomy mapping: " + parsed.errors.join("; "));
-        taxonomyMap = null;
+        taxonomyMapError = parsed.errors.join("; ");
+        showError("Invalid taxonomy mapping: " + taxonomyMapError);
         return;
       }
       taxonomyMap = parsed.map;
-      discardResults();
     } catch {
+      taxonomyMapError = "the file could not be read.";
       showError("The taxonomy mapping file could not be read.");
     }
   });
@@ -457,6 +476,7 @@ if (elements.loadExample) {
     elements.charCount.textContent = `${elements.text.value.length.toLocaleString()} characters`;
     // Also install the bundled example mapping so the user can run immediately.
     const parsed = parseTaxonomyMap(EXAMPLE_MAP);
+    taxonomyMapError = null;
     if (parsed.valid) taxonomyMap = parsed.map;
     discardResults();
     hideError();

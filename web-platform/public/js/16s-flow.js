@@ -733,7 +733,30 @@ function renderRid(rid, status) {
   }
 }
 
+// The platform-wide NCBI throttle admits one submission per 10 s across all
+// users. A throttled submission sends nothing and keeps the consent token, so
+// the page retries by itself after the server's Retry-After instead of leaving
+// the researcher to start over. Jitter spreads concurrent tabs apart.
+const SUBMIT_THROTTLE_AUTO_RETRIES = 6;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function submitRequestStep() {
+  for (let attempt = 0; ; attempt += 1) {
+    const outcome = await submitRequestOnce();
+    if (outcome !== "throttled") return outcome;
+    if (attempt >= SUBMIT_THROTTLE_AUTO_RETRIES) {
+      setError("NCBI is busy with other submissions from this platform. Nothing was sent. Click Run again in a minute.");
+      return false;
+    }
+    const waitMs = Math.max(SUBMIT_THROTTLE_MS / 2, (state.throttleRetryAfter ?? 10) * 1000) + Math.floor(Math.random() * 3000);
+    setError("");
+    ui.submitNote.textContent = `Another submission is using the shared NCBI slot. Nothing was sent yet; retrying automatically in ${Math.ceil(waitMs / 1000)} s ` +
+      `(attempt ${attempt + 2} of ${SUBMIT_THROTTLE_AUTO_RETRIES + 1}).`;
+    await sleep(waitMs);
+  }
+}
+
+async function submitRequestOnce() {
   setError("");
   if (!state.consent?.token || !state.fasta) {
     setError("Approve the plan and issue consent before submitting.");
@@ -777,6 +800,11 @@ async function submitRequestStep() {
         return false;
       }
       const retry = submitResponse.status === 429 ? submitResponse.headers.get("Retry-After") : null;
+      if (submitResponse.status === 429 && data?.code === "ncbi_submit_throttled") {
+        const seconds = Number(retry ?? data?.retry_after_seconds);
+        state.throttleRetryAfter = Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+        return "throttled";
+      }
       if (submitResponse.status >= 500 && submitResponse.status !== 503) {
         state.submitAmbiguous = true;
         state.ambiguousInputHash = state.inputHash;
