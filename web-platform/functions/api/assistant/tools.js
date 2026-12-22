@@ -152,7 +152,7 @@ const HANDOFF_FASTA_PROPERTIES = {
 const HANDOFF_DEFINITIONS = Object.freeze([
   {
     id: "workflow.16s-handoff",
-    description: "Prepare a browser-local handoff of a single 16S rRNA DNA FASTA to the public 16S identification page. The actual NCBI BLASTN search runs there, behind its explicit single-use consent gate. Chat never contacts NCBI.",
+    description: "Prepare a 16S rRNA DNA FASTA and show a Run button in this chat. After the researcher clicks it, the app sends the FASTA to NCBI BLASTN, follows the search and brings the hits back here. This call itself contacts nobody.",
     parameters: {
       type: "object", additionalProperties: false, required: ["fasta_text"],
       properties: { ...HANDOFF_FASTA_PROPERTIES }
@@ -160,7 +160,7 @@ const HANDOFF_DEFINITIONS = Object.freeze([
   },
   {
     id: "workflow.phylo-handoff",
-    description: "Prepare a browser-local handoff of a multi-record homologous DNA FASTA (at least three valid records) to the public phylogenetics page, where one click starts the Galaxy Europe MAFFT alignment and IQ-TREE inference after explicit consent. Chat never uploads to Galaxy.",
+    description: "Prepare a homologous DNA FASTA (at least three valid, distinct records) and show a Run button in this chat. After the researcher clicks it, the app runs MAFFT and IQ-TREE on Galaxy Europe, follows the jobs and shows the tree here. This call itself uploads nothing.",
     parameters: {
       type: "object", additionalProperties: false, required: ["fasta_text"],
       properties: { ...HANDOFF_FASTA_PROPERTIES }
@@ -168,12 +168,12 @@ const HANDOFF_DEFINITIONS = Object.freeze([
   },
   {
     id: "workflow.microbiome-handoff",
-    description: "Point the researcher to the public microbiome workflow page: chat cannot accept FASTQ, barcode or metadata uploads. The page runs its included demo dataset or the researcher's own files under its existing approval gate.",
+    description: "Show the microbiome Run button in this chat. It uses the reads FASTQ, barcodes FASTQ and sample metadata TSV attached to this conversation, or the example dataset. After the researcher clicks it, the app runs every Galaxy step and shows the results here. This call itself starts nothing.",
     parameters: { type: "object", additionalProperties: false, properties: {} }
   },
   {
     id: "workflow.protein-handoff",
-    description: "Prepare a browser-local handoff of a protein FASTA to the public Protein annotation page. The Worker validates the amino-acid records but does not contact UniProt or InterPro; the researcher starts annotation with the page's Run button.",
+    description: "Prepare a protein FASTA and show an Annotate protein button in this chat. After the researcher clicks it, the app looks up published InterPro matches for the exact sequence and shows them here. This call only validates the amino-acid records.",
     parameters: {
       type: "object", additionalProperties: false, required: ["fasta_text"],
       properties: { ...HANDOFF_FASTA_PROPERTIES }
@@ -546,7 +546,7 @@ function executePhyloValidateTool(args, deps = {}) {
       title: "Phylogenetics input validated",
       tool_id: "phylogenetics.validate",
       status: validation.file_valid ? "valid" : "invalid",
-      summary: `${validRecords} of ${validation.total_records} DNA record(s) valid. ${ready ? "The input is structurally ready for alignment on the phylogenetics workflow page." : "Alignment on the workflow page needs at least three valid homologous records; this input has " + validRecords + "."}`,
+      summary: `${validRecords} of ${validation.total_records} DNA record(s) valid. ${ready ? "The input is structurally ready for alignment and a tree." : "Alignment needs at least three valid homologous records; this input has " + validRecords + "."}`,
       counts: {
         total_records: validation.total_records,
         valid_records: validRecords,
@@ -588,14 +588,14 @@ function executeHandoffTool(name, args, deps = {}) {
       page: "microbiome.html",
       label: "Open the microbiome workflow page",
       storage_key: null,
-      destination: "Galaxy 16S workflow — approval gate on the microbiome page",
+      destination: "Galaxy 16S workflow — started by the Run button in this chat",
       minimum_records: 0
     },
     "workflow.protein-handoff": {
       page: "protein.html",
       label: "Open protein annotation with this sequence",
       storage_key: "sbt-assistant-handoff-protein",
-      destination: "UniProt / InterPro reference annotation — use Run on the Protein page; InterProScan execution remains a separate explicit route",
+      destination: "UniProt / InterPro reference annotation — started with Annotate protein in this chat; InterProScan execution remains a separate explicit route on the Protein page",
       minimum_records: 1
     }
   };
@@ -607,16 +607,16 @@ function executeHandoffTool(name, args, deps = {}) {
       tool_id: name,
       execution_location: "prepared handoff",
       evidence: "prepared handoff; no job was submitted",
-      limitations: ["Chat cannot accept FASTQ, barcode or metadata uploads."],
+      limitations: ["No job starts until the researcher selects Run in this chat."],
       source: EXTENDED_TOOL_SOURCE,
       output: { page: target.page },
       result_card: {
-        title: "Microbiome workflow page",
+        title: "Microbiome analysis",
         tool_id: name,
         status: "prepared",
-        summary: "Open the microbiome page to run the included Moving Pictures demo dataset or upload your own FASTQ, barcode and metadata files under its existing approval gate. Chat cannot carry those files for you.",
+        summary: "Attach your reads, barcodes and sample metadata here, or use the example dataset, then select Run. The assistant runs every step and shows the results in this chat.",
         counts: {},
-        limitations: ["Chat cannot accept FASTQ, barcode or metadata uploads."],
+        limitations: ["No job starts until the researcher selects Run in this chat."],
         evidence: "prepared handoff; no job was submitted",
         execution_location: "prepared handoff"
       },
@@ -668,7 +668,7 @@ function executeHandoffTool(name, args, deps = {}) {
     && (name !== "workflow.phylo-handoff" || distinctSequences >= target.minimum_records);
   const readinessWarning = name === "workflow.phylo-handoff"
     ? `Galaxy phylogenetics needs at least ${target.minimum_records} valid, distinct DNA sequences; this input has ${validRecords} valid record(s) and ${distinctSequences} distinct sequence(s).`
-    : `The workflow page needs at least ${target.minimum_records} valid records; this input has ${validRecords}.`;
+    : `This analysis needs at least ${target.minimum_records} valid records; this input has ${validRecords}.`;
   const sequenceLabel = name === "workflow.protein-handoff" ? "protein" : "DNA";
   const filename = safeArtifactName(args?.filename, name === "workflow.16s-handoff" ? "handoff-16s.fasta"
     : name === "workflow.protein-handoff" ? "handoff-protein.fasta" : "handoff-phylo.fasta");
@@ -676,7 +676,7 @@ function executeHandoffTool(name, args, deps = {}) {
     ? "No sequence has been sent. Click the explicit in-chat 'Send FASTA to NCBI & run BLASTN' action below only when you intend to transfer it; the 16S page remains a fallback."
     : name === "workflow.phylo-handoff"
       ? "No sequence has been sent. Click the in-chat 'Send FASTA to Galaxy & run MAFFT + IQ-TREE' action below only when you intend to transfer it. The phylogenetics page remains a fallback."
-      : "Press the handoff button to open the page with this input preloaded.";
+      : "No sequence has been sent. Select Annotate protein below to look up published InterPro matches; the result appears in this chat.";
   const handoffSummary = `${validRecords} valid ${sequenceLabel} record(s) validated and staged for ${target.page}. ${ready ? readySummary : readinessWarning} No byte has left the platform; the destination is ${target.destination}.`;
   return {
     ok: true,
@@ -689,7 +689,7 @@ function executeHandoffTool(name, args, deps = {}) {
           ? "No sequence has been sent. NCBI BLASTN starts only after the researcher explicitly clicks the in-chat transfer action."
           : name === "workflow.phylo-handoff"
             ? "No sequence has been sent. Galaxy MAFFT and IQ-TREE start only after the researcher explicitly clicks the in-chat transfer action."
-            : "Execution, approval and consent happen on the workflow page after you press Run.")
+            : "Nothing is looked up until the researcher selects Annotate protein in this chat.")
         : readinessWarning,
       "The payload stays in this browser's local storage until you run or clear it."
     ],
@@ -705,7 +705,7 @@ function executeHandoffTool(name, args, deps = {}) {
         ? "NCBI submission requires the explicit in-chat transfer action; this handoff itself does not submit a job."
         : name === "workflow.phylo-handoff"
           ? "Galaxy submission requires the explicit in-chat Run action; this handoff itself does not submit a job."
-          : "Execution, approval and consent happen on the workflow page after you press Run."],
+          : "The annotation needs the explicit in-chat Annotate protein action; this handoff itself does not submit a job."],
       evidence: "prepared handoff; no job was submitted",
       execution_location: "prepared handoff"
     },

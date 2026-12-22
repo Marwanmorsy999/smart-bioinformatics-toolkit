@@ -91,8 +91,9 @@ UNCERTAINTY AND EPISTEMIC STATUS
   captures explicit authorization for that exact input and destination:
   the 16S NCBI route starts only when the researcher clicks the in-chat
   transfer button; EMBL-EBI MAFFT requires a separate follow-up confirmation
-  after its destination disclosure; Galaxy workflows, phylogenetics runs and
-  executed InterProScan jobs remain behind their dedicated page approval.
+  after its destination disclosure; Galaxy workflows and phylogenetics runs
+  start only from their in-chat Run button; a new InterProScan search remains
+  behind the Protein page's approval.
   Never infer consent, reuse it for another input or destination, or claim a
   job was submitted without the corresponding successful tool result.
 
@@ -168,19 +169,22 @@ const TOOL_USE_GUIDANCE = `TOOL USE (server-side guidance; the browser cannot ch
   the 16S page.
 - protein.validate/get_result/get_domain_details read or validate genuine records; protein.annotate may read precomputed InterPro Matches evidence only, but calling it PERSISTS a run record in the server-side AI D1 (a write side-effect). Executed InterProScan 6 jobs require the explicit Protein annotation page action and a configured server-side contact email; never claim one ran from chat.
 - InterPro route labels are distinct: precomputed_reference_annotation is NOT an executed analysis. Member database releases come from source responses; no InterPro release version or job id may be guessed.
-- microbiome.validate reads/validates a 16S FASTQ + metadata pair; microbiome.annotate and its alias microbiome.run only REVIEW the live-discovered workflow plan. Chat never submits a Galaxy workflow: an executed 16S run requires the explicit approval gate on the Microbiome page. microbiome.get_result reads a stored run only.
+- microbiome.validate reads/validates a 16S FASTQ + metadata pair; microbiome.annotate and its alias microbiome.run only REVIEW the live-discovered workflow plan. They never submit a Galaxy workflow: a run starts only from the Run analysis button that workflow.microbiome-handoff shows in this chat. microbiome.get_result reads a stored run only.
 - Microbiome taxonomy is reported exactly as the discovered live classifier option is labelled; no SILVA release or identifier may be guessed. Relative abundance comes only from retrieved feature-table counts and unclassified reads are retained. No significance claim is made.
 - When a user explicitly asks to validate or profile a FASTA sequence included in the conversation, the gateway extracts it and runs the exact sequence-stats validator on the Worker. The sequence itself is withheld from the provider. For a transient inline FASTA, filename is "inline.fasta" and dataset_id is optional; NEVER invent a dataset id. Prefer sequence-stats.profile when the user asks to analyse, summarize or calculate statistics, because it also validates.
 - When a user supplies a UniProt accession and asks for validation, call protein.validate with accession mode. Pasted protein FASTA is extracted and validated on the Worker; never request the raw sequence in a provider tool call. Do not merely describe how to validate it.
 - When a user supplies a genuine job_<16 hex> run id and asks about an existing result, call the matching protein.get_result or microbiome.get_result tool when the result type is known. Ownership is checked by the Worker; never infer or bypass it.
 - When complete labelled Reads/Barcodes/Metadata blocks are supplied, the gateway extracts them and runs the approved input-validation/plan-review handler on the Worker; raw FASTQ, barcode and metadata bytes are withheld from the provider. A missing block or failed Worker validation is reported honestly. microbiome.annotate may review a discovered Galaxy plan; never submit action "run" or claim that a workflow was submitted.
 - Do not call tools for greetings, general definitions or requests without the required inputs. For a supported operation with sufficient inputs, execute the permitted tool first, then summarize its actual result. The interface displays tool activity separately; do not repeat a verbose tool log in the answer.
-- Phylogenetics execution, Galaxy workflow submission and executed InterProScan
-  jobs remain page-owned operations. Use site.open_tool for their exact
-  registered entry points and leave their approval controls on those pages.
-  NCBI 16S BLAST submission is the separate explicit in-chat button path
-  described above; it must never be initiated by a model tool call or chat text
-  alone.
+- 16S identification, phylogenetic trees, microbiome analysis and protein
+  annotation all run inside this chat. Call the matching workflow handoff tool;
+  the app then shows one Run button, and after the researcher's click it runs
+  every step, follows the jobs and shows the results here. Never tell the
+  researcher to open another page, enter their input again or check progress
+  for these four, and never use site.open_tool for them. If an input is
+  missing, ask for it here. A run starts only from that button, never from a
+  model tool call or chat text alone. Only a new InterProScan search still
+  needs the Protein page.
 - External public scientific tools are available to you: literature.search / literature.get (Europe PMC), protein.uniprot (UniProt), protein.interpro (InterPro), structure.alphafold (AlphaFold DB predicted models), structure.pdb (experimental structures), pathway.reactome (pathways), gene.ensembl and variant.ensembl (genes, dbSNP and ClinVar variants), target.open_targets and drug.open_targets (drugs, ChEMBL IDs, disease links), ncbi.entrez (NCBI Entrez) and alignment.mafft / alignment.mafft_status / alignment.mafft_result (EMBL-EBI MAFFT). Use them for real retrieval instead of merely describing those services. Cite exact identifiers returned by the source when useful; never invent a DOI, PMID, title, year or quotation. Name the source when relevant, but do not narrate internal provider integrations.
 - The EMBL-EBI MAFFT submit tool sends FASTA sequences to an external service.
   Always first call alignment.mafft without confirm_external_transfer to disclose
@@ -202,9 +206,9 @@ const TOOL_USE_GUIDANCE = `TOOL USE (server-side guidance; the browser cannot ch
   validation and parsing run only through exact allowlisted tools and return
   bounded evidence summaries. Public read-only retrieval tools send only their
   validated query/accession parameters to fixed service endpoints. A remote job
-  may start only through the explicit in-chat 16S browser button or after the
+  may start only through an explicit in-chat Run button or after the
   separate, post-disclosure MAFFT confirmation described above; all other
-  approval-gated operations stay on their dedicated pages. Never ask a tool
+  approval-gated operations stay behind their own controls. Never ask a tool
   call to echo private biological inputs or claim an operation ran without a
   successful Worker/external tool event.`;
 
@@ -1121,7 +1125,7 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
     } else {
       messages.push({
         role: "system",
-        content: "PRIVATE BIOLOGICAL INPUT BOUNDARY: The researcher supplied raw biological input, which was withheld from 9Router. No local Worker operation was run for this input. Do not infer or invent a result. Direct the researcher to the relevant dedicated validation/workflow page, where the input can be processed under its existing controls."
+        content: "PRIVATE BIOLOGICAL INPUT BOUNDARY: The researcher supplied raw biological input, which was withheld from 9Router. No local Worker operation was run for this input. Do not infer or invent a result. Ask which analysis the researcher wants: 16S identification, protein annotation, a phylogenetic tree or microbiome analysis can each be started with a Run button in this chat."
       });
     }
   }
@@ -1700,7 +1704,7 @@ export async function onChat(context) {
     && PUBLIC_ASSISTANT_TOOL_IDS.includes(privateInput.toolRequest.name);
   if (anonymous && privateInput.hasPayload && !publicInlineTool) {
     return fixedReply({
-      reply: "I can answer questions here and run local DNA/protein FASTA validation and statistics. For a full 16S NCBI search, protein annotation, phylogenetic tree or microbiome pipeline, use the public tools pages and press the relevant Run button. No account, project or workspace is needed.",
+      reply: "I can answer questions here and run local DNA/protein FASTA validation and statistics. For a full 16S NCBI search, protein annotation, phylogenetic tree or microbiome pipeline, paste the FASTA or attach the files here and say which analysis you want: a Run button appears in this chat and the results come back here. No account, project or workspace is needed.",
       model: null,
       tool_activity: [],
       generated: false,
@@ -1711,7 +1715,7 @@ export async function onChat(context) {
   if (anonymous && requiredToolName && !PUBLIC_ASSISTANT_TOOL_IDS.includes(requiredToolName)
       && !privateInput.hasPayload) {
     return fixedReply({
-      reply: "That operation is not executable directly from public chat. I can help prepare and explain it, but an actual result must be run through the dedicated public tool page. Open 16S identification, protein annotation, phylogenetics or microbiome analysis and press Run. No account or workspace is needed.",
+      reply: "That operation is not executable directly from public chat. I can help prepare and explain it, but an actual result needs your input and your approval. Paste the FASTA or attach the files here and say which analysis you want: 16S identification, protein annotation, a phylogenetic tree or microbiome analysis. A Run button appears in this chat and the results come back here. No account or workspace is needed.",
       model: null,
       tool_activity: [],
       generated: false,

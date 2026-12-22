@@ -246,6 +246,6 @@ export function buildPhyloValidationVisualization(validation) {
       type: "bar", title: "Record length by record", unit: "bp",
       data: rows.map((row) => ({ label: label(row.id), value: row.length })).filter((row) => row.label)
     }],
-    note: "Alignment on the workflow page requires at least three valid homologous DNA records."
+    note: "Alignment requires at least three valid homologous DNA records."
   };
 }
