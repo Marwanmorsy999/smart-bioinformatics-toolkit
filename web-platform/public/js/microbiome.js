@@ -26,6 +26,7 @@ const ui = {
   uploadFields: $("mb-upload-fields"),
   reads: $("mb-reads"), barcodes: $("mb-barcodes"), metadata: $("mb-metadata"),
   objective: $("mb-objective"), planButton: $("mb-plan-button"), planNote: $("mb-plan-note"),
+  runError: $("mb-run-error"),
   plan: $("mb-plan"), planSummary: $("mb-plan-summary"), planTools: $("mb-plan-tools"),
   planValidation: $("mb-plan-validation"), planParams: $("mb-plan-params"),
   planClassifier: $("mb-plan-classifier"), approve: $("mb-approve-button"),
@@ -40,7 +41,27 @@ const ui = {
 };
 
 function setStatus(text) { if (ui.status) ui.status.textContent = text ?? ""; }
-function showError(error) { setStatus(`Error: ${error?.message ?? error}`); }
+// Errors from the Run click are also shown directly under the Run button, so
+// the reason is visible where the user clicked, not only in the top status.
+function showRunError(text) {
+  if (!ui.runError) return;
+  ui.runError.textContent = text ?? "";
+  ui.runError.hidden = !text;
+  if (text) ui.runError.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+}
+
+function friendlyErrorText(message) {
+  return /request body is too large/i.test(String(message ?? ""))
+    ? "The three files together exceed this page's upload limit (about 128 KB of text). Nothing was uploaded. " +
+      "Use fewer reads, or run the larger dataset on Galaxy directly."
+    : String(message ?? "");
+}
+
+function showError(error) {
+  const text = `Error: ${friendlyErrorText(error?.message ?? error)}`;
+  setStatus(text);
+  showRunError(text);
+}
 
 async function json(url, options) {
   const response = await fetch(url, options);
@@ -146,6 +167,7 @@ function renderPlan(body) {
 
 async function plan() {
   try {
+    showRunError("");
     setStatus("Reviewing inputs and discovering live tools…");
     state.payload = await collectPayload();
     const { body } = await json("/api/ai/workflows/microbiome/plan", {
@@ -153,7 +175,12 @@ async function plan() {
     });
     if (body.validation?.status !== "pass") {
       renderPlan(body);
-      setStatus("Input validation failed. Check the FASTQ and metadata files; nothing was uploaded.");
+      const reasons = (body.validation?.errors ?? []).map(String).filter(Boolean);
+      const shown = reasons.slice(0, 3).join(" ");
+      const more = reasons.length > 3 ? ` (+${reasons.length - 3} more)` : "";
+      const text = `Input validation failed; nothing was uploaded.${shown ? ` ${shown}${more}` : " Check the FASTQ and metadata files."}`;
+      setStatus(text);
+      showRunError(text);
       return false;
     }
     renderPlan(body);

@@ -20,9 +20,29 @@ import { authErrorResponse, requireHumanPrincipal } from "../auth/_lib.js";
 
 const ROUTES = new Set(["precomputed", "iprscan6"]);
 
+// Cloudflare caps outbound subrequests per Worker invocation (50 on the free
+// plan). One annotate call may make 1 Matches lookup per protein plus GO
+// lookups, so a run-wide budget keeps every protein's core Matches lookup and
+// spends only what is left on optional GO enrichment. Override with
+// PROTEIN_SUBREQUEST_BUDGET on a plan with a higher limit.
+export const DEFAULT_SUBREQUEST_BUDGET = 45;
+
+function subrequestBudget(env, options) {
+  const configured = Number(options?.subrequestBudget ?? env?.PROTEIN_SUBREQUEST_BUDGET);
+  return Number.isFinite(configured) && configured >= 1 ? Math.floor(configured) : DEFAULT_SUBREQUEST_BUDGET;
+}
+
 function fetchContext(env, options) {
   const fetchImpl = options?.fetchImpl ?? env?.FETCH_IMPL ?? globalThis.fetch;
-  return { fetch: fetchImpl };
+  const budget = { limit: subrequestBudget(env, options), used: 0 };
+  const counted = typeof fetchImpl === "function"
+    ? (...args) => { budget.used += 1; return fetchImpl(...args); }
+    : fetchImpl;
+  return { fetch: counted, budget };
+}
+
+function remainingBudget(ctx) {
+  return ctx?.budget ? ctx.budget.limit - ctx.budget.used : Infinity;
 }
 
 function routeLabel(route) {
@@ -185,11 +205,24 @@ async function mapWithConcurrency(items, concurrency, mapper) {
   return results;
 }
 
-async function enrichGo(annotation, { ctx, cache }) {
+const GO_BUDGET_SKIP_REASON = (accession) =>
+  `GO lookup for ${accession} was skipped to stay within the per-request provider limit; the InterPro matches are complete.`;
+
+async function enrichGo(annotation, { ctx, cache, allowance = Infinity }) {
   const entries = annotation.entries
     .slice(0, LIMITS.maxGoLookupsPerRun)
     .filter((entry) => Boolean(entry.accession));
+  let started = 0;
   const lookups = await mapWithConcurrency(entries, GO_LOOKUP_CONCURRENCY, async (entry) => {
+    const key = String(entry.accession).toUpperCase();
+    // A cached entry costs no subrequest. Otherwise this protein may use only
+    // its share (`allowance`) of the budget left after every Matches lookup.
+    if (!cache.entries.has(key)) {
+      if (started >= allowance || remainingBudget(ctx) < 1) {
+        return [entry.accession, { terms: [], reason: GO_BUDGET_SKIP_REASON(entry.accession) }];
+      }
+      started += 1;
+    }
     try {
       return [entry.accession, await fetchEntryGo(entry.accession, {
         ctx, cache, timeoutMs: GO_LOOKUP_TIMEOUT_MS, attempts: 1
@@ -211,11 +244,21 @@ async function enrichGo(annotation, { ctx, cache }) {
 async function annotatePrecomputed(input, { ctx, cache }) {
   const proteins = [];
   const notes = [];
+  // Phase 1: the core InterPro Matches lookup for every protein, before any
+  // optional GO enrichment can spend the per-request subrequest budget.
+  const lookups = [];
   for (const record of input.records) {
-    let lookup;
     try {
-      lookup = await lookupMatches(record.md5, { ctx, cache });
+      lookups.push({ record, lookup: await lookupMatches(record.md5, { ctx, cache }) });
     } catch (error) {
+      lookups.push({ record, error });
+    }
+  }
+  // Phase 2: build each protein's annotation. GO enrichment shares what is
+  // left of the budget evenly across the proteins that still need it.
+  let hitsLeft = lookups.filter((item) => item.lookup?.status === "hit").length;
+  for (const { record, lookup, error } of lookups) {
+    if (error) {
       const message = error?.message ?? String(error);
       proteins.push({ id: record.id, md5: record.md5, length: record.length, status: "failed",
         reason: message, error_code: error?.code ?? "matches_lookup_failed", route_label: routeLabel("precomputed"),
@@ -238,7 +281,9 @@ async function annotatePrecomputed(input, { ctx, cache }) {
       route_label: ROUTE_LABELS.precomputed,
       go_terms: sourceGo.length ? { terms: sourceGo, reason: null } : null
     });
-    const enrichment = await enrichGo(base, { ctx, cache });
+    const allowance = Math.floor(remainingBudget(ctx) / Math.max(1, hitsLeft));
+    hitsLeft -= 1;
+    const enrichment = await enrichGo(base, { ctx, cache, allowance });
     const annotation = parseMatchesAnnotation(lookup.body, {
       md5: record.md5,
       protein_length: record.length,

@@ -55,10 +55,18 @@ function validateSequence(sequence, header = "") {
 export function validateProteinInput(text, mode = "single") {
   if (mode === "accession") {
     const accession = String(text ?? "").trim().toUpperCase();
+    const valid = /^[A-Z0-9]{6,10}(?:-\d+)?$/.test(accession);
+    let errors = [];
+    if (!accession) errors = ["Enter a UniProt accession."];
+    else if (!valid) {
+      errors = [/_/.test(accession)
+        ? `${accession} looks like a UniProt entry name, not an accession. Enter the accession instead (for example P04637 for TP53_HUMAN).`
+        : `${accession} is not a UniProt accession. Accessions are 6–10 letters and digits, for example P04637 or P04637-2.`];
+    }
     return {
-      valid: /^[A-Z0-9]{6,10}(?:-\d+)?$/.test(accession),
-      records: accession ? [{ id: accession, length: null, ambiguous: [] }] : [],
-      errors: accession ? [] : ["Enter a UniProt accession."], mode: "accession"
+      valid,
+      records: valid ? [{ id: accession, length: null, ambiguous: [] }] : [],
+      errors, mode: "accession"
     };
   }
   const source = String(text ?? "").replace(/\r\n?/g, "\n").trim();
@@ -129,8 +137,10 @@ function renderValidation(validation) {
     box.append(pass);
     for (const record of validation.records) {
       const line = document.createElement("p");
-      line.textContent = `${record.id || "record"}: ${record.length ?? "accession"} residues; ambiguous residues ` +
-        `${(record.ambiguous ?? []).map((item) => `${item.residue} ×${item.count}`).join(", ") || "none"}.`;
+      line.textContent = record.length === null || record.length === undefined
+        ? `${record.id || "record"}: UniProt accession; the sequence is retrieved from UniProt when you run.`
+        : `${record.id || "record"}: ${record.length} residues; ambiguous residues ` +
+          `${(record.ambiguous ?? []).map((item) => `${item.residue} ×${item.count}`).join(", ") || "none"}.`;
       box.append(line);
     }
   }
@@ -306,6 +316,18 @@ $("protein-annotate").addEventListener("click", async () => {
     await pollRunning(body);
     return;
   }
+  const proteins = Array.isArray(body?.proteins) ? body.proteins : [];
+  const annotatedCount = proteins.filter((protein) => protein.status === "annotated").length;
+  if (response.ok && body?.status === "failed" && annotatedCount > 0) {
+    // Partial result: show the genuine annotations and label each failed
+    // protein in the table instead of hiding everything behind one message.
+    renderProgress(body);
+    renderEvidence(body);
+    $("protein-status").textContent = `Partial result: ${annotatedCount} of ${proteins.length} proteins annotated; ` +
+      `${proteins.length - annotatedCount} could not be annotated and are labelled with their reason in the table.`;
+    $("protein-annotate").disabled = false;
+    return;
+  }
   if (!response.ok || body?.status === "failed") {
     $("protein-status").textContent = `Annotation did not complete: ${friendlyError(body, response.status)}`;
     $("protein-evidence").hidden = false;
@@ -427,7 +449,23 @@ function renderTable(body, onSelect) {
   const tbody = $("protein-annotations").querySelector("tbody") ?? $("protein-annotations");
   tbody.replaceChildren();
   let rows = 0;
-  for (const protein of body?.proteins ?? []) {
+  const proteins = body?.proteins ?? [];
+  for (const protein of proteins) {
+    // Multi-protein runs: a header row names the protein each feature belongs
+    // to, and a protein that failed or had no matches is labelled with why.
+    if (proteins.length > 1 || protein.status !== "annotated") {
+      const row = document.createElement("tr");
+      row.className = "protein-group-row";
+      const cell = document.createElement("th");
+      cell.colSpan = 6;
+      cell.scope = "colgroup";
+      const count = (protein.annotation?.features ?? []).length;
+      cell.textContent = protein.status === "annotated"
+        ? `${protein.id ?? "protein"} — annotated (${count} feature${count === 1 ? "" : "s"})`
+        : `${protein.id ?? "protein"} — ${protein.status === "no_matches" ? "no InterPro matches" : "not annotated"}: ${protein.reason ?? "no reason reported"}`;
+      row.append(cell);
+      tbody.append(row);
+    }
     for (const feature of protein.annotation?.features ?? []) {
       for (const location of feature.locations) {
         const row = document.createElement("tr");
