@@ -15,7 +15,7 @@ const MAX_BODY_CHARS = 96 * 1024;
 
 // capability -> the platform tool it runs and the fields it accepts.
 const STEPS = Object.freeze({
-  taxonomy: { tool_id: "microbiome-16s.taxonomy", fields: ["tsv_text", "query_lengths", "filename"] }
+  taxonomy: { tool_id: "microbiome-16s.taxonomy", fields: ["tsv_text", "query_lengths"] }
 });
 
 export async function onRequest(context) {
@@ -55,7 +55,6 @@ export async function onRequest(context) {
 
   const args = { tsv_text: payload.tsv_text, schema: "auto" };
   if (payload.query_lengths !== undefined) args.query_lengths = payload.query_lengths;
-  if (typeof payload.filename === "string") args.filename = payload.filename.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 80);
 
   let result;
   try {

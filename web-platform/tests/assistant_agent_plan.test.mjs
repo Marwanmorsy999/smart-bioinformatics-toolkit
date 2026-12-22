@@ -209,6 +209,8 @@ test("the taxonomy step runs on the BLAST hits a previous step returned", async 
 test("the step endpoint accepts only known steps, known fields and same-origin calls", async () => {
   assert.equal((await step({ capability: "blast_16s", fasta: FASTA })).status, 400);
   assert.equal((await step({ capability: "taxonomy", tsv_text: HIT("a", "b", "99"), url: "https://example.org" })).status, 400);
+  // The taxonomy tool takes no file name; the endpoint must not accept one it cannot pass on.
+  assert.equal((await step({ capability: "taxonomy", tsv_text: HIT("a", "b", "99"), filename: "hits.tsv" })).status, 400);
   assert.equal((await step({ capability: "taxonomy", tsv_text: HIT("a", "b", "99") }, { origin: "https://evil.example" })).status, 403);
   const empty = await step({ capability: "taxonomy", tsv_text: "" });
   assert.equal(empty.status, 422);
