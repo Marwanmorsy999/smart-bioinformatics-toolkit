@@ -238,7 +238,8 @@ async function withOfflinePutStub(rid, fn) {
   const original = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (...args) => {
-    calls.push(String(args[0]));
+    // CMD=Put is a form POST: record the target and the form body together.
+    calls.push(`${String(args[0])} ${typeof args[1]?.body === "string" ? args[1].body : ""}`);
     return new Response(`QBlastInfoBegin\nRID = ${rid}\nRTOE = 10\nQBlastInfoEnd`, {
       status: 200, headers: { "Content-Type": "text/html" }
     });

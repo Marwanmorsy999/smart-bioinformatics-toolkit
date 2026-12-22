@@ -23,7 +23,7 @@ const PROJECT_ID_PATTERN = /^proj_[0-9a-f]{16}$/;
 
 import { PROVIDER_STATUS, classifyProviderStatus, providerHelpText } from "./provider-status.js?v=ra-tools-20261221-1";
 import { buildAutomaticPlanQuestion, chooseDefaultDataset, chooseDefaultProject } from "./autopilot-context.js?v=ra-autopilot-20261210-1";
-import { parseAssistantSsePayload } from "./assistant-sse.js?v=assistant-16s-blast-results-20261221-1";
+import { parseAssistantSsePayload } from "./assistant-sse.js?v=assistant-agent-20261223-1";
 import { renderAssistantMarkdown } from "./assistant-markdown.js?v=assistant-md-20261221-1";
 import { prepareAssistantAttachments } from "./assistant-attachments.js?v=assistant-attachments-20261221-3";
 import { renderAssistantVisualization } from "./assistant-visualizations.js?v=ra-visuals-20261204-1";
@@ -37,6 +37,10 @@ import {
   EXAMPLE_DATASET, MICROBIOME_STEPS, microbiomePayload, microbiomeSummaryText, missingMicrobiomeFiles,
   readMicrobiomeFiles, runProteinAnnotation, startMicrobiomeRun, stepMicrobiomeRun
 } from "./assistant-run-agent.js?v=assistant-run-agent-20261222-1";
+import {
+  AGENT_PLAN_TOOL_ID, STEP_STATUS_WORDS, initialAgentRun, approveAgentRun, advanceAgentRun,
+  nextAgentDue, agentProgress, agentSummaryText, MAX_STEP_SUMMARY
+} from "./assistant-agent.js?v=assistant-agent-20261223-1";
 
 const byId = (id) => document.getElementById(id);
 const dom = {
@@ -1510,6 +1514,294 @@ async function startChatProteinWorkflow(handoff) {
   refreshTimeline();
 }
 
+// ------------------------------------------------------- agent workflow plans
+//
+// The Worker plans with the platform's real tools and runs the platform steps.
+// After one "Run all steps" click this page runs the rest through the same
+// Worker routes the tool pages use, passing each output to the step that needs
+// it, then asks the model to summarize the real results.
+
+function agentError(message, { transient = false, unconfirmed = false, retryAfterMs = 0 } = {}) {
+  const error = new Error(message);
+  error.transient = transient;
+  error.unconfirmed = unconfirmed;
+  error.retryAfterMs = retryAfterMs;
+  return error;
+}
+
+// A refused start that sent nothing (429) and a failed status check of an
+// existing job are safe to retry; an unconfirmed start never is.
+function agentApiError(error, starting) {
+  const status = Number(error?.status) || 0;
+  const message = error?.message || "The request did not complete.";
+  if (status === 429) return agentError(message, { transient: true, retryAfterMs: (error.retryAfterSeconds || 30) * 1000 });
+  if (!status || status >= 500) return starting ? agentError(message, { unconfirmed: true }) : agentError(message, { transient: true });
+  return agentError(message);
+}
+
+const PHYLO_OBJECTIVE = "Align homologous DNA sequences with MAFFT and infer a phylogenetic tree with IQ-TREE";
+
+// One short line per protein, so every record fits in the step summary.
+function proteinAnnotationSummary(proteins) {
+  const lines = [];
+  let used = 0;
+  for (const [index, protein] of proteins.entries()) {
+    const names = (protein.entries ?? []).slice(0, 3).map((entry) => String(entry.name ?? "").slice(0, 60)).filter(Boolean);
+    const line = `protein ${index + 1} (${protein.length ?? "?"} aa): ${names.length ? names.join("; ") : "no published InterPro matches"}`;
+    if (used + line.length > MAX_STEP_SUMMARY - 60) {
+      lines.push(`and ${proteins.length - index} more proteins (see the table in the chat)`);
+      break;
+    }
+    lines.push(line);
+    used += line.length + 3;
+  }
+  return lines.join(" | ");
+}
+
+function phyloSummary(run) {
+  const validation = run.validation ?? {};
+  return [
+    Number.isFinite(validation.alignment_records) ? `alignment of ${validation.alignment_records} sequences` : "",
+    Array.isArray(validation.tree_taxa) ? `tree with ${validation.tree_taxa.length} tips` : "",
+    validation.status ? `validation ${validation.status}` : "",
+    run.tool_versions?.mafft ? `MAFFT ${run.tool_versions.mafft}` : "",
+    run.tool_versions?.iqtree ? `IQ-TREE ${run.tool_versions.iqtree}` : ""
+  ].filter(Boolean).join(", ");
+}
+
+const AGENT_EXECUTORS = Object.freeze({
+  blast_16s: {
+    async start({ fasta }) {
+      let result;
+      try {
+        result = await api("/api/assistant/workflows/16s/run", { method: "POST", body: { fasta, confirm_external_transfer: true } });
+      } catch (error) { throw agentApiError(error, true); }
+      const rid = chat16sRid(result?.rid);
+      if (!rid) throw agentError("NCBI returned no request ID.", { unconfirmed: true });
+      if (result.execution_mode === "mock" || rid.startsWith("MOCK")) {
+        return { status: "failed", message: "This server returned a synthetic NCBI result, so nothing was searched." };
+      }
+      return { status: "running", job: { rid, complete: false }, next_at: Date.now() + 10000, message: `Sent to NCBI (request ${rid}). Waiting for the search to finish.` };
+    },
+    async poll({ job, fasta }) {
+      const rid = chat16sRid(job?.rid);
+      if (!rid) return { status: "failed", message: "The NCBI request ID was lost." };
+      if (!job.complete) {
+        let result;
+        try { result = await api("/api/blast/status/" + encodeURIComponent(rid)); } catch (error) { throw agentApiError(error, false); }
+        const status = String(result?.status || result?.state || "unknown").toLowerCase();
+        if (status === "complete") return { status: "running", job: { ...job, complete: true }, next_at: Date.now() + 10000, message: `NCBI finished request ${rid}. Fetching the hits.` };
+        if (status === "no_hits") return { status: "succeeded", output: { rid, no_hits: true }, summary: `NCBI request ${rid}: the search found no hits.` };
+        if (["failed", "error", "unavailable", "status_conflict"].includes(status)) {
+          return { status: "failed", message: `NCBI reported "${status}" for request ${rid}.${result?.message ? " " + String(result.message).slice(0, 200) : ""}` };
+        }
+        // The platform allows one NCBI status check per request ID per minute.
+        return { status: "running", job, next_at: Date.now() + 61000, message: `NCBI request ${rid}: ${status}. NCBI searches can take several minutes.` };
+      }
+      let result;
+      try { result = await api("/api/blast/results/" + encodeURIComponent(rid) + "?format=json&structured=1"); } catch (error) { throw agentApiError(error, false); }
+      if (result?.mock === true || result?.outcome === "mock") return { status: "failed", message: "NCBI returned a synthetic result, so it was not used." };
+      if (result?.status === "no_hits" || result?.outcome === "no_hits") return { status: "succeeded", output: { rid, no_hits: true }, summary: `NCBI request ${rid}: the search found no hits.` };
+      const tsv = typeof result?.tsv === "string" ? result.tsv : "";
+      if (!tsv) return { status: "failed", message: result?.message || `NCBI returned no hit table for request ${rid}.` };
+      const rows = tsv.split(/\r?\n/).filter((line) => line.trim() && !line.startsWith("#")).length;
+      return {
+        status: "succeeded",
+        summary: `NCBI request ${rid}: ${rows} hit rows`,
+        output: { rid, tsv: tsv.length <= 65536 ? tsv : null, too_large: tsv.length > 65536, query_lengths: queryLengthsFromFasta(fasta) },
+        result: { rid, rows }
+      };
+    }
+  },
+  taxonomy: {
+    async start({ outputs }) {
+      const blast = outputs?.blast_16s ?? {};
+      if (blast.no_hits) return { status: "skipped", message: "NCBI found no hits, so there was nothing to classify." };
+      if (!blast.tsv) {
+        return { status: "failed", message: "The BLAST hit table is larger than the 65,536 characters the chat taxonomy step accepts. Download it from the step above." };
+      }
+      const lengths = Object.fromEntries(Object.entries(blast.query_lengths ?? {})
+        .filter(([id, length]) => id && id.length <= 120 && Number.isInteger(length) && length >= 1 && length <= 10000).slice(0, 1000));
+      let body;
+      try {
+        body = await api("/api/assistant/agent/step", { method: "POST", body: { capability: "taxonomy", tsv_text: blast.tsv, query_lengths: lengths } });
+      } catch (error) { throw agentApiError(error, false); }
+      return { status: "succeeded", summary: body?.summary || "", result: { event: body?.event ?? null } };
+    }
+  },
+  phylogeny: {
+    async start({ fasta, filename }) {
+      let result;
+      try {
+        result = await submitPhyloChatWorkflow({ fasta, filename, objective: PHYLO_OBJECTIVE });
+      } catch (error) {
+        throw agentError(`Galaxy did not confirm the submission (${error?.message || "network error"}).`, { unconfirmed: true });
+      }
+      const run = compactPhyloChatResult(result.body, { filename, objective: PHYLO_OBJECTIVE, reviewed_input_sha256: result.reviewed_input_sha256 });
+      if (run.state === "completed") return { status: "succeeded", summary: phyloSummary(run), result: run };
+      if (run.state === "pending") return { status: "running", job: run, next_at: Date.now() + 20000, message: "Galaxy is aligning the sequences and building the tree." };
+      const hasJob = Boolean(run.provider_jobs?.mafft || run.provider_jobs?.iqtree);
+      if (result.status >= 500 && !hasJob) throw agentError(run.error || "Galaxy did not confirm the submission.", { unconfirmed: true });
+      return { status: "failed", message: run.error || "Galaxy refused the workflow before it started." };
+    },
+    async poll({ job, fasta, filename }) {
+      let result;
+      try {
+        result = await advancePhyloChatWorkflow(job, { fasta, filename, objective: PHYLO_OBJECTIVE });
+      } catch (error) {
+        if (error?.code === "resume_submission_unknown") return { status: "failed", message: "Galaxy did not confirm a continuation job, so it was not sent again." };
+        throw agentError(error?.message || "The Galaxy status could not be read.", { transient: true });
+      }
+      if (result.kind === "completed") return { status: "succeeded", summary: phyloSummary(result.run), result: result.run };
+      if (result.kind === "pending") {
+        const steps = (result.run?.provenance ?? []).filter((item) => ["galaxy_mafft", "galaxy_iqtree"].includes(item.step_id))
+          .map((item) => `${item.step_id === "galaxy_mafft" ? "MAFFT alignment" : "IQ-TREE"}: ${item.status || "waiting"}`).join(" · ");
+        return { status: "running", job: result.run, next_at: Date.now() + 20000, message: steps || "Galaxy is still working." };
+      }
+      return { status: "failed", message: result.run?.error || result.message || "The Galaxy workflow did not complete." };
+    }
+  },
+  protein_annotation: {
+    async start({ fasta, filename }) {
+      let result;
+      try { result = await runProteinAnnotation({ fasta, filename }); } catch (error) { throw agentApiError(error, false); }
+      const proteins = result.proteins ?? [];
+      return { status: "succeeded", summary: proteinAnnotationSummary(proteins), result: { proteins } };
+    }
+  }
+});
+
+function agentRunFor(handoff) {
+  if (!handoff.run || typeof handoff.run !== "object" || !handoff.run.steps) handoff.run = initialAgentRun(handoff);
+  return handoff.run;
+}
+
+function agentHasResults(handoff) {
+  return Object.values(agentRunFor(handoff).steps).some((step) => step.status === "succeeded");
+}
+
+function startAgentPlan(handoff) {
+  const run = agentRunFor(handoff);
+  if (run.state !== "ready" || typeof handoff.payload?.fasta_text !== "string") return;
+  approveAgentRun(run);
+  persistChatHandoff();
+  refreshTimeline();
+  followRun({ handoff, toolId: AGENT_PLAN_TOOL_ID }, { now: true });
+}
+
+async function stepAgentPlan(handoff) {
+  const run = agentRunFor(handoff);
+  if (run.state === "finished") {
+    if (run.summarized || state.busy || !agentHasResults(handoff)
+        || !activeHandoffs().some((item) => item.handoff === handoff)) return;
+    run.summarized = true;
+    persistChatHandoff();
+    await sendToModel(agentSummaryText(handoff, run), { displayText: "Summarize the results of this workflow." });
+    return;
+  }
+  await advanceAgentRun(handoff, run, AGENT_EXECUTORS, {
+    context: { fasta: handoff.payload?.fasta_text ?? "", filename: String(handoff.filename || "input.fasta").slice(0, 100) }
+  });
+}
+
+function agentDueAt(handoff) {
+  const run = agentRunFor(handoff);
+  if (run.state === "running") return nextAgentDue(handoff, run) ?? 0;
+  if (run.state === "finished" && !run.summarized && agentHasResults(handoff)) return 0;
+  return null;
+}
+
+function renderAgentStepResult(item, stepId, stepState) {
+  const result = stepState.result;
+  if (!result || stepState.status !== "succeeded") return;
+  if (stepId === "taxonomy" && result.event?.result_card) {
+    renderExternalResultCard(item, result.event.result_card);
+    const visualization = renderAssistantVisualization(result.event.visualization);
+    if (visualization) item.append(visualization);
+    const downloads = el("div", "ra-tool-actions");
+    for (const file of (result.event.artifacts ?? []).slice(0, 3)) {
+      const action = downloadAssistantArtifact(file, item);
+      if (action) downloads.append(action);
+    }
+    if (downloads.childElementCount) item.append(downloads);
+  } else if (stepId === "blast_16s" && chat16sRid(result.rid)) {
+    const download = el("a", "ra-tool-action-link", "Download the NCBI hit table (TSV)");
+    download.href = "/api/blast/results/" + encodeURIComponent(result.rid) + "?cached=1";
+    download.download = result.rid + ".tsv";
+    const row = el("div", "ra-tool-actions");
+    row.append(download);
+    item.append(row);
+  } else if (stepId === "phylogeny") {
+    const downloads = el("div", "ra-tool-actions");
+    for (const [content, filename, name] of [[result.tree_newick, "phylogenetic-tree.newick", "Newick tree"], [result.alignment_text, "mafft-alignment.fasta", "MAFFT alignment"]]) {
+      if (typeof content !== "string" || !content) continue;
+      const action = downloadAssistantArtifact({ filename, name, mime_type: "text/plain", encoding: "utf8", content }, item);
+      if (action) downloads.append(action);
+    }
+    if (downloads.childElementCount) item.append(downloads);
+  } else if (stepId === "protein_annotation") {
+    for (const protein of result.proteins ?? []) {
+      item.append(el("p", "ra-agent-step-note", `${protein.id}${protein.length ? ` · ${protein.length} residues` : ""}`));
+      if (protein.entries.length) renderExternalResultCard(item, { entries: protein.entries });
+      else item.append(el("p", "ra-agent-step-where", "No published InterPro matches for this exact sequence. A new InterProScan search can be started on the Protein page."));
+    }
+  }
+}
+
+function renderAgentPlan(parent, handoff) {
+  const run = agentRunFor(handoff);
+  const steps = Array.isArray(handoff.steps) ? handoff.steps : [];
+  const card = el("section", "ra-direct-workflow ra-agent-plan");
+  card.append(el("p", "ra-direct-workflow-title", "Workflow plan"));
+  if (Array.isArray(handoff.tasks) && handoff.tasks.length) {
+    card.append(el("p", "ra-card-note", `Your request: ${handoff.tasks.join(", ")}.`));
+  }
+  const progress = agentProgress(handoff, run);
+  const chipText = !progress.total ? "Nothing to run"
+    : run.state === "ready" ? "Waiting for your approval"
+      : run.state === "running" ? `Running · ${progress.done} of ${progress.total} steps finished`
+        : `Finished · ${progress.succeeded} of ${progress.total} steps succeeded`;
+  card.append(chip(chipText, !progress.total || (run.state === "finished" && progress.failed) ? "no" : "yes"));
+
+  const list = el("ol", "ra-agent-steps");
+  list.hidden = !steps.length;
+  for (const step of steps) {
+    const stepState = run.steps[step.id] ?? { status: "blocked" };
+    const item = el("li", "ra-agent-step");
+    item.dataset.state = stepState.status;
+    const head = el("div", "ra-agent-step-head");
+    head.append(el("span", "ra-agent-step-title", step.title), el("span", "ra-agent-step-state", STEP_STATUS_WORDS[stepState.status] ?? stepState.status));
+    item.append(head);
+    item.append(el("p", "ra-agent-step-where", step.runs_on === "external" && step.destination
+      ? `Runs on ${step.destination}` : step.depends_on?.length ? "Runs on the platform, using the previous step's result" : "Runs on the platform"));
+    const note = stepState.status === "succeeded" ? stepState.summary : stepState.message;
+    if (note) item.append(el("p", "ra-agent-step-note", note));
+    renderAgentStepResult(item, step.id, stepState);
+    list.append(item);
+  }
+  card.append(list);
+
+  if (Array.isArray(handoff.unknown_tools) && handoff.unknown_tools.length) {
+    card.append(el("p", "ra-tool-error-code", `No tool on this platform is called ${handoff.unknown_tools.join(" or ")}. The steps above use the platform's own tools.`));
+  }
+  if (Array.isArray(handoff.unsupported) && handoff.unsupported.length) {
+    card.append(el("p", "ra-tool-error-code", `Not available on this platform: ${handoff.unsupported.join(", ")}. Nothing was run in its place.`));
+  }
+  for (const note of (handoff.notes ?? []).slice(0, 4)) card.append(el("p", "ra-card-note", note));
+
+  if (run.state === "ready") {
+    const destinations = Array.isArray(handoff.destinations) ? handoff.destinations : [];
+    card.append(el("p", "ra-card-note", destinations.length
+      ? `Nothing has been sent yet. Run all steps sends your sequences to ${destinations.join(" and ")}; I then run every step in order and summarize the results here.`
+      : "Run all steps starts the remaining steps; I then summarize the results here."));
+    card.append(chatWorkflowButton("Run all steps", () => startAgentPlan(handoff), "primary-button small-button"));
+  } else if (run.state === "running") {
+    card.append(el("p", "ra-card-note", "I am running the steps and will summarize the results here. Keep this conversation open; searches on NCBI and Galaxy can take several minutes."));
+    card.append(chatWorkflowButton("Check now", () => followRun({ handoff, toolId: AGENT_PLAN_TOOL_ID }, { now: true })));
+  }
+  parent.append(card);
+}
+
 // Follows started runs to their result, so nobody has to press "check". Only
 // the open conversation is followed, one step at a time.
 const MAX_FOLLOW_ERRORS = 8;
@@ -1521,6 +1813,7 @@ function activeHandoffs() {
 }
 
 function runReference({ handoff, toolId }) {
+  if (toolId === AGENT_PLAN_TOOL_ID) return /^agent_[0-9a-f]{16}$/.test(String(handoff.plan_id ?? "")) ? handoff.plan_id : "";
   const run = handoff.run ?? {};
   if (toolId === "workflow.16s-handoff") return chat16sRid(run.rid);
   if (toolId === "workflow.phylo-handoff") return String(run.provider_jobs?.mafft ?? "");
@@ -1528,6 +1821,7 @@ function runReference({ handoff, toolId }) {
 }
 
 function followDueAt({ handoff, toolId }) {
+  if (toolId === AGENT_PLAN_TOOL_ID) return agentDueAt(handoff);
   const run = handoff.run;
   if (!run) return null;
   if (toolId === "workflow.16s-handoff") {
@@ -1585,6 +1879,8 @@ async function followRun(entry, { now = false } = {}) {
     } else if (toolId === "workflow.phylo-handoff") {
       handoff.run.state = "pending";
       await checkChatPhyloWorkflow(handoff);
+    } else if (toolId === AGENT_PLAN_TOOL_ID) {
+      await stepAgentPlan(handoff);
     } else await stepChatMicrobiomeWorkflow(handoff);
     persistChatHandoff();
     if (visible() !== before) refreshTimeline();
@@ -1625,6 +1921,10 @@ function attachMicrobiomeRun(files) {
 // The chat runs the workflow itself. A page link appears only when the chat
 // cannot: a link beside the Run button led people to a page that asked again.
 function renderToolHandoff(parent, handoff, toolId) {
+  if (toolId === AGENT_PLAN_TOOL_ID) {
+    if (handoff?.kind === "agent_plan" && Array.isArray(handoff.steps)) renderAgentPlan(parent, handoff);
+    return;
+  }
   if (!safeAssistantPageHref(handoff?.page)) return;
   const fasta = handoff.payload?.fasta_text;
   const unconfirmed = handoff.run?.state === "submission_unknown";

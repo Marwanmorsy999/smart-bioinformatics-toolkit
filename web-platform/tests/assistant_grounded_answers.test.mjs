@@ -2,7 +2,7 @@
 // Offline: the model is an explicit test double and no service is contacted.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { onChat } from "../functions/api/assistant/index.js";
+import { onChat, sequencesWereSupplied } from "../functions/api/assistant/index.js";
 import { executeTool } from "../functions/api/assistant/tools.js";
 import { ZERO_COST_ENV } from "./helpers/zero-cost-env.mjs";
 
@@ -154,4 +154,30 @@ test("an empty model reply after a completed tool shows the real result", async 
   assert.match(plain.reply, /No explanation was written\. The completed result is: 3 of 3/);
   const { response } = await ask(message, { stream: true, frames: [] });
   assert.match(await streamedText(response), /The completed result is: 3 of 3/);
+});
+
+test("a sequence tool never runs on sequences the model wrote itself", async () => {
+  const invented = ">Sequence_1\nATGCGTACGTTAGCATCGATCGATGCATGCATCGATCGTAGCTAGCTAGCTAGCATCG\n>Sequence_2\nATGCGTACGTTAGCATCGATCGATGCATGCATCGATCGTAGCTAGCTAGCTAGCATCG";
+  const message = "Compute sequence statistics for my GenBank file.\n\nATTACHED FILE CONTENTS\n"
+    + "phiX174.gb: GenBank record, 1 locus, 5386 bp, circular DNA (summary only; the sequence is not included).";
+  const { requests, response } = await ask(message, {
+    chat: (round) => round === 1
+      ? { text: "", tool_calls: [{ id: "c1", function: { name: "sequence-stats.profile", arguments: JSON.stringify({ sequence_type: "dna", filename: "x.fasta", fasta_text: invented }) } }] }
+      : { text: "I could not run the statistics: the sequences are not in your file contents. Please attach them as FASTA." }
+  });
+  const body = await response.json();
+  const call = body.tool_activity.find((item) => item.tool_id === "sequence-stats.profile");
+  assert.ok(call, JSON.stringify(body.tool_activity));
+  assert.equal(call.status, "error");
+  assert.equal(call.error?.code ?? call.error_code, "sequence_not_supplied");
+  assert.equal(body.result_card?.kind === "sequence_profile", false, "no statistics card for invented sequences");
+  assert.match(JSON.stringify(requests[1]?.messages ?? []), /never made up/);
+});
+
+test("sequences the researcher supplied pass the check, also after a faithful reformat", () => {
+  const origin = "ORIGIN\n        1 gagttttatc gcttccatga cgcagaagtt aacactttcg\n       41 gatatttctg atgagtcgaa\n//";
+  const supplied = origin.replace(/[^A-Za-z]/g, "").toUpperCase();
+  assert.equal(sequencesWereSupplied({ fasta_text: ">phiX\nGAGTTTTATCGCTTCCATGACGCAGAAGTTAACACTTTCGGATATTTCTGATGAGTCGAA" }, supplied), true);
+  assert.equal(sequencesWereSupplied({ fasta_text: ">made_up\nATGCGTACGTTAGCATCGATCGATGCATGCATCG" }, supplied), false);
+  assert.equal(sequencesWereSupplied({ query: "gefitinib" }, supplied), true, "calls without sequences are unaffected");
 });

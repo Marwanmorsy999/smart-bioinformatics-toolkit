@@ -872,9 +872,15 @@ export async function fetchPutUpstream(url, { fetchImpl, timeoutMs = NCBI_FETCH_
       timer = setTimeout(() => controller.abort(), timeoutMs);
       if (typeof timer?.unref === "function") timer.unref();
     }
-    const response = await doFetch(url, {
-      method: "GET",
-      headers: { "User-Agent": "smart-bioinformatics-toolkit" },
+    // CMD=Put goes as a form POST. In a GET the whole FASTA sits in the URL,
+    // and NCBI answers 414 (URI Too Long) once the URL passes about 8,000
+    // characters, which a few full-length 16S sequences already exceed. The
+    // parameters are the same; only where they travel changes.
+    const [target, query = ""] = String(url).split(/\?(.*)/s);
+    const response = await doFetch(target, {
+      method: "POST",
+      headers: { "User-Agent": "smart-bioinformatics-toolkit", "Content-Type": "application/x-www-form-urlencoded" },
+      body: query,
       signal
     });
     const httpStatus = Number(response?.status) || 0;

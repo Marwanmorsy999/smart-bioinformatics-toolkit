@@ -435,8 +435,10 @@ test("exact outgoing CMD=Put contains canonical DATABASE + PROGRAM=blastn; conse
   // no real network: the stub captured exactly one outgoing call
   assert.equal(calls.length, 1);
   const outgoing = calls[0].url;
-  const queryString = outgoing.split("?")[1] || "";
-  assert.ok(outgoing.startsWith("https://blast.ncbi.nlm.nih.gov/Blast.cgi?"));
+  // CMD=Put is a form POST: the parameters are in the body, the URL has none.
+  assert.equal(outgoing, "https://blast.ncbi.nlm.nih.gov/Blast.cgi");
+  assert.equal(calls[0].init.method, "POST");
+  const queryString = String(calls[0].init.body ?? "");
   // exact outgoing PUT contains canonical DATABASE + PROGRAM=blastn + CMD=Put
   assert.ok(queryString.includes("CMD=Put"), queryString);
   assert.ok(queryString.includes("DATABASE=rRNA_typestrains%2F16S_ribosomal_RNA"), queryString);

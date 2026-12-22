@@ -19,6 +19,7 @@ import { createIdentifierLedger, createStreamingIdentifierFilter } from "./_id-g
 import { createVerifiedToolContext } from "./_tool-security.js";
 import { loadChatProjectContextText } from "./_chat-context.js";
 import { buildAssistantCapabilityContext } from "./_capabilities.js";
+import { planAgentWorkflow, runAgentTurn, unsupportedRequestNotice } from "./_agent.js";
 
 
 export const ASSISTANT_SYSTEM_INSTRUCTION = `You are S Bio Assistant, the bioinformatics research agent and tool-using assistant inside Smart Bioinformatics AI.
@@ -1055,11 +1056,18 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
   // supplied them; anything else is removed before it reaches the browser.
   const ledger = createIdentifierLedger();
   ledger.add(suppliedText);
+  // Letters of everything the researcher supplied in this conversation, plus
+  // what earlier tools in this turn returned (a fetched public sequence may be
+  // profiled next). Rebuilt per round because tool results are appended.
+  const suppliedLetters = () => [suppliedText, ...messages
+    .filter((item) => item?.role === "user" || item?.role === "tool")
+    .map((item) => String(item?.content ?? ""))]
+    .join("\n").replace(/[^A-Za-z]/g, "").toUpperCase();
   for (const item of messages) ledger.add(item?.content ?? "");
   for (const result of [privateToolResult, preExecutedTool?.result]) {
     if (result?.ok === true) ledger.add([result.output, result.result_card]);
   }
-  const notice = browsingNotice(suppliedText);
+  const notice = browsingNotice(suppliedText) + unsupportedRequestNotice(suppliedText);
   // Used when the model returns no text after a tool really completed.
   const toolOnlyReply = () => {
     const done = toolActivity.filter((event) => event.status === "ok" && event.summary);
@@ -1351,6 +1359,19 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
           }
         });
       }
+      // Sequence data must come from the researcher. A model that writes its
+      // own FASTA would get real statistics for sequences nobody supplied.
+      if (!sequencesWereSupplied(item.args, suppliedLetters())) {
+        return Promise.resolve({
+          ok: false,
+          tool_id: safeString(item.requestedToolName, 200),
+          error: {
+            code: "sequence_not_supplied",
+            message: "The sequences in this request are not in the researcher's message or attached files, so the tool was not run. "
+              + "Sequence data is never made up. Ask the researcher to attach the sequences as FASTA."
+          }
+        });
+      }
       // `context` is the immutable, server-created principal. Model-generated
       // arguments supply only tool inputs; identity can never come from here.
       return Promise.resolve()
@@ -1541,6 +1562,76 @@ function localToolOnlyResponse(request, result, toolName, conversationId, useStr
   });
 }
 
+// A tool event in the chat's own format. Unlike the private-input event, the
+// tool's own error message is kept: it goes to the researcher, never the model.
+/**
+ * True when every FASTA record in a tool call's `fasta_text` occurs in what the
+ * researcher supplied, comparing letters only, so a faithful reformat (for
+ * example numbered GenBank ORIGIN lines turned into FASTA) still counts.
+ */
+export function sequencesWereSupplied(args, supplied) {
+  const fasta = typeof args?.fasta_text === "string" ? args.fasta_text : "";
+  if (!fasta.trim()) return true;
+  const records = fasta.split(/^>.*$/m).map((body) => body.replace(/[^A-Za-z]/g, "").toUpperCase()).filter(Boolean);
+  if (!records.length) return true;
+  const text = typeof supplied === "string" ? supplied : "";
+  return records.every((residues) => text.includes(residues));
+}
+
+export function agentToolEvent(toolName, result) {
+  const event = {
+    tool_id: result?.tool_id ?? toolName,
+    tool_name: toolName,
+    status: result?.ok === true ? "ok" : "error",
+    execution_location: safeString(result?.execution_location, 40) || "worker",
+    at: nowIso()
+  };
+  if (result?.ok === true) attachToolResult(event, result);
+  else {
+    event.error = {
+      code: safeString(result?.error?.code, 80) || "tool_execution_failed",
+      message: safeString(result?.error?.message, 400) || "The tool did not complete."
+    };
+  }
+  return event;
+}
+
+const AGENT_NOTICE = "Steps on the platform ran for real; steps that send data elsewhere wait for your Run all steps click.";
+
+// The agent's plan turn needs no model: it runs the platform steps, checks the
+// input against each tool and returns the plan. The model writes the final
+// summary once every step has a real result.
+async function agentPlanResponse({ request, plan, env, toolContext, conversationId, useStream, deps }) {
+  const toolExecutor = typeof deps?.executeTool === "function" ? deps.executeTool : executeTool;
+  const { events, reply } = await runAgentTurn(plan, {
+    executeTool: (name, args) => toolExecutor(name, args, { env: env ?? {}, context: toolContext }),
+    eventFor: agentToolEvent
+  });
+  const payload = {
+    reply,
+    conversation_id: conversationId ?? null,
+    model: null,
+    usage: null,
+    usage_source: "not_reported",
+    finish_reason: "agent_plan",
+    evidence_status: "unverified",
+    validated: false,
+    generated: false,
+    execution_mode: "real",
+    notice: AGENT_NOTICE,
+    result_card: null,
+    tool_activity: events,
+    stages: stagesFor(["understanding", "preparing_plan", "awaiting_approval"]),
+    iterations: 0,
+    generated_at: nowIso()
+  };
+  if (!useStream) return jsonResponse(payload, 200, request);
+  return streamResponse(request, async (sink) => {
+    for (const event of events) sink.tool(event);
+    emitLocalToolOnlyStream(sink, payload);
+  });
+}
+
 function sseHeaders(request) {
   // Reuse jsonResponse so security and same-origin CORS headers stay identical.
   return jsonResponse({}, 200, request, {
@@ -1700,6 +1791,17 @@ export async function onChat(context) {
   const fixedReply = (body) => useStream
     ? streamResponse(request, async (sink) => emitLocalToolOnlyStream(sink, body))
     : jsonResponse(body, 200, request);
+  // Several connected analyses on one FASTA (or a request that is partly
+  // impossible) go to the agent: it plans with the platform's real tools and
+  // runs them, instead of the single tool the route above would pick.
+  const agentPlan = planAgentWorkflow(normalizedMessage);
+  if (agentPlan) {
+    if (payload.conversation_id !== undefined &&
+        (typeof payload.conversation_id !== "string" || payload.conversation_id.length > 100)) {
+      return typedError("conversation_id is invalid.", 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
+    }
+    return agentPlanResponse({ request, plan: agentPlan, env, toolContext, conversationId: payload.conversation_id ?? null, useStream, deps: context.deps });
+  }
   const publicInlineTool = Boolean(privateInput.toolRequest)
     && PUBLIC_ASSISTANT_TOOL_IDS.includes(privateInput.toolRequest.name);
   if (anonymous && privateInput.hasPayload && !publicInlineTool) {

@@ -86,6 +86,7 @@ import { onRequest as onWorkspaceDemo } from "./functions/api/workspace/demo.js"
 import { onRequest as onWorkflow } from "./functions/api/workflow/index.js";
 import { onStatus as onAssistantStatus, onChat as onAssistantChat } from "./functions/api/assistant/index.js";
 import { onRequest as onAssistant16sRun } from "./functions/api/assistant/workflows/16s/run.js";
+import { onRequest as onAssistantAgentStep } from "./functions/api/assistant/agent-step.js";
 // M7.18 research assistant (additive). Legacy assistant routes and handlers
 // above are unchanged; these deterministic endpoints are new keys only.
 import {
@@ -190,6 +191,7 @@ export const handlers = {
   assistantStatus: onAssistantStatus,
   assistantChat: onAssistantChat,
   assistant16sRun: onAssistant16sRun,
+  assistantAgentStep: onAssistantAgentStep,
   researchContext: onResearchContext,
   researchQuestion: onResearchQuestion,
   researchPlan: onResearchPlan,
@@ -214,6 +216,7 @@ export const ROUTES = [
   { key: "assistantStatus", re: /^\/api\/assistant\/status\/?$/, names: [] },
   { key: "assistantChat", re: /^\/api\/assistant\/chat\/?$/, names: [] },
   { key: "assistant16sRun", re: /^\/api\/assistant\/workflows\/16s\/run\/?$/, names: [] },
+  { key: "assistantAgentStep", re: /^\/api\/assistant\/agent\/step\/?$/, names: [] },
   // M7.18: explicit static paths immediately after the legacy assistant
   // routes. No /api/assistant/** path may fall through to a static asset.
   { key: "researchContext", re: /^\/api\/assistant\/context\/?$/, names: [] },
