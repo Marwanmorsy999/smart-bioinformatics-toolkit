@@ -1,7 +1,7 @@
 // M7.14 UI contract tests: offline, static + pure viewer rendering shim.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -95,14 +95,13 @@ test("NAV: every HTML page with a topbar nav links to the microbiome workflow", 
   }
 });
 
-test("NAV: evidence policy page has only product-level destinations, not workflow navigation", () => {
+test("NAV: standalone Evidence & limitations page is removed", () => {
   const dir = resolve(HERE, "..", "public");
-  const source = readFileSync(resolve(dir, "research-use.html"), "utf8");
-  const navStart = source.indexOf('<nav id="primary-nav"');
-  assert.ok(navStart >= 0, "research-use.html has no primary nav");
-  const nav = source.slice(navStart, source.indexOf("</nav>", navStart));
-  assert.match(nav, /href="index\.html"/);
-  assert.match(nav, /href="research-assistant\.html"/);
-  assert.doesNotMatch(nav, /href="(?:microbiome|phylo|protein|16s|blast|taxonomy)\.html"/);
+  assert.equal(existsSync(resolve(dir, "research-use.html")), false);
+  for (const file of readdirSync(dir).filter((name) => name.endsWith(".html"))) {
+    const source = readFileSync(resolve(dir, file), "utf8");
+    assert.doesNotMatch(source, /research-use\\.html|Evidence &amp; limitations|Where your data goes|Full research-use statement/, file);
+  }
 });
+
 
