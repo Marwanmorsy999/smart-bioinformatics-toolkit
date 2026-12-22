@@ -117,7 +117,7 @@ test("tool definitions come only from the registry and stay within the allowlist
   "site.open_tool",
   "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold",
   "structure.pdb", "pathway.reactome", "gene.ensembl", "variant.ensembl", "target.open_targets", "drug.open_targets", "ncbi.entrez",
-  "alignment.mafft", "alignment.mafft_status", "alignment.mafft_result"
+  "alignment.mafft", "alignment.mafft_status", "alignment.mafft_result", "web.search", "web.read"
 ]);
   // The strict wire-shape assertions stay on the two long-standing tools; the
   // four M7.13 protein manifests are asserted in m7_13_protein_tool.test.mjs.

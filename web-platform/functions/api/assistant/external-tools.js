@@ -3,8 +3,8 @@
 // This module adapts the external service registry into the same OpenAI
 // function-definition and tool-result contract used by the existing assistant
 // tool loop. It performs strict argument validation, bounded model-facing
-// output, provenance and honest failure reporting. No tool accepts a URL or an
-// arbitrary request target from the model.
+// output, provenance and honest failure reporting. Only web.read accepts a URL,
+// and only one already present in the conversation or in a lookup result.
 
 import { createExternalRegistry, EXTERNAL_TOOL_IDS, EXTERNAL_TOOL_META } from "../../../providers/external/index.js";
 import { ExternalServiceError, clampInt } from "../../../providers/external/contract.js";
@@ -174,6 +174,28 @@ const DEFINITIONS = Object.freeze([
         format: { ...STRING, enum: ["fa", "aln-fasta", "clustal", "phy"] }
       }
     }
+  },
+  {
+    id: "web.search",
+    description: "Search the web. Returns titles, addresses and short snippets. Use for general or current information that the scientific databases do not hold (software releases, documentation, protocols, news). Never put sequences or private data in the query. Open the best result with web.read before relying on it.",
+    parameters: {
+      type: "object", additionalProperties: false, required: ["query"],
+      properties: {
+        query: { ...STRING, minLength: 2, maxLength: 300 },
+        limit: { type: "integer", minimum: 1, maximum: 10, description: "Default 6." }
+      }
+    }
+  },
+  {
+    id: "web.read",
+    description: "Read the text of one public web page. The address must be one the researcher wrote or one returned by a lookup in this turn. Long pages come in parts: call again with start set to next_start.",
+    parameters: {
+      type: "object", additionalProperties: false, required: ["url"],
+      properties: {
+        url: { ...STRING, minLength: 10, maxLength: 2000 },
+        start: { type: "integer", minimum: 0, maximum: 2000000, description: "Character to start from. Default 0." }
+      }
+    }
   }
 ]);
 
@@ -262,6 +284,16 @@ function provenanceFor(toolId, service, data) {
 
 const listed = (items, count = 6) => items.slice(0, count).join("; ") + (items.length > count ? "; …" : "");
 const LOOKUP_CARDS = Object.freeze({
+  "web.search": (data) => ({
+    title: data.scope === "general web" ? "Web search" : "Wikipedia search",
+    summary: `${data.results.length} result${data.results.length === 1 ? "" : "s"}. ` + (listed(data.results.map((item) => item.title), 4) || "Nothing found") + ".",
+    links: data.results.map((item) => item.url).slice(0, 6)
+  }),
+  "web.read": (data) => ({
+    title: "Web page read",
+    summary: `${data.title} · characters ${data.start}–${data.end} of ${data.total_characters}.`,
+    links: [data.url]
+  }),
   "structure.pdb": (data) => ({
     title: "Experimental structures (PDB)",
     summary: `${data.total_matches} matching structure${data.total_matches === 1 ? "" : "s"}. ` + listed(data.structures.map((item) =>
@@ -369,8 +401,8 @@ function buildResultCard(toolId, data, service) {
   if (lookup) {
     const view = lookup(data);
     return {
-      kind: "external", tool_id: toolId, service, status: "ok", ...view,
-      links: [data.url ?? data.structures?.[0]?.url ?? data.pathways?.[0]?.url].filter(Boolean),
+      kind: "external", tool_id: toolId, service, status: "ok",
+      links: [data.url ?? data.structures?.[0]?.url ?? data.pathways?.[0]?.url].filter(Boolean), ...view,
       provenance: { service, retrieved_at: data.provenance?.retrieved_at ?? null, url: data.provenance?.url ?? null }
     };
   }
@@ -450,6 +482,7 @@ export async function executeExternalTool(name, args, deps = {}) {
     const response = await registry.execute(name, args, {
       fetch: fetcher,
       signal: deps.signal ?? null,
+      knownUrls: deps.knownUrls,
       now: deps.now ?? (() => new Date()),
       timeoutMs
     });

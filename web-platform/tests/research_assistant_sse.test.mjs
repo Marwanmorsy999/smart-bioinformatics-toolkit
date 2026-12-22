@@ -167,7 +167,7 @@ test("SSE reader normalizes CRLF and flushes a final unterminated frame", () => 
 
 
 test("Research Assistant page and module graph use versioned URLs to reject stale browser code", () => {
-  assert.match(researchPage, /js\/research-assistant\.js\?v=assistant-run-agent-20261222-1/);
+  assert.match(researchPage, /js\/research-assistant\.js\?v=assistant-run-agent-20261222-2/);
   assert.match(controller, /from "\.\/provider-status\.js\?v=ra-tools-20261221-1"/);
   assert.match(controller, /from "\.\/assistant-sse\.js\?v=assistant-16s-blast-results-20261221-1"/);
 });
@@ -214,7 +214,7 @@ test("Research Assistant exposes an explicit, disclosure-first 16S workflow acti
   assert.match(controller, /api\/blast\/results/);
   assert.match(controller, /microbiome-16s\.taxonomy/);
   assert.match(controller, /Do not click submit again until you check/);
-  assert.match(page, /assistant-run-agent-20261222-1/);
+  assert.match(page, /assistant-run-agent-20261222-2/);
   assert.match(css, /ra-direct-workflow/);
   assert.match(route, /issueBlastConsent/);
   assert.match(route, /handleSubmit\(submitRequest/);
@@ -235,7 +235,7 @@ test("Research Assistant starts Galaxy phylogenetics only from the explicit disc
   assert.match(controller, /advancePhyloChatWorkflow/);
   assert.match(controller, /resume_submission_unknown/);
   assert.match(controller, /Do not click Run again/);
-  assert.match(page, /assistant-run-agent-20261222-1/);
+  assert.match(page, /assistant-run-agent-20261222-2/);
   assert.ok(controller.includes("assistant-phylo-workflow.js?v=assistant-chat-phylo-run-20261221-1"));
   assert.match(helper, /approved: true/);
   assert.match(helper, /consent_granted: true/);

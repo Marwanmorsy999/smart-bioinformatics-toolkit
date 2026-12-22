@@ -15,14 +15,14 @@
 // consumes this token before any external (Galaxy) request.
 
 import {
-  errorResponse, jsonResponse, readJsonBody, requireMethod, safeString, getDb
+  errorResponse, jsonResponse, requireMethod, safeString, getDb
 } from "../../_lib.js";
 import { requireHumanPrincipal } from "../../../auth/_lib.js";
 import { isEnabled, rateLimit } from "../../../providers/_lib.js";
 import { auditDecision } from "../../run_ownership.js";
 import { issueMicrobiomeConsent } from "./microbiome-consent.js";
 // Reuse EXACTLY the same input resolution + validation as plan + run.
-import { inspectInputs, validationOf, resolveInputs, LIMITS } from "./engine.js";
+import { inspectInputs, readMicrobiomeBody, validationOf, resolveInputs, LIMITS } from "./engine.js";
 
 function errorBody(caught, request) {
   const status = Number.isInteger(caught?.status) && caught.status >= 400 && caught.status < 600 ? caught.status : 400;
@@ -49,7 +49,7 @@ export async function onRequest(context) {
   const db = getDb(env);
   if (!db) return errorResponse("D1 binding is unavailable.", 503, request);
 
-  const { payload, error } = await readJsonBody(request);
+  const { payload, error } = await readMicrobiomeBody(request);
   if (error) return errorResponse(error, 400, request);
 
   // Consent can only bind a real Galaxy destination; fail closed otherwise.

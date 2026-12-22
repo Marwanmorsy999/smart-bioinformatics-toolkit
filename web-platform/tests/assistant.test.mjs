@@ -143,7 +143,7 @@ test("anonymous visitors can use ordinary text chat without a sign-in", async ()
   "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "workflow.protein-handoff", "site.open_tool",
   "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold",
   "structure.pdb", "pathway.reactome", "gene.ensembl", "variant.ensembl", "target.open_targets", "drug.open_targets", "ncbi.entrez",
-  "alignment.mafft", "alignment.mafft_status", "alignment.mafft_result"
+  "alignment.mafft", "alignment.mafft_status", "alignment.mafft_result", "web.search", "web.read"
 ],
     "anonymous chat receives deterministic local tools, prepared workflow handoffs and the safe site-page router"
   );
@@ -171,7 +171,7 @@ test("anonymous chat exposes public scientific tools and safe handoffs, not priv
   "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "workflow.protein-handoff", "site.open_tool",
   "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold",
   "structure.pdb", "pathway.reactome", "gene.ensembl", "variant.ensembl", "target.open_targets", "drug.open_targets", "ncbi.entrez",
-  "alignment.mafft", "alignment.mafft_status", "alignment.mafft_result"
+  "alignment.mafft", "alignment.mafft_status", "alignment.mafft_result", "web.search", "web.read"
 ]);
   for (const forbidden of ["protein.annotate", "protein.get_result", "protein.get_domain_details",
     "microbiome.validate", "microbiome.annotate", "microbiome.run", "microbiome.get_result", "ncbi.blastn"]) {

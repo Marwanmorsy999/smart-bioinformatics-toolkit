@@ -2,7 +2,8 @@
 // only validates the local files, reviews a plan, drives bounded polling and
 // renders genuinely retrieved artifacts. No scientific value is generated here.
 
-import { extractZipEntries, maybeGunzip, PUBLIC_DATASETS } from "./microbiome-zip.js";
+import { extractZipEntries, PUBLIC_DATASETS } from "./microbiome-zip.js";
+import { microbiomeRequest, microbiomeUpload, prepareFastq } from "./microbiome-upload.js";
 import {
   renderAlpha, renderComposition, renderCompositionChart, renderDistance,
   renderNotes, renderPcoa, renderQc, renderTable
@@ -50,15 +51,8 @@ function showRunError(text) {
   if (text) ui.runError.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
 }
 
-function friendlyErrorText(message) {
-  return /request body is too large/i.test(String(message ?? ""))
-    ? "The three files together exceed this page's upload limit (about 128 KB of text). Nothing was uploaded. " +
-      "Use fewer reads, or run the larger dataset on Galaxy directly."
-    : String(message ?? "");
-}
-
 function showError(error) {
-  const text = `Error: ${friendlyErrorText(error?.message ?? error)}`;
+  const text = `Error: ${error?.message ?? error}`;
   setStatus(text);
   showRunError(text);
 }
@@ -70,29 +64,20 @@ async function json(url, options) {
   return { body, status: response.status };
 }
 
-async function fileText(file, { requirePlainText = false } = {}) {
+async function fastqFile(file) {
   if (!file) return null;
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (!requirePlainText && bytes[0] === 0x1f && bytes[1] === 0x8b) {
-    return new TextDecoder().decode(await maybeGunzip(bytes));
+  if (!(bytes[0] === 0x50 && bytes[1] === 0x4b)) return prepareFastq(file.name, bytes);
+  const entries = await extractZipEntries(bytes, ["sequences.fastq.gz", "barcodes.fastq.gz",
+    "sequences.fastq", "barcodes.fastq"]);
+  for (const [name, entry] of entries) {
+    if (entry.data && patternsFor(file.name).some((pattern) => pattern.test(name))) return prepareFastq(file.name, entry.data);
   }
-  if (!requirePlainText && bytes[0] === 0x50 && bytes[1] === 0x4b) {
-    const entries = await extractZipEntries(bytes, ["sequences.fastq.gz", "barcodes.fastq.gz",
-      "sample-metadata.tsv", "sequences.fastq", "barcodes.fastq"]);
-    const pick = (patterns) => {
-      for (const [name, entry] of entries) {
-        if (patterns.some((pattern) => pattern.test(name)) && typeof entry.text === "string") return entry.text;
-      }
-      return null;
-    };
-    return pick(patternsFor(file.name));
-  }
-  return new TextDecoder().decode(bytes);
+  return null;
 }
 
 function patternsFor(filename) {
   if (/barcode/i.test(filename)) return [/barcode/i];
-  if (/metadata|sample/i.test(filename)) return [/metadata/i, /sample-metadata/i];
   return [/sequences\.fastq/i, /^sequences/i];
 }
 
@@ -102,15 +87,13 @@ async function collectPayload() {
     const dataset = PUBLIC_DATASETS[ui.public.value];
     return { public_dataset: ui.public.value, objective, source_label: dataset?.label ?? ui.public.value };
   }
-  const reads = await fileText(ui.reads?.files?.[0]);
-  const barcodes = await fileText(ui.barcodes?.files?.[0]);
-  const metadata = await fileText(ui.metadata?.files?.[0], { requirePlainText: true });
-  if (!reads || !barcodes || !metadata) {
+  const reads = await fastqFile(ui.reads?.files?.[0]);
+  const barcodes = await fastqFile(ui.barcodes?.files?.[0]);
+  const metadata = await ui.metadata?.files?.[0]?.text();
+  if (!reads?.text || !barcodes?.text || !metadata) {
     throw new Error("Choose a sequences FASTQ, a barcode FASTQ and a sample metadata TSV, or select the public dataset.");
   }
-  return { reads_text: reads, barcodes_text: barcodes, metadata_text: metadata,
-    reads_filename: ui.reads.files[0].name, barcodes_filename: ui.barcodes.files[0].name,
-    metadata_filename: ui.metadata.files[0].name, objective };
+  return microbiomeUpload({ reads, barcodes, metadata: { name: ui.metadata.files[0].name, text: metadata } }, objective);
 }
 
 function renderPlan(body) {
@@ -170,9 +153,7 @@ async function plan() {
     showRunError("");
     setStatus("Reviewing inputs and discovering live tools…");
     state.payload = await collectPayload();
-    const { body } = await json("/api/ai/workflows/microbiome/plan", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(state.payload)
-    });
+    const { body } = await json("/api/ai/workflows/microbiome/plan", microbiomeRequest(state.payload));
     if (body.validation?.status !== "pass") {
       renderPlan(body);
       const reasons = (body.validation?.errors ?? []).map(String).filter(Boolean);
@@ -196,19 +177,13 @@ async function approve() {
     // This function runs only after the user clicks the visible Run button.
     // That click authorizes this exact dataset for one Galaxy execution; the
     // server issues and consumes a short-lived, single-use consent token.
-    const preflight = await json("/api/ai/workflows/microbiome/consent", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(state.payload)
-    });
+    const preflight = await json("/api/ai/workflows/microbiome/consent", microbiomeRequest(state.payload));
     const consentId = preflight.body?.consent?.id ?? preflight.body?.consent?.token ?? null;
     if (!consentId) throw new Error("Consent preflight did not return a token; nothing was submitted.");
-    const { body } = await json("/api/ai/workflows/microbiome/run", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      // Server requires strict approval + one-use consent, both bound to
-      // these exact inputs. The visible Run click is the user's consent.
-      body: JSON.stringify({ ...state.payload, approval: true, consent_id: consentId,
-        ...(state.retryFailed ? { retry_failed: true } : {}) })
-    });
+    // Server requires strict approval + one-use consent, both bound to
+    // these exact inputs. The visible Run click is the user's consent.
+    const { body } = await json("/api/ai/workflows/microbiome/run", microbiomeRequest(state.payload,
+      { approval: true, consent_id: consentId, ...(state.retryFailed ? { retry_failed: true } : {}) }));
     // The same files failed before. Nothing was submitted; the next click on
     // the relabelled button is the explicit request for a new run.
     state.retryFailed = body.deduped === true && body.status === "failed";
@@ -339,7 +314,7 @@ async function refreshStatus() {
     const reason = body.status === "failed" ? body.errors?.at(-1)?.reason : null;
     setStatus(body.terminal
       ? `Run ${body.run_id} ${body.status}.${typeof reason === "string" ? ` ${reason}` : ""}`
-      : `Run ${body.run_id}: ${body.current_step ?? "starting"}. Keep this page open; each step starts from here.`);
+      : `Run ${body.run_id}: ${body.current_step ?? "starting"}. You can close this page; the run continues.`);
     if (body.status === "succeeded") await loadResult();
     return body;
   } catch (error) { showError(error); return null; }

@@ -38,7 +38,7 @@ test("attached files are sorted into reads, barcodes and metadata by name or rea
 test("one click checks, approves and starts the run with the attached files", async () => {
   const inputs = await readMicrobiomeFiles([file("reads.fastq", reads), file("barcodes.fastq", barcodes), file("m.tsv", metadata)]);
   const api = server({ plan: { validation: { status: "pass" } }, consent: { consent: { id: "c1" } }, run: [{ run_id: RUN, status: "running" }, 202] });
-  const run = await startMicrobiomeRun(microbiomePayload(inputs), { fetchImpl: api.fetchImpl });
+  const run = await startMicrobiomeRun(await microbiomePayload(inputs), { fetchImpl: api.fetchImpl });
   assert.deepEqual(api.calls.map((call) => call.path), ["plan", "consent", "run"]);
   assert.equal(api.calls[2].body.reads_text, reads);
   assert.equal(api.calls[2].body.consent_id, "c1");
@@ -47,13 +47,10 @@ test("one click checks, approves and starts the run with the attached files", as
   assert.equal(run.state, "running");
 });
 
-test("files that fail the check or are too large are never sent to Galaxy", async () => {
+test("files that fail the check are never sent to Galaxy", async () => {
   const bad = server({ plan: { validation: { status: "fail", errors: ["Sample S2 has no reads."] } } });
   await assert.rejects(startMicrobiomeRun({ reads_text: reads }, { fetchImpl: bad.fetchImpl }), /Sample S2 has no reads.*Nothing was sent/);
   assert.equal(bad.calls.length, 1);
-  const none = server({});
-  await assert.rejects(startMicrobiomeRun({ reads_text: "A".repeat(140000) }, { fetchImpl: none.fetchImpl }), /up to 128 KB/);
-  assert.equal(none.calls.length, 0);
 });
 
 test("a run that failed before needs another click, which asks for a new run", async () => {

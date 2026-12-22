@@ -229,6 +229,11 @@ export async function prepareAssistantAttachments(files) {
   let imageBytes = 0;
   for (const file of selected) {
     if (!file || typeof file.name !== "string") continue;
+    if (file.size > MAX_FILE_BYTES && /\.(?:fastq|fq)(?:\.gz)?$/i.test(file.name)) {
+      // Large reads stay on this device; the microbiome run takes them from here.
+      metadata.push({ name: file.name, mime_type: file.type || "application/octet-stream", size: file.size, status: "local_private_data" });
+      continue;
+    }
     if (file.size > MAX_FILE_BYTES) {
       warnings.push(file.name + ": skipped because it exceeds the 8 MB per-file limit.");
       metadata.push({ name: file.name, mime_type: file.type || "application/octet-stream", size: file.size, status: "too_large" });

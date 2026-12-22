@@ -36,7 +36,7 @@ import {
 import {
   EXAMPLE_DATASET, MICROBIOME_STEPS, microbiomePayload, microbiomeSummaryText, missingMicrobiomeFiles,
   readMicrobiomeFiles, runProteinAnnotation, startMicrobiomeRun, stepMicrobiomeRun
-} from "./assistant-run-agent.js?v=assistant-run-agent-20261222-1";
+} from "./assistant-run-agent.js?v=assistant-run-agent-20261222-2";
 
 const byId = (id) => document.getElementById(id);
 const dom = {
@@ -904,10 +904,33 @@ function persistChatHandoff() {
   renderConversations();
 }
 
+// Submissions this page is making now. One that a reload interrupted is not in
+// here: its outcome is unknown, so it must not show "Submitting" for good.
+const sendingRuns = new WeakSet();
+function settleInterruptedSubmission(handoff) {
+  if (handoff.run?.state === "submitting" && !sendingRuns.has(handoff)) {
+    handoff.run = { ...handoff.run, state: "submission_unknown" };
+  }
+}
+
 function chatWorkflowButton(label, onClick, className = "secondary-button small-button") {
   const button = el("button", className, label);
   button.type = "button";
-  button.addEventListener("click", () => { void onClick(); });
+  button.addEventListener("click", async () => {
+    // Runs share the reply stream. A click made while a reply is still being
+    // written is kept and acted on when the reply is finished, never dropped.
+    if (state.busy) {
+      if (state.clickWaiting) return;
+      state.clickWaiting = true;
+      const conversation = state.activeId;
+      button.disabled = true;
+      button.textContent = "Starts when this reply is finished…";
+      while (state.busy) await new Promise((resolve) => { setTimeout(resolve, 100); });
+      state.clickWaiting = false;
+      if (state.activeId !== conversation) return;
+    }
+    void onClick();
+  });
   return button;
 }
 
@@ -930,6 +953,7 @@ function renderChat16sWorkflow(parent, handoff) {
   card.append(el("p", "ra-direct-workflow-title", "Run 16S identification directly from chat"));
   card.append(el("p", "ra-card-note",
     "Nothing leaves this browser until you click the action below. Clicking sends the exact FASTA sequence to NCBI BLASTN and uses the 16S ribosomal RNA database for Bacteria and Archaea. This is an external transfer, not a local-only calculation."));
+  settleInterruptedSubmission(handoff);
   const run = handoff.run && typeof handoff.run === "object" ? handoff.run : {};
   const rid = chat16sRid(run.rid);
   if (fasta.length > 10000) {
@@ -990,9 +1014,15 @@ function renderChat16sWorkflow(parent, handoff) {
   parent.append(card);
 }
 
-async function startChat16sWorkflow(handoff) {
+// The platform sends one NCBI submission every 10 s for everybody. A refused
+// turn sends nothing, so the chat takes the next one by itself.
+const NCBI_TURN_RETRIES = 6;
+
+async function startChat16sWorkflow(handoff, turn = 0) {
   const fasta = handoff?.payload?.fasta_text;
-  if (typeof fasta !== "string" || !fasta.trim() || fasta.length > 10000 || state.busy) return;
+  if (typeof fasta !== "string" || !fasta.trim() || fasta.length > 10000 || state.busy
+      || handoff.run?.rid || handoff.run?.state === "submitting") return;
+  sendingRuns.add(handoff);
   handoff.run = { state: "submitting", status: "submitting" };
   persistChatHandoff();
   renderTimeline();
@@ -1018,11 +1048,21 @@ async function startChat16sWorkflow(handoff) {
   } catch (error) {
     const retryAfter = Number(error?.retryAfterSeconds) || 10;
     if (error?.status === 429) {
+      const again = error.code === "ncbi_submit_throttled" && turn < NCBI_TURN_RETRIES;
+      const waitMs = retryAfter * 1000 + (again ? Math.floor(Math.random() * 3000) : 0);
       handoff.run = {
         state: "rate_limited",
-        retry_at: Date.now() + retryAfter * 1000,
-        message: error.message || "NCBI submission is rate-limited. Wait before trying again."
+        retry_at: Date.now() + waitMs,
+        message: again
+          ? "Another search is being submitted. Nothing was sent yet; this one is sent automatically in a few seconds."
+          : error.message || "NCBI submission is rate-limited. Wait before trying again."
       };
+      if (again) {
+        window.setTimeout(() => {
+          const open = activeHandoffs().some((item) => item.handoff === handoff);
+          if (open && handoff.run?.state === "rate_limited") void startChat16sWorkflow(handoff, turn + 1);
+        }, waitMs);
+      }
     } else if (error?.status >= 500 || !error?.status || error?.code === "submission_unknown") {
       handoff.run = {
         state: "submission_unknown",
@@ -1167,6 +1207,7 @@ function renderChatPhyloWorkflow(parent, handoff) {
   card.append(el("p", "ra-direct-workflow-title", "Run phylogenetics directly from chat"));
   card.append(el("p", "ra-card-note",
     "Nothing leaves this browser until you click the action below. Clicking sends this exact FASTA to Galaxy Europe for MAFFT multiple-sequence alignment and IQ-TREE inference. This is an external workflow; the Worker will recheck the reviewed sequence fingerprint, provider availability and usage policy."));
+  settleInterruptedSubmission(handoff);
   const run = handoff.run && typeof handoff.run === "object" ? handoff.run : {};
   const records = Number(handoff.records ?? handoff.payload?.records ?? 0);
   if (fasta.length > 65536) {
@@ -1272,9 +1313,11 @@ function renderChatPhyloWorkflow(parent, handoff) {
 
 async function startChatPhyloWorkflow(handoff) {
   const fasta = handoff?.payload?.fasta_text;
-  if (typeof fasta !== "string" || !fasta.trim() || fasta.length > 65536 || state.busy) return;
+  if (typeof fasta !== "string" || !fasta.trim() || fasta.length > 65536 || state.busy
+      || ["submitting", "pending", "completed"].includes(handoff.run?.state)) return;
   const filename = String(handoff?.payload?.filename || "phylo.fasta").slice(0, 100);
   const objective = "Align homologous DNA sequences with MAFFT and infer a phylogenetic tree with IQ-TREE";
+  sendingRuns.add(handoff);
   handoff.run = { state: "submitting", filename, objective };
   persistChatHandoff();
   renderTimeline();
@@ -1387,7 +1430,7 @@ function renderChatMicrobiomeWorkflow(parent, handoff) {
     const done = (run.steps ?? []).filter((step) => ["succeeded", "unavailable"].includes(step.status)).length;
     card.append(chip(run.steps?.length ? `Running · ${done} of ${run.steps.length} steps finished` : "Running", "yes"));
     renderRunSteps(card, run.steps ?? []);
-    card.append(el("p", "ra-card-note", "The assistant runs every step and shows the results here. Keep this conversation open; a small run usually takes about an hour."));
+    card.append(el("p", "ra-card-note", "The assistant runs every step and shows the results here. You can close this page: the run continues, and its results appear here when you come back. A small run usually takes about an hour."));
     if (run.message) {
       card.append(el("p", "ra-tool-error-code", run.message));
       card.append(chatWorkflowButton("Check now", () => followRun({ handoff, toolId: "workflow.microbiome-handoff" }, { now: true })));
@@ -1435,7 +1478,7 @@ async function startChatMicrobiomeWorkflow(handoff, inputs) {
   state.startingRuns.add(handoff);
   refreshTimeline();
   try {
-    handoff.run = await startMicrobiomeRun(microbiomePayload(inputs), { retryFailed });
+    handoff.run = await startMicrobiomeRun(await microbiomePayload(inputs), { retryFailed });
   } catch (error) {
     // Repeating a start is safe: the Worker reopens a run with the same files.
     handoff.run = { state: "rejected", retry: retryFailed, message: error?.message || "The run could not be started." };

@@ -35,7 +35,8 @@ import {
 } from "./parsers.js";
 import { PUBLIC_DATASETS } from "../../../../../public/js/microbiome-zip.js";
 import { diversityCountsNote, RAREFIED_COUNTS_BASIS } from "../../../../../public/js/diversity-note.js";
-import { resolvePublicDataset } from "./public-data.js";
+import { readMicrobiomeUpload, UPLOAD_TYPE } from "../../../../../public/js/microbiome-upload.js";
+import { resolvePublicDataset, resolveUploadedFiles } from "./public-data.js";
 // sha256-stream.js is intentionally NOT imported here. The 218 MB classifier
 // must never be streamed or hashed in a Worker request (CPU limit). Provider
 // checksums are read from ONE GET /api/datasets/:id in the bounded advance
@@ -86,6 +87,12 @@ function ctxFor(env, options = {}) {
 
 // -------------------------------------------------------------- input bytes
 
+/** Request payload of /plan, /consent and /run: JSON, or files with a header. */
+export async function readMicrobiomeBody(request) {
+  return (request.headers.get("Content-Type") ?? "").startsWith(UPLOAD_TYPE)
+    ? readMicrobiomeUpload(request) : readJsonBody(request);
+}
+
 export async function resolveInputs(payload, ctx, { sampleBytes = 0 } = {}) {
   const key = safeString(payload?.public_dataset, 80);
   if (key) {
@@ -94,6 +101,15 @@ export async function resolveInputs(payload, ctx, { sampleBytes = 0 } = {}) {
     // Verify all three checksums; keep the original gzip bytes for upload;
     // optionally decode only a bounded prefix for the plan rationale.
     return resolvePublicDataset({ ...dataset, key }, ctx.fetch, { sampleBytes });
+  }
+  const filenames = {
+    reads_filename: sanitizeFilename(payload?.reads_filename ?? "sequences.fastq") || "sequences.fastq",
+    barcodes_filename: sanitizeFilename(payload?.barcodes_filename ?? "barcodes.fastq") || "barcodes.fastq",
+    metadata_filename: sanitizeFilename(payload?.metadata_filename ?? "sample-metadata.tsv") || "sample-metadata.tsv"
+  };
+  // Only the file upload parser can produce real byte arrays.
+  if (payload?.reads_bytes instanceof Uint8Array && payload.barcodes_bytes instanceof Uint8Array) {
+    return { ...await resolveUploadedFiles(payload, sampleBytes || LIMITS.publicSampleBytes), ...filenames };
   }
   const readsText = String(payload?.reads_text ?? "");
   const barcodesText = String(payload?.barcodes_text ?? "");
@@ -104,10 +120,7 @@ export async function resolveInputs(payload, ctx, { sampleBytes = 0 } = {}) {
   }
   return {
     mode: "upload", source: { urls: null, checksums: null, expected: null, rationale: null },
-    reads_text: readsText, barcodes_text: barcodesText, metadata_text: metadataText,
-    reads_filename: sanitizeFilename(payload?.reads_filename ?? "sequences.fastq") || "sequences.fastq",
-    barcodes_filename: sanitizeFilename(payload?.barcodes_filename ?? "barcodes.fastq") || "barcodes.fastq",
-    metadata_filename: sanitizeFilename(payload?.metadata_filename ?? "sample-metadata.tsv") || "sample-metadata.tsv"
+    reads_text: readsText, barcodes_text: barcodesText, metadata_text: metadataText, ...filenames
   };
 }
 
@@ -158,8 +171,10 @@ function sampledCorrespondence(metadata, reads, barcodes, sample) {
 
 // A bounded byte prefix can cut a FASTQ record in half; only parse complete
 // four-line records so the sample never manufactures a validation error.
-function completeFastqPrefix(text) {
+// The last line of a cut prefix may itself be cut, so it never counts.
+function completeFastqPrefix({ text, truncated }) {
   const lines = String(text ?? "").split("\n");
+  if (truncated) lines.pop();
   const complete = lines.length - (lines.length % 4);
   return complete > 0 ? lines.slice(0, complete).join("\n") : "";
 }
@@ -168,8 +183,8 @@ function inspectSampledInputs(resolved) {
   const sample = resolved.observed_sample;
   if (!sample) throw Object.assign(new Error("No bounded FASTQ sample was available for plan review."),
     { code: "sample_unavailable", status: 502 });
-  const reads = parseFastq(completeFastqPrefix(sample.reads.text), { label: "sequences.fastq (bounded sample)" });
-  const barcodes = parseFastq(completeFastqPrefix(sample.barcodes.text), { label: "barcodes.fastq (bounded sample)" });
+  const reads = parseFastq(completeFastqPrefix(sample.reads), { label: "sequences.fastq (bounded sample)" });
+  const barcodes = parseFastq(completeFastqPrefix(sample.barcodes), { label: "barcodes.fastq (bounded sample)" });
   const metadata = parseMetadataTsv(resolved.metadata_text);
   const correspondence = sampledCorrespondence(metadata, reads, barcodes, sample);
   const truncation = chooseTruncation(reads.quality_by_position, { maxLength: reads.max_length });
@@ -183,7 +198,7 @@ function inspectSampledInputs(resolved) {
 }
 
 export function inspectInputs(resolved) {
-  if (resolved.mode === "public") return inspectSampledInputs(resolved);
+  if (resolved.reads_bytes || resolved.mode === "public") return inspectSampledInputs(resolved);
   const cappedReads = capLocalFastq(resolved.reads_text, "Reads FASTQ");
   const cappedBarcodes = capLocalFastq(resolved.barcodes_text, "Barcode FASTQ");
   const reads = parseFastq(cappedReads.text, { label: "sequences.fastq" });
@@ -837,7 +852,7 @@ async function recordStep(db, state, stepId, status, { providerJobId = null, det
 export async function handlePlan(request, env, options = {}) {
   const rejected = requireMethod(request, "POST", "POST, OPTIONS");
   if (rejected) return rejected;
-  const { payload, error } = await readJsonBody(request);
+  const { payload, error } = await readMicrobiomeBody(request);
   if (error) return errorResponse(error, 400, request);
   const ctx = ctxFor(env, options);
   let resolved;
@@ -922,7 +937,7 @@ export async function handleRun(request, env, options = {}) {
   const rejected = requireMethod(request, "POST", "POST, OPTIONS");
   if (rejected) return rejected;
 
-  const { payload, error } = await readJsonBody(request);
+  const { payload, error } = await readMicrobiomeBody(request);
   if (error) return errorResponse(error, 400, request);
 
   const db = getDb(env);
@@ -1048,7 +1063,7 @@ export async function handleRun(request, env, options = {}) {
   // whose fingerprints were just verified are passed through unchanged.
   let response;
   try {
-    response = await runReservedMicrobiome(request, env, options, { payload, principal, owner, db, ctx, resolved, inspection, validation });
+    response = await runReservedMicrobiome(request, env, options, { payload, principal, owner, db, ctx, resolved, canonical, inspection, validation });
   } catch (caught) {
     if (reservationId) { try { await governor.release(reservationId); } catch { /* advisory */ } }
     return policyError(request, "execution_failed",
@@ -1061,7 +1076,7 @@ export async function handleRun(request, env, options = {}) {
   return response;
 }
 
-async function runReservedMicrobiome(request, env, options = {}, { payload, principal, owner, db, ctx, resolved, inspection, validation }) {
+async function runReservedMicrobiome(request, env, options = {}, { payload, principal, owner, db, ctx, resolved, canonical, inspection, validation }) {
   // `resolved`, `inspection` and `validation` are computed once in handleRun
   // BEFORE consent verification; the exact verified bytes are passed through
   // unchanged so nothing different can reach Galaxy.
@@ -1069,7 +1084,9 @@ async function runReservedMicrobiome(request, env, options = {}, { payload, prin
   // FASTQ text exists locally to hash. Small uploads keep the previous hashing.
   const inputSha = resolved.mode === "public"
     ? await hashInput(`${resolved.source.checksums.reads_sha256}:${resolved.source.checksums.barcodes_sha256}`)
-    : await hashInput(resolved.reads_text + "\n" + resolved.barcodes_text);
+    : resolved.reads_bytes
+      ? await hashInput(`${canonical.reads_sha256}:${canonical.barcodes_sha256}`)
+      : await hashInput(resolved.reads_text + "\n" + resolved.barcodes_text);
   const metadataSha = resolved.mode === "public"
     ? resolved.source.checksums.metadata_sha256
     : await hashInput(resolved.metadata_text);
@@ -1143,7 +1160,7 @@ async function runReservedMicrobiome(request, env, options = {}, { payload, prin
   };
 
   try {
-    const readsBytesSize = resolved.mode === "public"
+    const readsBytesSize = resolved.reads_bytes
       ? resolved.reads_bytes.length
       : new TextEncoder().encode(resolved.reads_text).length;
     await insertRow(db, SQL.insertDataset, [datasetId, null, resolved.reads_filename, inputSha,
@@ -1179,14 +1196,11 @@ async function runReservedMicrobiome(request, env, options = {}, { payload, prin
   // id so a refresh cannot create a second upload.
   const adapter = createAdapter(env);
   try {
-    const readsUpload = resolved.mode === "public"
-      ? { filename: resolved.reads_filename, extension: "fastq.gz",
-        content: new Blob([resolved.reads_bytes], { type: "application/gzip" }) }
-      : { filename: EMP_FILENAMES.reads, extension: "fastq.gz", content: await gzipText(resolved.reads_text) };
-    const barcodesUpload = resolved.mode === "public"
-      ? { filename: resolved.barcodes_filename, extension: "fastq.gz",
-        content: new Blob([resolved.barcodes_bytes], { type: "application/gzip" }) }
-      : { filename: EMP_FILENAMES.barcodes, extension: "fastq.gz", content: await gzipText(resolved.barcodes_text) };
+    const filePart = async (role) => ({ filename: state.filenames[role], extension: "fastq.gz",
+      content: resolved.reads_bytes ? new Blob([resolved[`${role}_bytes`]], { type: "application/gzip" })
+        : await gzipText(resolved[`${role}_text`]) });
+    const readsUpload = await filePart("reads");
+    const barcodesUpload = await filePart("barcodes");
     const upload = await adapter.submitJob({
       operation: "submit_job", tool_id: "upload1",
       inputs: {
@@ -4971,7 +4985,10 @@ export async function handleAdvance(request, env, options = {}) {
     // A failed invocation is a checkpoint, not a terminal run: keep the cursor
     // on the SAME operation so the next poll retries it without repeating the
     // submission already recorded by an earlier, successful operation.
-    state.errors.push({ step: `advance:${operation}`, reason: safeString(caught?.message ?? caught, 500) });
+    // The same failure repeated by later polls is recorded once.
+    const failure = { step: `advance:${operation}`, reason: safeString(caught?.message ?? caught, 500) };
+    const last = state.errors.at(-1);
+    if (last?.step !== failure.step || last?.reason !== failure.reason) state.errors.push(failure);
     state.advance_op = operation;
     await persistState(db, row, state);
     return jsonResponse({ workflow_type: "microbiome", run_id: row.public_id, operation,

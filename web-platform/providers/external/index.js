@@ -3,7 +3,8 @@
 // Adapters are independently testable modules with fixed HTTPS endpoints,
 // injected HTTP transport, input validation, retries, timeouts and typed
 // results. The assistant reaches external services only through the tools
-// declared here; the model never supplies a URL or arbitrary request.
+// declared here. Only web.read takes a URL, and only one the researcher wrote or
+// a lookup returned.
 
 import { createEuropePmcAdapter } from "./europepmc.js";
 import { createUniProtAdapter } from "./uniprot.js";
@@ -15,6 +16,7 @@ import { createRcsbPdbAdapter } from "./rcsb-pdb.js";
 import { createReactomeAdapter } from "./reactome.js";
 import { createEnsemblAdapter } from "./ensembl.js";
 import { createOpenTargetsAdapter } from "./open-targets.js";
+import { createWebAdapter } from "./web.js";
 
 export const EXTERNAL_TOOL_TO_SERVICE = Object.freeze({
   "literature.search": "europepmc",
@@ -31,7 +33,9 @@ export const EXTERNAL_TOOL_TO_SERVICE = Object.freeze({
   "ncbi.entrez": "ncbi_entrez",
   "alignment.mafft": "ebi_mafft",
   "alignment.mafft_status": "ebi_mafft",
-  "alignment.mafft_result": "ebi_mafft"
+  "alignment.mafft_result": "ebi_mafft",
+  "web.search": "web",
+  "web.read": "web"
 });
 
 export const EXTERNAL_TOOL_IDS = Object.freeze(Object.keys(EXTERNAL_TOOL_TO_SERVICE));
@@ -53,7 +57,9 @@ export const EXTERNAL_TOOL_META = Object.freeze({
   "ncbi.entrez": { destination: "NCBI Entrez E-utilities", sends_user_data: "search terms only" },
   "alignment.mafft": { destination: "EMBL-EBI Job Dispatcher", sends_user_data: "FASTA sequences after explicit confirmation" },
   "alignment.mafft_status": { destination: "EMBL-EBI Job Dispatcher", sends_user_data: "job identifier only" },
-  "alignment.mafft_result": { destination: "EMBL-EBI Job Dispatcher", sends_user_data: "job identifier only" }
+  "alignment.mafft_result": { destination: "EMBL-EBI Job Dispatcher", sends_user_data: "job identifier only" },
+  "web.search": { destination: "Web search provider or Wikipedia", sends_user_data: "search terms only" },
+  "web.read": { destination: "The requested public web page", sends_user_data: "page address only" }
 });
 
 export function createExternalRegistry(env = {}) {
@@ -67,7 +73,8 @@ export function createExternalRegistry(env = {}) {
     createRcsbPdbAdapter(env),
     createReactomeAdapter(env),
     createEnsemblAdapter(env),
-    createOpenTargetsAdapter(env)
+    createOpenTargetsAdapter(env),
+    createWebAdapter(env)
   ];
   const byId = new Map(adapters.map((adapter) => [adapter.id, adapter]));
   const toolIndex = new Map();
@@ -124,6 +131,6 @@ export function createExternalRegistry(env = {}) {
 export {
   createEuropePmcAdapter, createUniProtAdapter, createInterProAdapter,
   createAlphaFoldAdapter, createNcbiEntrezAdapter, createEbiMafftAdapter,
-  createRcsbPdbAdapter, createReactomeAdapter, createEnsemblAdapter, createOpenTargetsAdapter
+  createRcsbPdbAdapter, createReactomeAdapter, createEnsemblAdapter, createOpenTargetsAdapter, createWebAdapter
 };
 export { ExternalServiceError } from "./contract.js";

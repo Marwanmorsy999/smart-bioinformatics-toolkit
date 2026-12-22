@@ -138,8 +138,8 @@ const streamedText = async (response) => [...(await response.text()).matchAll(/^
 
 test("a request to browse is answered with the limitation first, and ordinary requests are not", async () => {
   for (const [message, expected] of [
-    ["Open https://example.org/page and summarise it", /^I can't open web pages\./],
-    ["Search the web for the latest QIIME 2 release", /^I can't search the web\./],
+    ["Open https://example.org/page and summarise it", /^I did not open that web page\./],
+    ["Search the web for the latest QIIME 2 release", /^I did not search the web\./],
     ["What is GC content?", /^Answer\.$/]]) {
     const plain = await (await ask(message, { chat: () => ({ text: "Answer." }) })).response.json();
     assert.match(plain.reply, expected);

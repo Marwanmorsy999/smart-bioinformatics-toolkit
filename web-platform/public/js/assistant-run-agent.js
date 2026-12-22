@@ -3,10 +3,8 @@
 // result. Nothing here starts work on its own: the caller starts a run only
 // after the researcher presses its Run button.
 
-import { maybeGunzip } from "./microbiome-zip.js";
+import { microbiomeRequest, microbiomeUpload, prepareFastq } from "./microbiome-upload.js";
 
-// The Worker refuses a larger JSON request (MAX_REQUEST_BODY_CHARS).
-export const MAX_MICROBIOME_REQUEST_CHARS = 128 * 1024;
 export const EXAMPLE_DATASET = "moving-pictures-2026.10";
 const MICROBIOME = "/api/ai/workflows/microbiome";
 const RUN_ID = /^job_[0-9a-f]{16}$/;
@@ -20,10 +18,9 @@ export const MICROBIOME_STEPS = Object.freeze({
 });
 
 async function call(fetchImpl, url, body) {
+  const options = body === undefined ? { method: "GET" } : microbiomeRequest(body);
   const response = await fetchImpl(url, {
-    method: body === undefined ? "GET" : "POST", credentials: "same-origin",
-    headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+    ...options, credentials: "same-origin", headers: { Accept: "application/json", ...options.headers }
   });
   const payload = await response.json().catch(() => ({}));
   return { ok: response.ok, status: response.status, body: payload && typeof payload === "object" ? payload : {} };
@@ -44,12 +41,12 @@ export async function readMicrobiomeFiles(files) {
   const found = {};
   for (const file of [...(files ?? [])]) {
     const name = String(file?.name ?? "");
-    if (!name || file.size > 8 * 1024 * 1024) continue;
+    if (!name) continue;
     if (/\.(?:fastq|fq)(?:\.gz)?$/i.test(name)) {
       try {
-        fastq.push({ name, text: new TextDecoder().decode(await maybeGunzip(new Uint8Array(await file.arrayBuffer()))) });
+        fastq.push(await prepareFastq(name, await file.arrayBuffer()));
       } catch { /* an unreadable archive is reported by the attachment list */ }
-    } else if (/\.(?:tsv|txt)$/i.test(name)) {
+    } else if (/\.(?:tsv|txt)$/i.test(name) && file.size < 8 * 1024 * 1024) {
       const text = await file.text();
       if (/^#?\s*(?:sample[-_ ]?(?:id|name)|id)\t/i.test(text.replace(/^\uFEFF/, "").trimStart())) found.metadata = { name, text };
     }
@@ -68,22 +65,15 @@ export async function readMicrobiomeFiles(files) {
 export const missingMicrobiomeFiles = (inputs) => [["reads", "reads (FASTQ)"], ["barcodes", "barcodes (FASTQ)"],
   ["metadata", "sample metadata (TSV)"]].filter(([key]) => !inputs?.[key]?.text).map(([, label]) => label);
 
-export function microbiomePayload(inputs, objective = "Characterize microbial community composition and diversity") {
+export async function microbiomePayload(inputs, objective = "Characterize microbial community composition and diversity") {
   if (inputs === EXAMPLE_DATASET) return { public_dataset: EXAMPLE_DATASET, objective };
-  return { reads_text: inputs.reads.text, barcodes_text: inputs.barcodes.text, metadata_text: inputs.metadata.text,
-    reads_filename: inputs.reads.name, barcodes_filename: inputs.barcodes.name,
-    metadata_filename: inputs.metadata.name, objective };
+  return microbiomeUpload(inputs, objective);
 }
 
 // --------------------------------------------------------------- microbiome
 
 /** Check, approve and start one run. The caller's click is the approval. */
 export async function startMicrobiomeRun(payload, { fetchImpl = globalThis.fetch, retryFailed = false } = {}) {
-  const size = JSON.stringify(payload).length;
-  if (size > MAX_MICROBIOME_REQUEST_CHARS) {
-    throw new Error(`These files are ${Math.ceil(size / 1024)} KB together; this platform accepts up to `
-      + `${MAX_MICROBIOME_REQUEST_CHARS / 1024} KB per run. Nothing was sent.`);
-  }
   const plan = await call(fetchImpl, `${MICROBIOME}/plan`, payload);
   if (plan.body.validation?.status !== "pass") {
     const reasons = (plan.body.validation?.errors ?? []).map(String).slice(0, 4).join(" ");

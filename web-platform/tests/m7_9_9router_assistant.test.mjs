@@ -273,7 +273,7 @@ test("outgoing request uses the exact /v1 URL, env-only bearer key and server to
   "site.open_tool",
   "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold",
   "structure.pdb", "pathway.reactome", "gene.ensembl", "variant.ensembl", "target.open_targets", "drug.open_targets", "ncbi.entrez",
-  "alignment.mafft", "alignment.mafft_status", "alignment.mafft_result"
+  "alignment.mafft", "alignment.mafft_status", "alignment.mafft_result", "web.search", "web.read"
 ]);
   assert.equal(outgoing.tool_choice, "auto");
   assert.equal(Object.hasOwn(outgoing, "api_key"), false);
@@ -676,7 +676,7 @@ test("tool definitions expose the allowlist and permit transient inline FASTA", 
   "site.open_tool",
   "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold",
   "structure.pdb", "pathway.reactome", "gene.ensembl", "variant.ensembl", "target.open_targets", "drug.open_targets", "ncbi.entrez",
-  "alignment.mafft", "alignment.mafft_status", "alignment.mafft_result"
+  "alignment.mafft", "alignment.mafft_status", "alignment.mafft_result", "web.search", "web.read"
 ]);
   for (const id of ["sequence-stats.validate", "sequence-stats.profile"]) {
     const definition = definitions.find((item) => item.function.name === id);

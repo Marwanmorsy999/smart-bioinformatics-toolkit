@@ -98,11 +98,11 @@ export function canonicalGalaxyDestination(env) {
 // The EXACT bytes that runReservedMicrobiome will hand to the Galaxy adapter,
 // reproduced here so the fingerprint can be recomputed independently.
 //   raw upload mode:  reads/barcodes/metadata as UTF-8 text (pasted elements)
-//   public mode:      original .fastq.gz bytes for reads/barcodes (file parts)
+//   public mode and large uploads: original .fastq.gz bytes for reads/barcodes (file parts)
 //                     + UTF-8 metadata text
 export function transferredInputs(resolved) {
   const utf8 = new TextEncoder();
-  const publicMode = resolved?.mode === "public";
+  const publicMode = resolved?.mode === "public" || Boolean(resolved?.reads_bytes);
   const readsBytes = publicMode
     ? asUint8(resolved?.reads_bytes)
     : utf8.encode(String(resolved?.reads_text ?? ""));

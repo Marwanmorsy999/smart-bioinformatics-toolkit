@@ -28,7 +28,7 @@ test("PAGE: public one-click Run, included dataset and genuine progress are pres
   assert.match(html, /id="mb-upload-fields" hidden/);
   assert.match(html, /id="mb-approve-button"[^>]*hidden/);
   assert.doesNotMatch(html, /Review workflow plan|Review and approve/);
-  assert.match(html, /Each refresh performs one bounded provider poll/);
+  assert.match(html, /You can close this page and come back later/);
   assert.match(html, /class="footer-disclaimer">Research and educational use only\./);
 });
 

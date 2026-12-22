@@ -1004,6 +1004,29 @@ export function createAdapter(env = {}, deps = {}) {
       return { provider: PROVIDER, provider_job_id: jobIdFrom(args.request) || null, artifacts: [], ok: false, reason: "not_supported", at: makeNow(args.ctx) };
     },
 
+    // Web search providers connected to the router (GET /v1/models/web, POST
+    // /v1/search). Returns no results when none is connected or answers.
+    async webSearch({ query, limit = 6 } = {}, ctx = {}) {
+      const none = { provider: null, results: [] };
+      if (!enabled || !configured || !zeroCostSatisfied(ctx)) return none;
+      let ids;
+      try {
+        const { body } = await call("GET", "models/web", undefined, ctx, { attempts: 1 });
+        ids = asArray(asObject(body).data).filter((item) => asObject(item).kind === "webSearch")
+          .map((item) => safeString(item.id, 100).replace(/\/search$/, "")).filter((id) => id && !/xquik/i.test(id));
+      } catch { return none; }
+      for (const model of ids.slice(0, 3)) {
+        try {
+          const { body } = await call("POST", "search", { model, query, max_results: limit }, ctx, { attempts: 1 });
+          const results = asArray(asObject(body).results).map(asObject)
+            .filter((item) => /^https?:\/\//i.test(item.url ?? "")).slice(0, limit)
+            .map((item) => ({ title: safeString(item.title, 200) || item.url, url: safeString(item.url, 2000), snippet: safeString(item.snippet, 400) }));
+          if (results.length) return { provider: model, results };
+        } catch { /* the next connected provider may answer */ }
+      }
+      return none;
+    },
+
     async getUsage(request = {}, ctx = {}) {
       const args = normalizeCallArgs(request, ctx);
       return {

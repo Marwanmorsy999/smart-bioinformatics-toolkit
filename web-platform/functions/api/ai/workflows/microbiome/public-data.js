@@ -46,7 +46,7 @@ function verifyChecksum(bytes, expected, label) {
  * a labelled sample, NEVER a full read set. Plain (non-gzip) inputs are simply
  * sliced to the same bound.
  */
-export async function sampleGzipPrefix(bytes, maxBytes = 200 * 1024) {
+export async function sampleGzipPrefix(bytes, maxBytes = 200 * 1024, { keepReadablePart = false } = {}) {
   const input = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   if (!(input[0] === 0x1f && input[1] === 0x8b)) {
     const size = Math.min(input.length, maxBytes);
@@ -61,9 +61,18 @@ export async function sampleGzipPrefix(bytes, maxBytes = 200 * 1024) {
   const reader = stream.getReader();
   const parts = [];
   let total = 0;
+  let cut = false;
   try {
     while (total < maxBytes) {
-      const { done, value } = await reader.read();
+      let step;
+      try { step = await reader.read(); } catch (error) {
+        // Block-compressed gzip stops some decoders after its first block; the
+        // part already read is still a valid prefix.
+        if (!keepReadablePart || !total) throw error;
+        cut = true;
+        break;
+      }
+      const { done, value } = step;
       if (done) break;
       const chunk = value instanceof Uint8Array ? value : new Uint8Array(value ?? []);
       const remaining = maxBytes - total;
@@ -77,7 +86,27 @@ export async function sampleGzipPrefix(bytes, maxBytes = 200 * 1024) {
   let offset = 0;
   for (const part of parts) { merged.set(part, offset); offset += part.length; }
   return { text: new TextDecoder().decode(merged), bytes: total,
-    truncated: total >= maxBytes, basis: "bounded_gzip_prefix_sample" };
+    truncated: cut || total >= maxBytes, basis: "bounded_gzip_prefix_sample" };
+}
+
+/** Resolve gzip files sent by the researcher; only their start is decoded. */
+export async function resolveUploadedFiles(payload, sampleBytes) {
+  const { reads_bytes: readsBytes, barcodes_bytes: barcodesBytes } = payload;
+  let reads;
+  let barcodes;
+  try {
+    reads = await sampleGzipPrefix(readsBytes, sampleBytes, { keepReadablePart: true });
+    barcodes = await sampleGzipPrefix(barcodesBytes, sampleBytes, { keepReadablePart: true });
+  } catch {
+    throw Object.assign(new Error("An uploaded FASTQ file is not a readable gzip file."), { code: "invalid_input", status: 400 });
+  }
+  return {
+    mode: "upload", source: { urls: null, checksums: null, expected: null, rationale: null },
+    reads_bytes: readsBytes, barcodes_bytes: barcodesBytes, reads_text: null, barcodes_text: null,
+    metadata_text: String(payload.metadata_text ?? ""),
+    observed_sample: { reads, barcodes, sample_size_bytes: sampleBytes, basis: "bounded_first_bytes_sample",
+      note: "Only the start of each uploaded file was read for this check; it is NOT a read count or a QC result." }
+  };
 }
 
 export async function resolvePublicDataset(dataset, fetchImpl, { sampleBytes = 0 } = {}) {

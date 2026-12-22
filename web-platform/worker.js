@@ -28,6 +28,7 @@ import { onRequest as onMicrobiomeImportSchema } from "./functions/api/ai/workfl
 import { onRequest as onMicrobiomeImportJob } from "./functions/api/ai/workflows/microbiome/import-job.js";
 import { onRequest as onMicrobiomeStatus } from "./functions/api/ai/workflows/microbiome/status.js";
 import { onRequest as onMicrobiomeAdvance } from "./functions/api/ai/workflows/microbiome/advance.js";
+import { FOLLOW_CRON, followMicrobiomeRuns } from "./functions/api/ai/workflows/microbiome/follow.js";
 import { onRequest as onMicrobiomeArtifact } from "./functions/api/ai/workflows/microbiome/artifact.js";
 import { onRequest as onMicrobiomeDatasetDetail } from "./functions/api/ai/workflows/microbiome/dataset-detail.js";
 import { onRequest as onMicrobiomeResult } from "./functions/api/ai/workflows/microbiome/result.js";
@@ -475,7 +476,17 @@ export const fetch = createFetch();
 // Private one-time trusted reconciliation. No HTTP route exposes this handler;
 // reconcileExistingBlastResult independently requires ENVIRONMENT=staging and
 // holds an atomic append-only one-time claim for the single existing RID.
-export async function scheduled(_event, env, _ctx) {
+// The minute trigger is separate: it only continues approved microbiome runs
+// and never reaches the reconciliation.
+export async function scheduled(event, env, _ctx) {
+  if (event?.cron === FOLLOW_CRON) {
+    try {
+      await followMicrobiomeRuns(env);
+    } catch {
+      console.error("Microbiome runs could not be continued on this tick.");
+    }
+    return;
+  }
   try {
     await reconcileExistingBlastResult(env);
   } catch {
