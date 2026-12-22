@@ -11,9 +11,10 @@
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
+  <link rel="stylesheet" href="css/tool-page.css?v=tool-page-20261222-1">
   <link rel="stylesheet" href="css/platform.css?v=platform-20261222-1">
 </head>
-<body>
+<body class="tool-page">
   <a class="skip-link" href="#home">Skip to main content</a>
 
   <header class="topbar app-header">
@@ -41,12 +42,17 @@
   <main id="home" tabindex="-1">
 
     <section id="tools" class="section-block" aria-labelledby="tools-title">
-      <div class="section-intro">
-        <h1 id="tools-title">Sequence check &amp; statistics</h1>
-        <p>Validate a FASTA file and measure its sequences. Everything runs in this browser and nothing is uploaded.</p>
-      </div>
+      <header class="view-head">
+        <div>
+          <nav class="breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="index.html">Home</a></li><li aria-current="page">Sequence tools</li></ol></nav>
+          <h1 id="tools-title">Sequence check &amp; statistics</h1>
+          <p class="section-lede">Validate FASTA records and measure their sequences.</p>
+        </div>
+        <dl class="tool-spec" data-runs="local"><div><dt>Input</dt><dd>DNA or protein FASTA, up to 5 MB</dd></div><div><dt>Method</dt><dd>Alphabet and format checks; length, GC content, composition and N50</dd></div><div><dt>Output</dt><dd>Validity report and statistics as JSON, CSV or valid FASTA</dd></div><div><dt>Runs on</dt><dd>This browser. Nothing is uploaded</dd></div></dl>
+      </header>
 
-      <div class="workspace">
+      <div class="workspace tp-workspace">
+        <div class="tp-input">
         <div class="workspace-header">
           <div><h3 id="workspace-title">FASTA Validator</h3><p id="workspace-description">Check whether your FASTA records follow the selected DNA or protein alphabet.</p></div>
           <div class="mode-switch" data-tool-chooser role="group" aria-label="Choose an operation">
@@ -83,7 +89,9 @@
           <button id="clear-input" class="quiet-button" type="button">Clear</button>
         </div>
         <p id="input-error" class="input-error" role="alert" hidden></p>
+        </div>
 
+        <div class="tp-output">
         <section id="results" class="results-panel" aria-live="polite" aria-labelledby="results-title" hidden>
           <div class="results-header"><div><h4 id="results-title">Validation results</h4></div><span id="result-status" class="result-status" aria-live="polite"></span></div>
           <div id="summary-cards" class="summary-grid"></div>
@@ -96,21 +104,18 @@
             <button id="download-valid-fasta" class="secondary-button small-button" type="button" hidden>Download valid FASTA</button>
           </div>
         </section>
+        <div class="empty-state">
+          <span class="empty-state-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.75h9l5 5v9.5H5zM14 4.75v5h5M8.5 13.5h7M8.5 16.5h4.5"/></svg>
+          </span>
+          <div>
+            <h3>No check yet</h3>
+            <p>Paste or upload FASTA, then choose <strong>Validate FASTA</strong> or <strong>Calculate statistics</strong>.</p>
+          </div>
+        </div>
+        </div>
       </div>
 
-      <section class="tool-guide sequence-tool-guide" aria-labelledby="sequence-guide-title">
-        <div class="tool-guide-intro">
-          <h3 id="sequence-guide-title">How the sequence check works</h3>
-          <p>Use this to check a FASTA file before sending it to another workflow. </p>
-          <p class="tool-guide-requirements"><strong>Prepare:</strong> a DNA or protein FASTA file, or paste sequence text. Each record needs a header starting with <code>&gt;</code>.</p>
-        </div>
-        <ol class="tool-guide-steps">
-          <li><span>1</span><div><strong>Choose the alphabet</strong><p>Select DNA or protein. The tool does not guess or translate for you.</p></div></li>
-          <li><span>2</span><div><strong>Load your FASTA</strong><p>Upload a file or paste records. Use Load example to see the expected format.</p></div></li>
-          <li><span>3</span><div><strong>Run a check</strong><p>Choose Validate FASTA for format and symbols, or Calculate statistics for length, GC%, composition and N50.</p></div></li>
-          <li><span>4</span><div><strong>Review and export</strong><p>Read the output table and warnings, then download the available JSON, CSV or valid FASTA.</p></div></li>
-        </ol>
-      </section>
     </section>
 
     <section id="research-activity" class="section-block" aria-labelledby="activity-title">

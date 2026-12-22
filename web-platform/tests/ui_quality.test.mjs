@@ -69,7 +69,7 @@ test("tools page opens on the browser-local sequence tools", () => {
   // The catalogue tables were removed; the homepage lists every tool.
   assert.doesNotMatch(toolsHtml, /id="analyze"|class="tool-index/);
   assert.match(toolsHtml, /<h1 id="tools-title">Sequence check &amp; statistics<\/h1>/);
-  assert.match(toolsHtml, /id="sequence-guide-title"/);
+  assert.match(toolsHtml, /<dl class="tool-spec" data-runs="local">/);
   assert.match(toolsHtml, /data-tool="validator"/);
   assert.match(toolsHtml, /data-tool="statistics"/);
   assert.ok(toolsHtml.includes('href="index.html"'));
@@ -186,23 +186,37 @@ test("mock Worker mode is labelled in the badge and chip and styled as a warning
 
 test("tools page links back to the assistant and explains local sequence use", () => {
   assert.match(toolsHtml, /id="primary-nav"[\s\S]*href="research-assistant\.html"/);
-  assert.match(toolsHtml, /id="sequence-guide-title"/);
-  assert.match(toolsHtml, /Choose the alphabet/);
-  assert.match(toolsHtml, /Review and export/);
+  const spec = toolsHtml.match(/<dl class="tool-spec"[\s\S]*?<\/dl>/)?.[0] ?? "";
+  assert.match(spec, /DNA or protein FASTA/);
+  assert.match(spec, /This browser\. Nothing is uploaded/);
 });
 
 test("scientific tools explain their inputs and exact workflow before the forms", () => {
+  // Each tool page states input, method, output and where it runs in one
+  // shared spec panel that sits above the form (css/tool-page.css).
   const pages = [
-    ["16s.html", "sixteen-guide-title", "16S rRNA"],
-    ["protein.html", "protein-guide-title", "UniProt"],
-    ["phylo.html", "phylo-guide-title", "at least 3 distinct taxa"],
-    ["microbiome.html", "microbiome-guide-title", "barcode FASTQ"]
+    ["tools.html", "DNA or protein FASTA", "local"],
+    ["16s.html", "16S rRNA", "external"],
+    ["protein.html", "UniProt", "external"],
+    ["phylo.html", "at least 3 homologous DNA sequences", "external"],
+    ["microbiome.html", "barcode FASTQ", "external"],
+    ["blast.html", "BLAST tabular output", "local"],
+    ["taxonomy.html", "BLAST tabular output", "local"]
   ];
-  for (const [file, id, phrase] of pages) {
+  for (const [file, phrase, runs] of pages) {
     const html = read(file);
-    assert.match(html, new RegExp(`id="${id}"`), `${file} needs a visible use guide`);
-    assert.ok(html.includes(phrase), `${file} must explain its specific input`);
-    assert.match(html, /class="tool-guide-steps"/);
+    assert.match(html, /<body class="tool-page">/, `${file} must use the shared tool-page layout`);
+    const at = html.search(/<dl class="tool-spec"/);
+    assert.ok(at > -1, `${file} needs the tool spec panel`);
+    const spec = html.slice(at, html.indexOf("</dl>", at));
+    for (const term of ["Input", "Method", "Output", "Runs on"]) {
+      assert.ok(spec.includes(`<dt>${term}</dt>`), `${file} spec must state ${term}`);
+    }
+    assert.ok(spec.includes(phrase), `${file} must explain its specific input`);
+    assert.ok(spec.includes(`data-runs="${runs}"`) || html.slice(at, at + 60).includes(`data-runs="${runs}"`), `${file} must say where it runs`);
+    const firstControl = html.search(/<(textarea|select|input)\b/);
+    assert.ok(firstControl === -1 || at < firstControl, `${file} must explain the tool before the form`);
+    assert.doesNotMatch(html, /class="tool-guide/, `${file} should not repeat the spec in a long guide`);
   }
 });
 

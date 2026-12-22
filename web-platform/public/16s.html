@@ -12,9 +12,10 @@
   <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/16s-flow.css">
   <link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
+  <link rel="stylesheet" href="css/tool-page.css?v=tool-page-20261222-1">
   <link rel="stylesheet" href="css/platform.css?v=platform-20261222-1">
 </head>
-<body>
+<body class="tool-page">
   <a class="skip-link" href="#sixteen-main">Skip to main content</a>
 
   <header class="topbar app-header">
@@ -45,9 +46,9 @@
       <div>
         <nav class="breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="tools.html">Tools</a></li><li aria-current="page">16S identification</li></ol></nav>
         <h1>16S rRNA identification</h1>
-        <p class="section-lede">Find the closest reference organisms for a bacterial or archaeal 16S sequence. One press of Run submits a single BLASTN search and collects the result for you. No account required.</p>
+        <p class="section-lede">Find the closest reference organisms for a bacterial or archaeal 16S sequence. No account required.</p>
       </div>
-      <dl class="tool-spec"><div><dt>Input</dt><dd>16S rRNA gene sequences as nucleotide FASTA, up to 10,000 characters</dd></div><div><dt>Method</dt><dd>BLASTN against the NCBI 16S ribosomal RNA database</dd></div><div><dt>Output</dt><dd>Ranked matches, taxonomy evidence, alignment data and a text report</dd></div><div><dt>Runs on</dt><dd>NCBI. The FASTA is sent when you press Run</dd></div></dl>
+      <dl class="tool-spec" data-runs="external"><div><dt>Input</dt><dd>16S rRNA gene sequences as nucleotide FASTA, up to 10,000 characters</dd></div><div><dt>Method</dt><dd>BLASTN against the NCBI 16S ribosomal RNA database</dd></div><div><dt>Output</dt><dd>Ranked matches, taxonomy evidence, alignment data and a text report</dd></div><div><dt>Runs on</dt><dd>NCBI. The FASTA is sent when you press Run</dd></div></dl>
     </header>
 
     <ol class="flow-steps" aria-label="Workflow steps">
@@ -151,11 +152,12 @@
             <ul id="blast-history-list" class="blast-history-list" aria-live="polite"></ul>
             <p class="small">The current tab resumes its request automatically. You do not need to copy or enter a request ID.</p>
           </section>
-          <div class="small">
+          <details class="status-notes small">
+            <summary>How status checks work</summary>
             <p>Status is checked at most once per minute (the server enforces this too). Checking does not fetch results until the job is complete. No result is shown unless a real tabular report is retrieved and validated.</p>
             <p>NCBI may occasionally return inconsistent status information. When this happens, monitoring stops and the request is held for verification. No scientific result is shown until the platform retrieves and validates a real results file.</p>
             <details class="data-flow-details"><summary>Technical detail</summary><p>The API reports a terminal <code>status_conflict</code> state when structured status evidence disagrees; it is never shown as queued, no-hit or success, and monitoring stops. Production checks only NCBI's canonical status for your RID; no result is shown until a real results file is retrieved.</p></details>
-          </div>
+          </details>
         </section>
       </li>
 
@@ -202,7 +204,7 @@
               <button id="download-alignment" type="button" class="secondary-button small-button" disabled>Download alignment data (TSV)</button>
             </div>
           </div>
-          <p id="results-empty" class="results-empty">No results yet. Matches appear here once NCBI returns the report for your search.</p>
+          <p id="results-empty" class="results-empty">No results yet. Matches appear here when NCBI returns the report.</p>
         </section>
       </li>
     </ol>
@@ -211,18 +213,6 @@
     <button id="clear-error" type="button" class="secondary-button small-button" hidden>Clear error</button>
 
 
-    <section class="tool-guide" aria-labelledby="sixteen-guide-title">
-      <div class="tool-guide-intro">
-        <h2 id="sixteen-guide-title">From 16S sequence to taxonomy evidence</h2>
-        <p>This workflow searches a bacterial 16S rRNA sequence. It is not for a whole genome or a protein sequence.</p>
-        <p class="tool-guide-requirements"><strong>Prepare:</strong> nucleotide FASTA for the 16S rRNA gene. Each header starts with <code>&gt;</code>; sequence lines contain nucleotide symbols.</p>
-      </div>
-      <ol class="tool-guide-steps">
-        <li><span>1</span><div><strong>Provide sequences</strong><p>Paste a 16S FASTA or choose a file. Validation runs automatically.</p></div></li>
-        <li><span>2</span><div><strong>Run identification</strong><p>One click sends the validated FASTA to NCBI BLASTN. No account or project is required.</p></div></li>
-        <li><span>3</span><div><strong>Review results</strong><p>The page checks NCBI automatically and displays retrieved matches, taxonomy evidence and downloads.</p></div></li>
-      </ol>
-    </section>
   </main>
 
   <footer class="site-footer app-footer">
