@@ -115,8 +115,9 @@ function normalizeChecksums(raw) {
   if (entries) {
     for (const entry of entries) {
       const item = asObject(entry);
-      const fn = safeString(item.hash_function ?? item.function ?? item.name, 40).toLowerCase();
-      const value = safeString(item.checksum ?? item.value ?? item.hash, 200);
+      const fn = safeString(item.hash_function ?? item.function ?? item.name, 40)
+        .toLowerCase().replace(/^sha-/, "sha");
+      const value = safeString(item.hash_value ?? item.checksum ?? item.value ?? item.hash, 200);
       if (fn && value) out[fn] = value;
     }
   } else {
@@ -127,6 +128,14 @@ function normalizeChecksums(raw) {
     }
   }
   return out;
+}
+
+// From release 24.2 Galaxy always hashes fetched bytes itself and errors on a
+// mismatch. Older releases may store and repeat a supplied hash unchecked, so a
+// hash is only ever sent to a release known to validate it.
+function validatesSuppliedHashes(version) {
+  const [, year, minor] = /^(\d+)\.(\d+)/.exec(String(version ?? "")) ?? [];
+  return Number(year) > 24 || (Number(year) === 24 && Number(minor) >= 2);
 }
 
 function parseQuota(raw) {
@@ -434,6 +443,16 @@ export function createAdapter(env = {}, deps = {}) {
     const ext = safeString(request?.ext, 40).replace(/^\./, "").trim() || extFromFilename(name);
     const element = { src: "url", url: parsed.toString(), name, ext };
     const targets = [{ destination: { type: "hdas" }, elements: [element] }];
+    let hashValidation = null;
+    const expectedSha = safeString(request?.expected_sha256, 64).trim().toLowerCase();
+    if (/^[0-9a-f]{64}$/.test(expectedSha)) {
+      let version = null;
+      try {
+        version = safeString(asObject((await call("GET", "/api/version", undefined, ctx)).body).version_major, 40) || null;
+      } catch { /* unknown version: the hash is not sent and nothing is claimed */ }
+      hashValidation = { requested: validatesSuppliedHashes(version), provider_version: version };
+      if (hashValidation.requested) element.hashes = [{ hash_function: "SHA-256", hash_value: expectedSha }];
+    }
     try {
       const { body } = await callFetch(historyId, targets, [], ctx);
       const output = asObject(asArray(body?.outputs)[0]);
@@ -446,6 +465,7 @@ export function createAdapter(env = {}, deps = {}) {
         dataset_id: datasetId, history_id: safeString(output.history_id, 200) || historyId,
         job_id: jobId, provider_job_id: jobId || makeId(ctx, "galaxy"),
         name, ext, element_source: "url",
+        ...(hashValidation ? { hash_validation: hashValidation } : {}),
         output: { structured: { dataset_id: datasetId, history_id: safeString(output.history_id, 200) || historyId,
           job_id: jobId, name, ext, element_source: "url" } },
         source: "galaxy:/api/tools/fetch"
@@ -1045,7 +1065,7 @@ export function createAdapter(env = {}, deps = {}) {
             // Provider-reported identity only. Missing values stay null; a
             // caller must never turn an absent checksum into a verified one.
             checksum: safeString(item.checksum, 200) || null,
-            checksums: normalizeChecksums(item.checksums),
+            checksums: normalizeChecksums(item.hashes?.length ? item.hashes : item.checksums),
             semantic_type: safeString(item.semantic_type, 300) || null,
             datatype: safeString(typeof item.datatype === "string" ? item.datatype : item.datatype?.name, 200) || null,
             creating_job: safeString(item.creating_job, 200) || null,
@@ -1151,7 +1171,7 @@ export function createAdapter(env = {}, deps = {}) {
           extension: safeString(item.extension ?? item.file_ext, 100) || null,
           datatype: safeString(typeof item.datatype === "string" ? item.datatype : item.datatype?.name, 200) || null,
           semantic_type: safeString(item.semantic_type, 300) || null,
-          checksums: normalizeChecksums(item.checksums),
+          checksums: normalizeChecksums(item.hashes?.length ? item.hashes : item.checksums),
           history_id: safeString(item.history_id, 200) || null,
           creating_job: safeString(item.creating_job, 200) || null,
           source: "galaxy:/api/datasets/:id"

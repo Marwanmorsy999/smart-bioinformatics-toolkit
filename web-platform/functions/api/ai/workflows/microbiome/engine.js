@@ -2784,7 +2784,8 @@ async function prepareClassifier(adapter, env, db, row, state, ctx, options = {}
   let upload;
   try {
     upload = await adapter.importUrlIntoHistory({
-      url: descriptor.url, name: descriptor.filename, ext: "qza", history_id: state.history_id
+      url: descriptor.url, name: descriptor.filename, ext: "qza", history_id: state.history_id,
+      expected_sha256: descriptor.expected_sha256
     }, ctx);
   } catch (caught) {
     upload = { ok: false, error: { code: "url_import_threw", message: safeString(caught?.message ?? caught, 500) } };
@@ -2799,6 +2800,7 @@ async function prepareClassifier(adapter, env, db, row, state, ctx, options = {}
   prep.status = "uploaded";
   prep.source = "url_import_into_existing_history";
   prep.dataset_id = upload.dataset_id;
+  prep.hash_validation = upload.hash_validation ?? null;
   prep.history_id = upload.history_id ?? state.history_id;
   prep.job_id = upload.job_id ?? null;
   prep.provider_job_id = upload.provider_job_id ?? null;
@@ -4353,7 +4355,8 @@ async function runAdvanceOperation(operation, adapter, db, row, state, env, ctx,
     let upload;
     try {
       upload = await adapter.importUrlIntoHistory({
-        url: QIIME_CLASSIFIER.url, name: QIIME_CLASSIFIER.filename, ext: "qza", history_id: state.history_id
+        url: QIIME_CLASSIFIER.url, name: QIIME_CLASSIFIER.filename, ext: "qza", history_id: state.history_id,
+        expected_sha256: QIIME_CLASSIFIER.expected_sha256
       }, ctx);
     } catch (caught) {
       upload = { ok: false, error: { code: "url_import_threw", message: safeString(caught?.message ?? caught, 300) } };
@@ -4366,6 +4369,7 @@ async function runAdvanceOperation(operation, adapter, db, row, state, env, ctx,
     }
     state.classifier_prep = { ...prep, ...classifierProvenance(QIIME_CLASSIFIER), status: "uploaded",
       usable: false, attempts: 1, dataset_id: upload.dataset_id,
+      hash_validation: upload.hash_validation ?? null,
       history_id: upload.history_id ?? state.history_id, job_id: upload.job_id ?? null,
       provider_job_id: upload.provider_job_id ?? null, computed_sha256: null, at: nowIso(),
       reason: "provider_checksum_verification_pending" };
@@ -4405,6 +4409,14 @@ async function runAdvanceOperation(operation, adapter, db, row, state, env, ctx,
     // ONE dataset-detail GET. Provider SHA-256 is preferred; a locally
     // verified SHA-256 plus provider MD5/size is the explicit fallback.
     const detail = await adapter.getDatasetDetail({ dataset_id: prep.dataset_id }, ctx);
+    // Galaxy marks a dataset whose bytes failed its own hash check as errored.
+    if (detail?.ok && ["error", "failed_metadata", "discarded"].includes(String(detail.state ?? "").toLowerCase())) {
+      const reason = `classifier_dataset_failed: Galaxy reports state ${detail.state} for dataset ${prep.dataset_id}; no classifier was claimed verified`;
+      state.classifier_prep = { ...prep, status: "unavailable", usable: false,
+        detail_state: detail.state, reason, checked_at: nowIso() };
+      state.errors.push({ step: "taxonomy", reason });
+      return setCursor(state, "submit_stage");
+    }
     const verified = verifyClassifierDetail(detail, QIIME_CLASSIFIER, state.history_id, state,
       safeString(prep.provider_job_id ?? prep.job_id, 200) || null);
     if (!verified.ok) {
@@ -4421,7 +4433,8 @@ async function runAdvanceOperation(operation, adapter, db, row, state, env, ctx,
     }
     state.classifier_prep = { ...prep, status: "verified",
       source: verified.fallback ? "local_sha256_plus_provider_md5_and_size" : "provider_dataset_detail_verified",
-      verification_basis: verified.verification_basis,
+      verification_basis: prep.hash_validation?.requested && !verified.fallback
+        ? "provider_validated_published_sha256_and_size" : verified.verification_basis,
       provider_checksum_exposed: verified.provider_checksum_exposed !== false,
       provider_sha256_exposed: verified.provider_sha256_exposed,
       provider_md5: verified.provider_md5 ?? null,
