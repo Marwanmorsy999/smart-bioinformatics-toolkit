@@ -384,7 +384,7 @@ export function summarizePrivateToolResult(toolName, result) {
       ? card.summary.slice(0, 400)
       : "A workflow handoff was prepared. No job was submitted and no data left the platform.";
     if (toolName === "workflow.phylo-handoff") {
-      summary.summary += " An EMBL-EBI alignment cannot be started here for a pasted FASTA; do not offer to transfer it. The phylogenetics page runs the MAFFT alignment.";
+      summary.summary += " An EMBL-EBI alignment cannot be started here for a pasted FASTA; do not offer to transfer it. The Run button shown in this chat runs the MAFFT alignment and the tree.";
     }
   }
   return summary;

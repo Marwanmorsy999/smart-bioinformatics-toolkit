@@ -859,6 +859,11 @@ a.ra-citation-title { color: var(--accent-strong); text-decoration: underline; }
 .ra-direct-workflow .ra-chip { width: fit-content; }
 .ra-direct-workflow .ra-tool-error-code { overflow-wrap: anywhere; }
 .ra-direct-workflow a.ra-tool-action-link { width: fit-content; }
+.ra-direct-workflow > button { justify-self: start; }
+.ra-run-steps { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; font-size: var(--fs-200); }
+.ra-run-steps li { display: flex; justify-content: space-between; gap: var(--space-3); color: var(--muted); }
+.ra-run-steps li[data-state="running"] { color: var(--ink); font-weight: var(--fw-semibold); }
+.ra-run-steps li[data-state="succeeded"] { color: var(--ink); }
 @media (max-width: 640px) {
   .ra-direct-workflow { padding: var(--space-2); }
   .ra-direct-workflow button { width: 100%; }

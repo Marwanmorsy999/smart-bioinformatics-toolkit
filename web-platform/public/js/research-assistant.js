@@ -33,6 +33,10 @@ import {
   compactPhyloChatResult,
   advancePhyloChatWorkflow
 } from "./assistant-phylo-workflow.js?v=assistant-chat-phylo-run-20261221-1";
+import {
+  EXAMPLE_DATASET, MICROBIOME_STEPS, microbiomePayload, microbiomeSummaryText, missingMicrobiomeFiles,
+  readMicrobiomeFiles, runProteinAnnotation, startMicrobiomeRun, stepMicrobiomeRun
+} from "./assistant-run-agent.js?v=assistant-run-agent-20261222-1";
 
 const byId = (id) => document.getElementById(id);
 const dom = {
@@ -131,7 +135,11 @@ const state = {
   // Abort controller for the active streaming chat request (Stop button).
   abortController: null,
   pendingFiles: [],
-  preparingAttachments: false
+  preparingAttachments: false,
+  // Microbiome files stay in memory only, per conversation, until Run is
+  // pressed. They are never written to browser storage.
+  microbiomeInputs: new Map(),
+  startingRuns: new WeakSet()
 };
 
 // Fixed, code-owned labels. A payload stored in localStorage never gets to
@@ -953,7 +961,7 @@ function renderChat16sWorkflow(parent, handoff) {
     parent.append(card);
     return;
   }
-  card.append(el("p", "ra-card-note", "Submitted to NCBI. The request ID is saved in this browser conversation; status checks are read-only."));
+  card.append(el("p", "ra-card-note", "Submitted to NCBI. The assistant checks once a minute and analyzes the hits here when they arrive. Keep this conversation open; NCBI searches can take a long time."));
   if (run.status_message) card.append(el("p", "ra-card-note", run.status_message));
 
   const status = String(run.status || run.state || "queued").toLowerCase();
@@ -971,14 +979,12 @@ function renderChat16sWorkflow(parent, handoff) {
   } else if (run.taxonomy_requested === true) {
     card.append(el("p", "ra-card-note", "The real BLAST TSV has been handed to the Worker-side taxonomy parser. See the next assistant response for parsed hits and conservative verdicts."));
   } else if (status === "complete" || run.result_ready === true) {
-    const retrieve = chatWorkflowButton("Retrieve NCBI results & analyze in chat", () => retrieveChat16sResults(handoff));
-    if (run.state === "retrieving_results") retrieve.disabled = true;
+    const retrieve = chatWorkflowButton("Retrieve NCBI results & analyze in chat", () => followRun({ handoff, toolId: "workflow.16s-handoff" }, { now: true }));
     applyChatWorkflowCooldown(retrieve, "Retrieve NCBI results & analyze in chat", run.next_result_at);
     card.append(retrieve);
   } else {
-    const check = chatWorkflowButton("Check NCBI status", () => checkChat16sStatus(handoff));
-    if (run.state === "checking_status") check.disabled = true;
-    applyChatWorkflowCooldown(check, "Check NCBI status", run.next_status_at);
+    const check = chatWorkflowButton("Check now", () => followRun({ handoff, toolId: "workflow.16s-handoff" }, { now: true }));
+    applyChatWorkflowCooldown(check, "Check now", run.next_status_at);
     card.append(check);
   }
   parent.append(card);
@@ -1036,21 +1042,20 @@ async function startChat16sWorkflow(handoff) {
 async function checkChat16sStatus(handoff) {
   const rid = chat16sRid(handoff?.run?.rid);
   if (!rid || state.busy) return;
-  handoff.run.state = "checking_status";
-  persistChatHandoff();
-  renderTimeline();
   try {
     const result = await api("/api/blast/status/" + encodeURIComponent(rid));
     const status = String(result?.status || result?.state || "unknown").toLowerCase();
     handoff.run.status = status;
     handoff.run.state = status;
     handoff.run.status_message = typeof result?.message === "string" ? result.message : "";
+    handoff.run.follow_errors = 0;
     handoff.run.next_status_at = Date.now() + 60000;
     if (status === "complete") handoff.run.next_result_at = Date.now() + 10000;
     persistChatHandoff();
     renderTimeline();
   } catch (error) {
     handoff.run.state = handoff.run.status || "queued";
+    handoff.run.follow_errors = (handoff.run.follow_errors ?? 0) + 1;
     handoff.run.status_message = error.message || "The status check did not complete.";
     handoff.run.next_status_at = Date.now() + (Number(error?.retryAfterSeconds) || (error?.status === 429 ? 60 : 10)) * 1000;
     persistChatHandoff();
@@ -1061,11 +1066,14 @@ async function checkChat16sStatus(handoff) {
 async function retrieveChat16sResults(handoff) {
   const rid = chat16sRid(handoff?.run?.rid);
   if (!rid || state.busy) return;
-  handoff.run.state = "retrieving_results";
-  persistChatHandoff();
-  renderTimeline();
   try {
     const result = await api("/api/blast/results/" + encodeURIComponent(rid) + "?format=json&structured=1");
+    // The researcher may have sent a message or changed conversation meanwhile;
+    // the analysis below must land in this conversation, so read it again later.
+    if (state.busy || !activeHandoffs().some((item) => item.handoff === handoff)) {
+      handoff.run.next_result_at = Date.now() + 10000;
+      return;
+    }
     if (result?.mock === true || result?.outcome === "mock") {
       handoff.run.state = "mock_result";
       handoff.run.execution_mode = "mock";
@@ -1143,6 +1151,7 @@ async function retrieveChat16sResults(handoff) {
   } catch (error) {
     handoff.run.state = "complete";
     handoff.run.result_ready = true;
+    handoff.run.follow_errors = (handoff.run.follow_errors ?? 0) + 1;
     handoff.run.status_message = error.message || "The result could not be retrieved yet.";
     handoff.run.next_result_at = Date.now() + (Number(error?.retryAfterSeconds) || (error?.status === 429 ? 10 : 10)) * 1000;
     persistChatHandoff();
@@ -1187,9 +1196,8 @@ function renderChatPhyloWorkflow(parent, handoff) {
     parent.append(card);
     return;
   }
-  if (run.state === "submitting" || run.state === "checking") {
-    const label = run.state === "submitting" ? "Submitting approved workflow…" : "Checking Galaxy jobs…";
-    const button = chatWorkflowButton(label, () => {}, "primary-button small-button");
+  if (run.state === "submitting") {
+    const button = chatWorkflowButton("Submitting approved workflow…", () => {}, "primary-button small-button");
     button.disabled = true;
     card.append(button);
     parent.append(card);
@@ -1203,7 +1211,7 @@ function renderChatPhyloWorkflow(parent, handoff) {
       const label = step.step_id === "galaxy_mafft" ? "MAFFT alignment" : "IQ-TREE inference";
       card.append(el("p", "ra-card-note", label + ": " + (step.status || "waiting")));
     }
-    const check = chatWorkflowButton("Check Galaxy progress", () => checkChatPhyloWorkflow(handoff));
+    const check = chatWorkflowButton("Check now", () => followRun({ handoff, toolId: "workflow.phylo-handoff" }, { now: true }));
     card.append(check);
     if (run.message) card.append(el("p", "ra-card-note", run.message));
     parent.append(card);
@@ -1301,9 +1309,6 @@ async function checkChatPhyloWorkflow(handoff) {
   const fasta = handoff?.payload?.fasta_text;
   if (typeof fasta !== "string" || !fasta) return;
   const run = handoff.run;
-  run.state = "checking";
-  persistChatHandoff();
-  renderTimeline();
   try {
     const result = await advancePhyloChatWorkflow(run, {
       fasta,
@@ -1312,8 +1317,10 @@ async function checkChatPhyloWorkflow(handoff) {
     });
     handoff.run = {
       ...result.run,
+      next_check_at: Date.now() + 20000,
+      follow_errors: 0,
       message: result.message || (result.kind === "pending"
-        ? "Galaxy is still processing this workflow. Check again after the next provider update."
+        ? "Galaxy is still working. The assistant checks by itself and shows the tree here. Keep this conversation open."
         : result.kind === "completed" ? "" : result.run?.error || "")
     };
     persistChatHandoff();
@@ -1329,6 +1336,8 @@ async function checkChatPhyloWorkflow(handoff) {
       handoff.run = {
         ...run,
         state: "pending",
+        follow_errors: (run.follow_errors ?? 0) + 1,
+        next_check_at: Date.now() + 30000,
         message: error?.message || "Galaxy job status could not be read. The existing job was not resubmitted."
       };
     }
@@ -1337,15 +1346,310 @@ async function checkChatPhyloWorkflow(handoff) {
   }
 }
 
+// ------------------------------------------------- runs started from the chat
+
+function refreshTimeline() {
+  // A reply in progress owns the timeline; it re-renders when it finishes.
+  if (!state.busy) renderTimeline();
+}
+
+function renderRunSteps(parent, steps) {
+  const list = el("ol", "ra-run-steps");
+  for (const step of steps) {
+    const words = { succeeded: "done", running: "running", failed: "failed", unavailable: "not available" };
+    const item = el("li", "", MICROBIOME_STEPS[step.id] ?? step.id);
+    item.dataset.state = step.status;
+    item.append(el("span", "ra-run-step-state", words[step.status] ?? "waiting"));
+    list.append(item);
+  }
+  if (list.childElementCount) parent.append(list);
+}
+
+function runPageLink(parent, label, href) {
+  const row = el("div", "ra-tool-actions");
+  const link = el("a", "ra-tool-action-link", label);
+  link.href = href;
+  row.append(link);
+  parent.append(row);
+}
+
+function renderChatMicrobiomeWorkflow(parent, handoff) {
+  const card = el("section", "ra-direct-workflow");
+  const run = handoff.run ?? {};
+  const inputs = state.microbiomeInputs.get(state.activeId);
+  const missing = missingMicrobiomeFiles(inputs);
+  card.append(el("p", "ra-direct-workflow-title", "Microbiome analysis"));
+  if (state.startingRuns.has(handoff)) {
+    const button = chatWorkflowButton("Checking files and starting…", () => {}, "primary-button small-button");
+    button.disabled = true;
+    card.append(button);
+  } else if (run.state === "running") {
+    const done = (run.steps ?? []).filter((step) => ["succeeded", "unavailable"].includes(step.status)).length;
+    card.append(chip(run.steps?.length ? `Running · ${done} of ${run.steps.length} steps finished` : "Running", "yes"));
+    renderRunSteps(card, run.steps ?? []);
+    card.append(el("p", "ra-card-note", "The assistant runs every step and shows the results here. Keep this conversation open; a small run usually takes about an hour."));
+    if (run.message) {
+      card.append(el("p", "ra-tool-error-code", run.message));
+      card.append(chatWorkflowButton("Check now", () => followRun({ handoff, toolId: "workflow.microbiome-handoff" }, { now: true })));
+    }
+  } else if (run.state === "succeeded") {
+    renderMicrobiomeResult(card, run);
+  } else {
+    if (run.message) card.append(el("p", "ra-tool-error-code", run.message));
+    if (missing.length) {
+      card.append(el("p", "ra-card-note", `Attach ${missing.join(", ")} to a message here and the assistant runs the whole analysis. You can also try it with the example dataset.`));
+      card.append(chatWorkflowButton("Run with example dataset", () => startChatMicrobiomeWorkflow(handoff, EXAMPLE_DATASET)));
+    } else {
+      card.append(el("p", "ra-card-note", `Ready: ${[inputs.reads, inputs.barcodes, inputs.metadata].map((file) => file.name).join(", ")}. Nothing is sent until you select Run analysis. That sends these three files to Galaxy Europe, and the assistant does the rest.`));
+      card.append(chatWorkflowButton(run.retry ? "Start a new run" : "Run analysis",
+        () => startChatMicrobiomeWorkflow(handoff, inputs), "primary-button small-button"));
+    }
+  }
+  parent.append(card);
+}
+
+function renderMicrobiomeResult(card, run) {
+  const result = run.result ?? {};
+  card.append(chip(run.reopened ? "Finished · stored result of an earlier run" : "Finished", "yes"));
+  renderExternalResultCard(card, { fields: {
+    "Samples": result.samples, "Sequence variants": result.variants, "Assigned reads": result.reads,
+    "Rarefied to": result.rarefied_to === null ? null : `${result.rarefied_to} reads per sample` } });
+  const rows = new Map();
+  for (const item of result.composition ?? []) rows.set(item.sample, item.top.join(", "));
+  for (const item of result.alpha ?? []) {
+    rows.set(item.sample, [rows.get(item.sample), `Shannon ${item.shannon ?? "not available"}, ${item.observed ?? "?"} variants`].filter(Boolean).join(" · "));
+  }
+  itemsBlock(card, "Per sample", [...rows].map(([sample, text]) => `${sample}: ${text}`));
+  if (result.pcoa?.length > 1) {
+    const plot = renderAssistantVisualization({ kind: "microbiome_result", title: "Differences between samples", metrics: [],
+      charts: [{ type: "scatter", title: "PCoA (Bray–Curtis)", data: result.pcoa }] });
+    if (plot) card.append(plot);
+  }
+  itemsBlock(card, "Not available", result.unavailable);
+  runPageLink(card, "Open full results", `microbiome.html?run_id=${encodeURIComponent(run.run_id)}`);
+}
+
+async function startChatMicrobiomeWorkflow(handoff, inputs) {
+  if (state.startingRuns.has(handoff) || handoff.run?.state === "running") return;
+  const retryFailed = handoff.run?.retry === true;
+  state.startingRuns.add(handoff);
+  refreshTimeline();
+  try {
+    handoff.run = await startMicrobiomeRun(microbiomePayload(inputs), { retryFailed });
+  } catch (error) {
+    // Repeating a start is safe: the Worker reopens a run with the same files.
+    handoff.run = { state: "rejected", retry: retryFailed, message: error?.message || "The run could not be started." };
+  } finally {
+    state.startingRuns.delete(handoff);
+  }
+  persistChatHandoff();
+  refreshTimeline();
+}
+
+async function stepChatMicrobiomeWorkflow(handoff) {
+  if (handoff.run.state === "succeeded") {
+    if (state.busy || !activeHandoffs().some((item) => item.handoff === handoff)) return;
+    handoff.run.explain = false;
+    persistChatHandoff();
+    await sendToModel(microbiomeSummaryText(handoff.run.result), { displayText: "Explain these microbiome results." });
+    return;
+  }
+  try {
+    const reopened = handoff.run.reopened === true;
+    const next = await stepMicrobiomeRun(handoff.run);
+    handoff.run = { ...next, explain: next.state === "succeeded" };
+    // A reopened run that is still unfinished is continued like a new one.
+    if (reopened && next.state === "succeeded") handoff.run.reopened = true;
+  } catch (error) {
+    const errors = (handoff.run.follow_errors ?? 0) + 1;
+    handoff.run = { ...handoff.run, follow_errors: errors, next_check_at: Date.now() + 15000, message: error?.message || "The run status could not be read." };
+  }
+}
+
+function renderChatProteinWorkflow(parent, handoff) {
+  const card = el("section", "ra-direct-workflow");
+  const run = handoff.run ?? {};
+  card.append(el("p", "ra-direct-workflow-title", "Protein annotation"));
+  if (state.startingRuns.has(handoff)) {
+    const button = chatWorkflowButton("Looking up families and domains…", () => {}, "primary-button small-button");
+    button.disabled = true;
+    card.append(button);
+  } else if (run.state === "succeeded") {
+    card.append(chip("Finished", "yes"));
+    for (const protein of run.proteins ?? []) {
+      card.append(el("h4", "ra-section-title", `${protein.id}${protein.length ? ` · ${protein.length} residues` : ""}`));
+      if (protein.entries.length) renderExternalResultCard(card, { entries: protein.entries });
+      else card.append(el("p", "ra-card-note", "InterPro has no published matches for this exact sequence. This does not mean it has no domains; a new InterProScan search can be started on the Protein page."));
+    }
+    card.append(el("p", "ra-card-note", "These are published InterPro matches for the exact sequence, not a new scan."));
+    if (!run.proteins?.every((protein) => protein.entries.length)) proteinPageLink(card, handoff);
+  } else {
+    if (run.message) card.append(el("p", "ra-tool-error-code", run.message));
+    card.append(el("p", "ra-card-note", "Nothing is sent until you select Annotate protein. That looks up published InterPro matches for your exact sequence and shows them here."));
+    card.append(chatWorkflowButton("Annotate protein", () => startChatProteinWorkflow(handoff), "primary-button small-button"));
+  }
+  parent.append(card);
+}
+
+function proteinPageLink(card, handoff) {
+  renderHandoffPageLink(card, { ...handoff, label: "Open the Protein page with this sequence", destination: "" });
+}
+
+async function startChatProteinWorkflow(handoff) {
+  if (state.startingRuns.has(handoff)) return;
+  state.startingRuns.add(handoff);
+  refreshTimeline();
+  try {
+    handoff.run = await runProteinAnnotation({ fasta: handoff.payload.fasta_text, filename: handoff.payload.filename });
+  } catch (error) {
+    handoff.run = { state: "rejected", message: error?.message || "The annotation did not complete." };
+  } finally {
+    state.startingRuns.delete(handoff);
+  }
+  persistChatHandoff();
+  refreshTimeline();
+}
+
+// Follows started runs to their result, so nobody has to press "check". Only
+// the open conversation is followed, one step at a time.
+const MAX_FOLLOW_ERRORS = 8;
+const FINISHED_16S = ["no_hits", "failed", "error", "unavailable", "status_conflict", "mock_result", "results_unavailable"];
+
+function activeHandoffs() {
+  return (activeConversation()?.messages ?? []).flatMap((message) => (Array.isArray(message.payload?.tool_activity) ? message.payload.tool_activity : [])
+    .filter((item) => item?.handoff).map((item) => ({ handoff: item.handoff, toolId: item.tool_id })));
+}
+
+function runReference({ handoff, toolId }) {
+  const run = handoff.run ?? {};
+  if (toolId === "workflow.16s-handoff") return chat16sRid(run.rid);
+  if (toolId === "workflow.phylo-handoff") return String(run.provider_jobs?.mafft ?? "");
+  return String(run.run_id ?? "");
+}
+
+function followDueAt({ handoff, toolId }) {
+  const run = handoff.run;
+  if (!run) return null;
+  if (toolId === "workflow.16s-handoff") {
+    const status = String(run.status || run.state || "").toLowerCase();
+    if (!chat16sRid(run.rid) || run.execution_mode === "mock" || FINISHED_16S.includes(status) || FINISHED_16S.includes(run.state)
+        || run.taxonomy_requested || run.result_too_large) return null;
+    return (status === "complete" || run.result_ready ? run.next_result_at : run.next_status_at) || 0;
+  }
+  if (toolId === "workflow.phylo-handoff") return ["pending", "checking"].includes(run.state) ? run.next_check_at || 0 : null;
+  if (toolId === "workflow.microbiome-handoff") {
+    return run.state === "running" ? run.next_check_at || 0 : run.state === "succeeded" && run.explain ? 0 : null;
+  }
+  return null;
+}
+
+// One browser tab follows a run: two tabs could submit the next Galaxy job
+// twice. The lock is held until that tab closes.
+const heldRuns = new Map();
+async function holdRun(entry) {
+  const key = runReference(entry);
+  if (!key) return false;
+  if (!navigator.locks || heldRuns.has(key)) return true;
+  const held = await new Promise((resolve) => {
+    navigator.locks.request("sbt-assistant-run-" + key, { ifAvailable: true }, (lock) => {
+      resolve(Boolean(lock));
+      return lock ? new Promise(() => {}) : undefined;
+    }).catch(() => resolve(false));
+  });
+  if (!held) return false;
+  heldRuns.set(key, true);
+  // Another tab may have moved this run on since this tab loaded.
+  const stored = loadConversations().flatMap((item) => item.messages).flatMap((message) => message.payload?.tool_activity ?? [])
+    .find((item) => item?.handoff?.run && item.tool_id === entry.toolId && runReference({ handoff: item.handoff, toolId: item.tool_id }) === key);
+  if (stored) entry.handoff.run = stored.handoff.run;
+  return true;
+}
+
+let following = false;
+async function followRun(entry, { now = false } = {}) {
+  if (following || state.busy) return;
+  following = true;
+  try {
+    if (!await holdRun(entry)) {
+      if (now) showError("Another open tab is already following this run.");
+      return;
+    }
+    const { handoff, toolId } = entry;
+    if (followDueAt(entry) === null) return refreshTimeline();
+    if (now) handoff.run.follow_errors = 0;
+    const visible = () => JSON.stringify(handoff.run, (key, value) => (/^next_|^follow_errors$/.test(key) ? undefined : value));
+    const before = visible();
+    if (toolId === "workflow.16s-handoff") {
+      const ready = String(handoff.run.status).toLowerCase() === "complete" || handoff.run.result_ready;
+      await (ready ? retrieveChat16sResults(handoff) : checkChat16sStatus(handoff));
+    } else if (toolId === "workflow.phylo-handoff") {
+      handoff.run.state = "pending";
+      await checkChatPhyloWorkflow(handoff);
+    } else await stepChatMicrobiomeWorkflow(handoff);
+    persistChatHandoff();
+    if (visible() !== before) refreshTimeline();
+  } finally { following = false; }
+}
+
+async function followRuns() {
+  for (const entry of activeHandoffs()) {
+    const due = followDueAt(entry);
+    if (due === null || due > Date.now() || (entry.handoff.run.follow_errors ?? 0) >= MAX_FOLLOW_ERRORS) continue;
+    await followRun(entry);
+  }
+}
+
+function scheduleFollowing() {
+  window.setTimeout(async () => {
+    try { await followRuns(); } catch { /* the next tick tries again */ }
+    scheduleFollowing();
+  }, 1500);
+}
+
+function attachMicrobiomeRun(files) {
+  const conversation = activeConversation();
+  if (!conversation) return;
+  state.microbiomeInputs.set(conversation.id, files);
+  const reply = conversation.messages.at(-1);
+  if (!missingMicrobiomeFiles(files).length && reply && ["chat", "error"].includes(reply.kind)) {
+    const activity = Array.isArray(reply.payload.tool_activity) ? reply.payload.tool_activity : [];
+    if (!activity.some((item) => item?.tool_id === "workflow.microbiome-handoff")) {
+      reply.payload.tool_activity = [...activity, { tool_id: "workflow.microbiome-handoff", status: "ok",
+        execution_location: "prepared handoff", handoff: { page: "microbiome.html", label: "Open the microbiome page", storage_key: null, payload: null, records: 0, destination: "" } }];
+    }
+    persistChatHandoff();
+  }
+  renderTimeline();
+}
+
+// The chat runs the workflow itself. A page link appears only when the chat
+// cannot: a link beside the Run button led people to a page that asked again.
 function renderToolHandoff(parent, handoff, toolId) {
+  if (!safeAssistantPageHref(handoff?.page)) return;
+  const fasta = handoff.payload?.fasta_text;
+  const unconfirmed = handoff.run?.state === "submission_unknown";
+  if (toolId === "workflow.microbiome-handoff" && handoff.page === "microbiome.html") {
+    renderChatMicrobiomeWorkflow(parent, handoff);
+    return;
+  }
+  if (toolId === "workflow.protein-handoff" && handoff.page === "protein.html" && fasta) {
+    renderChatProteinWorkflow(parent, handoff);
+    return;
+  }
+  if (toolId === "workflow.16s-handoff" && handoff.page === "16s.html" && fasta) {
+    renderChat16sWorkflow(parent, handoff);
+    if (fasta.length <= 10000 && !unconfirmed) return;
+  }
+  if (toolId === "workflow.phylo-handoff" && handoff.page === "phylo.html" && fasta) {
+    renderChatPhyloWorkflow(parent, handoff);
+    if (!unconfirmed) return;
+  }
+  renderHandoffPageLink(parent, handoff);
+}
+
+function renderHandoffPageLink(parent, handoff) {
   const href = safeAssistantPageHref(handoff?.page);
   if (!href) return;
-  if (toolId === "workflow.16s-handoff" && handoff.page === "16s.html") {
-    renderChat16sWorkflow(parent, handoff);
-  }
-  if (toolId === "workflow.phylo-handoff" && handoff.page === "phylo.html") {
-    renderChatPhyloWorkflow(parent, handoff);
-  }
   const row = el("div", "ra-tool-actions");
   const link = el("a", "ra-tool-action-link ra-tool-handoff-link", handoff.label || "Continue in workflow");
   link.href = href;
@@ -2507,11 +2811,21 @@ function wireControls() {
     if (!displayText && !state.pendingFiles.length) return;
     let baseText = displayText || "Please inspect the attached files and summarize what can be established from them.";
     let prepared = { images: [], metadata: [], warnings: [], promptText: "", hasFasta: false };
+    let microbiomeFiles = null;
     if (state.pendingFiles.length) {
       state.preparingAttachments = true;
       recomputeSendModel();
       try {
-        prepared = await prepareAssistantAttachments(state.pendingFiles.map((entry) => entry.file));
+        const files = state.pendingFiles.map((entry) => entry.file);
+        prepared = await prepareAssistantAttachments(files);
+        const found = await readMicrobiomeFiles(files);
+        if (found.reads || found.barcodes || found.metadata) {
+          microbiomeFiles = { ...state.microbiomeInputs.get(state.activeId), ...found };
+          const missing = missingMicrobiomeFiles(microbiomeFiles);
+          prepared.promptText += missing.length
+            ? "\n\nAPP NOTE: for a community sequencing run the app still needs: " + missing.join(", ") + ". They can be attached here."
+            : "\n\nAPP NOTE: the app holds a complete input set for a community sequencing run and shows a Run analysis button under your reply. One click runs every step here. Do not send the researcher to another page.";
+        }
       } catch (error) {
         state.preparingAttachments = false;
         recomputeSendModel();
@@ -2544,6 +2858,7 @@ function wireControls() {
       attachments: prepared.metadata,
       images: prepared.images
     });
+    if (microbiomeFiles) attachMicrobiomeRun(microbiomeFiles);
     clearQueuedFiles();
     if (dom.sequenceFile) dom.sequenceFile.value = "";
   });
@@ -2578,6 +2893,7 @@ function wireControls() {
 async function init() {
   const params = new URL(window.location.href).searchParams;
   wireControls();
+  scheduleFollowing();
   void loadToolLibrary();
   // Account scope comes only from the server. Until it resolves, no stored
   // conversations from any previous browser user may be displayed.

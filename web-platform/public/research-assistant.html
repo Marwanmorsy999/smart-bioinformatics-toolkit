@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/components.css">
-  <link rel="stylesheet" href="css/research-assistant.css?v=ra-natural-chat-20261221-2">
+  <link rel="stylesheet" href="css/research-assistant.css?v=assistant-run-agent-20261222-1">
 <link rel="stylesheet" href="css/research-system.css?v=nav-20261222-1">
   <link rel="stylesheet" href="css/assistant-chat.css?v=ra-chat-20261222-3">
 </head>
@@ -205,7 +205,7 @@
 
         <details class="ra-capability-guide">
           <summary>How analyses run</summary>
-          <p>The assistant can run local FASTA checks and call public scientific services (Europe PMC, UniProt, InterPro, AlphaFold DB, RCSB PDB, Reactome, Ensembl, Open Targets, NCBI Entrez) directly. It shows each tool call, its status and its result. External data transfer such as an EMBL-EBI MAFFT job is disclosed and confirmed first. Larger submitted workflows open their dedicated tool page.</p>
+          <p>The assistant can run local FASTA checks and call public scientific services (Europe PMC, UniProt, InterPro, AlphaFold DB, RCSB PDB, Reactome, Ensembl, Open Targets, NCBI Entrez) directly. It shows each tool call, its status and its result. External data transfer such as an EMBL-EBI MAFFT job is disclosed and confirmed first. 16S identification, protein annotation, phylogenetic trees and microbiome analysis run here too: select Run once and the assistant follows them to the result.</p>
           <div class="ra-visually-hidden">
             <p>Full 16S, protein, phylogenetic and microbiome workflows are available as public tools.</p>
             <h3>Can run from this chat</h3>
@@ -213,7 +213,7 @@
               <li><strong>DNA FASTA validation and statistics.</strong> Paste or attach a DNA FASTA. The Worker validates it and calculates statistics locally; raw sequence is kept private.</li>
               <li><strong>Protein FASTA validation.</strong> Attach or paste a protein FASTA. The Worker checks the records locally; accession lookups and annotation use the public Protein page.</li>
             </ul>
-            <h3>Requires its workflow page</h3>
+            <h3>Also available on its own page</h3>
             <ul>
               <li><a href="16s.html">16S identification</a>: provide a 16S FASTA and press Run for an NCBI BLAST search.</li>
               <li><a href="microbiome.html">Microbiome analysis</a>: run the included Moving Pictures dataset or upload your own FASTQ, barcode and metadata files.</li>
@@ -273,7 +273,7 @@
   </main>
 
   <script type="module" src="js/nav.js"></script>
-  <script type="module" src="js/research-assistant.js?v=assistant-history-icons-20261222-1"></script>
+  <script type="module" src="js/research-assistant.js?v=assistant-run-agent-20261222-1"></script>
   <script type="module" src="js/assistant-chat.js?v=ra-chat-20261222-1"></script>
   <script type="module" src="js/assistant-brand-dna.js?v=ra-dna3d-20261222-1"></script>
 </body>
