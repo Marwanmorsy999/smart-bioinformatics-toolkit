@@ -310,3 +310,14 @@ test("phylogenetics explains an emergency-stop refusal without implying Galaxy i
   assert.match(phyloJs, /Galaxy is reachable, but workflow submission is paused by its emergency stop/);
   assert.match(phyloJs, /No job was submitted/);
 });
+
+test("the Assistant says beside the message box that messages leave the site", () => {
+  const source = read("research-assistant.html");
+  assert.match(source, /<\/form>\s*<p class="ra-help ra-privacy-note">Messages are sent to an external AI provider\. Do not enter confidential data\.<\/p>/);
+});
+
+test("removing the evidence page left no sentence without its subject", () => {
+  for (const name of readdirSync(PUBLIC).filter((file) => file.endsWith(".html"))) {
+    assert.doesNotMatch(read(name), /<p>\s*covers permitted use/, name);
+  }
+});

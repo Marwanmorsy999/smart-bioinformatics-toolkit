@@ -30,7 +30,6 @@ const PAGES = [
   { key: "blast", file: "blast.html" },
   { key: "taxonomy", file: "taxonomy.html" },
   { key: "benchmark", file: "benchmark.html" },
-  { key: "research-use", file: "research-use.html" },
   { key: "assistant", file: "assistant.html" },
   { key: "sixteen", file: "16s.html" },
   { key: "microbiome", file: "microbiome.html" }
@@ -50,17 +49,6 @@ const MOBILE = VIEWPORTS[3];
 const EXPECTED_NAV = ["Tools", "Research workspace", "Phylogenetics", "Protein annotation",
   "16S", "Microbiome", "Assistant", "Research history", "About"];
 const SHORT_NOTICE = "Research and educational use only. Results require independent scientific interpretation.";
-// Source of truth for the Level-A statement is the M7.4.2 mission brief, which
-// supplies this exact sentence (also present verbatim at research-use.html:43).
-// The differently worded sentence in docs/PRODUCT_COPY_AUDIT.md is NOT authoritative.
-const LEVEL_A =
-  "This platform is designed for research and educational use. " +
-  "Its outputs are computational evidence and do not constitute clinical diagnosis. " +
-  "Taxonomic assignments and other scientific interpretations depend on input quality, " +
-  "reference databases, methods and validation. " +
-  "Results do not independently confirm organism identity or pathogenicity " +
-  "and are not validated for clinical, forensic or regulatory decision-making. " +
-  "Users remain responsible for independent scientific assessment and interpretation.";
 
 const browserErrors = [];
 const allFetchAttempts = [];
@@ -165,20 +153,11 @@ test("(1) eleven pages load with nine-item nav, wordmark, favicon, title and sho
     if (info.logoAlt !== "Smart Bioinformatics AI" || info.logoWidth === 0) problems.push(`${def.key}: header wordmark missing/broken (alt=${info.logoAlt}, w=${info.logoWidth})`);
     if (!/favicon\.svg$/.test(info.iconHref)) problems.push(`${def.key}: favicon link missing (${info.iconHref})`);
     if (!info.notice.includes(SHORT_NOTICE)) problems.push(`${def.key}: short footer notice missing (${info.notice})`);
-    if (info.policyLink !== "research-use.html") problems.push(`${def.key}: footer policy link = ${info.policyLink}`);
+    if (info.policyLink !== "") problems.push(`${def.key}: footer policy link = ${info.policyLink}`);
     if (info.mainCount !== 1) problems.push(`${def.key}: ${info.mainCount} main landmarks`);
     await page.close();
   }
   assert.deepEqual(problems, [], `shell contract failures:\n- ${problems.join("\n- ")}`);
-});
-
-// ------------------------------------------------------------- (2) Level A
-test("(2) research-use page carries the exact mission-supplied Level-A statement", async () => {
-  const page = await open("research-use");
-  const text = (await page.locator(".policy-statement").innerText()).replace(/\s+/g, " ").trim();
-  await page.close();
-  assert.equal(text, LEVEL_A,
-    "research-use.html:43 does not contain the exact Level-A statement supplied in the M7.4.2 mission brief");
 });
 
 // -------------------------------------------------------------- (3) phylo copy
@@ -314,7 +293,7 @@ test("(6) zero horizontal overflow on 9 pages x 5 viewports; after screenshots s
   }
   // Dedicated footer evidence at the two boundary widths. The guard keeps a
   // missing footer from hanging here; test (1) reports that as a defect.
-  for (const key of ["index", "research-use", "assistant"]) {
+  for (const key of ["index", "assistant"]) {
     for (const vp of [DESKTOP, MOBILE]) {
       const page = await open(key, vp);
       if (await page.locator(".site-footer").count()) {
@@ -327,7 +306,7 @@ test("(6) zero horizontal overflow on 9 pages x 5 viewports; after screenshots s
       await page.close();
     }
   }
-  assert.equal(shots, PAGES.length * VIEWPORTS.length + 6, "unexpected screenshot count");
+  assert.equal(shots, PAGES.length * VIEWPORTS.length + 4, "unexpected screenshot count");
   assert.deepEqual(problems, [], `horizontal overflow:\n- ${problems.join("\n- ")}`);
 });
 
