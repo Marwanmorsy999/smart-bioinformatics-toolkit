@@ -165,6 +165,7 @@ body.tool-page :is(.app-shell, .tool-columns, .tp-workspace, .flow-steps) {
 }
 body.tool-page :is(.app-rail, .app-detail, .app-content, .tp-input, .tp-output) {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   align-content: start;
   min-width: 0;
@@ -322,8 +323,8 @@ body.tool-page :is(.tp-input, .input-panel) .action-row > .quiet-button { margin
 body.tool-page .label-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
 
 /* Segmented control (sequence tools). */
-body.tool-page .mode-switch { padding: 3px; border: 1px solid var(--tp-line); border-radius: 999px; background: var(--tp-tint); }
-body.tool-page .mode-switch .tool-nav { min-height: 36px; padding: 7px 16px; border-radius: 999px; background: none; color: var(--tp-ink-2); font-weight: 600; }
+body.tool-page .mode-switch { max-width: 100%; padding: 3px; border: 1px solid var(--tp-line); border-radius: 999px; background: var(--tp-tint); }
+body.tool-page .mode-switch .tool-nav { min-width: 0; min-height: 36px; padding: 7px 16px; line-height: 1.2; white-space: normal; text-align: center; border-radius: 999px; background: none; color: var(--tp-ink-2); font-weight: 600; }
 body.tool-page .mode-switch .tool-nav:hover { color: var(--tp-ink); }
 body.tool-page .mode-switch .tool-nav.active { background: var(--tp-surface); color: var(--tp-blue-strong); box-shadow: 0 1px 2px rgb(11 27 51 / .1), 0 2px 8px -4px rgb(11 27 51 / .2); }
 
@@ -534,7 +535,7 @@ body.tool-page .site-footer .footer-disclaimer { color: #b4c3dc; }
   body.tool-page .tool-spec > div + div { border-left: 0; border-top: 1px solid var(--tp-line-soft); }
   body.tool-page .tool-spec > div { padding: 12px 16px; }
   body.tool-page .mode-switch { display: flex; width: 100%; }
-  body.tool-page .mode-switch .tool-nav { flex: 1 1 0; }
+  body.tool-page .mode-switch .tool-nav { flex: 1 1 0; padding-inline: 10px; }
   body.tool-page :is(.action-row, .button-row) > :is(.primary-button, .secondary-button) { flex: 1 1 auto; }
 }
 
