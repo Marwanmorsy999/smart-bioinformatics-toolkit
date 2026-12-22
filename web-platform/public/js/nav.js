@@ -70,11 +70,10 @@
       ["blast.html", "BLAST results", "blast.html"],
       ["taxonomy.html", "Taxonomy", "taxonomy.html"]
     ];
-    // Home and AI Assistant are separate destinations: index.html is the
-    // product homepage, research-assistant.html is the chat interface.
+    // The AI Assistant is reached through the "Open AI Assistant" button in
+    // the header, so it is not repeated as a menu item.
     const primaryItems = [
       ["index.html", "Home", "index.html"],
-      ["research-assistant.html", "AI Assistant", "research-assistant.html"],
     ];
 
     nav.replaceChildren();
@@ -121,7 +120,6 @@
 
     nav.appendChild(makeLink(primaryItems[0]));
     nav.appendChild(makeGroup("Analyze", analysisItems));
-    nav.appendChild(makeLink(primaryItems[1]));
   }
 
   for (const header of document.querySelectorAll(".topbar")) {

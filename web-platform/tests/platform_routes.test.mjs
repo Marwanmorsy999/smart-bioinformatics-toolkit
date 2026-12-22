@@ -44,7 +44,8 @@ test("all internal HTML links and their deep-link fragments resolve", () => {
 
 test("Assistant entry points stay distinct and legacy links preserve deep-link context", () => {
   for (const [name, html] of pages) {
-    if (name === "assistant.html") continue;
+    // The legacy redirect page and the Assistant itself need no link to the Assistant.
+    if (name === "assistant.html" || name === "research-assistant.html") continue;
     assert.match(html, /href=["']\/?research-assistant\.html(?:[?#][^"']*)?["']/,
       name + " should keep a direct link to the canonical public Assistant");
   }

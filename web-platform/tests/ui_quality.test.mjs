@@ -24,7 +24,9 @@ test("public homepage is a product landing page, separate from the chat", () => 
   assert.doesNotMatch(indexHtml, /id="ra-model-input"/, "the chat composer must not live on the homepage");
   const navMarkup = indexHtml.slice(indexHtml.indexOf('<nav id="primary-nav"'), indexHtml.indexOf("</nav>", indexHtml.indexOf('<nav id="primary-nav"')));
   assert.ok(navMarkup.includes("tools.html#tools"));
-  assert.ok(navMarkup.includes("research-assistant.html"));
+  // The assistant is reached through the header's Open AI Assistant button, not a menu item.
+  assert.ok(!navMarkup.includes("research-assistant.html"));
+  assert.match(indexHtml, /<a class="nav-start-action" href="research-assistant\.html">Open AI Assistant<\/a>/);
   assert.doesNotMatch(navMarkup, /workspace|workbench|projects/i);
 });
 
@@ -42,13 +44,13 @@ test("AI assistant keeps its own dedicated page", () => {
     assistantHtml.indexOf("</nav>", assistantHtml.indexOf('<nav id="primary-nav"'))
   );
   assert.match(assistantNav, /<a href="index\.html">Home<\/a>/, "assistant navigation must label index.html as Home");
-  assert.match(assistantNav, /<a href="research-assistant\.html" aria-current="page">AI Assistant<\/a>/, "assistant navigation must mark its own page");
+  assert.doesNotMatch(assistantNav, /research-assistant\.html/, "the assistant is not repeated as a menu item");
 });
 
 test("global navigation offers Analyze tools without workspace destinations", () => {
   assert.ok(navJs.includes('makeGroup("Analyze", analysisItems)'));
   assert.ok(navJs.includes('["index.html", "Home", "index.html"]'));
-  assert.ok(navJs.includes('["research-assistant.html", "AI Assistant", "research-assistant.html"]'));
+  assert.ok(!navJs.includes('"AI Assistant"'), "the header button, not the menu, links to the assistant");
   assert.ok(navJs.includes('["tools.html", "All tools", "tools.html"]'));
   assert.doesNotMatch(navJs, /if \(name === "research-assistant\.html"\) name = "index\.html"/);
   assert.doesNotMatch(navJs, /workspace\.html|workbench\.html|Research workbench|Projects/);
@@ -185,7 +187,7 @@ test("mock Worker mode is labelled in the badge and chip and styled as a warning
 
 
 test("tools page links back to the assistant and explains local sequence use", () => {
-  assert.match(toolsHtml, /id="primary-nav"[\s\S]*href="research-assistant\.html"/);
+  assert.match(toolsHtml, /<a class="nav-start-action" href="research-assistant\.html">Open AI Assistant<\/a>/);
   const spec = toolsHtml.match(/<dl class="tool-spec"[\s\S]*?<\/dl>/)?.[0] ?? "";
   assert.match(spec, /DNA or protein FASTA/);
   assert.match(spec, /This browser\. Nothing is uploaded/);

@@ -117,8 +117,9 @@ async function main() {
       await page.locator('#primary-nav a[href="index.html"][aria-current]').count() === 1);
     check("primary navigation has no workspace or workbench destinations",
       await page.locator('#primary-nav a[href="workspace.html"], #primary-nav a[href="workbench.html"]').count() === 0);
-    check("primary navigation links to the AI Assistant and not to the removed evidence page",
-      await page.locator('#primary-nav a[href="research-assistant.html"]').count() === 1 &&
+    check("header links to the AI Assistant once, through its button, and not to the removed evidence page",
+      await page.locator('#primary-nav a[href="research-assistant.html"]').count() === 0 &&
+      await page.locator('.nav-start-action[href="research-assistant.html"]').count() === 1 &&
       await page.locator('#primary-nav a[href*="research-use"]').count() === 0);
     await page.screenshot({ path: resolve(OUT, "homepage-desktop.png"), fullPage: true });
 
@@ -137,7 +138,7 @@ async function main() {
     // ------------------------------------------------------------------- tools
     check("tools page opens on the sequence check and links back to the AI assistant",
       (await page.locator("h1").first().innerText()).includes("Sequence check") &&
-      await page.locator('#primary-nav a[href="research-assistant.html"]').count() === 1);
+      await page.locator('.nav-start-action[href="research-assistant.html"]').count() === 1);
     const phyloResponse = await page.request.get(BASE_URL + "/phylo");
     const phyloHtml = await phyloResponse.text();
     check("live phylogenetics page discloses the Galaxy route and no-fake-results policy",
@@ -208,10 +209,8 @@ async function main() {
       await page.locator('#primary-nav a[href="index.html"]').count() === 1 &&
       (await page.locator('#primary-nav a[href="index.html"]').innerText()).trim() === "Home" &&
       await page.locator('#primary-nav a[href="index.html"][aria-current]').count() === 0 &&
-      await page.locator('#primary-nav a[href="research-assistant.html"]').count() === 1 &&
-      (await page.locator('#primary-nav a[href="research-assistant.html"]').innerText()).trim() === "AI Assistant" &&
-      await page.locator('#primary-nav a[href="research-assistant.html"][aria-current]').count() === 1 &&
-      await page.locator('#primary-nav [aria-current]').count() === 1 &&
+      await page.locator('#primary-nav a[href="research-assistant.html"]').count() === 0 &&
+      await page.locator('#primary-nav [aria-current]').count() === 0 &&
       await page.locator('details.nav-group[data-nav-group="analyze"] a[href="tools.html#tools"]').count() === 1);
     await page.waitForFunction(() => {
       const text = document.querySelector("#ra-chat-state")?.textContent?.trim() || "";
