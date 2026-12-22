@@ -59,9 +59,9 @@ test("standalone Evidence & limitations page is removed from the public site", (
   const publicHtml = readdirSync(PUBLIC)
     .filter((name) => name.endsWith(".html"))
     .map((name) => read(name))
-    .join("\\n");
-  assert.doesNotMatch(publicHtml, /research-use\\.html|Evidence &amp; limitations|Evidence & limitations|Where your data goes|Full research-use statement/);
-  assert.doesNotMatch(navJs, /research-use\\.html|Evidence & limitations/);
+    .join("\n");
+  assert.doesNotMatch(publicHtml, /research-use\.html|Evidence &amp; limitations|Evidence & limitations|Where your data goes|Full research-use statement/);
+  assert.doesNotMatch(navJs, /research-use\.html|Evidence & limitations/);
 });
 
 
