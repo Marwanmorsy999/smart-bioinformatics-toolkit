@@ -245,6 +245,38 @@ test("PLAN: exact discovered tools, observed truncation and classifier provenanc
   } finally { globalThis.fetch = previousFetch; }
 });
 
+test("UPLOAD: researcher files reach Galaxy as the gzip names QIIME 2 accepts, with content unchanged", async () => {
+  const stub = makeStub();
+  const forms = [];
+  const fetchImpl = async (input, init = {}) => {
+    if (String(input).includes("/api/tools/fetch")) forms.push(init.body);
+    return stub.fetchImpl(input, init);
+  };
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = fetchImpl;
+  try {
+    const { db, state: d1 } = createFakeD1AI();
+    const env = envFor(db, stub);
+    const payload = await withMicrobiomeConsent(db,
+      { ...PAYLOAD, reads_filename: "my-reads.fastq", barcodes_filename: "my-index.fastq" }, env, "usr_legacy_test");
+    const started = await handleRun(makePostRequest(payload, "/api/ai/workflows/microbiome/run"), env,
+      { ...LEGACY_OPTIONS, fetchImpl });
+    assert.equal(started.status, 202);
+    assert.equal(forms.length, 1);
+    const elements = JSON.parse(forms[0].get("targets"))[0].elements;
+    assert.deepEqual(elements.slice(0, 2).map((item) => [item.name, item.ext]),
+      [["sequences.fastq.gz", "fastq.gz"], ["barcodes.fastq.gz", "fastq.gz"]]);
+    const files = forms[0].getAll("files");
+    for (const [index, text] of [PAYLOAD.reads_text, PAYLOAD.barcodes_text].entries()) {
+      const plain = files[index].stream().pipeThrough(new DecompressionStream("gzip"));
+      assert.equal(await new Response(plain).text(), text);
+    }
+    const stored = JSON.parse(d1.tables.microbiome_runs[0].state_json);
+    assert.equal(stored.filenames.reads, "sequences.fastq.gz");
+    assert.equal(stored.input.filenames.reads, "my-reads.fastq");
+  } finally { globalThis.fetch = previousFetch; }
+});
+
 test("RUN+STATUS+RESULT: one dependent workflow, real parsed artifacts, no duplicate stages", async () => {
   const stub = makeStub();
   const previousFetch = globalThis.fetch;

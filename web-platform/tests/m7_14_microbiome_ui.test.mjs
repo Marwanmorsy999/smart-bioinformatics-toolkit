@@ -66,6 +66,14 @@ test("CONTROLLER: server-only analysis, bounded polling and honest assistant con
   assert.match(js, /no significance claim/i);
 });
 
+test("CONTROLLER: only an approved run is advanced, and it is advanced on every poll", () => {
+  assert.match(js, /"\/api\/ai\/workflows\/microbiome\/advance"/);
+  assert.match(js, /run_id: runId, approved: true/);
+  assert.match(js, /if \(isApproved\(state\.run\.run_id\)[^]{0,120}await advanceRun\(state\.run\.run_id\)/);
+  assert.match(js, /navigator\.locks\.request/);
+  assert.match(js, /await pollOnce\(\);\s+schedulePoll/);
+});
+
 test("LAYOUT: grids collapse and wide tables scroll so 768px cannot overflow", () => {
   assert.match(css, /@media \(max-width: 860px\)/);
   assert.match(css, /grid-template-columns: minmax\(0, 1fr\)/);
