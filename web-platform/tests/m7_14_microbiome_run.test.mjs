@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { handlePlan, handleRun, handleStatus, handleResult } from "../functions/api/ai/workflows/microbiome/engine.js";
+import { handleAdvance, handlePlan, handleRun, handleStatus, handleResult } from "../functions/api/ai/workflows/microbiome/engine.js";
 import { handleGetRun } from "../functions/api/ai/runs/[id]/index.js";
 import { handleGetRecovery } from "../functions/api/ai/runs/[id]/recovery.js";
 import { createFakeD1AI, makeGetRequest, makePostRequest, mockAIEnv } from "./helpers/fake-d1.mjs";
@@ -274,6 +274,35 @@ test("UPLOAD: researcher files reach Galaxy as the gzip names QIIME 2 accepts, w
     const stored = JSON.parse(d1.tables.microbiome_runs[0].state_json);
     assert.equal(stored.filenames.reads, "sequences.fastq.gz");
     assert.equal(stored.input.filenames.reads, "my-reads.fastq");
+  } finally { globalThis.fetch = previousFetch; }
+});
+
+test("ADVANCE: repeated advance requests alone carry a run from upload to a stored result", async () => {
+  const stub = makeStub();
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = stub.fetchImpl;
+  try {
+    const { db, state: d1 } = createFakeD1AI();
+    // The live setting: a status read never advances the run.
+    const env = { ...envFor(db, stub), MICROBIOME_TEST_ADVANCE: false };
+    const payload = await withMicrobiomeConsent(db, PAYLOAD, env, "usr_legacy_test");
+    const run = await (await handleRun(makePostRequest(payload, "/api/ai/workflows/microbiome/run"), env,
+      { ...LEGACY_OPTIONS, fetchImpl: stub.fetchImpl })).json();
+    const trail = [];
+    let body = { status: "running" };
+    for (let i = 0; i < 150 && body.status === "running"; i += 1) {
+      body = await (await handleAdvance(makePostRequest({ run_id: run.run_id, approved: true },
+        "/api/ai/workflows/microbiome/advance"), env, { fetchImpl: stub.fetchImpl })).json();
+      trail.push(`${body.current_step}:${body.operation}${body.error ? `!${body.error}` : ""}`);
+    }
+    assert.equal(body.status, "succeeded", trail.slice(-12).join(" | "));
+    assert.equal(body.steps_summary.find((step) => step.step_id === "demux").status, "succeeded");
+    const result = JSON.parse(d1.tables.microbiome_runs[0].result_json);
+    assert.equal(result.composition.available, true);
+    assert.equal(JSON.parse(d1.tables.microbiome_runs[0].state_json).results.beta.basis,
+      "worker_computed_from_rarefied_feature_table_counts");
+    // The researcher's files once, then the taxonomy classifier.
+    assert.equal(stub.uploadCount(), 2);
   } finally { globalThis.fetch = previousFetch; }
 });
 
