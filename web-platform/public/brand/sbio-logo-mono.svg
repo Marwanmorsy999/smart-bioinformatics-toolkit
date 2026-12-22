@@ -1,11 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 64" width="390" height="64" role="img" aria-label="Smart Bioinformatics AI">
-  <title>Smart Bioinformatics AI — monochrome wordmark</title>
-  <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="1" y="1" width="62" height="62" rx="15" stroke-width="1.7"/>
-    <circle cx="32" cy="32" r="25.5" stroke-width="1.1" opacity=".55"/>
-    <path d="M15.5 46V32H27L40.5 17M27 32H45M27 32L40.5 47" stroke-width="2.7"/>
-  </g>
-  <g fill="currentColor"><circle cx="15.5" cy="46" r="3.2"/><circle cx="40.5" cy="17" r="3.2"/><circle cx="45" cy="32" r="3.2"/><circle cx="40.5" cy="47" r="3.2"/><circle cx="27" cy="32" r="2.2"/></g>
-  <text x="78" y="30" fill="currentColor" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="21" font-weight="650" letter-spacing="-.45">Smart Bioinformatics AI</text>
-  <text x="79" y="47" fill="currentColor" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="8.5" font-weight="600" letter-spacing="2.1" opacity=".68">RESEARCH WORKSPACE</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 64" width="390" height="64" role="img" aria-labelledby="title">
+  <title id="title">Smart Bioinformatics AI</title>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="none" stroke="currentColor" stroke-width="1.8"/>
+  <path d="M38.5 13 C32 8 22 8 17 15 C11 24 17 29 28 33 C39 37 44 43 38 50 C32 57 21 54 15 48" fill="none" stroke="currentColor" stroke-width="6.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M33 32 H39 C43 32 43 24 49 24 H53 M39 32 C43 32 43 40 49 40 H53" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="55.5" cy="24" r="3.2" fill="currentColor"/>
+  <circle cx="55.5" cy="40" r="3.2" fill="currentColor"/>
+  <text x="78" y="40" fill="currentColor" font-family="Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Arial, sans-serif" font-size="22.5" font-weight="720" letter-spacing="-.55">Smart Bioinformatics AI</text>
 </svg>

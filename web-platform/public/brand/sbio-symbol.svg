@@ -1,5 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Smart Bioinformatics AI symbol">
-  <title>Smart Bioinformatics AI — DNA helix mark</title>
-  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#13574A"/><stop offset=".7" stop-color="#0D3D33"/></linearGradient></defs>
-  <rect x="2" y="2" width="60" height="60" rx="17.4" fill="url(#g)"/><g fill="none" stroke="#C8F3E2" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" transform="translate(14.0 14.0) scale(1.500)"><path d="M8 2c0 5 8 5 8 10s-8 5-8 10M16 2c0 5-8 5-8 10s8 5 8 10M9.5 4.5h5M9.5 9.5h5M9.5 14.5h5M9.5 19.5h5"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="title">
+  <title id="title">Smart Bioinformatics AI symbol</title>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#0A1A33"/>
+  <path d="M38.5 13 C32 8 22 8 17 15 C11 24 17 29 28 33 C39 37 44 43 38 50 C32 57 21 54 15 48" fill="none" stroke="#5B86FF" stroke-width="6.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M33 32 H39 C43 32 43 24 49 24 H53 M39 32 C43 32 43 40 49 40 H53" fill="none" stroke="#BFD1FF" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="55.5" cy="24" r="3.2" fill="#FFFFFF"/>
+  <circle cx="55.5" cy="40" r="3.2" fill="#FFFFFF"/>
 </svg>
