@@ -235,33 +235,34 @@ test("(c)+(d) submit sends ONLY approved FASTA + approved params; no secrets; to
 
   const call = net.calls[0];
   // method + no auth headers
-  assert.equal(call.options.method, "GET");
+  assert.equal(call.options.method, "POST");
   const headerJson = JSON.stringify(call.options.headers ?? {});
   assert.equal(/authorization/i.test(headerJson), false, "no Authorization header");
   assert.equal(headerJson.includes("SECRET"), false, "no secret in headers");
 
-  // target is NCBI Blast.cgi
-  assert.ok(call.url.startsWith("https://blast.ncbi.nlm.nih.gov/Blast.cgi?"), "target NCBI Blast.cgi");
+  // target is NCBI Blast.cgi; the parameters travel in the form body, not the URL
+  assert.equal(call.url, "https://blast.ncbi.nlm.nih.gov/Blast.cgi", "target NCBI Blast.cgi with no query string");
+  const sent = String(call.options.body ?? "");
 
   // exact params
-  const url = new URL(call.url);
-  const params = url.searchParams;
+  const params = new URLSearchParams(sent);
   assert.equal(params.get("QUERY"), approvedFasta.replace(/\r\n?/g, "\n"), "QUERY is exactly the approved FASTA");
   assert.equal(params.get("DATABASE"), "rRNA_typestrains/16S_ribosomal_RNA", "approved database");
   assert.equal(params.get("PROGRAM"), "blastn", "approved program");
-  assert.ok(call.url.includes("DATABASE=rRNA_typestrains%2F16S_ribosomal_RNA"), "DATABASE url-encoded");
-  assert.ok(call.url.includes("PROGRAM=blastn"), "PROGRAM=blastn");
+  assert.ok(sent.includes("DATABASE=rRNA_typestrains%2F16S_ribosomal_RNA"), "DATABASE url-encoded");
+  assert.ok(sent.includes("PROGRAM=blastn"), "PROGRAM=blastn");
   assert.equal(params.get("CMD"), "Put", "this is the audited CMD=Put submission path in code (no live call in tests)");
 
-  // consent token NOT in NCBI URL; no secrets; no unrelated data
-  assert.equal(call.url.includes(consentToken), false, "consent token not in NCBI URL");
-  assert.equal(call.url.toLowerCase().includes("consent"), false, "no consent field to NCBI");
-  assert.equal(call.url.includes("SECRET"), false, "no secret in outgoing URL");
-  assert.equal(call.url.includes("SECRET_AGENT_TOKEN_DO_NOT_LEAK"), false);
-  assert.equal(call.url.includes("SECRET_NCBI_KEY_DO_NOT_LEAK"), false);
-  assert.equal(call.url.includes("SHOULD_NOT_BE_FORWARDED"), false, "no client extra fields forwarded");
-  assert.equal(call.url.includes("project file contents"), false, "no unrelated project data");
-  assert.equal(call.url.includes("execution_mode"), false, "client execution_mode not forwarded");
+  // consent token NOT in the NCBI request (URL or body); no secrets; no unrelated data
+  const outgoing = `${call.url} ${sent}`;
+  assert.equal(outgoing.includes(consentToken), false, "consent token not in NCBI URL");
+  assert.equal(outgoing.toLowerCase().includes("consent"), false, "no consent field to NCBI");
+  assert.equal(outgoing.includes("SECRET"), false, "no secret in outgoing URL");
+  assert.equal(outgoing.includes("SECRET_AGENT_TOKEN_DO_NOT_LEAK"), false);
+  assert.equal(outgoing.includes("SECRET_NCBI_KEY_DO_NOT_LEAK"), false);
+  assert.equal(outgoing.includes("SHOULD_NOT_BE_FORWARDED"), false, "no client extra fields forwarded");
+  assert.equal(outgoing.includes("project file contents"), false, "no unrelated project data");
+  assert.equal(outgoing.includes("execution_mode"), false, "client execution_mode not forwarded");
   // client `mock`/`execution_mode` cannot force mock/real; no such param is sent
   assert.equal(params.has("mock"), false, "no client mock param forwarded to NCBI");
   assert.equal(params.has("MOCK_NCBI"), false, "no client MOCK_NCBI param forwarded to NCBI");

@@ -174,7 +174,9 @@ test("2xx with no valid RID returns typed submission_unknown, inserts nothing, n
   assert.equal(body.rid, null);
   assert.equal(body.diagnostics_available, true);
   assert.equal(calls.length, 1, "no automatic retry after an ambiguous submission");
-  assert.match(calls[0].url, /QUERY=/);
+  assert.equal(calls[0].init.method, "POST");
+  assert.match(String(calls[0].init.body), /QUERY=/);
+  assert.doesNotMatch(calls[0].url, /QUERY=/, "the FASTA travels in the POST body, not the URL");
   assert.equal(state.rows.length, 0, "no blast_requests row without a valid RID");
   assert.equal(state.consents.find((row) => row.token === granted.consent_token).used_at, new Date(T0).toISOString());
   assert.equal(state.auditEvents.length, 1);

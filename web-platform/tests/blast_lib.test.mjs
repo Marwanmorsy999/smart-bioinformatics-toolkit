@@ -9,6 +9,7 @@ import {
   BLAST_CONSENT_ERRORS,
   BlastCryptoUnavailableError,
   buildPutParams,
+  fetchPutUpstream,
   buildResultsParams,
   buildStatusParams,
   consumeBlastConsent,
@@ -88,6 +89,28 @@ test("mockRid is deterministic and prefixed", async () => {
   const hash = await hashInput(VALID_PAYLOAD.fasta);
   assert.equal(mockRid(hash), mockRid(hash));
   assert.match(mockRid(hash), /^MOCK[0-9A-F]{16}$/);
+});
+
+test("CMD=Put is a form POST, so a long multi-sequence FASTA never lands in the URL (NCBI refuses URLs over ~8,000 characters)", async () => {
+  const record = (n) => `>isolate_${n}\n${"ACGT".repeat(380)}`;
+  const fasta = [1, 2, 3, 4, 5, 6].map(record).join("\n");
+  assert.ok(fasta.length > 9000);
+  const calls = [];
+  const transport = await fetchPutUpstream(`${BLAST_API_URL}?${buildPutParams(fasta, {}).toString()}`, {
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      return new Response("QBlastInfoBegin\nRID = ABC123\nRTOE = 10\nQBlastInfoEnd", { status: 200 });
+    }
+  });
+  assert.equal(transport.httpStatus, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, BLAST_API_URL);
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(calls[0].init.headers["Content-Type"], "application/x-www-form-urlencoded");
+  const sent = new URLSearchParams(calls[0].init.body);
+  assert.equal(sent.get("CMD"), "Put");
+  assert.equal(sent.get("QUERY"), fasta);
+  assert.equal(transport.urlOriginPath, BLAST_API_URL);
 });
 
 test("CMD=Put params include every verified NCBI parameter", () => {
