@@ -130,6 +130,40 @@ test("broken records are named with the reason, and external steps wait until th
   assert.deepEqual(status, { sequence_stats: "ready", blast_16s: "blocked", taxonomy: "blocked", phylogeny: "blocked" });
 });
 
+test("naming the data as 16S does not ask for an NCBI search; asking for a name does", () => {
+  for (const text of [
+    "Compute sequence statistics for these 16S sequences and build a phylogenetic tree from them.",
+    "Build a tree from my 16S rRNA genes and give me their GC content",
+    "Here are ribosomal RNA sequences from 6 bacterial species; summarize their lengths and build a tree"]) {
+    assert.deepEqual(detectAgentTasks(text).sort(), ["phylogeny", "statistics"], text);
+  }
+  for (const text of [
+    "Run 16S identification and build a tree",
+    "Run 16S on these and give me statistics",
+    "Identify these isolates and build a tree",
+    "Give me statistics and tell me the species",
+    "What species are these, and how are they related to each other?",
+    "Statistics plus a species-level call and a phylogenetic tree",
+    "BLAST them and build a tree",
+    "Find the closest matches and make a tree"]) {
+    assert.ok(detectAgentTasks(text).includes("identification"), text);
+  }
+  const plan = planAgentWorkflow(ATTACHED("Compute sequence statistics for these 16S sequences and build a phylogenetic tree from them."));
+  assert.deepEqual(plan.steps.map((item) => item.id), ["sequence_stats", "phylogeny"]);
+});
+
+test("a repeated record ID is explained in full, and identical copies are counted only when present", async () => {
+  const plan = planAgentWorkflow(`Compute sequence statistics and build a phylogenetic tree.\n${FASTA}\n>twin\nACGTACGTAC\n>twin\nACGTACGTAA`);
+  const note = plan.notes.join(" ");
+  assert.match(note, /record 4 \(twin\) has the same ID as another record \(every ID must be unique\)/);
+  assert.doesNotMatch(note, /All records with this ID are i\b/);
+
+  const clean = await (await chat(ATTACHED("Compute sequence statistics and build a phylogenetic tree."))).response.json();
+  assert.match(clean.reply, /I checked the file: 3 valid DNA sequences\./);
+  const copies = await (await chat(`Compute sequence statistics and build a phylogenetic tree.\n${FASTA}\n>copy_of_a\n${SEQS.a}`)).response.json();
+  assert.match(copies.reply, /I checked the file: 4 valid DNA sequences, only 3 of them different\./);
+});
+
 test("assembling a genome is recognised as unsupported however it is phrased", () => {
   for (const text of ["Assemble a genome from these reads.", "Please assemble the bacterial genome.", "Do a de novo assembly."]) {
     assert.deepEqual(detectUnsupportedTasks(text), ["genome assembly"], text);

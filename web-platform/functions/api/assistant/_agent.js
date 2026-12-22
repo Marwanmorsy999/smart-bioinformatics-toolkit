@@ -88,7 +88,9 @@ const TASK_PATTERNS = Object.freeze({
   // Validation alone is not a task: every step checks its own input, and
   // "validate this for phylogenetics" is one phylogenetics request.
   statistics: /\b(stat(?:istic)?s?|gc(?:[- ]content|%)?|n50|lengths?|composition|summar(?:y|ize|ise)|profil(?:e|ing)|characteri[sz]e)\b/i,
-  identification: /\b(16s|16 s|rrna|ribosomal|taxonom(?:y|ic)|identif(?:y|ication|ies)|classif(?:y|ication)|blast(?:n)?|what (?:bacteria|bacterium|organisms?|species|microbes?)|which (?:bacteria|bacterium|organisms?|species|genus|microbes?)|species|genus|closest (?:match|relative)s?)\b/i,
+  // "16S", "rRNA" and "species" alone describe the sequences ("these 16S
+  // sequences"); only words that ask for a name start an NCBI search.
+  identification: /\b(16 ?s (?:identification|search|blast|match(?:es|ing)?)|run (?:a |the )?16 ?s\b(?! (?:r?rna |ribosomal )?(?:sequences?|genes?|reads?|data|files?)\b)|taxonom(?:y|ic)|identif(?:y|ication|ies)|classif(?:y|ication)|blast(?:n)?|what (?:bacteria|bacterium|organisms?|species|genus|microbes?)|which (?:bacteria|bacterium|organisms?|species|genus|microbes?)|(?:find|tell me|give me|get|determine|name|report) (?:the |their |its )?(?:species|genus|genera|organisms?|bacteria)|species[- ]level|genus[- ]level|closest (?:match|relative)(?:es|s)?)\b/i,
   phylogeny: /\b(phylogen(?:y|etic|etics)|trees?|evolution(?:ary)?|relatedness|how (?:they are|these are) related|related to each other|mafft|iq[- ]?tree|multiple[- ]sequence alignment|msa|align(?:ment)?)\b/i,
   annotation: /\b(annotat(?:e|ion|ing)|domains?|famil(?:y|ies)|interpro|function(?:al)?|motifs?)\b/i
 });
@@ -345,6 +347,7 @@ function recordProblems(validation) {
     const reasons = (record.errors ?? []).map((error) => {
       if (error?.code === "EMPTY_SEQUENCE") return "has no sequence lines";
       if (error?.code === "EMPTY_HEADER") return "has an empty header line";
+      if (error?.code === "DUPLICATE_ID") return "has the same ID as another record (every ID must be unique)";
       if (error?.code === "INVALID_SYMBOLS") {
         const symbols = (error.symbols ?? []).map(String);
         if (symbols.length && symbols.every((symbol) => /^[0-9]$/.test(symbol))) return "contains position numbers (copied from a GenBank record)";
@@ -371,7 +374,9 @@ function describeInput(input) {
     return `${input.records} protein sequence${input.records === 1 ? "" : "s"}${input.valid ? ", all readable" : " (some records have problems)"}`;
   }
   const invalid = input.invalid_records ? `, ${input.invalid_records} invalid` : "";
-  return `${input.valid_records} valid DNA sequence${input.valid_records === 1 ? "" : "s"}${invalid}, ${input.distinct} different`;
+  // Mention identical copies only when there are some.
+  const repeats = input.distinct < input.valid_records ? `, only ${input.distinct} of them different` : "";
+  return `${input.valid_records} valid DNA sequence${input.valid_records === 1 ? "" : "s"}${invalid}${repeats}`;
 }
 
 const TASK_WORDS = Object.freeze({
