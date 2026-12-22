@@ -13,6 +13,8 @@
 
 export const AGENT_PLAN_TOOL_ID = "workflow.agent-plan";
 export const MAX_STEP_ERRORS = 6;
+// A step summary must hold one short line for every record (for example six proteins).
+export const MAX_STEP_SUMMARY = 1600;
 
 const FINAL = new Set(["succeeded", "failed", "skipped", "blocked"]);
 const ACTIVE = new Set(["queued", "running"]);
@@ -43,7 +45,7 @@ export function initialAgentRun(plan) {
     steps[step.id] = {
       status,
       message: typeof step.reason === "string" ? step.reason.slice(0, 400) : "",
-      summary: typeof step.summary === "string" ? step.summary.slice(0, 600) : "",
+      summary: typeof step.summary === "string" ? step.summary.slice(0, MAX_STEP_SUMMARY) : "",
       errors: 0,
       next_at: 0
     };
@@ -108,7 +110,7 @@ function applyOutcome(run, id, outcome, now) {
   step.errors = 0;
   step.message = typeof outcome?.message === "string" ? outcome.message.slice(0, 400) : "";
   if (outcome?.job !== undefined) step.job = outcome.job;
-  if (typeof outcome?.summary === "string") step.summary = outcome.summary.slice(0, 600);
+  if (typeof outcome?.summary === "string") step.summary = outcome.summary.slice(0, MAX_STEP_SUMMARY);
   if (outcome?.result !== undefined) step.result = outcome.result;
   if (outcome?.output !== undefined) run.outputs[id] = outcome.output;
   step.next_at = status === "running" ? (Number(outcome?.next_at) || now() + 15000) : 0;
@@ -220,7 +222,10 @@ export function agentSummaryText(plan, run) {
     const state = run?.steps?.[step.id] ?? {};
     const word = STEP_STATUS_WORDS[state.status] ?? state.status ?? "unknown";
     const detail = state.status === "succeeded" ? state.summary : state.message;
-    lines.push(`- ${step.title}: ${word}${detail ? ` (${String(detail).slice(0, 700)})` : ""}`);
+    lines.push(`- ${step.title}: ${word}${detail ? ` (${String(detail).slice(0, MAX_STEP_SUMMARY)})` : ""}`);
+  }
+  if (Array.isArray(plan?.unknown_tools) && plan.unknown_tools.length) {
+    lines.push(`No tool on this platform is called ${plan.unknown_tools.join(" or ")}; the platform's own tools were used instead.`);
   }
   if (Array.isArray(plan?.unsupported) && plan.unsupported.length) {
     lines.push(`Not available on this platform: ${plan.unsupported.join(", ")}.`);

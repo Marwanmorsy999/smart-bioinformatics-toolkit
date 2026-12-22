@@ -39,7 +39,7 @@ import {
 } from "./assistant-run-agent.js?v=assistant-run-agent-20261222-1";
 import {
   AGENT_PLAN_TOOL_ID, STEP_STATUS_WORDS, initialAgentRun, approveAgentRun, advanceAgentRun,
-  nextAgentDue, agentProgress, agentSummaryText
+  nextAgentDue, agentProgress, agentSummaryText, MAX_STEP_SUMMARY
 } from "./assistant-agent.js?v=assistant-agent-20261223-1";
 
 const byId = (id) => document.getElementById(id);
@@ -1541,6 +1541,23 @@ function agentApiError(error, starting) {
 
 const PHYLO_OBJECTIVE = "Align homologous DNA sequences with MAFFT and infer a phylogenetic tree with IQ-TREE";
 
+// One short line per protein, so every record fits in the step summary.
+function proteinAnnotationSummary(proteins) {
+  const lines = [];
+  let used = 0;
+  for (const [index, protein] of proteins.entries()) {
+    const names = (protein.entries ?? []).slice(0, 3).map((entry) => String(entry.name ?? "").slice(0, 60)).filter(Boolean);
+    const line = `protein ${index + 1} (${protein.length ?? "?"} aa): ${names.length ? names.join("; ") : "no published InterPro matches"}`;
+    if (used + line.length > MAX_STEP_SUMMARY - 60) {
+      lines.push(`and ${proteins.length - index} more proteins (see the table in the chat)`);
+      break;
+    }
+    lines.push(line);
+    used += line.length + 3;
+  }
+  return lines.join(" | ");
+}
+
 function phyloSummary(run) {
   const validation = run.validation ?? {};
   return [
@@ -1564,7 +1581,7 @@ const AGENT_EXECUTORS = Object.freeze({
       if (result.execution_mode === "mock" || rid.startsWith("MOCK")) {
         return { status: "failed", message: "This server returned a synthetic NCBI result, so nothing was searched." };
       }
-      return { status: "running", job: { rid, complete: false }, next_at: Date.now() + 15000, message: `Sent to NCBI (request ${rid}). Waiting for the search to finish.` };
+      return { status: "running", job: { rid, complete: false }, next_at: Date.now() + 10000, message: `Sent to NCBI (request ${rid}). Waiting for the search to finish.` };
     },
     async poll({ job, fasta }) {
       const rid = chat16sRid(job?.rid);
@@ -1573,12 +1590,13 @@ const AGENT_EXECUTORS = Object.freeze({
         let result;
         try { result = await api("/api/blast/status/" + encodeURIComponent(rid)); } catch (error) { throw agentApiError(error, false); }
         const status = String(result?.status || result?.state || "unknown").toLowerCase();
-        if (status === "complete") return { status: "running", job: { ...job, complete: true }, next_at: Date.now() + 3000, message: `NCBI finished request ${rid}. Fetching the hits.` };
+        if (status === "complete") return { status: "running", job: { ...job, complete: true }, next_at: Date.now() + 10000, message: `NCBI finished request ${rid}. Fetching the hits.` };
         if (status === "no_hits") return { status: "succeeded", output: { rid, no_hits: true }, summary: `NCBI request ${rid}: the search found no hits.` };
         if (["failed", "error", "unavailable", "status_conflict"].includes(status)) {
           return { status: "failed", message: `NCBI reported "${status}" for request ${rid}.${result?.message ? " " + String(result.message).slice(0, 200) : ""}` };
         }
-        return { status: "running", job, next_at: Date.now() + 30000, message: `NCBI request ${rid}: ${status}. NCBI searches can take several minutes.` };
+        // The platform allows one NCBI status check per request ID per minute.
+        return { status: "running", job, next_at: Date.now() + 61000, message: `NCBI request ${rid}: ${status}. NCBI searches can take several minutes.` };
       }
       let result;
       try { result = await api("/api/blast/results/" + encodeURIComponent(rid) + "?format=json&structured=1"); } catch (error) { throw agentApiError(error, false); }
@@ -1648,9 +1666,7 @@ const AGENT_EXECUTORS = Object.freeze({
       let result;
       try { result = await runProteinAnnotation({ fasta, filename }); } catch (error) { throw agentApiError(error, false); }
       const proteins = result.proteins ?? [];
-      const summary = proteins.map((protein, index) => `protein ${index + 1} (${protein.length ?? "?"} aa): `
-        + (protein.entries.length ? protein.entries.slice(0, 6).map((entry) => entry.name).join("; ") : "no published InterPro matches")).join(" | ");
-      return { status: "succeeded", summary, result: { proteins } };
+      return { status: "succeeded", summary: proteinAnnotationSummary(proteins), result: { proteins } };
     }
   }
 });
@@ -1741,12 +1757,14 @@ function renderAgentPlan(parent, handoff) {
     card.append(el("p", "ra-card-note", `Your request: ${handoff.tasks.join(", ")}.`));
   }
   const progress = agentProgress(handoff, run);
-  const chipText = run.state === "ready" ? "Waiting for your approval"
-    : run.state === "running" ? `Running · ${progress.done} of ${progress.total} steps finished`
-      : `Finished · ${progress.succeeded} of ${progress.total} steps succeeded`;
-  card.append(chip(chipText, run.state === "finished" && progress.failed ? "no" : "yes"));
+  const chipText = !progress.total ? "Nothing to run"
+    : run.state === "ready" ? "Waiting for your approval"
+      : run.state === "running" ? `Running · ${progress.done} of ${progress.total} steps finished`
+        : `Finished · ${progress.succeeded} of ${progress.total} steps succeeded`;
+  card.append(chip(chipText, !progress.total || (run.state === "finished" && progress.failed) ? "no" : "yes"));
 
   const list = el("ol", "ra-agent-steps");
+  list.hidden = !steps.length;
   for (const step of steps) {
     const stepState = run.steps[step.id] ?? { status: "blocked" };
     const item = el("li", "ra-agent-step");
@@ -1763,6 +1781,9 @@ function renderAgentPlan(parent, handoff) {
   }
   card.append(list);
 
+  if (Array.isArray(handoff.unknown_tools) && handoff.unknown_tools.length) {
+    card.append(el("p", "ra-tool-error-code", `No tool on this platform is called ${handoff.unknown_tools.join(" or ")}. The steps above use the platform's own tools.`));
+  }
   if (Array.isArray(handoff.unsupported) && handoff.unsupported.length) {
     card.append(el("p", "ra-tool-error-code", `Not available on this platform: ${handoff.unsupported.join(", ")}. Nothing was run in its place.`));
   }

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { onChat } from "../functions/api/assistant/index.js";
 import { onRequest as onAgentStep } from "../functions/api/assistant/agent-step.js";
 import {
-  planAgentWorkflow, detectAgentTasks, detectUnsupportedTasks, unsupportedRequestNotice, agentInstructionText
+  planAgentWorkflow, detectAgentTasks, detectUnsupportedTasks, detectUnknownTools, unsupportedRequestNotice, agentInstructionText
 } from "../functions/api/assistant/_agent.js";
 import { ZERO_COST_ENV } from "./helpers/zero-cost-env.mjs";
 
@@ -98,6 +98,59 @@ test("analyses with no platform tool are named, not approximated", () => {
   assert.equal(unsupportedRequestNotice("What is variant calling?"), "");
   assert.equal(unsupportedRequestNotice("Compute GC content for my sequence"), "");
   assert.deepEqual(detectAgentTasks("what bacteria are these and how are they related to each other"), ["identification", "phylogeny"]);
+});
+
+test("a tool name the platform does not have is named in the reply, not ignored", async () => {
+  assert.deepEqual(detectUnknownTools("Use the GenoMagicX tool to compute statistics and build a tree."), ["GenoMagicX"]);
+  assert.deepEqual(detectUnknownTools(BRIEF_REQUEST), []);
+  assert.deepEqual(detectUnknownTools("Run the BLAST tool, then build a tree with the IQ-TREE program."), []);
+  assert.match(unsupportedRequestNotice("Please use the GenoMagicX tool on my reads."), /There is no tool called GenoMagicX on this platform/);
+  const plan = planAgentWorkflow(ATTACHED("Use the GenoMagicX tool to give me sequence statistics."));
+  assert.deepEqual(plan.unknownTools, ["GenoMagicX"]);
+  assert.deepEqual(plan.steps.map((item) => item.id), ["sequence_stats"]);
+  const { requests, response } = await chat(ATTACHED("Use the GenoMagicX tool to give me sequence statistics."));
+  const body = await response.json();
+  assert.equal(requests.length, 0);
+  assert.match(body.reply, /There is no tool called GenoMagicX on this platform/);
+  const handoff = body.tool_activity.find((event) => event.tool_id === "workflow.agent-plan").handoff;
+  assert.deepEqual(handoff.unknown_tools, ["GenoMagicX"]);
+});
+
+test("broken records are named with the reason, and external steps wait until the file is fixed", () => {
+  const broken = `${FASTA}\n>rna_copy\nAGAGUUUGAUCCUGGCUCAG\n>numbered\n        1 agagtttgat cctggctcag\n>empty_record\n`;
+  const message = `Give me sequence statistics, BLAST identification and a phylogenetic tree.\n\nFASTA INPUT FILES\n${broken}`;
+  const plan = planAgentWorkflow(message);
+  assert.equal(plan.input.valid_records, 3);
+  assert.equal(plan.input.invalid_records, 3);
+  const note = plan.notes.join(" ");
+  assert.match(note, /record 4 \(rna_copy\) is written as RNA/);
+  assert.match(note, /record 5 \(numbered\) contains position numbers/);
+  assert.match(note, /record 6 \(empty_record\) has no sequence lines/);
+  const status = Object.fromEntries(plan.steps.map((item) => [item.id, item.status]));
+  assert.deepEqual(status, { sequence_stats: "ready", blast_16s: "blocked", taxonomy: "blocked", phylogeny: "blocked" });
+});
+
+test("assembling a genome is recognised as unsupported however it is phrased", () => {
+  for (const text of ["Assemble a genome from these reads.", "Please assemble the bacterial genome.", "Do a de novo assembly."]) {
+    assert.deepEqual(detectUnsupportedTasks(text), ["genome assembly"], text);
+  }
+  assert.match(unsupportedRequestNotice("Assemble a genome and call variants."), /did not run them/);
+});
+
+test("a GenBank, VCF or SAM file gets a plain answer instead of steps that pretend to read it", async () => {
+  const profile = (kind) => `\n\nATTACHED FILE CONTENTS\nLocal ${kind} profile (computed in this browser; raw data were not sent to the assistant):\nRecords: 1`;
+  const plan = planAgentWorkflow("Compute sequence statistics and build a phylogenetic tree from this file." + profile("GenBank"));
+  assert.deepEqual(plan.steps, []);
+  assert.match(plan.notes[0], /GenBank record.*read FASTA/s);
+  assert.match(planAgentWorkflow("Give me statistics for this file." + profile("VCF")).notes[0], /No tool on this platform analyses variant files/);
+  const { requests, response } = await chat("Compute sequence statistics and build a phylogenetic tree from this file." + profile("GenBank"));
+  const body = await response.json();
+  assert.equal(requests.length, 0, "no model call, so nothing can be made up");
+  assert.match(body.reply, /Export the sequence \(the ORIGIN section\) as FASTA/);
+  assert.match(body.reply, /No step can run with this input\./);
+  // Microbiome reads stay on the microbiome route, and questions without a task stay with the model.
+  assert.equal(planAgentWorkflow("Identify the bacteria in each sample." + profile("FASTQ")), null);
+  assert.equal(planAgentWorkflow("What is in this file?" + profile("GenBank")), null);
 });
 
 test("the chat runs platform steps for real and returns the plan without calling the model", async () => {

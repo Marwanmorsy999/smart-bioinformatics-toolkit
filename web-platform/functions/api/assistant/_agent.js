@@ -96,7 +96,7 @@ const TASK_PATTERNS = Object.freeze({
 // Analyses people ask for that this platform has no tool for. Reported
 // honestly instead of being approximated with a different tool.
 const UNSUPPORTED_TASKS = Object.freeze([
-  { name: "genome assembly", pattern: /\b(?:genome assembly|assemble (?:the |my |these )?(?:genome|reads|contigs)|de novo assembl(?:y|e))\b/i },
+  { name: "genome assembly", pattern: /\b(?:genome assembly|assembl(?:e|ing) (?:a |the |my |these |this )?(?:\w+ )?(?:genomes?|reads|contigs)|de novo assembl(?:y|e))\b/i },
   { name: "variant calling", pattern: /\b(?:variant calling|call (?:the )?(?:variants|snps)|snp calling|gatk)\b/i },
   { name: "mapping reads to a reference genome", pattern: /\b(?:(?:map|mapping|align|aligning) (?:the |my )?reads (?:to|against)|bwa|bowtie2?|minimap2?)\b/i },
   { name: "RNA-seq differential expression", pattern: /\b(?:differential(?:ly)? express(?:ion|ed)|deseq2?|edger|rna[- ]?seq)\b/i },
@@ -107,6 +107,31 @@ const UNSUPPORTED_TASKS = Object.freeze([
   { name: "CRISPR guide design", pattern: /\b(?:crispr|guide rna design|sgrna)\b/i },
   { name: "shotgun metagenomic profiling", pattern: /\b(?:shotgun metagenom\w*|kraken2?|metaphlan|humann)\b/i }
 ]);
+
+// Names of real tools and services the platform uses, plus ordinary words that
+// can sit in "use the ___ tool". Any other name there is a tool this platform
+// does not have, and the reply must say so instead of ignoring it.
+const KNOWN_TOOL_WORDS = new Set([
+  "blast", "blastn", "ncbi", "entrez", "mafft", "iq-tree", "iqtree", "interpro", "uniprot", "galaxy", "qiime", "qiime2",
+  "dada2", "ensembl", "reactome", "pubmed", "pmc", "alphafold", "pdb", "rcsb", "16s", "taxonomy", "microbiome", "phylo",
+  "phylogenetics", "phylogenetic", "phylogeny", "tree", "sequence", "sequences", "statistics", "stats", "protein",
+  "annotation", "domain", "domains", "alignment", "align", "search", "lookup", "identification", "assistant", "ai",
+  "appropriate", "available", "right", "best", "correct", "same", "relevant", "suitable", "proper", "needed", "necessary",
+  "required", "existing", "platform", "platform's", "your", "our", "this", "that", "these", "those", "any", "other",
+  "each", "every", "following", "which", "new", "analysis", "workbench", "studio", "results"
+]);
+
+/** Tool names in the researcher's words that do not exist on this platform. */
+export function detectUnknownTools(instruction) {
+  const text = typeof instruction === "string" ? instruction : "";
+  const names = new Set();
+  const pattern = /\b(?:use|using|run|running|with|via|through|in)\s+(?:the\s+)?([A-Za-z][\w.+'-]{2,40})\s+(?:tool|program|software|pipeline|app|package)\b/gi;
+  for (const match of text.matchAll(pattern)) {
+    const name = match[1].replace(/[.']+$/, "");
+    if (!KNOWN_TOOL_WORDS.has(name.toLowerCase())) names.add(name);
+  }
+  return [...names].slice(0, 5);
+}
 
 const ACTION_VERB = /\b(run|perform|do|make|build|create|generate|call|assemble|predict|design|map|align|compute|calculate|analy[sz]e|identify|find|give me|can you|could you|please)\b/i;
 
@@ -140,8 +165,12 @@ export function unsupportedRequestNotice(message) {
   const instruction = agentInstructionText(message);
   if (!ACTION_VERB.test(instruction) || /^\s*(?:what|why|how does|explain|define)\b/i.test(instruction)) return "";
   const missing = detectUnsupportedTasks(instruction);
-  if (!missing.length) return "";
-  return `This platform has no tool for ${listText(missing)}, so I did not run it. `
+  const unknown = detectUnknownTools(instruction);
+  if (!missing.length && !unknown.length) return "";
+  const parts = [];
+  if (unknown.length) parts.push(`There is no tool called ${listText(unknown)} on this platform.`);
+  if (missing.length) parts.push(`This platform has no tool for ${listText(missing)}, so I did not run ${missing.length === 1 ? "it" : "them"}.`);
+  return parts.join(" ") + " "
     + "Its tools cover sequence statistics, 16S identification with NCBI BLASTN and taxonomy, phylogenetic trees, "
     + "protein domain lookup, microbiome analysis and public database lookups.\n\n";
 }
@@ -192,16 +221,44 @@ function step(id, status, reason = "") {
  * is not one for the agent (no sequences, or a single simple task that the
  * existing single-tool route already handles).
  */
+// Files the browser summarised instead of sending (see assistant-bio-files.js).
+const NON_FASTA_FILE_NOTES = Object.freeze({
+  GenBank: "The attached file is a GenBank record. Only a summary of it reached the platform, and the sequence tools here read FASTA. "
+    + "Export the sequence (the ORIGIN section) as FASTA and attach that file.",
+  FASTQ: "The attached file holds FASTQ reads. Microbiome analysis uses FASTQ (reads, barcodes and a sample table); "
+    + "statistics, 16S identification, trees and protein annotation read FASTA. Convert the sequences you need to FASTA and attach that file.",
+  VCF: "The attached file is a VCF variant file. No tool on this platform analyses variant files, and the sequence tools here read FASTA.",
+  SAM: "The attached file is a SAM alignment file. No tool on this platform analyses read alignments, and the sequence tools here read FASTA."
+});
+
+/**
+ * A sequence analysis asked for with only a non-FASTA biological file: answer
+ * plainly, so no step pretends to have read sequences that never arrived.
+ */
+function planForNonFastaFile(text, instruction) {
+  const kinds = [...text.matchAll(/\bLocal (GenBank|FASTQ|VCF|SAM) profile \(computed in this browser/g)].map((match) => match[1]);
+  if (!kinds.length) return null;
+  // FASTQ reads for a microbiome study belong to the microbiome workflow.
+  if (kinds.includes("FASTQ") && /\b(?:microbiome|amplicon|samples?|barcodes?|diversity|asvs?|otus?|qiime2?|dada2|16s)\b/i.test(instruction)) return null;
+  const tasks = detectAgentTasks(instruction);
+  if (!tasks.length) return null;
+  return {
+    fasta: null, fastaType: null, tasks, unsupported: detectUnsupportedTasks(instruction), unknownTools: detectUnknownTools(instruction),
+    steps: [], notes: [...new Set(kinds)].map((kind) => NON_FASTA_FILE_NOTES[kind]), input: null
+  };
+}
+
 export function planAgentWorkflow(message) {
   const text = typeof message === "string" ? message : "";
   const fasta = extractFastaText(text);
-  if (!fasta) return null;
+  if (!fasta) return planForNonFastaFile(text, agentInstructionText(text));
   const instruction = agentInstructionText(text);
   const tasks = detectAgentTasks(instruction);
   const unsupported = detectUnsupportedTasks(instruction);
+  const unknownTools = detectUnknownTools(instruction);
   // One clear task keeps the existing, well-tested route. The agent takes over
   // for several connected analyses or when part of the request is impossible.
-  if (tasks.length < 2 && !unsupported.length) return null;
+  if (tasks.length < 2 && !unsupported.length && !unknownTools.length) return null;
 
   const fastaType = inferFastaType(text);
   const steps = [];
@@ -212,7 +269,7 @@ export function planAgentWorkflow(message) {
 
   if (fasta.length > MAX_AGENT_FASTA_CHARS) {
     notes.push(`The FASTA is ${fasta.length.toLocaleString("en-US")} characters; chat workflows accept up to ${MAX_AGENT_FASTA_CHARS.toLocaleString("en-US")}. Use the tool pages for a larger file.`);
-    return { fasta: null, fastaType, tasks, unsupported, steps: [], notes, input: null };
+    return { fasta: null, fastaType, tasks, unsupported, unknownTools, steps: [], notes, input: null };
   }
 
   let input = null;
@@ -232,11 +289,15 @@ export function planAgentWorkflow(message) {
         notes.push("The phylogenetic tree workflow here aligns DNA sequences; it does not accept protein sequences, so that step was left out.");
       }
     }
-  } else if (fastaType === "dna") {
+  } else if (fastaType === "dna" || (fastaType !== "protein" && (validateFasta(fasta, "dna")?.valid_records ?? 0) > 0)) {
     const validation = validateFasta(fasta, "dna");
     const validRecords = validation?.valid_records ?? 0;
     const distinct = distinctDnaSequences(validation);
     input = { kind: "dna", records: validation?.total_records ?? 0, valid_records: validRecords, invalid_records: validation?.invalid_records ?? 0, distinct };
+    const problems = recordProblems(validation);
+    if (problems.length) {
+      notes.push(`${input.invalid_records} of ${input.records} records cannot be used: ${problems.join("; ")}.`);
+    }
     if (!validRecords) {
       notes.push("The FASTA has no valid DNA record, so no step can run.");
     } else {
@@ -245,6 +306,9 @@ export function planAgentWorkflow(message) {
         if (fasta.length > MAX_BLAST_FASTA_CHARS) {
           add("blast_16s", "blocked", `NCBI BLASTN from chat accepts up to ${MAX_BLAST_FASTA_CHARS.toLocaleString("en-US")} characters; this FASTA has ${fasta.length.toLocaleString("en-US")}. Use the 16S page for this file.`);
           add("taxonomy", "blocked", "Needs the BLAST hits, which cannot be fetched from chat for a file this size.");
+        } else if (input.invalid_records) {
+          add("blast_16s", "blocked", "Fix or remove the records listed below first; NCBI only receives a file in which every record is valid.");
+          add("taxonomy", "blocked", "Needs the BLAST hits.");
         } else {
           add("blast_16s", "waiting");
           add("taxonomy", "waiting");
@@ -253,6 +317,8 @@ export function planAgentWorkflow(message) {
       if (tasks.includes("phylogeny")) {
         if (distinct < MIN_TREE_SEQUENCES) {
           add("phylogeny", "blocked", `A tree needs at least ${MIN_TREE_SEQUENCES} different DNA sequences; this file has ${distinct}.`);
+        } else if (input.invalid_records) {
+          add("phylogeny", "blocked", "Fix or remove the records listed below first; Galaxy only receives a file in which every record is valid.");
         } else {
           add("phylogeny", "waiting");
         }
@@ -262,11 +328,35 @@ export function planAgentWorkflow(message) {
       }
     }
   } else {
-    notes.push("The FASTA mixes DNA and protein letters or contains characters neither alphabet allows, so no step can run. Check the file and send it again.");
+    const problems = recordProblems(validateFasta(fasta, "dna"));
+    notes.push("No record in this FASTA can be read as DNA or protein, so no step can run."
+      + (problems.length ? ` Problems found: ${problems.join("; ")}.` : " Check the file and send it again."));
   }
 
   steps.sort((a, b) => STEP_ORDER.indexOf(a.id) - STEP_ORDER.indexOf(b.id));
-  return { fasta, fastaType, tasks, unsupported, steps, notes, input };
+  return { fasta, fastaType, tasks, unsupported, unknownTools, steps, notes, input };
+}
+
+/** Plain reasons why records failed the DNA check, for the first few records. */
+function recordProblems(validation) {
+  const bad = (validation?.records ?? []).filter((record) => record && record.valid === false);
+  const problems = bad.slice(0, 4).map((record) => {
+    const label = `record ${record.record_number}${record.id ? ` (${String(record.id).slice(0, 40)})` : ""}`;
+    const reasons = (record.errors ?? []).map((error) => {
+      if (error?.code === "EMPTY_SEQUENCE") return "has no sequence lines";
+      if (error?.code === "EMPTY_HEADER") return "has an empty header line";
+      if (error?.code === "INVALID_SYMBOLS") {
+        const symbols = (error.symbols ?? []).map(String);
+        if (symbols.length && symbols.every((symbol) => /^[0-9]$/.test(symbol))) return "contains position numbers (copied from a GenBank record)";
+        if (symbols.includes("U") || symbols.includes("u")) return "is written as RNA (U instead of T)";
+        return `contains characters that are not DNA (${symbols.slice(0, 5).join(", ")})`;
+      }
+      return String(error?.message ?? "is not valid").replace(/\.$/, "").slice(0, 80);
+    });
+    return `${label} ${[...new Set(reasons)].join(" and ") || "is not valid"}`;
+  });
+  if (bad.length > 4) problems.push(`${bad.length - 4} more`);
+  return problems;
 }
 
 function randomHex(bytes) {
@@ -327,7 +417,7 @@ export async function runAgentTurn(plan, { executeTool, eventFor, filename = "in
     status: "ok",
     execution_location: "prepared handoff",
     at: new Date().toISOString(),
-    summary: `Workflow plan with ${plan.steps.length} step${plan.steps.length === 1 ? "" : "s"}.`,
+    summary: plan.steps.length ? `Workflow plan with ${plan.steps.length} step${plan.steps.length === 1 ? "" : "s"}.` : "Workflow plan: no step can run.",
     handoff: {
       kind: "agent_plan",
       plan_id: "agent_" + randomHex(8),
@@ -337,6 +427,7 @@ export async function runAgentTurn(plan, { executeTool, eventFor, filename = "in
       input: plan.input,
       tasks: plan.tasks.map((task) => TASK_WORDS[task] ?? task),
       unsupported: plan.unsupported,
+      unknown_tools: plan.unknownTools ?? [],
       notes: plan.notes,
       destinations,
       needs_approval: waiting.length > 0,
@@ -358,6 +449,10 @@ function agentReplyText(plan, destinations) {
   const lines = [];
   const asked = plan.tasks.map((task) => TASK_WORDS[task]).filter(Boolean);
   if (asked.length) lines.push(`You asked for ${listText(asked)}.`);
+  if (plan.unknownTools?.length) {
+    lines.push(`There is no tool called ${listText(plan.unknownTools)} on this platform. `
+      + (asked.length ? "I used the platform's own tools for the parts of the request they support." : "Tell me what you want to find out, and I will use the platform's own tools where they fit."));
+  }
   if (plan.unsupported.length) {
     lines.push(`This platform has no tool for ${listText(plan.unsupported)}, so I left ${plan.unsupported.length === 1 ? "it" : "them"} out instead of approximating ${plan.unsupported.length === 1 ? "it" : "them"} with another tool.`);
   }

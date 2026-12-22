@@ -213,6 +213,7 @@ function sanitizeAgentPlan(input) {
     } : null,
     tasks: textList(input.tasks, 6, 80),
     unsupported: textList(input.unsupported, 10, 80),
+    unknown_tools: textList(input.unknown_tools, 5, 60),
     notes: textList(input.notes, 6, 400),
     destinations: textList(input.destinations, 4, 120),
     needs_approval: input.needs_approval === true,

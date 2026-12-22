@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  initialAgentRun, approveAgentRun, advanceAgentRun, nextAgentDue, agentProgress, agentSummaryText, MAX_STEP_ERRORS
+  initialAgentRun, approveAgentRun, advanceAgentRun, nextAgentDue, agentProgress, agentSummaryText, MAX_STEP_ERRORS, MAX_STEP_SUMMARY
 } from "../public/js/assistant-agent.js";
 import { parseAssistantSsePayload } from "../public/js/assistant-sse.js";
 
@@ -147,6 +147,22 @@ test("a plan whose steps all ran on the platform is already finished", () => {
   const run = initialAgentRun({ steps: [{ id: "sequence_stats", title: "Sequence statistics", status: "succeeded", depends_on: [] }] });
   assert.equal(run.state, "finished");
   assert.equal(nextAgentDue({ steps: [] }, run), null);
+});
+
+test("a long step summary reaches the model whole: every one of six records is kept", async () => {
+  const plan = {
+    input: { kind: "protein", records: 6 },
+    steps: [{ id: "protein_annotation", title: "Protein families and domains (InterPro)", depends_on: [], status: "waiting" }]
+  };
+  const line = (n) => `protein ${n} (300 aa): ${"Family name with a long description; ".repeat(4).slice(0, 170)}`;
+  const long = [1, 2, 3, 4, 5, 6].map(line).join(" | ");
+  assert.ok(long.length > 1000 && long.length <= MAX_STEP_SUMMARY);
+  const now = clock();
+  const run = approveAgentRun(initialAgentRun(plan), { now });
+  await drain(plan, run, { protein_annotation: { start: async () => ({ status: "succeeded", summary: long }) } }, now);
+  assert.equal(run.state, "finished");
+  assert.equal(run.steps.protein_annotation.summary, long);
+  assert.match(agentSummaryText(plan, run), /protein 6 \(300 aa\)/);
 });
 
 test("the summary for the model keeps pasted-data labels out of line starts", () => {
