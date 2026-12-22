@@ -63,6 +63,7 @@
   max-height: none;
   padding: 24px 10px 20px;
   overflow-y: auto;
+  scrollbar-width: none;
   border: 0;
   border-right: 1px solid var(--rc-line);
   border-radius: 0;
@@ -78,6 +79,8 @@
   border-radius: 14px;
   color: var(--rc-blue);
 }
+/* The helix sits at the foot of the sidebar; the chat controls lead. */
+.ra-chat-page .ra-sidebar > .ra-side-brand { flex: none; margin: auto auto 0; }
 .ra-chat-page .ra-side-brand svg {
   width: 50px; height: 50px;
   fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round;
@@ -89,16 +92,7 @@
 .ra-chat-page .ra-side-brand.has-dna3d { width: 72px; height: 96px; }
 .ra-chat-page .ra-side-brand.has-dna3d .ra-brand-dna { display: block; width: 64px; height: 92px; }
 .ra-chat-page .ra-side-brand.has-dna3d svg { display: none; }
-/* The short rule under the logo. */
-.ra-chat-page .ra-side-nav::before {
-  content: "";
-  display: block;
-  width: 48px;
-  height: 1px;
-  margin: 18px auto 20px;
-  background: var(--rc-line);
-}
-.ra-chat-page .ra-side-nav { display: grid; gap: 8px; }
+.ra-chat-page .ra-side-nav { display: grid; gap: 8px; flex: none; }
 .ra-chat-page .ra-side-item {
   display: flex;
   align-items: center;
@@ -128,7 +122,26 @@
 .ra-chat-page .ra-side-divider { margin: 18px 12px 14px; border: 0; border-top: 1px solid var(--rc-line); }
 
 /* History list, shown by the History and Search Chats items. */
-.ra-chat-page .ra-history-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-height: 0; padding: 0 2px; }
+.ra-chat-page .ra-history-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+  flex: 0 1 auto;
+  min-height: 0;
+  margin-bottom: 8px;
+  padding: 0 2px 24px;
+  /* A long history scrolls here, by wheel, touch or keyboard, with no
+     scrollbar drawn; the helix below stays in view. The soft fade at the
+     foot shows there is more; the bottom padding keeps the last item clear
+     of it once scrolled to the end. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+.ra-chat-page :is(.ra-sidebar, .ra-history-panel)::-webkit-scrollbar { display: none; }
 .ra-chat-page .ra-history-search input {
   width: 100%;
   min-height: 40px;
@@ -140,7 +153,7 @@
   font: 400 14px/1.4 var(--rc-font);
 }
 .ra-chat-page .ra-history-search input:focus-visible { outline: 2px solid var(--rc-blue); outline-offset: 1px; border-color: transparent; }
-.ra-chat-page .ra-conversation-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; }
+.ra-chat-page .ra-conversation-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; max-height: none; margin: 0; padding: 0; overflow: visible; border-top: 0; list-style: none; }
 /* One row per conversation: the title, then a pencil and a trash icon.
    The icons show on hover or keyboard focus, and always on the open
    conversation and on touch screens. */
@@ -533,9 +546,13 @@
     width: min(280px, 86vw);
     height: 100%;
     max-height: none;
-    padding-top: 24px;
+    /* Clear the drawer button (14px + 44px) so it never covers New Chat. */
+    padding-top: 74px;
     box-shadow: 0 24px 48px -20px rgb(15 23 42 / .35);
   }
+  /* research-system.css opens the drawer as a block; keep the column, so
+     the history scrolls and the helix stays at the foot. */
+  .ra-chat-page .ra-shell[data-sidebar-open="true"] .ra-sidebar { display: flex; }
   .ra-chat-page .ra-shell[data-sidebar-open="true"]::after {
     content: "";
     position: absolute;
