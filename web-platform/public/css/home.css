@@ -172,7 +172,7 @@ body.home-page {
 .home-page .hp-actions .hp-btn.secondary-link:hover { border-color: #fff; background: rgb(255 255 255 / .14); color: #fff; }
 
 /* 3. Tools ---------------------------------------------------------------- */
-.home-page .hp-tools { position: relative; z-index: 1; margin-top: calc(-1 * clamp(64px, 8vw, 128px)); padding: 0 var(--page-inline) clamp(48px, 5vw, 72px); }
+.home-page .hp-tools { scroll-margin-top: 100px; position: relative; z-index: 1; margin-top: calc(-1 * clamp(64px, 8vw, 128px)); padding: 0 var(--page-inline) clamp(48px, 5vw, 72px); }
 .home-page .hp-section-head {
   display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
   gap: 16px 48px;

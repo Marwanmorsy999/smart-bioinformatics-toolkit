@@ -58,11 +58,11 @@
 
   // Assistant-first navigation. Public analysis tools stay one click away.
   function renderPrimaryNavigation(nav) {
-    // [href, label, page to mark as current]. "Sequence tools" is a section of
-    // the tools page, so only "All tools" is marked as current there.
+    // [href, label, page to mark as current]. "All tools" opens the tool cards
+    // on the homepage; the tools page itself is the Sequence tools page.
     const analysisItems = [
-      ["tools.html", "All tools", "tools.html"],
-      ["tools.html#tools", "Sequence tools", null],
+      ["index.html#capabilities", "All tools", null],
+      ["tools.html#tools", "Sequence tools", "tools.html"],
       ["16s.html", "16S identification", "16s.html"],
       ["phylo.html", "Phylogenetics", "phylo.html"],
       ["protein.html", "Protein annotation", "protein.html"],
@@ -175,9 +175,17 @@
     // Close the panel on the next task, after the browser handles the link action.
     nav.addEventListener("click", function (event) {
       const target = event.target;
-      if (target instanceof Element && target.closest("a")) {
-        window.setTimeout(function () { setOpen(false); }, 0);
-      }
+      const link = target instanceof Element ? target.closest("a") : null;
+      if (!link) return;
+      window.setTimeout(function () {
+        setOpen(false);
+        // A link to a section of this page was scrolled to while the open menu
+        // still made the header tall. Scroll again now that it has collapsed.
+        const url = new URL(link.href, window.location.href);
+        if (url.pathname !== window.location.pathname || url.hash.length < 2) return;
+        const section = document.getElementById(decodeURIComponent(url.hash.slice(1)));
+        if (section) section.scrollIntoView({ block: "start" });
+      }, 0);
     });
 
     // Clicking outside the header closes the panel.

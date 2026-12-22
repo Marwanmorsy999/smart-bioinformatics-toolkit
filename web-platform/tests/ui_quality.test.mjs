@@ -51,7 +51,8 @@ test("global navigation offers Analyze tools without workspace destinations", ()
   assert.ok(navJs.includes('makeGroup("Analyze", analysisItems)'));
   assert.ok(navJs.includes('["index.html", "Home", "index.html"]'));
   assert.ok(!navJs.includes('"AI Assistant"'), "the header button, not the menu, links to the assistant");
-  assert.ok(navJs.includes('["tools.html", "All tools", "tools.html"]'));
+  assert.ok(navJs.includes('["index.html#capabilities", "All tools", null]'), "All tools opens the homepage tool cards");
+  assert.ok(navJs.includes('["tools.html#tools", "Sequence tools", "tools.html"]'));
   assert.doesNotMatch(navJs, /if \(name === "research-assistant\.html"\) name = "index\.html"/);
   assert.doesNotMatch(navJs, /workspace\.html|workbench\.html|Research workbench|Projects/);
 });
