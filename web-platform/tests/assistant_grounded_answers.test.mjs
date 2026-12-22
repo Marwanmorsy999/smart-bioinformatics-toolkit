@@ -132,3 +132,26 @@ test("page names open the matching page and unknown names list the valid ones", 
     assert.match(unknown.error.message, /microbiome/);
   }
 });
+
+const streamedText = async (response) => [...(await response.text()).matchAll(/^data: (\{.*)$/gm)]
+  .map((match) => JSON.parse(match[1]).choices?.[0]?.delta?.content ?? "").join("");
+
+test("a request to browse is answered with the limitation first, and ordinary requests are not", async () => {
+  for (const [message, expected] of [
+    ["Open https://example.org/page and summarise it", /^I can't open web pages\./],
+    ["Search the web for the latest QIIME 2 release", /^I can't search the web\./],
+    ["What is GC content?", /^Answer\.$/]]) {
+    const plain = await (await ask(message, { chat: () => ({ text: "Answer." }) })).response.json();
+    assert.match(plain.reply, expected);
+    const { response } = await ask(message, { stream: true, frames: ["Ans", "wer."] });
+    assert.match(await streamedText(response), expected);
+  }
+});
+
+test("an empty model reply after a completed tool shows the real result", async () => {
+  const message = "Validate this multi FASTA for phylogenetics:\n>a\nACGTACGTACGT\n>b\nACGTACGTACGA\n>c\nACGTACGTACGC";
+  const plain = await (await ask(message, { chat: () => ({ text: "" }) })).response.json();
+  assert.match(plain.reply, /No explanation was written\. The completed result is: 3 of 3/);
+  const { response } = await ask(message, { stream: true, frames: [] });
+  assert.match(await streamedText(response), /The completed result is: 3 of 3/);
+});

@@ -24,7 +24,7 @@ const DEFINITIONS = Object.freeze([
       properties: {
         query: { ...STRING, minLength: 2, maxLength: 2000, description: "Europe PMC search query, for example: 16S rRNA taxonomy AND machine learning" },
         limit: { type: "integer", minimum: 1, maximum: 100, description: "Maximum records to return (default 10)." },
-        sort: { ...STRING, enum: ["relevance", "date", "cited"], description: "Result order." }
+        sort: { ...STRING, enum: ["relevance", "date", "cited"], description: "Result order. Prefer relevance; for recent papers add a range such as FIRST_PDATE:[2025-01-01 TO 2026-12-31] to the query, because date order ignores relevance." }
       }
     }
   },
@@ -98,7 +98,7 @@ const DEFINITIONS = Object.freeze([
   },
   {
     id: "gene.ensembl",
-    description: "Retrieve a real human gene record from Ensembl by symbol: Ensembl ID, genome coordinates, assembly, biotype and canonical transcript.",
+    description: "Retrieve a real human gene record from Ensembl by symbol: Ensembl ID, genome coordinates, assembly, biotype and canonical transcript. It does not return the NCBI Gene ID; for that number use ncbi.entrez with the gene database.",
     parameters: {
       type: "object", additionalProperties: false, required: ["symbol"],
       properties: { symbol: { ...STRING, pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$", description: "Human gene symbol, for example TP53." } }
@@ -119,7 +119,7 @@ const DEFINITIONS = Object.freeze([
       type: "object", additionalProperties: false, required: ["gene"],
       properties: {
         gene: { ...STRING, pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$", description: "Approved human gene symbol, for example EGFR." },
-        limit: { type: "integer", minimum: 1, maximum: 60, description: "Maximum drugs, most advanced stage first. Default 25." }
+        limit: { type: "integer", minimum: 1, maximum: 60, description: "Maximum drugs, most advanced stage first. Default 40." }
       }
     }
   },

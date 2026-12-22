@@ -763,6 +763,19 @@ function groundedFrame(raw, idFilter) {
   return JSON.stringify(frame);
 }
 
+// The platform cannot browse. A request that asks for it is answered with that
+// fact first, whatever the model writes afterwards.
+export function browsingNotice(request) {
+  const text = typeof request === "string" ? request.slice(0, 4000) : "";
+  if (/\b(open|read|visit|browse|fetch|load|go to|look at|summari[sz]e|check)\b[^\n]{0,120}https?:\/\//i.test(text)) {
+    return "I can't open web pages. What follows does not come from that page.\n\n";
+  }
+  if (/\b(search|browse|google|look (?:on|through))\b[^\n.]{0,20}\b(web|internet|online)\b/i.test(text)) {
+    return "I can't search the web. What follows comes from connected science databases or general knowledge.\n\n";
+  }
+  return "";
+}
+
 const PROTEIN_MODEL_CONTEXT_MAX_CHARS = 8000;
 const PROTEIN_MODEL_FEATURE_LIMIT = 4;
 const PROTEIN_MODEL_ENTRY_LIMIT = 9;
@@ -1042,6 +1055,13 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
   for (const result of [privateToolResult, preExecutedTool?.result]) {
     if (result?.ok === true) ledger.add([result.output, result.result_card]);
   }
+  const notice = browsingNotice(suppliedText);
+  // Used when the model returns no text after a tool really completed.
+  const toolOnlyReply = () => {
+    const done = toolActivity.filter((event) => event.status === "ok" && event.summary);
+    return done.length ? "No explanation was written. The completed result is: " + done.map((event) => event.summary).join(" ") : "";
+  };
+  let visibleText = false;
   const textChunk = (content, modelName, finish = null) => JSON.stringify({
     object: "chat.completion.chunk", model: modelName ?? "auto",
     choices: [{ index: 0, delta: { content }, finish_reason: finish }]
@@ -1176,7 +1196,9 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
             if (!metaSent) {
               sink.meta({ model: event.model ?? session.summary().model });
               metaSent = true;
+              if (notice) sink.delta(textChunk(notice, event.model));
             }
+            if (event.text || /"content":"[^"]/.test(event.raw)) visibleText = true;
             const frame = groundedFrame(event.raw, idFilter);
             if (frame) sink.delta(frame);
           }
@@ -1257,8 +1279,14 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
         );
       }
       // Streaming frames were already delivered while iterating upstream.
-      if (!useStream) reply = safeString(ledger.filter(round.text), 20_000) + ledger.notice();
-      else if (ledger.notice() && metaSent) sink.delta(textChunk(ledger.notice(), model));
+      if (!useStream) {
+        const text = safeString(ledger.filter(round.text), 20_000);
+        reply = (notice && text ? notice : "") + (text || toolOnlyReply()) + ledger.notice();
+      } else if (!visibleText && !preExecutedTool && toolOnlyReply()) {
+        if (!metaSent) { sink.meta({ model }); metaSent = true; }
+        sink.delta(textChunk(toolOnlyReply(), model, "stop"));
+      }
+      if (useStream && ledger.notice() && metaSent) sink.delta(textChunk(ledger.notice(), model));
       return {
         reply, model, usage, finish_reason: finishReason, tool_activity: toolActivity,
         result_card: resultCard, states, iterations: iteration + 1,
