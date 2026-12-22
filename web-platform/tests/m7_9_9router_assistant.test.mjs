@@ -13,6 +13,9 @@ const ORIGIN = "https://worker.example.test";
 const BASE = "https://router.example.invalid/v1";
 const KEY = "mock-key-not-a-real-secret";
 const FASTA = ">test_sequence\nACGTACGTACGT";
+// The researcher writes the sequence in the sentence (not as a FASTA block), so
+// the model may pass it to a tool; a sequence the model wrote itself is refused.
+const INLINE_SEQUENCE = "test_sequence ACGTACGTACGT";
 const DATASET = "ds_0123456789abcdef";
 const MODELS = {
   data: [
@@ -313,7 +316,7 @@ test("real tool_calls are executed locally and fed back as tool messages", async
     completion({ toolCalls: [tool] }),
     completion({ text: "The validator reported one record." })
   ]);
-  const response = await onChat(post(JSON.stringify({ message: "Validate my FASTA", project_context: DATASET }), env(fetchImpl)));
+  const response = await onChat(post(JSON.stringify({ message: `Validate my FASTA (${INLINE_SEQUENCE})`, project_context: DATASET }), env(fetchImpl)));
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.reply, "The validator reported one record.");
@@ -574,7 +577,7 @@ test("invalid tool arguments fail closed as tool data, never as invented output"
     completion({ toolCalls: [tool] }),
     completion({ text: "The requested sequence type is unsupported." })
   ]);
-  const response = await onChat(post(JSON.stringify({ message: "Validate as RNA" }), env(fetchImpl)));
+  const response = await onChat(post(JSON.stringify({ message: `Validate as RNA: ${INLINE_SEQUENCE}` }), env(fetchImpl)));
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.reply, "The requested sequence type is unsupported.");
@@ -610,7 +613,7 @@ test("multiple tool calls in one round all execute with real statistics", async 
     completion({ toolCalls: [toolArgs("sequence-stats.validate"), toolArgs("sequence-stats.profile")] }),
     completion({ text: "Both tools returned reports." })
   ]);
-  const response = await onChat(post(JSON.stringify({ message: "Validate and profile" }), env(fetchImpl)));
+  const response = await onChat(post(JSON.stringify({ message: `Validate and profile ${INLINE_SEQUENCE}` }), env(fetchImpl)));
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.tool_activity.length, 2);
@@ -640,7 +643,7 @@ test("sequential tool rounds execute in order across multiple iterations", async
     completion({ toolCalls: [toolArgs("sequence-stats.profile")] }),
     completion({ text: "Validation and profiling both completed." })
   ]);
-  const response = await onChat(post(JSON.stringify({ message: "Validate then profile" }), env(fetchImpl)));
+  const response = await onChat(post(JSON.stringify({ message: `Validate then profile ${INLINE_SEQUENCE}` }), env(fetchImpl)));
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.iterations, 3);
@@ -1039,7 +1042,7 @@ test("SSE tool rounds emit tool events before the final data frames", async () =
     "data: [DONE]"
   ];
   const { fetchImpl } = modelFetch([sse([toolFrame, "data: [DONE]"]), sse(finalFrames)]);
-  const response = await onChat(post(JSON.stringify({ message: "Profile it" }), env(fetchImpl), {
+  const response = await onChat(post(JSON.stringify({ message: `Profile it: ${INLINE_SEQUENCE}` }), env(fetchImpl), {
     headers: { Accept: "text/event-stream" }
   }));
   const raw = await readSse(response);

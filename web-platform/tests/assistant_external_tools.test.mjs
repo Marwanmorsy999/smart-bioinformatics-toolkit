@@ -176,7 +176,7 @@ test("MAFFT transfer disclosure blocks a same-turn model follow-up submission", 
   };
   const request = new Request(ORIGIN + "/api/assistant/chat", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message: "Align these sequences with MAFFT and send them to EMBL-EBI." })
+    body: JSON.stringify({ message: "Align these sequences with MAFFT and send them to EMBL-EBI: seq_a ACGTACGTACGTACGTACGT, seq_b ACGTACGTACGTACGTACGA." })
   });
   const response = await onChat({
     request, env, params: {}, next: () => Promise.resolve(),

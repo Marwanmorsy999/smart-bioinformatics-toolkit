@@ -1056,6 +1056,13 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
   // supplied them; anything else is removed before it reaches the browser.
   const ledger = createIdentifierLedger();
   ledger.add(suppliedText);
+  // Letters of everything the researcher supplied in this conversation, plus
+  // what earlier tools in this turn returned (a fetched public sequence may be
+  // profiled next). Rebuilt per round because tool results are appended.
+  const suppliedLetters = () => [suppliedText, ...messages
+    .filter((item) => item?.role === "user" || item?.role === "tool")
+    .map((item) => String(item?.content ?? ""))]
+    .join("\n").replace(/[^A-Za-z]/g, "").toUpperCase();
   for (const item of messages) ledger.add(item?.content ?? "");
   for (const result of [privateToolResult, preExecutedTool?.result]) {
     if (result?.ok === true) ledger.add([result.output, result.result_card]);
@@ -1352,6 +1359,19 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
           }
         });
       }
+      // Sequence data must come from the researcher. A model that writes its
+      // own FASTA would get real statistics for sequences nobody supplied.
+      if (!sequencesWereSupplied(item.args, suppliedLetters())) {
+        return Promise.resolve({
+          ok: false,
+          tool_id: safeString(item.requestedToolName, 200),
+          error: {
+            code: "sequence_not_supplied",
+            message: "The sequences in this request are not in the researcher's message or attached files, so the tool was not run. "
+              + "Sequence data is never made up. Ask the researcher to attach the sequences as FASTA."
+          }
+        });
+      }
       // `context` is the immutable, server-created principal. Model-generated
       // arguments supply only tool inputs; identity can never come from here.
       return Promise.resolve()
@@ -1544,6 +1564,20 @@ function localToolOnlyResponse(request, result, toolName, conversationId, useStr
 
 // A tool event in the chat's own format. Unlike the private-input event, the
 // tool's own error message is kept: it goes to the researcher, never the model.
+/**
+ * True when every FASTA record in a tool call's `fasta_text` occurs in what the
+ * researcher supplied, comparing letters only, so a faithful reformat (for
+ * example numbered GenBank ORIGIN lines turned into FASTA) still counts.
+ */
+export function sequencesWereSupplied(args, supplied) {
+  const fasta = typeof args?.fasta_text === "string" ? args.fasta_text : "";
+  if (!fasta.trim()) return true;
+  const records = fasta.split(/^>.*$/m).map((body) => body.replace(/[^A-Za-z]/g, "").toUpperCase()).filter(Boolean);
+  if (!records.length) return true;
+  const text = typeof supplied === "string" ? supplied : "";
+  return records.every((residues) => text.includes(residues));
+}
+
 export function agentToolEvent(toolName, result) {
   const event = {
     tool_id: result?.tool_id ?? toolName,
