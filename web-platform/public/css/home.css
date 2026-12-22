@@ -7,8 +7,7 @@
    The homepage is the one deliberate exception to the platform look: a blue
    accent, rounded cards and soft shadows (see docs/PLATFORM_DESIGN_SYSTEM.md).
 
-   Contents: 1 tokens  2 hero  3 hero controls  4 tools  5 evidence
-             6 footer  7 responsive  8 motion and input
+   Contents: 1 tokens  2 hero  3 tools  5 header and footer  6 responsive  7 motion
    ========================================================================== */
 
 /* 1. Tokens --------------------------------------------------------------- */
@@ -62,35 +61,77 @@ body.home-page {
 }
 .home-page ::selection { background: #cfe0ff; color: var(--hp-ink); }
 
-/* 2. Hero: one rounded frame. A muted background video fills it, a dark wash
-   on the copy side keeps the text readable, and the copy sits on top. */
+/* 2. Hero: the background video fills the full width of the page. A glass
+   panel on the left holds the copy. The bottom of the video fades in layers
+   into the page colour, so the hero has no lower edge and the tools section
+   rises out of it.
+   Layers, back to front:
+   1. .hp-hero-media: the video on navy, masked so its lower part becomes
+      transparent and the page background shows through;
+   2. .hp-hero-media::after: readability washes (left side, top, corners);
+   3. .hp-hero::after: a light veil over the fade, so the navy turns into the
+      page colour instead of a muddy grey;
+   4. .hp-glass: the copy panel. */
 .home-page .hp-hero {
   --focus: #9cc0ff;
+  --hp-fade: clamp(210px, 30vh, 340px);
   position: relative;
   isolation: isolate;
   display: grid;
   align-items: center;
-  min-height: clamp(560px, 78vh, 740px);
-  margin: clamp(12px, 1.8vw, 24px) var(--page-inline) clamp(56px, 7vw, 96px);
-  overflow: hidden;
-  border-radius: 28px;
-  background: #071530;
-  box-shadow: var(--hp-shadow-lg);
+  min-height: clamp(620px, calc(100svh - 68px), 920px);
+  margin: 0;
+  padding: clamp(48px, 6vw, 96px) var(--page-inline) var(--hp-fade);
+  background: var(--hp-bg);
 }
-.home-page .hp-hero-media { position: absolute; inset: 0; z-index: -1; }
-/* When the frame is narrower than the video, keep its right side, away from the copy. */
+.home-page .hp-hero-media {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  background: #071530;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 calc(100% - var(--hp-fade) * 1.3), rgb(0 0 0 / .78) calc(100% - var(--hp-fade) * .98), rgb(0 0 0 / .4) calc(100% - var(--hp-fade) * .7), rgb(0 0 0 / .12) calc(100% - var(--hp-fade) * .46), rgb(0 0 0 / .02) calc(100% - var(--hp-fade) * .28), transparent calc(100% - var(--hp-fade) * .16));
+          mask-image: linear-gradient(180deg, #000 0%, #000 calc(100% - var(--hp-fade) * 1.3), rgb(0 0 0 / .78) calc(100% - var(--hp-fade) * .98), rgb(0 0 0 / .4) calc(100% - var(--hp-fade) * .7), rgb(0 0 0 / .12) calc(100% - var(--hp-fade) * .46), rgb(0 0 0 / .02) calc(100% - var(--hp-fade) * .28), transparent calc(100% - var(--hp-fade) * .16));
+}
+/* Keep the right side of the video, away from the panel, when it is cropped. */
 .home-page .hp-hero-media video { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 72% 50%; }
 .home-page .hp-hero-media::after {
   content: "";
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(90deg, rgb(5 14 32 / .94) 0%, rgb(5 14 32 / .84) 30%, rgb(5 14 32 / .4) 56%, rgb(5 14 32 / 0) 76%),
-    linear-gradient(0deg, rgb(5 14 32 / .5) 0%, rgb(5 14 32 / 0) 28%);
+    linear-gradient(90deg, rgb(4 12 30 / .7) 0%, rgb(4 12 30 / .44) 34%, rgb(4 12 30 / .1) 64%, rgb(4 12 30 / 0) 82%),
+    linear-gradient(180deg, rgb(4 12 30 / .38) 0%, rgb(4 12 30 / 0) 24%),
+    radial-gradient(130% 90% at 72% 38%, rgb(4 12 30 / 0) 52%, rgb(4 12 30 / .34) 100%);
 }
+.home-page .hp-hero::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  z-index: -1;
+  height: calc(var(--hp-fade) * 1.35);
+  pointer-events: none;
+  background: linear-gradient(180deg, rgb(244 247 251 / 0) 0%, rgb(244 247 251 / .12) 28%, rgb(244 247 251 / .45) 52%, rgb(244 247 251 / .82) 72%, var(--hp-bg) 88%);
+}
+/* The copy panel: frosted glass over the video. */
 .home-page .hp-hero-copy {
-  max-width: 720px;
-  padding: clamp(48px, 6vw, 88px) clamp(24px, 5.5vw, 80px);
+  position: relative;
+  width: min(100%, 620px);
+  padding: clamp(28px, 3.6vw, 52px);
+  border: 1px solid rgb(255 255 255 / .16);
+  border-radius: 28px;
+  background:
+    linear-gradient(160deg, rgb(255 255 255 / .12) 0%, rgb(255 255 255 / .04) 46%, rgb(255 255 255 / .02) 100%),
+    rgb(7 20 46 / .34);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / .24),
+    inset 0 -1px 0 rgb(255 255 255 / .04),
+    0 32px 80px -36px rgb(2 8 23 / .7);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+          backdrop-filter: blur(18px) saturate(140%);
+}
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .home-page .hp-hero-copy { background: rgb(7 20 46 / .8); }
 }
 /* Inline lines and a width in em: "Explore. Analyze." stays on one line and
    "Discover." wraps under it, without breaking the heading text. */
@@ -100,13 +141,14 @@ body.home-page {
   color: #fff;
   font: 750 clamp(2.5rem, 1.4rem + 2.7vw, 4.125rem) / 1.04 var(--font-display);
   letter-spacing: -.04em;
+  text-shadow: 0 2px 24px rgb(2 8 23 / .25);
 }
 .home-page .hp-nowrap { white-space: nowrap; }
-.home-page .hp-accent { color: #8fb6ff; }
+.home-page .hp-accent { color: #8fd3ff; }
 .home-page .hp-lede {
   max-width: 46ch;
-  margin: 22px 0 0;
-  color: #d3dff3;
+  margin: 20px 0 0;
+  color: #dbe6f7;
   font-size: clamp(1.0625rem, .98rem + .3vw, 1.1875rem);
   line-height: 1.6;
 }
@@ -130,7 +172,7 @@ body.home-page {
 .home-page .hp-actions .hp-btn.secondary-link:hover { border-color: #fff; background: rgb(255 255 255 / .14); color: #fff; }
 
 /* 3. Tools ---------------------------------------------------------------- */
-.home-page .hp-tools { padding: 0 var(--page-inline) clamp(48px, 5vw, 72px); }
+.home-page .hp-tools { position: relative; z-index: 1; margin-top: calc(-1 * clamp(64px, 8vw, 128px)); padding: 0 var(--page-inline) clamp(48px, 5vw, 72px); }
 .home-page .hp-section-head {
   display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
   gap: 16px 48px;
@@ -148,7 +190,7 @@ body.home-page {
 .home-page .hp-legend li:first-child svg { color: var(--hp-teal-text); }
 .home-page .hp-legend li:last-child svg { color: var(--hp-blue); }
 .home-page .hp-legend strong { color: var(--hp-ink-2); font-weight: 600; }
-.home-page :is(.hp-legend, .hp-tool-runs, .hp-evidence-list) svg {
+.home-page :is(.hp-legend, .hp-tool-runs) svg {
   width: 16px; height: 16px; flex: none;
   fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
 }
@@ -197,42 +239,7 @@ body.home-page {
 }
 .home-page .hp-tool-runs.is-local { color: var(--hp-teal-text); }
 .home-page .hp-tool-runs.is-stored { color: var(--hp-ink-2); }
-.home-page .hp-more { max-width: none; margin: 24px 0 0; color: var(--hp-ink-2); font-size: 14px; }
 
-/* 4. Evidence: one compact panel ------------------------------------------- */
-.home-page .hp-evidence {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2.3fr);
-  gap: 20px 48px;
-  margin: 0 var(--page-inline) clamp(48px, 5vw, 72px);
-  padding: 22px 26px;
-  border: 1px solid var(--hp-line);
-  border-radius: var(--hp-radius);
-  background: var(--hp-surface);
-}
-.home-page .hp-evidence-head h2 { margin: 0; color: var(--hp-ink); font: 650 1.125rem / 1.3 var(--font-display); letter-spacing: -.015em; }
-.home-page .hp-evidence-head p { margin: 6px 0 0; color: var(--hp-ink-2); font-size: 14px; line-height: 1.5; }
-.home-page .hp-evidence-list {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px 28px;
-  margin: 0; padding: 0;
-  list-style: none;
-}
-.home-page .hp-evidence-list li { display: flex; align-items: flex-start; gap: 10px; }
-.home-page .hp-evidence-list svg { width: 18px; height: 18px; margin-top: 1px; color: var(--hp-blue); }
-.home-page .hp-evidence-list p { margin: 0; color: var(--hp-ink-2); font-size: 13.5px; line-height: 1.5; }
-.home-page .hp-evidence-list strong { display: block; margin-bottom: 2px; color: var(--hp-ink); font-weight: 600; }
-.home-page .hp-evidence-note {
-  grid-column: 1 / -1;
-  max-width: none;
-  margin: 0;
-  padding-top: 14px;
-  border-top: 1px solid var(--hp-line);
-  color: var(--hp-muted);
-  font-size: 13px;
-}
-.home-page .hp-evidence-note strong { color: var(--hp-ink-2); }
 
 /* 5. Header and footer ------------------------------------------------------ */
 .home-page .topbar .nav-toggle { border-color: var(--hp-line-strong); border-radius: 10px; background: var(--hp-surface); color: var(--hp-ink); }
@@ -249,39 +256,25 @@ body.home-page {
 /* 6. Responsive ------------------------------------------------------------ */
 @media (max-width: 1180px) {
   .home-page .hp-tool-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  /* The copy covers more of a narrower frame, so the wash reaches further. */
-  .home-page .hp-hero-media::after {
-    background:
-      linear-gradient(90deg, rgb(5 14 32 / .94) 0%, rgb(5 14 32 / .9) 44%, rgb(5 14 32 / .62) 70%, rgb(5 14 32 / .12) 92%),
-      linear-gradient(0deg, rgb(5 14 32 / .5) 0%, rgb(5 14 32 / 0) 28%);
-  }
-}
-@media (max-width: 1080px) {
-  .home-page .hp-evidence { grid-template-columns: minmax(0, 1fr); }
-  .home-page .hp-hero-copy { max-width: 600px; }
 }
 @media (max-width: 900px) {
-  .home-page .hp-hero { min-height: 600px; }
-  .home-page .hp-hero-copy { max-width: 540px; }
-}
-/* Narrow screens: the video sits at the top of the frame and fades into it,
-   and the copy follows, starting over the fade. Cropping the video to a tall
-   frame would show only a sliver of it. */
-@media (max-width: 719px) {
-  .home-page .hp-hero { display: block; min-height: 0; border-radius: 22px; }
-  .home-page .hp-hero-media { position: relative; inset: auto; z-index: 0; aspect-ratio: 4 / 3; }
-  .home-page .hp-hero-media video { object-position: 50% 50%; }
+  /* Portrait tablets: a full-height hero would leave a tall empty band. */
+  .home-page .hp-hero { --hp-fade: 220px; min-height: 0; padding-top: clamp(64px, 10vw, 96px); }
+  /* The panel covers more of a narrower video, so the wash reaches further. */
   .home-page .hp-hero-media::after {
-    background: linear-gradient(180deg, rgb(7 21 48 / 0) 45%, rgb(7 21 48 / .7) 78%, #071530 100%);
+    background:
+      linear-gradient(90deg, rgb(4 12 30 / .62) 0%, rgb(4 12 30 / .4) 50%, rgb(4 12 30 / .16) 100%),
+      linear-gradient(180deg, rgb(4 12 30 / .38) 0%, rgb(4 12 30 / 0) 24%);
   }
-  .home-page .hp-hero-copy { position: relative; margin-top: -56px; padding: 0 22px 28px; }
+}
+/* Narrow screens: the video still fills the hero behind the panel. */
+@media (max-width: 719px) {
+  .home-page .hp-hero { --hp-fade: 170px; min-height: 0; align-items: start; padding-top: clamp(96px, 30vw, 150px); }
+  .home-page .hp-hero-media video { object-position: 62% 50%; }
+  .home-page .hp-hero-copy { padding: 26px 22px 24px; border-radius: 22px; }
 }
 @media (max-width: 1024px) {
   .home-page .topbar .top-nav { border-top-color: var(--hp-line); }
-}
-@media (max-width: 760px) {
-  .home-page .hp-evidence-list { grid-template-columns: minmax(0, 1fr); }
-  .home-page .hp-evidence { padding: 20px; }
 }
 @media (max-width: 600px) {
   .home-page .hp-tool-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }

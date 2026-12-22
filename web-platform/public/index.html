@@ -10,8 +10,8 @@
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/components.css">
-  <link rel="stylesheet" href="css/home.css?v=home-blue-20261222-3">
-  <link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
+  <link rel="stylesheet" href="css/home.css?v=home-glass-20261222-1">
+  <link rel="stylesheet" href="css/research-system.css?v=nav-20261222-1">
   <link rel="stylesheet" href="css/platform.css?v=platform-20261222-1">
 </head>
 <body class="home-page">
@@ -41,9 +41,9 @@
   <main id="main-content" tabindex="-1">
     <section id="hero" class="hp-hero" aria-labelledby="hero-title">
       <div class="hp-hero-media">
-        <video id="hp-hero-video" src="media/home-hero.mp4" poster="media/home-hero-poster.jpg" width="1280" height="704" muted loop playsinline preload="metadata" disablepictureinpicture disableremoteplayback aria-hidden="true"></video>
+        <video id="hp-hero-video" src="media/home-hero.mp4" poster="media/home-hero-poster.jpg" width="1280" height="704" autoplay muted loop playsinline preload="auto" disablepictureinpicture disableremoteplayback aria-hidden="true"></video>
       </div>
-      <div class="hp-hero-copy">
+      <div class="hp-hero-copy hp-glass">
         <h1 id="hero-title"><span class="hp-line">Explore. Analyze.</span> <span class="hp-line hp-accent">Discover.</span></h1>
         <p class="hp-lede">Check sequences, identify 16S rRNA, build phylogenetic trees, annotate proteins and profile microbiomes. Free to use, with no account or workspace setup required.</p>
         <div class="hero-actions hp-actions">
@@ -57,7 +57,6 @@
       <div class="hp-section-head">
         <div>
           <h2 id="capabilities-title">Our tools</h2>
-          <p>Seven analysis tools and a studio for exploring a finished microbiome result. Not sure which fits? <a href="research-assistant.html">Describe your data to the AI Assistant</a>.</p>
         </div>
         <ul class="hp-legend" aria-label="Where the tools run">
           <li><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="8.5" rx="1.5"/><path d="M5.5 13.75h5M8 11.25v2.5"/></svg><span><strong>In your browser:</strong> files stay on this device</span></li>
@@ -179,21 +178,6 @@
           <p class="hp-tool-runs is-stored"><svg viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="8" cy="3.75" rx="5" ry="1.75"/><path d="M3 3.75v8.5c0 .97 2.24 1.75 5 1.75s5-.78 5-1.75v-8.5M3 8c0 .97 2.24 1.75 5 1.75S13 8.97 13 8"/></svg>Stored result</p>
         </li>
       </ul>
-
-      <p class="hp-more">Also here: <a href="history.html">Run history</a> reopens analyses started in this browser, and the <a href="benchmark.html">risk-coverage demonstration</a> walks through a calculation with synthetic data. <a href="tools.html">Compare all tools</a></p>
-    </section>
-
-    <section id="evidence" class="hp-evidence" aria-labelledby="evidence-title">
-      <div class="hp-evidence-head">
-        <h2 id="evidence-title">Evidence you can inspect</h2>
-        <p>Scientific values come from executed tools or stored results, never from a language model.</p>
-      </div>
-      <ul class="hp-evidence-list">
-        <li><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8.6 1.75h4.65V6.4L7.1 12.55 2.45 7.9 8.6 1.75Z"/><circle cx="10.75" cy="4.25" r=".9"/></svg><p><strong>Provenance stays attached.</strong> Run IDs, tool versions, parameters and checksums.</p></li>
-        <li><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.75" stroke-dasharray="2.2 2.2"/></svg><p><strong>Gaps are shown as gaps.</strong> No substitute value when a provider or file is missing.</p></li>
-        <li><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.25v8M4.75 7 8 10.25 11.25 7M2.75 13.25h10.5"/></svg><p><strong>Everything can leave with you.</strong> Tables, alignments, trees and reports in standard formats.</p></li>
-      </ul>
-      <p class="hp-evidence-note" role="note"><strong>Research use only.</strong> Outputs are computational evidence, not clinical diagnosis or proof of identity. Independent scientific interpretation stays with you.</p>
     </section>
   </main>
 
@@ -203,7 +187,6 @@
         <div class="footer-brand">
           <img class="footer-logo" src="brand/sbio-logo-primary.svg" alt="Smart Bioinformatics AI" width="245" height="28">
         </div>
-        <p>Free public tools for sequence, phylogenetic, protein and microbiome analysis. No account or workspace setup required.</p>
       </div>
       <div>
         <h2 class="footer-heading">Tools</h2>
@@ -229,7 +212,6 @@
         <h2 class="footer-heading">Help</h2>
         <ul class="footer-links">
           <li><a href="research-assistant.html">AI Assistant</a></li>
-          <li><a href="tools.html#about">About</a></li>
         </ul>
       </div>
     </div>
