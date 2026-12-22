@@ -112,16 +112,18 @@ const graph = (_, init) => {
   if (query.includes("drug(chemblId")) {
     return json({ data: { drug: { id: "CHEMBL939", name: "GEFITINIB", maximumClinicalStage: "APPROVAL", mechanismsOfAction: { rows: [] }, indications: { rows: [] } } } });
   }
-  const drug = (id, name, stage) => ({ maxClinicalStage: stage, drug: { id, name, mechanismsOfAction: { rows: [
+  const drug = (id, name, stage, linked = stage) => ({ maxClinicalStage: linked, drug: { id, name, maximumClinicalStage: stage, mechanismsOfAction: { rows: [
     { mechanismOfAction: "FLT3 inhibitor", targets: [{ id: "ENSG00000122025" }] }, { mechanismOfAction: "EGFR inhibitor", targets: [{ id: EGFR }] }] } } });
   return json({ data: { target: { id: EGFR, approvedSymbol: "EGFR", associatedDiseases: { count: 0, rows: [] },
-    drugAndClinicalCandidates: { rows: [drug("CHEMBL3678958", "RUSERONTINIB", "PHASE_3"), drug("CHEMBL939", "GEFITINIB", "APPROVAL")] } } } });
+    drugAndClinicalCandidates: { rows: [drug("CHEMBL3678958", "RUSERONTINIB", "PHASE_3"), drug("CHEMBL939", "GEFITINIB", "APPROVAL", "WITHDRAWAL")] } } } });
 };
 
 test("Open Targets picks the exact gene, orders by stage and reports this gene's mechanism", async () => {
   const { data, calls } = await run("target.open_targets", { gene: "egfr" }, graph);
   assert.equal(JSON.parse(calls[1].init.body).variables.id, EGFR);
   assert.deepEqual(data.drugs.map((item) => item.chembl_id), ["CHEMBL939", "CHEMBL3678958"]);
+  // Real case: gefitinib is approved although its EGFR evidence row says WITHDRAWAL.
+  assert.deepEqual([data.drugs[0].max_stage, data.drugs[0].stage_in_target_evidence], ["APPROVAL", "WITHDRAWAL"]);
   assert.equal(data.drugs[1].mechanism, "EGFR inhibitor");
   assert.match(data.stage_note, /not specific to the FDA/);
   assert.equal((await run("target.open_targets", { gene: "EGF" }, graph)).result.error.code, "not_found");

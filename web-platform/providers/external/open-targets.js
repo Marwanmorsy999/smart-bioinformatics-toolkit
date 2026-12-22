@@ -11,10 +11,10 @@ import {
 export const SERVICE_ID = "open_targets";
 const URL_GRAPHQL = "https://api.platform.opentargets.org/api/v4/graphql";
 const STAGE_ORDER = ["APPROVAL", "PHASE_4", "WITHDRAWAL", "PHASE_3", "PHASE_2_3", "PHASE_2", "PHASE_1_2", "PHASE_1"];
-const STAGE_NOTE = "Stage is the highest reported to Open Targets for any indication and region. APPROVAL is not specific to the FDA, and PHASE_4 usually means post-marketing study. Salts are listed separately.";
+const STAGE_NOTE = "max_stage is the highest reported to Open Targets for the drug in any indication and region; use it to say whether a drug is approved. stage_in_target_evidence covers only the reports linked to this gene and is given where it differs. APPROVAL is not specific to the FDA, and PHASE_4 usually means post-marketing study. Salts are listed separately.";
 
 const SEARCH = "query($q:String!,$e:[String!]){search(queryString:$q,entityNames:$e,page:{index:0,size:5}){hits{id name object{... on Target{approvedSymbol}}}}}";
-const TARGET = "query($id:String!,$n:Int!){target(ensemblId:$id){id approvedSymbol approvedName drugAndClinicalCandidates{count rows{maxClinicalStage drug{id name drugType mechanismsOfAction{rows{mechanismOfAction actionType targets{id}}}}}} associatedDiseases(page:{index:0,size:$n}){count rows{score disease{id name}}}}}";
+const TARGET = "query($id:String!,$n:Int!){target(ensemblId:$id){id approvedSymbol approvedName drugAndClinicalCandidates{count rows{maxClinicalStage drug{id name drugType maximumClinicalStage mechanismsOfAction{rows{mechanismOfAction actionType targets{id}}}}}} associatedDiseases(page:{index:0,size:$n}){count rows{score disease{id name}}}}}";
 const DRUG = "query($id:String!){drug(chemblId:$id){id name drugType maximumClinicalStage description mechanismsOfAction{rows{mechanismOfAction actionType targets{id approvedSymbol}}} indications{count rows{maxClinicalStage disease{id name}}}}}";
 
 const stageRank = (stage) => { const rank = STAGE_ORDER.indexOf(stage); return rank < 0 ? STAGE_ORDER.length : rank; };
@@ -48,18 +48,21 @@ export function createOpenTargetsAdapter(env = {}) {
       id = asArray(found.search?.hits).find((hit) => String(hit?.object?.approvedSymbol).toUpperCase() === gene)?.id ?? null;
       if (!id) throw notFound(tool, `Open Targets has no human gene with the approved symbol ${gene}.`);
     }
-    const limit = clampInt(args.limit, { fallback: 25, min: 1, max: 60 });
+    const limit = clampInt(args.limit, { fallback: 40, min: 1, max: 60 });
     const record = (await graphql(tool, TARGET, { id, n: 10 }, deps)).target;
     if (!record) throw notFound(tool, "Open Targets returned no record for that gene.");
     const drugs = asArray(record.drugAndClinicalCandidates?.rows).filter((row) => row?.drug?.id).map((row) => ({
-      chembl_id: safeString(row.drug.id, 30), name: safeString(row.drug.name, 120), type: safeString(row.drug.drugType, 60) || null,
-      max_stage: safeString(row.maxClinicalStage, 30) || null,
+      chembl_id: safeString(row.drug.id, 30), name: safeString(row.drug.name, 120),
+      // The drug's own stage decides whether it is approved. The row's stage
+      // covers only the evidence linking it to this gene and is often lower.
+      max_stage: safeString(row.drug.maximumClinicalStage, 30) || null,
+      ...(row.maxClinicalStage !== row.drug.maximumClinicalStage ? { stage_in_target_evidence: safeString(row.maxClinicalStage, 30) || null } : {}),
       mechanism: asArray(row.drug.mechanismsOfAction?.rows)
         .find((item) => asArray(item?.targets).some((entry) => entry?.id === record.id))?.mechanismOfAction?.slice(0, 160) ?? null
     })).sort((a, b) => stageRank(a.max_stage) - stageRank(b.max_stage) || a.name.localeCompare(b.name));
     return {
       gene: safeString(record.approvedSymbol, 40), name: safeString(record.approvedName, 200) || null, ensembl_id: record.id,
-      drug_count: drugs.length, drugs_truncated: drugs.length > limit, drugs: drugs.slice(0, limit), stage_note: STAGE_NOTE,
+      drug_count: drugs.length, approved_count: drugs.filter((item) => item.max_stage === "APPROVAL").length, drugs_truncated: drugs.length > limit, drugs: drugs.slice(0, limit), stage_note: STAGE_NOTE,
       disease_count: Number.isFinite(record.associatedDiseases?.count) ? record.associatedDiseases.count : null,
       top_diseases: asArray(record.associatedDiseases?.rows).map((row) => ({
         id: safeString(row?.disease?.id, 40), name: safeString(row?.disease?.name, 160),
