@@ -65,9 +65,9 @@ test("removed Evidence & limitations page has no public links while workflow des
   for (const [page, source] of pages) {
     assert.doesNotMatch(source, /href=["']\/?research-use\.html(?:[#?]|["'])/, page);
   }
-  assert.match(pages.get("workspace.html"), /href=["']workbench\\.html["']/);
-  assert.match(pages.get("workbench.html"), /href=["']workspace\\.html["']/);
-  assert.match(pages.get("workbench.html"), /href=["']ai\\.html["']/);
+  assert.match(pages.get("workspace.html"), /href=["']workbench\.html["']/);
+  assert.match(pages.get("workbench.html"), /href=["']workspace\.html["']/);
+  assert.match(pages.get("workbench.html"), /href=["']ai\.html["']/);
 });
 
 
