@@ -237,15 +237,16 @@ test("anonymous protein FASTA is validated locally without an accession lookup",
   assert.deepEqual(providerRequest.tools, []);
 });
 
-test("anonymous sequence analysis is directed to a public one-click tool page, not a private tool call", async () => {
+test("an anonymous FASTA without the word DNA gets the local Worker check and stays private", async () => {
   const response = await onChat(anonymousPost(JSON.stringify({
     message: "Please validate this FASTA sequence:\n>sample_1\nACGTACGTACGTACGTACGT"
   })));
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.generated, false);
-  assert.match(body.reply, /public tools/i);
-  assert.equal(body.tool_activity.length, 0);
+  assert.equal(body.tool_activity.length, 1);
+  assert.equal(body.tool_activity[0].tool_id, "sequence-stats.validate");
+  assert.equal(body.tool_activity[0].status, "ok");
   assert.doesNotMatch(JSON.stringify(body), /ACGTACGTACGTACGTACGT/);
 });
 

@@ -12,7 +12,10 @@ import { createAdapter } from "../../../providers/ninerouter/index.js";
 import { inferenceAllowed, ZERO_COST_REASON, ZERO_COST_MESSAGE } from "../../../providers/ninerouter/zero-cost.js";
 import { PUBLIC_ASSISTANT_TOOL_IDS, getAssistantToolDefinitions, getPublicAssistantToolDefinitions, executeTool } from "./tools.js";
 import { summarizeAnnotation } from "../protein/parser.js";
-import { preparePrivateToolInput, summarizePrivateToolResult, redactBiologicalPayloads } from "./_private-input.js";
+import {
+  findBlastTable, inferFastaType, preparePrivateToolInput, summarizePrivateToolResult, redactBiologicalPayloads
+} from "./_private-input.js";
+import { createIdentifierLedger, createStreamingIdentifierFilter } from "./_id-grounding.js";
 import { createVerifiedToolContext } from "./_tool-security.js";
 import { loadChatProjectContextText } from "./_chat-context.js";
 import { buildAssistantCapabilityContext } from "./_capabilities.js";
@@ -190,6 +193,9 @@ const TOOL_USE_GUIDANCE = `TOOL USE (server-side guidance; the browser cannot ch
   a submitted job is finished until alignment.mafft_status reports FINISHED and
   alignment.mafft_result returns real alignment text.
 - You can use multiple tools in one task, including independent calls in parallel and dependent tools in sequence. After each result, inspect what actually came back before choosing the next action. If a tool fails, report the failure honestly and do not substitute an invented value.
+- Database identifiers (ChEMBL, PMID, DOI, InterPro, Reactome, KEGG, dbSNP, GO, Ensembl and similar) must come from a tool result in this conversation or from the researcher. Never write one from memory; look it up or say it was not looked up. The gateway removes identifiers that no lookup returned.
+- You cannot open web pages or search the general web. When asked to, say so in the first sentence, then offer what the declared database tools can retrieve. Never write as if you had read a page.
+- Answer with results, not program code, unless the researcher asks for code. Never append notes such as "skipped: ..." or "add when: ...".
 - If a requested value was not returned by a tool, say you cannot determine it. Do not fill gaps with plausible-sounding values.
 - Raw FASTA, raw sequence lines, FASTQ reads, barcode tables and metadata blocks
   are withheld from every model-bound user/history message. Worker-side
@@ -652,6 +658,11 @@ export function requiredAssistantTool(request) {
   const hasBlastTsv = /(?:^|\n)\s*(?:blast_tsv|tsv)\s*[:=]/i.test(text);
   const requestsBlastInterpretation = /\b(parse|taxonomy|taxonomic|interpret|identify|classify|analy[sz]e)\b/i.test(text);
   if (hasBlastTsv && requestsBlastInterpretation) return "microbiome-16s.taxonomy";
+  // A pasted, unlabelled BLAST table is recognised by its columns.
+  if (hasBlastTsv || (!hasFasta && findBlastTable(text))) {
+    return /\b(taxonom(?:y|ic)|species|genus|identify|classify|organisms?|verdicts?)\b/i.test(text.split("\n", 1)[0])
+      ? "microbiome-16s.taxonomy" : "microbiome-16s.blast-parse";
+  }
 
   // An explicit precomputed Matches request is Route A, even when the
   // researcher mentions InterProScan to say that no scan should be submitted.
@@ -693,11 +704,17 @@ export function requiredAssistantTool(request) {
   if (hasFasta && requestsWorkflowRun && phylogeneticsIntent) return "workflow.phylo-handoff";
   if (hasFasta && requestsWorkflowRun && sixteenIntent) return "workflow.16s-handoff";
 
-  if (hasFasta && dnaIntent && hasAction) {
+  if (hasFasta && phylogeneticsIntent) return "phylogenetics.validate";
+
+  const fastaType = hasFasta ? inferFastaType(text) : null;
+  if (hasFasta && hasAction && (dnaIntent || fastaType === "dna")) {
     const validationOnly = /\b(validate|validation|check format|check alphabet)\b/i.test(text)
       && !/\b(profile|profiling|analyse|analyze|analysis|calculate|compute|statistics|stats|n50|gc(?: content| percentage|%)?)\b/i.test(text);
     return validationOnly ? "sequence-stats.validate" : "sequence-stats.profile";
   }
+  // A FASTA with no recognised instruction still gets a real local check.
+  if (fastaType === "dna") return "sequence-stats.profile";
+  if (fastaType === "protein") return "protein.validate";
 
   return null;
 }
@@ -730,6 +747,20 @@ export function requiredAssistantToolArguments(request, toolName = requiredAssis
 // Kept as a compatibility predicate for existing callers/tests.
 export function requiresSequenceToolCall(request) {
   return ["sequence-stats.validate", "sequence-stats.profile"].includes(requiredAssistantTool(request));
+}
+
+// Apply the identifier filter to one upstream frame. Frames whose text is
+// unchanged are relayed byte for byte; a frame that is fully held is dropped.
+function groundedFrame(raw, idFilter) {
+  let frame;
+  try { frame = JSON.parse(raw); } catch { return raw; }
+  const delta = frame?.choices?.[0]?.delta;
+  if (typeof delta?.content !== "string" || !delta.content) return raw;
+  const content = idFilter.push(delta.content);
+  if (content === delta.content) return raw;
+  if (!content && !frame.choices[0].finish_reason) return null;
+  delta.content = content;
+  return JSON.stringify(frame);
 }
 
 const PROTEIN_MODEL_CONTEXT_MAX_CHARS = 8000;
@@ -1002,7 +1033,19 @@ function requiredProteinToolEvidence(toolName, result) {
 // A clearly typed pasted FASTA plus an explicit analysis request is not
 // allowed to degrade into prose-only chat: at least one declared tool must
 // be selected. Ambiguous or non-computational questions remain tool_choice=auto.
-async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink, toolMode = "full", requiredToolName = null, requiredToolArgs = {}, privateInput = null, privateToolResult = null, preExecutedTool = null }) {
+async function runToolLoop({ adapter, ctx, env, context, messages, useStream, sink, toolMode = "full", requiredToolName = null, requiredToolArgs = {}, privateInput = null, privateToolResult = null, preExecutedTool = null, suppliedText = "" }) {
+  // Identifiers may appear in the reply only if the researcher or a tool
+  // supplied them; anything else is removed before it reaches the browser.
+  const ledger = createIdentifierLedger();
+  ledger.add(suppliedText);
+  for (const item of messages) ledger.add(item?.content ?? "");
+  for (const result of [privateToolResult, preExecutedTool?.result]) {
+    if (result?.ok === true) ledger.add([result.output, result.result_card]);
+  }
+  const textChunk = (content, modelName, finish = null) => JSON.stringify({
+    object: "chat.completion.chunk", model: modelName ?? "auto",
+    choices: [{ index: 0, delta: { content }, finish_reason: finish }]
+  });
   // Protein annotations/results are already executed by this Worker. The
   // follow-up model round explains that result; it does not need the provider
   // to replay an OpenAI assistant.tool_calls + tool-role transcript.
@@ -1117,6 +1160,7 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
     let round;
     if (useStream && !preExecutedTool) {
       const session = await adapter.openChatStream(request, ctx);
+      const idFilter = createStreamingIdentifierFilter(ledger);
       try {
         // Relay each genuine upstream frame the instant it is parsed. No round
         // is drained before the browser sees its content deltas.
@@ -1133,9 +1177,12 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
               sink.meta({ model: event.model ?? session.summary().model });
               metaSent = true;
             }
-            sink.delta(event.raw);
+            const frame = groundedFrame(event.raw, idFilter);
+            if (frame) sink.delta(frame);
           }
         }
+        const heldText = idFilter.flush();
+        if (heldText && metaSent) sink.delta(textChunk(heldText, session.summary().model));
         round = session.summary();
       } finally {
         session.cleanup();
@@ -1172,7 +1219,7 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
           model: model ?? "auto",
           choices: [{
             index: 0,
-            delta: { content: round.text },
+            delta: { content: ledger.filter(round.text) },
             finish_reason: finishReason ?? "stop"
           }]
         }));
@@ -1210,7 +1257,8 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
         );
       }
       // Streaming frames were already delivered while iterating upstream.
-      if (!useStream) reply = safeString(round.text, 20_000);
+      if (!useStream) reply = safeString(ledger.filter(round.text), 20_000) + ledger.notice();
+      else if (ledger.notice() && metaSent) sink.delta(textChunk(ledger.notice(), model));
       return {
         reply, model, usage, finish_reason: finishReason, tool_activity: toolActivity,
         result_card: resultCard, states, iterations: iteration + 1,
@@ -1310,6 +1358,7 @@ async function runToolLoop({ adapter, ctx, env, context, messages, useStream, si
         // Keep the genuine result card, visualization, downloads and local
         // navigation actions on the event even if the model explanation fails.
         attachToolResult(event, result);
+        ledger.add([result.output, result.result_card]);
         resultCard = result.result_card;
       } else {
         event.error = { code: result.error.code, message: result.error.message };
@@ -1597,7 +1646,15 @@ export async function onChat(context) {
     && (inferredToolName === "protein.annotate"
       || /\b(interproscan|iprscan\s*6|scan|interpro|domain|precomputed|matches)\b/i.test(normalizedMessage));
   const useProteinHandoff = Boolean(proteinHandoffProbe.toolRequest) && proteinHandoffIntent;
-  const requiredToolName = useProteinHandoff ? "workflow.protein-handoff" : inferredToolName;
+  // Public chat has no stored-annotation tools, but it can read the same public
+  // records. Leave an accession question to the public lookup tools instead of
+  // refusing it or forcing a FASTA-only validator that must fail.
+  const publicAccessionLookup = anonymous
+    && ["protein.annotate", "protein.validate"].includes(inferredToolName)
+    && Boolean(requiredAssistantToolArguments(normalizedMessage, inferredToolName).accession)
+    && !FASTA_RECORD_PATTERN.test(normalizedMessage);
+  const requiredToolName = useProteinHandoff ? "workflow.protein-handoff"
+    : publicAccessionLookup ? null : inferredToolName;
   const requiredToolArgs = requiredAssistantToolArguments(normalizedMessage, requiredToolName);
   const privateInput = useProteinHandoff
     ? proteinHandoffProbe : preparePrivateToolInput(normalizedMessage, requiredToolName);
@@ -1605,36 +1662,40 @@ export async function onChat(context) {
   if (!message) {
     return typedError("message must be non-empty text.", 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
   }
+  const useStream = payload.stream === true
+    || String(request.headers.get("Accept") ?? "").includes("text/event-stream");
+  // Fixed gateway replies use the transport the browser asked for.
+  const fixedReply = (body) => useStream
+    ? streamResponse(request, async (sink) => emitLocalToolOnlyStream(sink, body))
+    : jsonResponse(body, 200, request);
   const publicInlineTool = Boolean(privateInput.toolRequest)
     && PUBLIC_ASSISTANT_TOOL_IDS.includes(privateInput.toolRequest.name);
   if (anonymous && privateInput.hasPayload && !publicInlineTool) {
-    return jsonResponse({
+    return fixedReply({
       reply: "I can answer questions here and run local DNA/protein FASTA validation and statistics. For a full 16S NCBI search, protein annotation, phylogenetic tree or microbiome pipeline, use the public tools pages and press the relevant Run button. No account, project or workspace is needed.",
       model: null,
       tool_activity: [],
       generated: false,
       execution_mode: "real",
       notice: "This chat did not send the supplied biological input to an external provider."
-    }, 200, request);
+    });
   }
   if (anonymous && requiredToolName && !PUBLIC_ASSISTANT_TOOL_IDS.includes(requiredToolName)
       && !privateInput.hasPayload) {
-    return jsonResponse({
+    return fixedReply({
       reply: "That operation is not executable directly from public chat. I can help prepare and explain it, but an actual result must be run through the dedicated public tool page. Open 16S identification, protein annotation, phylogenetics or microbiome analysis and press Run. No account or workspace is needed.",
       model: null,
       tool_activity: [],
       generated: false,
       execution_mode: "real",
       notice: "No external workflow or provider job was started by this chat request."
-    }, 200, request);
+    });
   }
   if (payload.conversation_id !== undefined &&
       (typeof payload.conversation_id !== "string" || payload.conversation_id.length > 100)) {
     return typedError("conversation_id is invalid.", 400, request, { "X-Assistant-Error": "assistant_invalid_request" });
   }
 
-  const useStream = payload.stream === true
-    || String(request.headers.get("Accept") ?? "").includes("text/event-stream");
   const conversationId = payload.conversation_id ?? null;
 
   // History is always redacted by validateHistory(), but private data in an
@@ -1770,7 +1831,7 @@ export async function onChat(context) {
     return streamResponse(request, async (sink) => {
       try {
         const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: true, sink, toolMode: anonymous ? "public" : "full", requiredToolName: anonymous && !PUBLIC_ASSISTANT_TOOL_IDS.includes(requiredToolName) ? null : requiredToolName,
-          requiredToolArgs: anonymous && !PUBLIC_ASSISTANT_TOOL_IDS.includes(requiredToolName) ? {} : requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
+          requiredToolArgs: anonymous && !PUBLIC_ASSISTANT_TOOL_IDS.includes(requiredToolName) ? {} : requiredToolArgs, privateInput, privateToolResult, preExecutedTool, suppliedText: normalizedMessage });
         if (!out.meta_sent) sink.meta({ model: out.model });
         // Exactly one terminator for the whole loop. If upstream sent [DONE]
         // this relays it; otherwise it is a protocol terminator only — no text
@@ -1794,7 +1855,7 @@ export async function onChat(context) {
 
   try {
     const out = await runToolLoop({ adapter, ctx, env, context: toolContext, messages, useStream: false, sink: null, toolMode: anonymous ? "public" : "full", requiredToolName: anonymous && !PUBLIC_ASSISTANT_TOOL_IDS.includes(requiredToolName) ? null : requiredToolName,
-      requiredToolArgs: anonymous && !PUBLIC_ASSISTANT_TOOL_IDS.includes(requiredToolName) ? {} : requiredToolArgs, privateInput, privateToolResult, preExecutedTool });
+      requiredToolArgs: anonymous && !PUBLIC_ASSISTANT_TOOL_IDS.includes(requiredToolName) ? {} : requiredToolArgs, privateInput, privateToolResult, preExecutedTool, suppliedText: normalizedMessage });
     return jsonResponse(chatPayload(out, conversationId), 200, request);
   } catch (caught) {
     if (privateInput.toolRequest && privateToolResult) {
