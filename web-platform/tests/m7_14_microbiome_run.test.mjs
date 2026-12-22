@@ -296,13 +296,38 @@ test("ADVANCE: repeated advance requests alone carry a run from upload to a stor
       trail.push(`${body.current_step}:${body.operation}${body.error ? `!${body.error}` : ""}`);
     }
     assert.equal(body.status, "succeeded", trail.slice(-12).join(" | "));
-    assert.equal(body.steps_summary.find((step) => step.step_id === "demux").status, "succeeded");
+    assert.deepEqual(body.steps_summary.filter((step) => step.status !== "succeeded"), []);
     const result = JSON.parse(d1.tables.microbiome_runs[0].result_json);
     assert.equal(result.composition.available, true);
     assert.equal(JSON.parse(d1.tables.microbiome_runs[0].state_json).results.beta.basis,
       "worker_computed_from_rarefied_feature_table_counts");
     // The researcher's files once, then the taxonomy classifier.
     assert.equal(stub.uploadCount(), 2);
+  } finally { globalThis.fetch = previousFetch; }
+});
+
+test("RUN: after a failure only an explicit retry_failed starts a new run with the same files", async () => {
+  const stub = makeStub();
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = stub.fetchImpl;
+  try {
+    const { db, state: d1 } = createFakeD1AI();
+    const env = envFor(db, stub);
+    const start = async (extra = {}) => (await handleRun(makePostRequest(
+      { ...await withMicrobiomeConsent(db, PAYLOAD, env, "usr_legacy_test"), ...extra }, "/api/ai/workflows/microbiome/run"), env,
+    { ...LEGACY_OPTIONS, fetchImpl: stub.fetchImpl })).json();
+    const first = await start();
+    const reused = await start();
+    assert.equal(reused.run_id, first.run_id);
+    assert.equal(reused.deduped, true);
+    d1.tables.microbiome_runs[0].state = "failed";
+    const replayed = await start();
+    assert.deepEqual([replayed.run_id, replayed.status, replayed.deduped], [first.run_id, "failed", true]);
+    const retried = await start({ retry_failed: true });
+    assert.equal(retried.deduped, false);
+    assert.notEqual(retried.run_id, first.run_id);
+    assert.deepEqual(d1.tables.microbiome_runs.map((row) => row.state), ["failed", "running"]);
+    assert.equal((await start({ retry_failed: true })).run_id, retried.run_id, "a running run is never duplicated");
   } finally { globalThis.fetch = previousFetch; }
 });
 

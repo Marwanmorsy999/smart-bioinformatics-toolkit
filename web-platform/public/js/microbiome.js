@@ -13,7 +13,7 @@ import { fillDefaultObjective } from "./workflow-defaults.js?v=workflow-defaults
 
 const HAS_DOM = typeof document !== "undefined";
 const $ = (id) => (HAS_DOM ? document.getElementById(id) : null);
-const state = { payload: null, plan: null, run: null, result: null, polls: 0, timer: null, busy: false, progressKey: "" };
+const state = { payload: null, plan: null, run: null, result: null, polls: 0, timer: null, busy: false, progressKey: "", retryFailed: false };
 // Polling stops after this many polls WITHOUT progress, not in total: Galaxy
 // jobs often take longer than any fixed total.
 const MAX_POLLS = 120;
@@ -179,8 +179,12 @@ async function approve() {
       method: "POST", headers: { "Content-Type": "application/json" },
       // Server requires strict approval + one-use consent, both bound to
       // these exact inputs. The visible Run click is the user's consent.
-      body: JSON.stringify({ ...state.payload, approval: true, consent_id: consentId })
+      body: JSON.stringify({ ...state.payload, approval: true, consent_id: consentId,
+        ...(state.retryFailed ? { retry_failed: true } : {}) })
     });
+    // The same files failed before. Nothing was submitted; the next click on
+    // the relabelled button is the explicit request for a new run.
+    state.retryFailed = body.deduped === true && body.status === "failed";
     state.run = body;
     rememberApproval(body.run_id);
     ui.progress.hidden = false;
@@ -192,6 +196,10 @@ async function approve() {
     setStatus(body.deduped ? "Your existing analysis was reopened; no duplicate submission was made." : "Analysis started. Results will appear here automatically.");
     await refreshStatus();
     schedulePoll(body);
+    if (state.retryFailed) {
+      const reason = state.run?.errors?.at(-1)?.reason;
+      setStatus(`These files were run before and that run failed${typeof reason === "string" ? `: ${reason.replace(/\.$/, "")}` : ""}. Nothing was submitted. Select Start a new run to try again.`);
+    }
     return true;
   } catch (error) { showError(error); return false; }
 }
@@ -484,6 +492,11 @@ async function reopenFromUrl() {
   } catch (error) { showError(error); return false; }
 }
 
+function clearRetry() {
+  state.retryFailed = false;
+  if (ui.planButton && ui.planButton.textContent === "Start a new run") ui.planButton.textContent = "Run microbiome analysis";
+}
+
 function updateInputReadiness() {
   const publicSelected = Boolean(ui.public?.value);
   const uploadsSelected = Boolean(ui.reads?.files?.length
@@ -504,9 +517,10 @@ function updateInputReadiness() {
 function wire() {
   fillDefaultObjective(ui.objective, "microbiome");
   for (const input of [ui.reads, ui.barcodes, ui.metadata]) {
-    input?.addEventListener("change", updateInputReadiness);
+    input?.addEventListener("change", () => { clearRetry(); updateInputReadiness(); });
   }
   if (ui.public) ui.public.addEventListener("change", () => {
+    clearRetry();
     updateInputReadiness();
   });
   updateInputReadiness();
@@ -530,7 +544,7 @@ function wire() {
       updateInputReadiness();
       return;
     }
-    ui.planButton.textContent = "Run again";
+    ui.planButton.textContent = state.retryFailed ? "Start a new run" : "Run again";
     updateInputReadiness();
   });
   ui.approve?.addEventListener("click", approve);

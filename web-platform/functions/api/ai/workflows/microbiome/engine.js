@@ -1067,7 +1067,12 @@ async function runReservedMicrobiome(request, env, options = {}, { payload, prin
   const metadataSha = resolved.mode === "public"
     ? resolved.source.checksums.metadata_sha256
     : await hashInput(resolved.metadata_text);
-  const existing = (await listRows(db, SQL.getMicrobiomeRunsByInput, [inputSha, metadataSha])).at(-1) ?? null;
+  // Stored runs are reused, failed ones included, so a repeated request never
+  // submits twice. Only an explicit retry_failed, sent after the researcher has
+  // seen the failure and with fresh consent, starts a new run past it.
+  const pastFailure = payload?.retry_failed === true;
+  const existing = (await listRows(db, SQL.getMicrobiomeRunsByInput, [inputSha, metadataSha]))
+    .filter((row) => !(pastFailure && row.state === "failed")).at(-1) ?? null;
   if (existing) {
     // A dedupe hit replays the stored result verbatim. Guard BEFORE reading
     // result_json, for both terminal and running rows: identical published
@@ -4435,6 +4440,11 @@ async function runAdvanceOperation(operation, adapter, db, row, state, env, ctx,
   }
 
   if (operation === "local_stage") {
+    // The report is built, and its step recorded, by finalize_result.
+    if (stepId === "report") {
+      advanceStep(state);
+      return setCursor(state, "finalize_result");
+    }
     const local = localStage(state, stepId);
     state.steps[stepId] = { ...step, status: local.available ? "succeeded" : "unavailable",
       reason: local.reason ?? null, finished_at: nowIso() };
@@ -4836,6 +4846,14 @@ async function runAdvanceOperation(operation, adapter, db, row, state, env, ctx,
           taxonomy_dataset_id: taxonomyArtifact?.dataset_id ?? null };
       }
     }
+    // The composition stage can run before the taxonomy text arrives. Its step
+    // must describe the result that is actually stored.
+    if (state.results?.composition?.available === true && state.steps.composition?.status !== "succeeded") {
+      state.steps.composition = { ...state.steps.composition, status: "succeeded", reason: null, finished_at: nowIso() };
+      await recordStep(db, state, "composition", "succeeded", { details: { source: "stored_tool_artifacts" } });
+    }
+    state.steps.report = { ...state.steps.report, status: "succeeded", reason: null, finished_at: nowIso() };
+    await recordStep(db, state, "report", "succeeded", { details: { source: "stored_tool_artifacts" } });
     state.status = "succeeded";
     state.current_step = null;
     const result = await buildResult(state);
