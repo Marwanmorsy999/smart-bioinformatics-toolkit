@@ -14,6 +14,10 @@
 
 export const EXTERNAL_TRANSPORT_VERSION = "1.0.0";
 
+// Workers send no User-Agent by default and some public services (AlphaFold
+// DB) answer such requests with HTTP 403.
+export const EXTERNAL_USER_AGENT = "SmartBioinformaticsToolkit/1.0";
+
 export class ExternalServiceError extends Error {
   constructor({ service, tool, code, message, status = null, retryable = false, upstreamCode = null }) {
     super(message || "External service request failed.");
@@ -34,6 +38,21 @@ export function safeString(value, max = 500) {
     .replace(/\r\n?/g, "\n")
     .trim()
     .slice(0, max);
+}
+
+// Provider text can carry search-highlight markup; keep the words only.
+export function plainText(value, max = 500) {
+  return safeString(typeof value === "string" ? value.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ") : "", max);
+}
+
+export function resolveFetcher(env, deps = {}) {
+  if (typeof deps.fetch === "function") return deps.fetch;
+  if (typeof env?.FETCH_IMPL === "function") return env.FETCH_IMPL;
+  return globalThis.fetch;
+}
+
+export function timeoutFrom(env) {
+  return clampInt(env?.EXTERNAL_HTTP_TIMEOUT_MS, { fallback: 15000, min: 1000, max: 30000 });
 }
 
 export function nowIso(now = () => new Date()) {
@@ -111,7 +130,7 @@ function retryAfterMs(response) {
 export async function requestExternal({
   service, tool, fetcher, url, method = "GET", headers = {}, body = null,
   timeoutMs = 15000, attempts = 2, signal = null, responseType = "json", maxBytes = 2_000_000,
-  retryDelayMs = 250, sleepFn = sleep
+  retryDelayMs = 250, sleepFn = sleep, allowEmpty = false
 }) {
   if (typeof fetcher !== "function") {
     throw new ExternalServiceError({
@@ -131,7 +150,7 @@ export async function requestExternal({
       }
       const response = await fetcher(url, {
         method,
-        headers: { Accept: "application/json", ...headers },
+        headers: { Accept: "application/json", "User-Agent": EXTERNAL_USER_AGENT, ...headers },
         body: body ?? undefined,
         signal: combined.signal
       });
@@ -184,6 +203,8 @@ export async function requestExternal({
       if (responseType === "text") {
         return { text, status, url };
       }
+      // HTTP 204 is how some search services report zero matches.
+      if (allowEmpty && status === 204) return { data: {}, status, url };
       if (!text.trim()) {
         throw new ExternalServiceError({
           service, tool, code: "malformed_response", status,

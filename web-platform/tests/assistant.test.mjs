@@ -141,7 +141,8 @@ test("anonymous visitors can use ordinary text chat without a sign-in", async ()
   "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
   "protein.validate",
   "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "workflow.protein-handoff", "site.open_tool",
-  "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold", "ncbi.entrez",
+  "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold",
+  "structure.pdb", "pathway.reactome", "gene.ensembl", "variant.ensembl", "target.open_targets", "drug.open_targets", "ncbi.entrez",
   "alignment.mafft", "alignment.mafft_status", "alignment.mafft_result"
 ],
     "anonymous chat receives deterministic local tools, prepared workflow handoffs and the safe site-page router"
@@ -168,7 +169,8 @@ test("anonymous chat exposes public scientific tools and safe handoffs, not priv
   "microbiome-16s.blast-parse", "microbiome-16s.taxonomy", "phylogenetics.validate",
   "protein.validate",
   "workflow.16s-handoff", "workflow.phylo-handoff", "workflow.microbiome-handoff", "workflow.protein-handoff", "site.open_tool",
-  "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold", "ncbi.entrez",
+  "literature.search", "literature.get", "protein.uniprot", "protein.interpro", "structure.alphafold",
+  "structure.pdb", "pathway.reactome", "gene.ensembl", "variant.ensembl", "target.open_targets", "drug.open_targets", "ncbi.entrez",
   "alignment.mafft", "alignment.mafft_status", "alignment.mafft_result"
 ]);
   for (const forbidden of ["protein.annotate", "protein.get_result", "protein.get_domain_details",
@@ -237,15 +239,16 @@ test("anonymous protein FASTA is validated locally without an accession lookup",
   assert.deepEqual(providerRequest.tools, []);
 });
 
-test("anonymous sequence analysis is directed to a public one-click tool page, not a private tool call", async () => {
+test("an anonymous FASTA without the word DNA gets the local Worker check and stays private", async () => {
   const response = await onChat(anonymousPost(JSON.stringify({
     message: "Please validate this FASTA sequence:\n>sample_1\nACGTACGTACGTACGTACGT"
   })));
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.generated, false);
-  assert.match(body.reply, /public tools/i);
-  assert.equal(body.tool_activity.length, 0);
+  assert.equal(body.tool_activity.length, 1);
+  assert.equal(body.tool_activity[0].tool_id, "sequence-stats.validate");
+  assert.equal(body.tool_activity[0].status, "ok");
   assert.doesNotMatch(JSON.stringify(body), /ACGTACGTACGTACGTACGT/);
 });
 

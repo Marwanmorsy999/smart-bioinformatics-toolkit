@@ -11,6 +11,10 @@ import { createInterProAdapter } from "./interpro.js";
 import { createAlphaFoldAdapter } from "./alphafold.js";
 import { createNcbiEntrezAdapter } from "./entrez.js";
 import { createEbiMafftAdapter } from "./ebi-mafft.js";
+import { createRcsbPdbAdapter } from "./rcsb-pdb.js";
+import { createReactomeAdapter } from "./reactome.js";
+import { createEnsemblAdapter } from "./ensembl.js";
+import { createOpenTargetsAdapter } from "./open-targets.js";
 
 export const EXTERNAL_TOOL_TO_SERVICE = Object.freeze({
   "literature.search": "europepmc",
@@ -18,6 +22,12 @@ export const EXTERNAL_TOOL_TO_SERVICE = Object.freeze({
   "protein.uniprot": "uniprot",
   "protein.interpro": "interpro",
   "structure.alphafold": "alphafold",
+  "structure.pdb": "rcsb_pdb",
+  "pathway.reactome": "reactome",
+  "gene.ensembl": "ensembl",
+  "variant.ensembl": "ensembl",
+  "target.open_targets": "open_targets",
+  "drug.open_targets": "open_targets",
   "ncbi.entrez": "ncbi_entrez",
   "alignment.mafft": "ebi_mafft",
   "alignment.mafft_status": "ebi_mafft",
@@ -34,6 +44,12 @@ export const EXTERNAL_TOOL_META = Object.freeze({
   "protein.uniprot": { destination: "UniProt REST API", sends_user_data: "public accession only" },
   "protein.interpro": { destination: "InterPro API", sends_user_data: "public accession only" },
   "structure.alphafold": { destination: "AlphaFold DB API", sends_user_data: "public accession only" },
+  "structure.pdb": { destination: "RCSB Protein Data Bank", sends_user_data: "search terms or public identifier only" },
+  "pathway.reactome": { destination: "Reactome Content Service", sends_user_data: "search terms or public identifier only" },
+  "gene.ensembl": { destination: "Ensembl REST API", sends_user_data: "gene symbol only" },
+  "variant.ensembl": { destination: "Ensembl REST API", sends_user_data: "public variant identifier only" },
+  "target.open_targets": { destination: "Open Targets Platform", sends_user_data: "gene symbol only" },
+  "drug.open_targets": { destination: "Open Targets Platform", sends_user_data: "drug name or public identifier only" },
   "ncbi.entrez": { destination: "NCBI Entrez E-utilities", sends_user_data: "search terms only" },
   "alignment.mafft": { destination: "EMBL-EBI Job Dispatcher", sends_user_data: "FASTA sequences after explicit confirmation" },
   "alignment.mafft_status": { destination: "EMBL-EBI Job Dispatcher", sends_user_data: "job identifier only" },
@@ -47,7 +63,11 @@ export function createExternalRegistry(env = {}) {
     createInterProAdapter(env),
     createAlphaFoldAdapter(env),
     createNcbiEntrezAdapter(env),
-    createEbiMafftAdapter(env)
+    createEbiMafftAdapter(env),
+    createRcsbPdbAdapter(env),
+    createReactomeAdapter(env),
+    createEnsemblAdapter(env),
+    createOpenTargetsAdapter(env)
   ];
   const byId = new Map(adapters.map((adapter) => [adapter.id, adapter]));
   const toolIndex = new Map();
@@ -103,6 +123,7 @@ export function createExternalRegistry(env = {}) {
 
 export {
   createEuropePmcAdapter, createUniProtAdapter, createInterProAdapter,
-  createAlphaFoldAdapter, createNcbiEntrezAdapter, createEbiMafftAdapter
+  createAlphaFoldAdapter, createNcbiEntrezAdapter, createEbiMafftAdapter,
+  createRcsbPdbAdapter, createReactomeAdapter, createEnsemblAdapter, createOpenTargetsAdapter
 };
 export { ExternalServiceError } from "./contract.js";

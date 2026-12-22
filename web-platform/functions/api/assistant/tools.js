@@ -329,6 +329,26 @@ function recordsCsv(records, columns) {
   return [columns.join(","), ...rows].join("\r\n");
 }
 
+// Highest bit score wins, then lowest E-value, then highest identity.
+function bestHitPerQuery(rows) {
+  const best = new Map();
+  const better = (a, b) => (b.bitscore ?? -Infinity) - (a.bitscore ?? -Infinity)
+    || (a.evalue ?? Infinity) - (b.evalue ?? Infinity) || b.pident - a.pident;
+  for (const row of rows) {
+    if (!Number.isFinite(row?.pident) || !row.qseqid) continue;
+    const current = best.get(row.qseqid);
+    if (!current || better(row, current) < 0) best.set(row.qseqid, row);
+  }
+  return [...best].map(([query, row]) => ({
+    query: String(query).slice(0, 80),
+    subject: String(row.sseqid ?? row.sacc ?? "").slice(0, 100),
+    scientific_name: typeof row.sscinames === "string" && row.sscinames ? row.sscinames.slice(0, 120) : null,
+    identity: row.pident,
+    evalue: Number.isFinite(row.evalue) ? row.evalue : null,
+    bitscore: Number.isFinite(row.bitscore) ? row.bitscore : null
+  }));
+}
+
 function executeBlastParseTool(args, deps = {}) {
   const parse = typeof deps.parseBlastTsv === "function" ? deps.parseBlastTsv : parseBlastTsv;
   const analyze = typeof deps.analyzeBlast === "function" ? deps.analyzeBlast : analyzeBlast;
@@ -343,6 +363,9 @@ function executeBlastParseTool(args, deps = {}) {
   const validRows = rows.filter((row) => row?.valid === true);
   const passingRows = rows.filter((row) => row?.pass_all === true);
   const summary = analyzed.summary ?? {};
+  const bestHits = bestHitPerQuery(validRows).slice(0, 20);
+  const bestHitText = bestHits.slice(0, 5)
+    .map((hit) => `${hit.query} → ${hit.scientific_name ? `${hit.scientific_name} (${hit.subject})` : hit.subject}, ${hit.identity}%`).join("; ");
   const tool = getTool("microbiome-16s.blast-parse");
   return {
     ok: true,
@@ -362,25 +385,15 @@ function executeBlastParseTool(args, deps = {}) {
         rows_passing_thresholds: passingRows.length
       },
       no_hit_queries: (Array.isArray(analyzed.no_hit_queries) ? analyzed.no_hit_queries : []).slice(0, 20).map((value) => String(value).slice(0, 80)),
-      best_hit_per_query: [...new Map(validRows
-        .filter((row) => Number.isFinite(row?.pident))
-        .map((row) => [String(row.qseqid).slice(0, 80), row])
-        .filter(([query]) => query)
-        )].slice(0, 20)
-        .map(([, row]) => ({
-          query: String(row.qseqid).slice(0, 80),
-          subject: String(row.sseqid ?? "").slice(0, 100),
-          identity: Number.isFinite(row.pident) ? row.pident : null,
-          evalue: Number.isFinite(row.evalue) ? row.evalue : null,
-          bitscore: Number.isFinite(row.bitscore) ? row.bitscore : null
-        }))
+      best_hit_per_query: bestHits
     },
     result_card: {
       kind: "blast_parse",
       title: "BLAST TSV parsed",
       tool_id: "microbiome-16s.blast-parse",
       status: validRows.length ? "valid" : "invalid",
-      summary: `${validRows.length} of ${rows.length} TSV rows parsed; ${Number.isFinite(summary.unique_queries) ? summary.unique_queries : 0} unique query record(s); ${Number.isFinite(summary.malformed_rows) ? summary.malformed_rows : 0} malformed row(s) excluded; ${passingRows.length} row(s) pass the declared thresholds.`,
+      summary: `${validRows.length} of ${rows.length} TSV rows parsed; ${Number.isFinite(summary.unique_queries) ? summary.unique_queries : 0} unique query record(s); ${Number.isFinite(summary.malformed_rows) ? summary.malformed_rows : 0} malformed row(s) excluded; ${passingRows.length} row(s) pass the declared thresholds.`
+        + (bestHitText ? ` Best hits: ${bestHitText}${bestHits.length > 5 ? "; and more in the CSV" : ""}.` : ""),
       counts: {
         total_rows: rows.length,
         parsed_rows: validRows.length,
@@ -715,6 +728,12 @@ function executeHandoffTool(name, args, deps = {}) {
  * `deps` is injectable only for offline tests; production uses the shipped
  * pure functions. No arbitrary function name can reach this code path.
  */
+const SITE_PAGE_ALIASES = Object.freeze(Object.assign(Object.create(null), {
+  "16s": "16s-rrna-identification", "phylo": "phylogenetics.workflow", "phylogenetics": "phylogenetics.workflow",
+  "tree": "phylogenetics.workflow", "microbiome": "microbiome.run", "protein": "protein.annotate",
+  "fasta": "sequence-stats.profile", "history": "protein.get_result"
+}));
+
 function executeSiteRouteTool(args) {
   if (!args || typeof args !== "object" || Array.isArray(args)) {
     return { ok: false, tool_id: "site.open_tool", error: { code: "invalid_arguments", message: "A registered tool_id is required." } };
@@ -725,8 +744,8 @@ function executeSiteRouteTool(args) {
   if (!id || id === "site.open_tool") {
     return { ok: false, tool_id: "site.open_tool", error: { code: "invalid_arguments", message: "Choose a registered scientific tool or workflow." } };
   }
-  const entry = getCatalogEntry(id);
-  if (!entry) return { ok: false, tool_id: "site.open_tool", error: { code: "unknown_tool", message: "That capability is not in the live site catalogue." } };
+  const entry = getCatalogEntry(id) ?? getCatalogEntry(SITE_PAGE_ALIASES[id.toLowerCase().replace(/\.html$/, "").replace(/[\s_-]+/g, " ")]);
+  if (!entry) return { ok: false, tool_id: "site.open_tool", error: { code: "unknown_tool", message: "That capability is not in the live site catalogue. Page names accepted: " + Object.keys(SITE_PAGE_ALIASES).join(", ") + "." } };
   if (entry.available !== true) {
     return { ok: false, tool_id: "site.open_tool", error: { code: "capability_unavailable", message: "This capability is currently marked unavailable in the site catalogue. No operation was started." } };
   }

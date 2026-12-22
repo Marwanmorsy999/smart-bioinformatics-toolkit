@@ -96,7 +96,7 @@ export function createNcbiEntrezAdapter(env = {}) {
     const searchUrl = `${BASE_URL}/esearch.fcgi?${searchParams.toString()}`;
     const { data: searchData } = await requestExternal({
       service: SERVICE_ID, tool: "ncbi.entrez", fetcher: fetcher(deps), url: searchUrl,
-      timeoutMs, attempts: 2, signal: deps.signal, maxBytes: 2_000_000
+      timeoutMs, attempts: 3, retryDelayMs: 1100, signal: deps.signal, maxBytes: 2_000_000
     });
     const esearch = asObject(asObject(searchData).esearchresult);
     const ids = asArray(esearch.idlist).map((id) => safeString(String(id), 40)).filter(Boolean);
@@ -110,7 +110,7 @@ export function createNcbiEntrezAdapter(env = {}) {
       const summaryUrl = `${BASE_URL}/esummary.fcgi?${summaryParams.toString()}`;
       const { data: summaryData } = await requestExternal({
         service: SERVICE_ID, tool: "ncbi.entrez", fetcher: fetcher(deps), url: summaryUrl,
-        timeoutMs, attempts: 2, signal: deps.signal, maxBytes: 4_000_000
+        timeoutMs, attempts: 3, retryDelayMs: 1100, signal: deps.signal, maxBytes: 4_000_000
       });
       const result = asObject(asObject(summaryData).result);
       summaryProvenance = summaryUrl;
