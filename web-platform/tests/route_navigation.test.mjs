@@ -12,7 +12,7 @@ import { chromium } from "playwright";
 const PUBLIC = resolve(dirname(fileURLToPath(import.meta.url)), "../public");
 const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".svg": "image/svg+xml", ".json": "application/json", ".woff2": "font/woff2", ".png": "image/png" };
 const ROUTES = {
-  "/": "Explore. Analyze. Discover.", "/tools": "Bioinformatics tools", "/16s": "16S rRNA identification", "/phylo": "Build a phylogenetic tree",
+  "/": "Explore. Analyze. Discover.", "/tools": "Sequence check & statistics", "/16s": "16S rRNA identification", "/phylo": "Build a phylogenetic tree",
   "/protein": "Protein functional annotation", "/microbiome": "Microbiome analysis", "/microbiome-studio": "Microbiome Results Studio",
   "/blast": "BLAST results analyzer", "/taxonomy": "Taxonomy analyzer", "/benchmark": "Risk-coverage demonstration", "/history": "Run history",
   "/workspace": "Research workspace", "/workbench": "Research workbench", "/ai": "AI research workspace", "/research-use": "Evidence & limitations"

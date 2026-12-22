@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Validate FASTA files, compute sequence statistics and review taxonomic evidence from BLAST results in your browser. Research and educational use only.">
   <meta name="theme-color" content="#F5F7F6">
-  <title>Bioinformatics tools — Smart Bioinformatics AI</title>
+  <title>Sequence tools — Smart Bioinformatics AI</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/research-system.css?v=ui-impeccable-20261221-1">
-  <link rel="stylesheet" href="css/platform.css?v=platform-20261221-1">
+  <link rel="stylesheet" href="css/platform.css?v=platform-20261222-1">
 </head>
 <body>
   <a class="skip-link" href="#home">Skip to main content</a>
@@ -41,40 +41,9 @@
 
   <main id="home" tabindex="-1">
 
-    <header id="hero" class="page-head">
-      <h1 id="hero-title">Bioinformatics tools</h1>
-      <p class="section-lede">Seven tools for sequence, 16S, protein, phylogenetic and microbiome analysis. Pick one by the data you have; no account or project is needed.</p>
-      <p class="page-head-aside">Not sure where to start? <a class="floating-assistant" href="research-assistant.html">Ask the AI Assistant</a></p>
-    </header>
-
-    <section id="analyze" class="tool-index-section" aria-labelledby="capabilities-title">
-      <h2 id="capabilities-title" class="sr-only">All tools</h2>
-      <div class="table-scroll">
-        <table class="tool-index is-full">
-          <caption><strong>In your browser.</strong> Files stay on this device.</caption>
-          <thead><tr><th scope="col">Tool</th><th scope="col">You provide</th><th scope="col">You get</th><th scope="col">Availability</th></tr></thead>
-          <tbody>
-            <tr><th scope="row"><a href="#tools">Sequence check &amp; statistics</a></th><td data-label="You provide">DNA or protein FASTA</td><td data-label="You get">Validity report, length, GC content, composition and N50</td><td data-label="Availability"><span class="status-badge is-success">Available · in-browser</span></td></tr>
-            <tr><th scope="row"><a href="blast.html">BLAST results</a></th><td data-label="You provide">BLAST tabular output (outfmt 6)</td><td data-label="You get">Filtered, ranked hit table</td><td data-label="Availability"><span class="status-badge is-success">Available · in-browser</span></td></tr>
-            <tr><th scope="row"><a href="taxonomy.html">Taxonomy</a></th><td data-label="You provide">BLAST tabular output (outfmt 6)</td><td data-label="You get">Consensus taxon and support for each query</td><td data-label="Availability"><span class="status-badge is-success">Available · in-browser</span></td></tr>
-          </tbody>
-        </table>
-        <table class="tool-index is-full">
-          <caption><strong>On an external service.</strong> Your input is sent there when you press Run.</caption>
-          <thead><tr><th scope="col">Tool</th><th scope="col">You provide</th><th scope="col">You get</th><th scope="col">Availability</th></tr></thead>
-          <tbody>
-            <tr><th scope="row"><a href="16s.html">16S identification</a></th><td data-label="You provide">16S rRNA gene FASTA</td><td data-label="You get">Closest reference organisms from NCBI BLASTN</td><td data-label="Availability"><span class="status-badge is-success">Public · one-click run</span><small>Runs on NCBI</small></td></tr>
-            <tr><th scope="row"><a href="phylo.html">Phylogenetics</a></th><td data-label="You provide">Three or more homologous DNA sequences</td><td data-label="You get">MAFFT alignment and IQ-TREE tree; incomplete runs are not shown as results</td><td data-label="Availability"><span class="status-badge is-success">Public · one-click run</span><small>Runs on Galaxy Europe</small></td></tr>
-            <tr><th scope="row"><a href="protein.html">Protein annotation</a></th><td data-label="You provide">UniProt accession or protein FASTA</td><td data-label="You get">Domains, families and GO terms from InterPro</td><td data-label="Availability"><span class="status-badge is-info">Precomputed route available · live scan gated</span><small>Runs on EMBL-EBI, UniProt</small></td></tr>
-            <tr><th scope="row"><a href="microbiome.html">Microbiome analysis</a></th><td data-label="You provide">Multiplexed FASTQ, barcodes and metadata, or the included example</td><td data-label="You get">ASVs, taxonomy, diversity and ordination</td><td data-label="Availability"><span class="status-badge is-warning">Approval-gated · completeness not independently verified</span><small>Runs on Galaxy Europe</small></td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
     <section id="tools" class="section-block" aria-labelledby="tools-title">
       <div class="section-intro">
-        <h2 id="tools-title">Sequence check &amp; statistics</h2>
+        <h1 id="tools-title">Sequence check &amp; statistics</h1>
         <p>Validate a FASTA file and measure its sequences. Everything runs in this browser and nothing is uploaded.</p>
       </div>
 

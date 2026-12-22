@@ -132,19 +132,12 @@ async function main() {
     await toolsLink.click();
     await page.waitForURL(url => url.pathname === expectedToolsPath, { timeout: 15000 });
     check("Analyze link opens the separate public tools page",
-      new URL(page.url()).pathname === expectedToolsPath && (await page.title()).includes("Bioinformatics tools"), page.url());
+      new URL(page.url()).pathname === expectedToolsPath && (await page.title()).includes("Sequence tools"), page.url());
 
     // ------------------------------------------------------------------- tools
-    const assistantShortcut = page.locator(".floating-assistant");
-    check("tools page links back to the AI assistant",
-      await assistantShortcut.count() === 1 &&
-      (await assistantShortcut.getAttribute("href")) === "research-assistant.html");
-    const capabilityCopy = await page.locator("#analyze").innerText();
-    check("phylogenetics card discloses the public one-click Galaxy route",
-      capabilityCopy.includes("Public · one-click run") &&
-      capabilityCopy.includes("incomplete runs are not shown as results"));
-    check("protein card distinguishes precomputed evidence from live InterProScan",
-      capabilityCopy.includes("Precomputed route available · live scan gated"));
+    check("tools page opens on the sequence check and links back to the AI assistant",
+      (await page.locator("h1").first().innerText()).includes("Sequence check") &&
+      await page.locator('#primary-nav a[href="research-assistant.html"]').count() === 1);
     const phyloResponse = await page.request.get(BASE_URL + "/phylo");
     const phyloHtml = await phyloResponse.text();
     check("live phylogenetics page discloses the Galaxy route and no-fake-results policy",
