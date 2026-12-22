@@ -2,7 +2,7 @@
    Consumes tokens.css; adds no gradients, shadows, glows or invented metrics.
    The assistant never presents generated text because no provider is enabled. */
 
-.brand-logo { display: block; width: 100%; max-width: 220px; height: auto; }
+.brand-logo { display: block; width: 100%; max-width: 150px; height: auto; }
 
 .assistant-main {
   max-width: 1440px;

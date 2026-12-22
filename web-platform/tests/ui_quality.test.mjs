@@ -286,10 +286,10 @@ test("brand lockups match the light header and dark footer surfaces", () => {
     const footerStart = html.lastIndexOf("<footer");
     const footer = footerStart >= 0 ? html.slice(footerStart) : "";
     if (header.includes("class=\"brand-logo\"")) {
-      assert.match(header, /src="\/?brand\/sbio-logo-dark\.svg"/, `${file} header needs the dark wordmark on its light surface`);
+      assert.match(header, /src="\/?brand\/sbio-logo\.png"/, `${file} header needs the navy-text logo on its light surface`);
     }
-    if (footer.includes("sbio-logo-")) {
-      assert.match(footer, /src="\/?brand\/sbio-logo-primary\.svg"/, `${file} footer needs the light wordmark on its dark surface`);
+    if (footer.includes("sbio-logo")) {
+      assert.match(footer, /src="\/?brand\/sbio-logo-light\.png"/, `${file} footer needs the white-text logo on its dark surface`);
     }
   }
   assert.match(researchSystemCss, /\.topbar \.top-nav > a[\s\S]*?color: var\(--ink-2\)/);
