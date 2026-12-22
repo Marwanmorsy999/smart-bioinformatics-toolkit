@@ -4430,7 +4430,8 @@ async function runAdvanceOperation(operation, adapter, db, row, state, env, ctx,
 
   if (operation === "prepare_demux_import") {
     const prepared = await prepareDemuxImport(adapter, env, db, row, state, ctx);
-    return setCursor(state, prepared.handled ? "poll_current_job" : "prepare_demux_import");
+    // Not handled means nothing is left to prepare, so demux can be submitted.
+    return setCursor(state, prepared.handled ? "poll_current_job" : "submit_stage");
   }
 
   if (operation === "local_stage") {
