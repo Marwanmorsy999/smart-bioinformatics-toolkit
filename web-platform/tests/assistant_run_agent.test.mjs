@@ -102,3 +102,18 @@ test("protein annotation uses the read-only published-match route", async () => 
   assert.equal(api.calls[0].body.route, "precomputed");
   assert.deepEqual(run.proteins[0].entries, [{ accession: "IPR000971", type: "Domain", name: "Globin (3–147)" }]);
 });
+
+test("a complete set of attached files gets a reply that points at the Run button, and no raw read reaches the model", async () => {
+  const { prepareAssistantAttachments } = await import("../public/js/assistant-attachments.js");
+  const { readFileSync } = await import("node:fs");
+  const { onRequest } = await import("../functions/api/assistant/index.js");
+  const { promptText } = await prepareAssistantAttachments([file("reads.fastq", reads), file("barcodes.fastq", barcodes), file("m.tsv", metadata)]);
+  const note = readFileSync(new URL("../public/js/research-assistant.js", import.meta.url), "utf8").match(/APP NOTE: the app holds a complete input set[^"]*/)[0];
+  let sent = 0;
+  const response = await onRequest({ request: new Request("https://app.test/api/assistant/chat", { method: "POST",
+    headers: { "Content-Type": "application/json", Origin: "https://app.test" },
+    body: JSON.stringify({ message: `Run the microbiome analysis on these files\n\n${promptText}\n\n${note}`, stream: false }) }),
+  env: {}, data: { assistantAdapter: { config: () => ({ enabled: true, configured: true }), chat: async () => { sent += 1; return {}; } } } });
+  assert.match((await response.json()).reply, /Select Run analysis below/);
+  assert.equal(sent, 0);
+});

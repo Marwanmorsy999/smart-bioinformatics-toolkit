@@ -1703,8 +1703,13 @@ export async function onChat(context) {
   const publicInlineTool = Boolean(privateInput.toolRequest)
     && PUBLIC_ASSISTANT_TOOL_IDS.includes(privateInput.toolRequest.name);
   if (anonymous && privateInput.hasPayload && !publicInlineTool) {
+    // Set by the page when reads, barcodes and metadata are all attached; the
+    // Run button is already shown under this reply.
+    const filesReady = String(payload.message).includes("APP NOTE: the app holds a complete input set");
     return fixedReply({
-      reply: "I can answer questions here and run local DNA/protein FASTA validation and statistics. For a full 16S NCBI search, protein annotation, phylogenetic tree or microbiome pipeline, paste the FASTA or attach the files here and say which analysis you want: a Run button appears in this chat and the results come back here. No account, project or workspace is needed.",
+      reply: filesReady
+        ? "Your reads, barcodes and sample metadata are ready. Select Run analysis below: I will run every step on Galaxy Europe and show the results here."
+        : "I can answer questions here and run local DNA/protein FASTA validation and statistics. For a full 16S NCBI search, protein annotation, phylogenetic tree or microbiome pipeline, paste the FASTA or attach the files here and say which analysis you want: a Run button appears in this chat and the results come back here. No account, project or workspace is needed.",
       model: null,
       tool_activity: [],
       generated: false,
