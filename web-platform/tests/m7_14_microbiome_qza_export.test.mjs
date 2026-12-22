@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { handleRun, handleStatus, handleResult } from "../functions/api/ai/workflows/microbiome/engine.js";
+import { handleAdvance, handleRun, handleStatus, handleResult } from "../functions/api/ai/workflows/microbiome/engine.js";
 import { createFakeD1AI, makePostRequest, makeGetRequest, mockAIEnv } from "./helpers/fake-d1.mjs";
 import { withMicrobiomeConsent } from "./helpers/microbiome-consent.mjs";
 
@@ -350,5 +350,76 @@ test("LABELLED STUB / four qza outputs are capped at three exports, one per need
     assert.equal(result.asv.available, true);
     assert.equal(result.asv.feature_count, 3);
     assert.equal(result.asv.rep_seq_count, 3);
+  });
+});
+
+// The shape usegalaxy.eu really returns: every DADA2 output is a qza, each one
+// needs its own export job, and the exported table is binary BIOM with no text.
+test("ADVANCE / three separate exports are all kept and a binary BIOM table is converted to real counts", async () => {
+  const CONVERT = "toolshed.g2.bx.psu.edu/repos/iuc/biom_convert/biom_convert/2.1.18+galaxy0";
+  const TSV = "2929292929292929292929292929aaaa";
+  const base = makeStub({ denoiseMode: "all-qza" });
+  const conversions = [];
+  const select = (name, options) => ({ name, model_class: "Select", options: options.map((value) => ({ value, label: value })) });
+  const fetchImpl = async (input, init = {}) => {
+    const url = decodeURIComponent(String(input));
+    const post = String(init.method ?? "GET").toUpperCase() === "POST";
+    if (post && url.endsWith("/api/tools") && JSON.parse(init.body).tool_id === CONVERT) {
+      conversions.push(JSON.parse(init.body).inputs);
+      return json({ outputs: [{ id: TSV }], jobs: [{ id: "convert-job-1" }] });
+    }
+    if (url.includes(CONVERT) && url.includes("io_details=true")) {
+      return json({ id: CONVERT, inputs: [
+        { name: "input", model_class: "Conditional", test_param: select("type_selector", ["tsv", "biom"]), cases: [
+          { value: "tsv", inputs: [] },
+          { value: "biom", inputs: [{ name: "input_fp", model_class: "DataToolParameter", extensions: ["biom1"] }] }] },
+        { name: "output", model_class: "Conditional", test_param: select("type_selector", ["tsv", "biom"]), cases: [
+          { value: "tsv", inputs: [] }, { value: "biom", inputs: [] }] }] });
+    }
+    if (url.includes("/api/jobs/convert-job-1/outputs")) return json({ [TSV]: { id: TSV, state: "ok" } });
+    if (url.includes("/api/jobs/convert-job-1")) return json({ id: "convert-job-1", state: "ok", history_id: IDS.history });
+    if (url.includes(`/datasets/${IDS.exportedTable}/get_content_as_text`)) return json({ err_msg: "binary" }, 400);
+    if (url.includes(`/datasets/${TSV}/get_content_as_text`)) return json({ item_data: fixture("feature-table.tsv"), truncated: false });
+    const biom = { id: IDS.exportedTable, name: "qiime2 tools export on dataset 8 as BIOMV210DirFmt (feature-table)",
+      extension: "data", state: "ok", history_id: IDS.history };
+    if (url.endsWith(`/api/datasets/${IDS.exportedTable}`)) return json(biom);
+    const response = await base.fetchImpl(input, init);
+    if (post) return response;
+    if (/\/api\/tools(\?|$)/.test(url)) return json([...await response.json(), toolEntry(CONVERT, "Convert", "between BIOM table formats")]);
+    if (url.includes("/contents")) return json([...(await response.json()).map((item) => item.id === biom.id ? biom : item),
+      ...(conversions.length ? [{ id: TSV, name: "Convert on data 12", extension: "tabular", state: "ok", history_id: IDS.history }] : [])]);
+    return response;
+  };
+  await withStub({ fetchImpl }, async () => {
+    const { db, state: d1 } = createFakeD1AI();
+    const env = { ...envFor(db, { fetchImpl }), MICROBIOME_TEST_ADVANCE: false };
+    const run = await (await handleRun(makePostRequest(await withMicrobiomeConsent(db, PAYLOAD, env, "usr_legacy_test"),
+      "/api/ai/workflows/microbiome/run"), env, { fetchImpl, ...LEGACY_OPTIONS })).json();
+    let body = { status: "running" };
+    const trail = [];
+    for (let i = 0; i < 150 && body.status === "running"; i += 1) {
+      body = await (await handleAdvance(makePostRequest({ run_id: run.run_id, approved: true },
+        "/api/ai/workflows/microbiome/advance"), env, { fetchImpl })).json();
+      trail.push(`${body.current_step}:${body.operation}`);
+    }
+    assert.equal(body.status, "succeeded", trail.slice(-10).join(" | "));
+    const row = d1.tables.microbiome_runs[0];
+    const stored = JSON.parse(row.state_json);
+    const result = JSON.parse(row.result_json);
+    assert.equal(base.exportCount(), 3);
+    assert.equal(conversions.length, 1, "the table is converted exactly once");
+    assert.deepEqual(conversions[0]["input|input_fp"], { src: "hda", id: IDS.exportedTable });
+    assert.equal(result.asv.available, true, JSON.stringify([result.asv.reason, stored.biom_conversion, stored.errors]));
+    assert.equal(result.asv.feature_count, 3);
+    assert.equal(result.asv.denoising_stats.available, true);
+    assert.equal(stored.frontier.featureTableId, IDS.tableQza, "diversity jobs still get the original qza");
+    for (const id of [IDS.exportedRep, IDS.exportedQc, TSV]) {
+      assert.ok(result.artifacts.some((artifact) => artifact.dataset_id === id), `artifact ${id} was kept`);
+    }
+    assert.equal(result.exports.some((item) => item.name === "rep-seqs.fasta"), true);
+    assert.equal(result.composition.available, true);
+    assert.equal(result.rarefaction.applied.depth, 9);
+    assert.equal(result.beta.basis, "worker_computed_from_rarefied_feature_table_counts");
+    assert.equal(result.pcoa.available, true);
   });
 });

@@ -2934,8 +2934,9 @@ async function collectDenoise(state, collected, downloaded) {
     sample_count: table.available ? table.sample_ids.length : null,
     total_assignable_reads: table.available ? Object.values(table.totals).reduce((sum, value) => sum + value, 0) : null,
     rep_seq_count: repSeqs.available ? repSeqs.records.length : null,
-    denoising_stats: denoiseStats.parsed.available ? denoiseStats.parsed : { available: false,
-      reason: "No denoising statistics table was retrieved." },
+    denoising_stats: denoiseStats.parsed.available ? denoiseStats.parsed
+      : state.results.asv?.denoising_stats?.available ? state.results.asv.denoising_stats
+        : { available: false, reason: "No denoising statistics table was retrieved." },
     parameter_rationale: state.params.trunc_rationale
   };
   const rarefaction = chooseRarefactionDepth(table, { metadata: { sample_ids: state.input?.sample_ids ?? [] } });
@@ -4535,8 +4536,9 @@ async function runAdvanceOperation(operation, adapter, db, row, state, env, ctx,
 
   if (operation === "poll_exports") {
     const opStep = safeString(state.export_step_id, 80) || stepId;
+    // One export job per call. Its files are stored before the next is polled:
+    // `done` only says whether other exports of this stage are still waiting.
     const pending = await pollPendingExports(adapter, state, opStep, ctx, { maxEntries: 1 });
-    if (!pending.done) return setCursor(state, "poll_exports");
     for (const artifact of pending.artifacts) {
       await insertRow(db, SQL.insertArtifact, [makeId("art"), runIdOf(state), artifact.name,
         artifact.kind, `galaxy:${artifact.id}`, artifact.checksum, artifact.bytes, "text/plain",
@@ -4551,6 +4553,11 @@ async function runAdvanceOperation(operation, adapter, db, row, state, env, ctx,
         tool_version: artifact.export_tool_version ?? null, extension: artifact.type ?? null });
     }
     for (const error of pending.errors) state.errors.push(error);
+    if (opStep === "dada2_denoise") {
+      const stats = bestParsed(pending.artifacts, "qc").parsed;
+      if (stats.available) state.results.asv = { ...(state.results.asv ?? {}), denoising_stats: stats };
+    }
+    if (!pending.done) return setCursor(state, "poll_exports");
     if (state.feature_table_recovery?.status === "submitted" && opStep === "dada2_denoise"
         && pending.artifacts.some((artifact) => artifact.kind === "feature_table")) {
       state.feature_table_recovery = { ...state.feature_table_recovery, status: "collected",
@@ -4571,6 +4578,18 @@ async function runAdvanceOperation(operation, adapter, db, row, state, env, ctx,
     }
     if (!done) return setCursor(state, "finalize_slice");
     const next = advanceStep(state);
+    // QIIME 2 exports the feature table as binary BIOM, which has no text route.
+    // Convert that already-exported dataset instead of continuing without counts.
+    if (opStep === "dada2_denoise" && !state.results.asv?.available && !state.biom_conversion) {
+      const [qzaId, entry] = Object.entries(state.exports ?? {}).find(([, item]) =>
+        item?.expected_kind === "feature_table" && item.status === "succeeded") ?? [];
+      if (qzaId && /biom/i.test(exportedBiomDatasetOf(state)?.name ?? "")) {
+        state.feature_table_recovery = { status: "submitted", dataset_id: qzaId,
+          expected_kind: "feature_table", provider_job_id: entry.provider_job_id ?? null,
+          basis: "stage_export_was_binary_biom" };
+        return setCursor(state, "convert_biom_to_tsv");
+      }
+    }
     return setCursor(state, next ? "poll_current_job" : "finalize_result");
   }
 
